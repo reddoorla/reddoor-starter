@@ -20,17 +20,29 @@ number stays unused so the others keep their meaning.
 
 ## How each rule is checked
 
-- **Script (by hand):** R2 and R9 have page checks in reddoor-maintenance
-  [`src/audits/design-rules/`](https://github.com/reddoorla/reddoor-maintenance/tree/main/src/audits/design-rules).
-  Run them from a maintenance checkout against a built page (local
-  `pnpm build && pnpm preview`, or a deploy preview):
+- **CI, report-only:** R2 and R9 have page checks in reddoor-maintenance
+  [`src/audits/design-rules/`](https://github.com/reddoorla/reddoor-maintenance/tree/main/src/audits/design-rules),
+  shipped as `reddoor-maint design-rules`. The `design-rules` workflow
+  (`.github/workflows/design-rules.yml`) runs them on every PR against the
+  production preview, over `/contact`, `/privacy` and every route in
+  `package.json#reddoor.a11yRoutes`. It is **a warning that never goes red**
+  (the operator, 2026-12-01): the job stays green, and a failing rule shows
+  as a warning annotation on the PR and in the job summary. It cannot be
+  red because `land-prs.mjs` stops on any failing check, required or not, and
+  Renovate's automerge does too by default, so a red here would gate every
+  agent's merge. Only an infrastructure failure (install, build, a runner, the
+  job's timeout) turns the job itself red.
+  Promoting a rule to the gate is a later call, on live-site evidence.
+- **By hand:** the same check, against a built page:
 
   ```bash
-  pnpm tsx scripts/design-rules.mts <url…> [--rule R2] [--rule R9] [--json]
+  pnpm build && pnpm preview   # then, in another shell:
+  pnpm test:design-rules       # /contact, /privacy and a11yRoutes on :4173
+  pnpm exec reddoor-maint design-rules <url|path…> [--base <url>] [--rule R2] [--json]
   ```
 
-  Exit 0 is a pass, 1 a failure, 2 unmeasured. They are not a gate: nothing
-  runs them on its own, in CI or against the fleet.
+  Exit 0 is a pass, 1 a failure, 2 unmeasured (a page that answered 404, or
+  the browser did not launch), which is never a pass, and 64 a usage error.
 
 - **Review:** every other rule is checked by a person or an agent reading the
   page, at phone and desktop widths, with the named manual test where one is

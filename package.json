@@ -21,6 +21,7 @@
     "test:scaffold": "playwright test --grep-invert @smoke",
     "test:e2e": "playwright test",
     "test:a11y": "reddoor-maint audit --only a11y --fail-on-violations",
+    "test:design-rules": "reddoor-maint design-rules --base http://localhost:4173 /contact /privacy",
     "prismic:gen": "prismic gen types && prismic gen slice-index"
   },
   "reddoor": {
@@ -64,7 +65,7 @@
     "@lucide/svelte": "^1.17.0",
     "@prismicio/client": "^7.21.8",
     "@prismicio/svelte": "^3.0.0",
-    "@reddoorla/maintenance": "^0.97.0",
+    "@reddoorla/maintenance": "^0.122.0",
     "@tailwindcss/vite": "^4.3.0",
     "@zerodevx/svelte-img": "^2.1.2",
     "svelte-gestures": "^5.2.2"
