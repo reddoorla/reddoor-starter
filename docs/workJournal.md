@@ -793,3 +793,17 @@ Usage: $27.00, 816/321710 tokens, 72807811/957185 cache, rate limit allowed_warn
 Found in passing, already filed: the R9 run's selector path shows `/contact` nesting a `<main>` in the layout's (R8), which is #158. Fleet sites do not get the guide: `sync-configs` syncs config files, never `docs/`.
 
 Usage: $8.70, 739/71824 tokens, 22114448/447544 cache, rate limit allowed (session total at the merge seam)
+
+## 2026-12-01 — design-rules: R2 and R9 run in CI as a report-only job (#250)
+
+**Why.** The operator's answer on the written guide (#249) was "a warning": R2 (reduced motion) and R9 (heading levels) run on every PR, but never block a merge. Promoting either rule to the gate is a later call, on live-site evidence. The checks had to reach the starter from the npm package first. That took reddoor-maintenance#2319 (`reddoor-maint design-rules`), which needed six review rounds and a stop the operator answered, then the 0.122.0 release, which he merged. This PR bumps `@reddoorla/maintenance` from `^0.97.0` to `^0.122.0` and adds `.github/workflows/design-rules.yml`. That workflow builds, serves `vite preview` on :4173 and runs `pnpm test:design-rules` over `/contact`, `/privacy` and `reddoor.a11yRoutes`.
+
+**Why a red here costs nothing.** The `main` ruleset requires only `ci / ci`, and this is a separate workflow, checked on 12-01. The job's exit code mirrors the verdict, so a red is the warning itself. An unmeasured page (exit 2) is red too and never a pass. So a generated site whose `a11yRoutes` lists `/` while it is still on the placeholder Prismic repo will show this job red (UNMEASURED, a 404) until its CMS is wired. The starter's own `a11yRoutes` is `[]`.
+
+**Proven live, three heads.** As shipped (`b0fff89`): `design-rules` green, PASS on 4 of 4, and `ci / ci` green. With an infinite `transform` Web Animation added after the `<h1>` on `/contact` (`6cf4284`): `design-rules` red with `FAIL R2 /contact`, "Web Animation still running under reduce (no end)", at 1440 and 390 px; R9 and `/privacy` still PASS; `ci / ci` green. Reverted: see the PR body for the run. Locally, the published 0.122.0 on a production preview: 4 of 4 PASS, exit 0, 12.9 s.
+
+**A belief corrected on contact.** I expected the mutation to leave `ci / ci` untouched, since nothing in the gate measures motion. The first mutation head (`a8496a0`) turned `ci / ci` red anyway. `src/routes/contact/page.test.ts` renders the page in happy-dom, which has no `Element.animate`, and the unguarded `onMount` threw `TypeError: get(...)?.animate is not a function` in three contact tests. The gate was not catching a reduced-motion violation; my mutation was crashing the component under test. Guarding the call with `animate?.()` kept the violation in Chromium and the unit tests green. A mutation must break only the thing it is meant to break.
+
+**Honest accounting.** `pnpm add -D` moved `@reddoorla/maintenance` from `dependencies` to `devDependencies`. Caught in the diff and redone without `-D`, so the bump is one line. Renovate's held #223 (`^0.120.0`) is superseded by this bump.
+
+Usage: $8.15, 7516/47861 tokens, 24232386/361003 cache, rate limit allowed (session_013FT5PEB99BvUF36zE3FyjE, at 1:51pm PT; it also ran #2319's sixth round and landing)
