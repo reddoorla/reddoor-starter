@@ -26,12 +26,12 @@ number stays unused so the others keep their meaning.
   (`.github/workflows/design-rules.yml`) runs them on every PR against the
   production preview, over `/contact`, `/privacy` and every route in
   `package.json#reddoor.a11yRoutes`. It is **a warning that never goes red**
-  (the operator, 2026-12-01): a failing rule shows as a failed step inside a
-  green job, a warning annotation on the PR and the job summary. It cannot be
+  (the operator, 2026-12-01): the job stays green, and a failing rule shows
+  as a warning annotation on the PR and in the job summary. It cannot be
   red because `land-prs.mjs` stops on any failing check, required or not, and
   Renovate's automerge does too by default, so a red here would gate every
-  agent's merge. Only an infrastructure failure (install, build, a runner, a
-  timeout) turns the job itself red.
+  agent's merge. Only an infrastructure failure (install, build, a runner, the
+  job's timeout) turns the job itself red.
   Promoting a rule to the gate is a later call, on live-site evidence.
 - **By hand:** the same check, against a built page:
 

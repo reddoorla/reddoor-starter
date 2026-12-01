@@ -7,10 +7,10 @@
 # job red. That matters beyond the merge button: reddoor-maintenance's
 # `land-prs.mjs` stops on any failing check, required or not, and Renovate's
 # automerge (platformAutomerge off) reads every check by default, unless the
-# preset sets `ignoreTests`. A failure shows instead as a failed step,
-# a `::warning::` annotation on the PR (GitHub also adds an error-level "exit
-# code 1" annotation for the step; the check itself stays green), and the job
-# summary. R2 samples motion over time, and a timing check stays out of the
+# preset sets `ignoreTests`. A failure shows instead as a `::warning::`
+# annotation on the PR (GitHub also adds a failure-level "Process completed
+# with exit code N" annotation for the step; the check itself stays green),
+# and the job summary. R2 samples motion over time, and a timing check stays out of the
 # gate ("A flaky timing test leaves the gate", CLAUDE.md). What can still turn
 # the job red is the infrastructure: an install, build, checkout or setup
 # failure (`ci / ci` fails on those too), a runner failure, or the job's own
