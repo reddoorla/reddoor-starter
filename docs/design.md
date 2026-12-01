@@ -3,7 +3,7 @@
 How a Reddoor site should look and behave. Read this before any layout or UI
 work, and check the rules a change touches when you review it.
 
-The rules were mined from three years of design review and settled by the
+The rules were mined from nearly three years of design review and settled by the
 operator on 2026-09-29, 2026-10-20 and 2026-10-21
 ([reddoor-maintenance#674](https://github.com/reddoorla/reddoor-maintenance/issues/674)).
 The record, with each rule's counts, the history of its decision and the check
@@ -59,9 +59,8 @@ some pages, widths or states. Then:
   with no comp to match, they are most of what review checks.
 - **List each invention for the designer** (G4). Anything the comp does not
   draw, whether a page, a breakpoint, a state, an empty state or a component,
-  is an invention. Name each one in the PR body, with what it was derived
-  from, so a designer can accept or redraw it. An invention nobody listed
-  reads as a decision nobody made.
+  is an invention. This repo's convention is to name each one in the PR
+  body, so a designer can accept or redraw it.
 - **Design values stay out of the gate**, as `CLAUDE.md` says for every
   design: an invention's geometry tests stay untagged, in the scaffold tier,
   because the designer may redraw it.
@@ -74,12 +73,11 @@ Ranked in the record by how often they came up and how testable they are.
 line, unless it is deliberately full-bleed. "Almost aligned" is a defect.**
 Review: at each width, compare the left edges of the logo, the h1, the first
 card and the footer heading with the content edge; they agree within 1px or
-the block is full-bleed (`data-bleed`). Centred elements stay centred.
+the block is full-bleed (`data-bleed`). Centred elements are exempt.
 
 **R2. All motion honours `prefers-reduced-motion`.** Durations _and_ delays go
 to zero, JS and Web Animations transitions are included, and the page lands
-on the final, content-bearing frame. Motion that is "size, not motion" is
-allowed.
+on the final, content-bearing frame. A change of size alone is not motion.
 Script: `--rule R2`. Partly guarded here: `src/reduced-motion-reset.test.ts`.
 The shared Playwright config forces `reduce` on every test, so a test of the
 full-motion path must opt out or it passes vacuously.
@@ -107,8 +105,8 @@ the width sweep. A deliberate line clamp is fine.
 sticky bars, decorative waves, map furniture and popovers. Stacking is
 explicit, and decorative layers take no taps.
 Review: tap or click the centre and corners of every control at each width,
-at several scroll depths and with each overlay open. An overlap the comp
-draws on purpose is marked in the markup.
+at several scroll depths and with each overlay open. An overlap the
+operator has accepted is exempt.
 
 **R7. No page is wider than the phone, and a full-bleed element never leaves
 a strip or a sideways scroll.** `100vw` counts the scrollbar gutter.
@@ -152,8 +150,9 @@ to the client, not a code fix.
 
 **R14. A media box takes its shape from its media or a declared default,
 never an assumed ratio that letterboxes or collapses.** A cover-cropped frame
-is fully covered. An outlier that letterboxes on purpose (portfolio artwork
-that must not be cropped) is listed as such.
+is fully covered. A genuine outlier (portfolio artwork that must not be
+cropped) may letterbox on purpose, when the
+artwork's owner chooses that over a crop.
 
 **R15. Empty or unauthored CMS content renders nothing, and no control or
 label promises something that is not there:** no blank heading, no `href="#"`,
@@ -165,8 +164,10 @@ meant to be seen until they are replaced.
 
 **R16. Pinned and sticky elements rest below the fixed bar, not under it, and
 start and stop at designed points.** A pinned header never hides the focused
-element: `scroll-padding-top` is at least the header's height. A full-bleed
-hero that sits under a transparent bar on purpose carries the opt-in.
+element. A full-bleed hero that sits under a transparent bar on purpose
+carries the opt-in.
+Review: while an element is stuck, its top is at or below the fixed bar's
+bottom, and `scroll-padding-top` is at least the bar's height.
 
 **R17. Hover and press states fire only on real intent, never move layout or
 text weight, speak one language per button type, and have a touch
@@ -188,25 +189,26 @@ it, and nothing autoplays under reduced motion.** The pause is a named,
 focusable control, and pausing stops every part of the motion.
 
 **R21. Colour, type, breakpoint and ease come only from the design system's
-tokens and named type styles, and every token actually emits CSS.** Custom
-breakpoints are `--breakpoint-*` in rem. Photos, embeds and maps are out of
-scope.
+tokens and named type styles, and every token actually emits CSS.** Photos,
+embeds and maps are out of scope.
+Review: custom breakpoints are `--breakpoint-*` in rem.
 Partly guarded here: `src/theme-utilities.test.ts` (every class the markup
 uses emits CSS). That the page uses only the tokens is review.
 
 **R22. Running prose keeps a readable measure (about 45–85 characters a
-line), even where the structure around it runs to the grid edge.** Structure
-reaches the gutter; text keeps its measure. Captions and legal text are
+line), even where the structure around it runs to the grid edge.** The layout may run to
+the gutter while its prose stays narrower. Captions and legal text are
 exceptions.
 
 **R24. A blend layer is isolated, and nothing above it inside its stacking
 context carries transform, opacity or filter**, including during an entrance
-animation. This template's bands already set `isolate`.
+animation. In this template only the Hero band sets `isolate`; a new band
+with a blend layer sets it too.
 
 **R25. A row of cards stays level however the names wrap, because alignment
 is reserved in layout, never typed as a line break.** Compare the first line
-of each card's body copy, not the box heights, in every locale. A board left
-ragged on purpose says so.
+of each card's body copy, not the box heights, in every locale. Some boards are
+deliberately ragged.
 
 ## The ranked rules, continued (accepted 2026-10-20)
 
@@ -236,7 +238,7 @@ videos) share one treatment** (duotone, tint, overlay, shadow, edge), and an
 item added later gets it too.
 
 **N4. A page's primary action sits in the first screen at a common laptop
-size.** Review at 1440×900 and at a shorter laptop height.
+size.** Review at 1440×900 and at a common laptop height.
 
 **N43. Every carousel or self-advancing sequence can be stepped by hand in
 both directions and shows the viewer's position;** an indicator that looks
@@ -310,8 +312,8 @@ entrance treatment, and none of a kind is left static.
 
 ## Rules for the written guide
 
-Judgment-only, or about the process rather than the page. No script checks
-these, and none is planned.
+Judgment-only, or about the process rather than the page. No script gates
+these; at most one may flag candidates (M63's duplicate scan).
 
 **G1. Match the comp by measurement, not by eye. Every fix cites its source
 number.** The instruments are `scripts/figma-compare/` (stand it up at Stage
@@ -401,7 +403,7 @@ not rules.
 
 - **Building:** read this guide before layout or UI work, and the component
   inventory in `docs/COMPONENTS.md` before writing behaviour.
-- **The PR body** says which rules the change touches and whether each is met,
-  and lists every design invention (G4) and every departure from the comp
-  (G3).
+- **The PR body**, by this repo's convention (not a rule from the record),
+  says which rules the change touches and whether each is met, and lists every
+  design invention (G4) and every departure from the comp (G3).
 - **Review** checks the rules the PR touches, by the review step each names.

@@ -33,8 +33,8 @@ the commit; fix the syntax error rather than reaching for `--no-verify`.
 
 **Read [docs/design.md](docs/design.md) before any layout or UI work.** It is
 Reddoor's written design guide: every rule by its ID (R1, N19, G4…), and how
-each is checked. Two things follow in every PR that changes what a visitor
-sees:
+each is checked. This repo's convention, in every PR that changes what a
+visitor sees:
 
 - **The PR body lists every design invention**, anything the comp does not
   draw, so the designer can accept or redraw it (G4), and says which rules the
