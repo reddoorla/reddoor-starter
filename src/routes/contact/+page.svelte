@@ -1,5 +1,6 @@
 <script lang="ts">
   import { enhance } from "$app/forms";
+  import { onMount } from "svelte";
   import Field from "$lib/components/Field.svelte";
   import TurnstileWidget from "$lib/components/TurnstileWidget.svelte";
   import PrivacyNotice from "$lib/components/PrivacyNotice.svelte";
@@ -18,6 +19,17 @@
    *  a keyboard or screen-reader user is then sitting at the top of the
    *  document with no idea the request went through. */
   let confirmationEl = $state<HTMLElement | null>(null);
+
+  // TEMPORARY R2 MUTATION (#250): an infinite transform animation that
+  // ignores reduced motion. The design-rules job must go red on this; the
+  // next commit reverts it.
+  let mover = $state<HTMLElement | null>(null);
+  onMount(() => {
+    mover?.animate([{ transform: "none" }, { transform: "translateX(80px)" }], {
+      duration: 800,
+      iterations: Infinity,
+    });
+  });
   $effect(() => {
     if (form?.success) confirmationEl?.focus();
   });
@@ -38,6 +50,7 @@
 <main class="max-w-2xl mx-auto px-8 py-16 space-y-8">
   <header class="space-y-2">
     <h1 class="text-3xl font-bold">Contact us</h1>
+    <div bind:this={mover} aria-hidden="true">•</div>
     <p class="text-secondary">Send us a message and we'll get back to you.</p>
   </header>
 
