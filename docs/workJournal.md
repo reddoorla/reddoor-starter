@@ -775,3 +775,21 @@ What ended the cycle was reading markup and CSS from `svelte/compiler`'s `parse(
 Filed, not fixed: #231 (`exportsOf` export forms), #232 (guards anchored on starter files, which matters for the fleet rollout), #235 (`--screen-*` breakpoints are dead in v4, and fixing them moves `sm:` and `xl:` on every site). `reddoor-starter-blux` shares Modal, Accordion, Nav, `app.css`, `animateIn.ts` and both full-width components, and was out of scope.
 
 Usage: $27.00, 816/321710 tokens, 72807811/957185 cache, rate limit allowed_warning
+
+## 2026-12-01 — The written design guide, `docs/design.md`, with every rule by its ID (#249)
+
+**Why.** reddoor-maintenance#674 settled Reddoor's design rules over three sittings (2026-09-29, 10-20, 10-21) and said the judgment-only and process rules "go in the starter's written guide". Nobody wrote it, so on 12-01 the answer to "are our design rules in play for new sites?" was no: none of this template's docs mentioned a rule ID. The guide is that missing file. Every rule from the record's three sections keeps its ID, 73 in all counting the kept seen-once rules O1 to O5 and the flag F1, and each says how it is checked. Only R2 and R9 have scripts, in reddoor-maintenance, run by hand; everything else is review. `CLAUDE.md` and `NEW-SITE.md` point at it. The wording is shortened, never changed, and nothing from the private corpus came across: no reviewer, no evidence.
+
+**The G and O IDs were not in the record's prose.** Its "Rules for the written guide" and "Seen once" lists are unnumbered. Its count table names G1 to G11 and O1 to O5 without saying which is which. The corpus's own rule reference confirmed they run in list order, and that is what the guide uses.
+
+**R2 and R9 were proven on this repo before anyone was asked about CI.** Against a production build, `/contact` and `/privacy` (the only routes a placeholder build renders, since `/` 404s without a Prismic repo) passed both rules in 4 runs of 4, about 14 s a run. `/dev/a11y-fixtures` and `/dev/animate-in` on the dev server passed in 3 of 3, about 31 s a run: 0 flips in 28 outcomes. With no server running, both came back UNMEASURED rather than passing. An `h4` after the `h1` failed R9. An infinite `transform` animation failed R2.
+
+**A belief corrected on contact.** The first R2 mutation was an infinite `opacity` animation. R2 passed it, and I read that as a false pass in the instrument. It was my mutation: R2's code records the operator's 10-20 ruling that a fade is not motion. A mutation has to break the rule as the operator defined it, not as the rule's one-line title reads.
+
+**Review.** One Opus fidelity round against the record found one major. The guide said "this template's bands already set `isolate`" for R24, copying the record's "both starters' bands". Here only the Hero band does. It also found ten minors and nits: check-sketch mechanics stated as rule text (R16, R21), checker opt-ins restated as page requirements (R6, R14, R25), N4's "common" laptop height narrowed to "shorter", two near-verbatim record quotes, and the PR-body conventions presented as if G4 asked for them. All were folded in. A second, fresh Opus round was clean: five minors and nits, all in this file and folded in. R1's review step had dropped the shared column line, N150 carried N151's words without saying so, and R4's no-JS case runs in `@smoke`, not only nightly.
+
+**The operator's answer on CI: a warning.** R2 and R9 will run as a report-only job, never blocking a merge. That needs reddoor-maintenance to export them as a CLI command and cut a release first, so it lands in later PRs. The record is the workspace's `decisions/2026-12-01-1835-starter-design-rules-ci.md`.
+
+Found in passing, already filed: the R9 run's selector path shows `/contact` nesting a `<main>` in the layout's (R8), which is #158. Fleet sites do not get the guide: `sync-configs` syncs config files, never `docs/`.
+
+Usage: $8.70, 739/71824 tokens, 22114448/447544 cache, rate limit allowed (session total at the merge seam)

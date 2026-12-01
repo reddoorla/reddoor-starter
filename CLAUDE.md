@@ -29,6 +29,21 @@ checkout with no `node_modules` (a fresh worktree) commits unformatted, with a
 there, or `pnpm format` before pushing. A file prettier cannot parse blocks
 the commit; fix the syntax error rather than reaching for `--no-verify`.
 
+## Design rules
+
+**Read [docs/design.md](docs/design.md) before any layout or UI work.** It is
+Reddoor's written design guide: every rule by its ID (R1, N19, G4…), and how
+each is checked. This repo's convention, in every PR that changes what a
+visitor sees:
+
+- **The PR body lists every design invention**, anything the comp does not
+  draw, so the designer can accept or redraw it (G4), and says which rules the
+  change touches and whether each is met.
+- **Review checks the rules the PR touches**, by the review step each names.
+
+The two rules below ("A human's design change wins", "Design values never
+enter the gate") still hold: the guide is read and reviewed, never pinned.
+
 ## Tests build; they don't freeze
 
 Tests are how an agent builds against a comp without a human watching: a
@@ -285,6 +300,7 @@ session limit, a compaction, a crash — the journal entry is what survives it.
 | --------------------------------- | --------------------------------------------------------------------------- |
 | **Behaviour that already exists** | **[docs/COMPONENTS.md](docs/COMPONENTS.md) — read before writing any**      |
 |                                   | **interactive behaviour into a slice**                                      |
+| **Design rules, by ID**           | **[docs/design.md](docs/design.md) — read before any layout or UI work**    |
 | What this stack ships             | [docs/STARTER.md](docs/STARTER.md)                                          |
 | What's still a template default   | [docs/NEW-SITE.md](docs/NEW-SITE.md)                                        |
 | A11y conventions and the axe gate | [docs/accessibility.md](docs/accessibility.md)                              |
