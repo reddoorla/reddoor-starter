@@ -25,7 +25,7 @@
   // next commit reverts it.
   let mover = $state<HTMLElement | null>(null);
   onMount(() => {
-    mover?.animate([{ transform: "none" }, { transform: "translateX(80px)" }], {
+    mover?.animate?.([{ transform: "none" }, { transform: "translateX(80px)" }], {
       duration: 800,
       iterations: Infinity,
     });
