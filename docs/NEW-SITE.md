@@ -26,6 +26,9 @@ grep -rn "your-prismic-repo-name\|reddoor-wireframer\|<Site name>\|<Client>" \
 
 ## Design
 
+Before building any slice, read [design.md](design.md): the design rules every
+Reddoor site is reviewed against, and what to do when the comp draws nothing.
+
 | File                          | Change                                                                                                                                                                                                                                                           |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/app.css` → `@theme`      | Brand palette and `--font-heading` / `--font-body`. The shipped values are a deliberately mismatched placeholder set, so a token you forgot to set is visible rather than silent. **`--color-secondary` is a TEXT token** — see "Fill-only brand colours" below. |
