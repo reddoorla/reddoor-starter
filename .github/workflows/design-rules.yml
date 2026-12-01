@@ -1,16 +1,22 @@
 # The encoded design-review rules R2 (reduced motion) and R9 (heading levels),
 # on the production preview (docs/design.md, "How each rule is checked").
 #
-# REPORT-ONLY. This workflow is not a required check and is not part of
-# `ci / ci`, so a red here never blocks a merge (the operator, 2026-12-01: a
-# warning, not a gate; promoting a rule to the gate is a later call, on
-# live-site evidence). R2 samples motion over time, and a timing check stays
-# out of the gate ("A flaky timing test leaves the gate", CLAUDE.md).
+# A WARNING, NEVER RED (the operator, 2026-12-01: a warning, not a gate;
+# promoting a rule to the gate is a later call, on live-site evidence). The
+# check step runs with `continue-on-error`, so a failing rule never turns this
+# job red. That matters beyond the merge button: reddoor-maintenance's
+# `land-prs.mjs` stops on any failing check, required or not, and Renovate's
+# automerge reads every check too. A failure shows instead as a failed step,
+# a `::warning::` annotation on the PR, and the job summary. R2 samples motion
+# over time, and a timing check stays out of the gate ("A flaky timing test
+# leaves the gate", CLAUDE.md). Only an install or build failure turns the job
+# red, and `ci / ci` fails on those too.
 #
 # It checks /contact and /privacy, the two routes a placeholder build renders,
-# plus every route in package.json#reddoor.a11yRoutes. Exit 1 is a page that
-# failed a rule; exit 2 is a page that could not be measured (a 404, the
-# browser not launching), never a pass. The findings are in the job summary.
+# plus every route in package.json#reddoor.a11yRoutes. The command exits 1 when
+# a page failed a rule, 2 when a page could not be measured (a 404, the browser
+# not launching), never a pass, and 64 on a usage error (e.g. an a11yRoutes
+# entry that is not a path). Each of those is a warning here.
 name: design-rules
 
 on:
@@ -43,6 +49,8 @@ jobs:
       - run: pnpm build
 
       - name: Serve the preview
+        id: preview
+        continue-on-error: true
         run: |
           nohup pnpm exec vite preview --port 4173 --strictPort > preview.log 2>&1 &
           for _ in $(seq 1 60); do
@@ -53,16 +61,37 @@ jobs:
           exit 1
 
       - name: R2 and R9 on the preview
+        id: rules
+        continue-on-error: true
         run: |
           set -o pipefail
-          pnpm test:design-rules | tee design-rules.txt
-        # The summary is written even when a rule fails, so the findings are
-        # one click from the PR.
-      - if: always()
+          pnpm test:design-rules 2>&1 | tee design-rules.txt
+
+      # Written whatever happened above, so the findings are one click from the
+      # PR, and a failure is an annotation on it rather than a red check.
+      - name: Report
+        if: always()
+        env:
+          PREVIEW: ${{ steps.preview.outcome }}
+          RULES: ${{ steps.rules.outcome }}
         run: |
           {
-            echo "### Design rules R2 and R9 (report-only, never blocks a merge)"
+            echo "### Design rules R2 and R9: a warning, never blocks a merge"
+            if [ "$PREVIEW" != "success" ]; then
+              echo "The preview did not come up, so nothing was measured. Its log:"
+              echo '```'
+              cat preview.log 2>/dev/null || echo "(no preview log)"
+              echo '```'
+            fi
+            echo "Result: **$RULES**"
             echo '```'
             cat design-rules.txt 2>/dev/null || echo "(no output)"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RULES" != "success" ]; then
+            lines=$(grep -E '^(FAIL|UNMEASURED)' design-rules.txt 2>/dev/null | head -10)
+            [ -n "$lines" ] || lines="design-rules did not pass (outcome: $RULES); see the job summary"
+            while IFS= read -r line; do
+              echo "::warning title=design-rules (report-only)::$line"
+            done <<< "$lines"
+          fi

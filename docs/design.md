@@ -25,9 +25,11 @@ number stays unused so the others keep their meaning.
   shipped as `reddoor-maint design-rules`. The `design-rules` workflow
   (`.github/workflows/design-rules.yml`) runs them on every PR against the
   production preview, over `/contact`, `/privacy` and every route in
-  `package.json#reddoor.a11yRoutes`, and writes the findings to the job
-  summary. It is **not a required check and not part of `ci / ci`**, so a red
-  there never blocks a merge: it is a warning (the operator, 2026-12-01).
+  `package.json#reddoor.a11yRoutes`. It is **a warning that never goes red**
+  (the operator, 2026-12-01): a failing rule shows as a failed step inside a
+  green job, a warning annotation on the PR and the job summary. It cannot be
+  red because `land-prs.mjs` and Renovate's automerge stop on any failing
+  check, required or not, so a red here would gate every agent's merge.
   Promoting a rule to the gate is a later call, on live-site evidence.
 - **By hand:** the same check, against a built page:
 
@@ -38,7 +40,7 @@ number stays unused so the others keep their meaning.
   ```
 
   Exit 0 is a pass, 1 a failure, 2 unmeasured (a page that answered 404, or
-  the browser did not launch), which is never a pass.
+  the browser did not launch), which is never a pass, and 64 a usage error.
 
 - **Review:** every other rule is checked by a person or an agent reading the
   page, at phone and desktop widths, with the named manual test where one is
