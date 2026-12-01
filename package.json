@@ -21,6 +21,7 @@
     "test:scaffold": "playwright test --grep-invert @smoke",
     "test:e2e": "playwright test",
     "test:a11y": "reddoor-maint audit --only a11y --fail-on-violations",
+    "test:design-rules": "reddoor-maint design-rules --base http://localhost:4173 /contact /privacy",
     "prismic:gen": "prismic gen types && prismic gen slice-index"
   },
   "reddoor": {

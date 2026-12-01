@@ -1,0 +1,68 @@
+# The encoded design-review rules R2 (reduced motion) and R9 (heading levels),
+# on the production preview (docs/design.md, "How each rule is checked").
+#
+# REPORT-ONLY. This workflow is not a required check and is not part of
+# `ci / ci`, so a red here never blocks a merge (the operator, 2026-12-01: a
+# warning, not a gate; promoting a rule to the gate is a later call, on
+# live-site evidence). R2 samples motion over time, and a timing check stays
+# out of the gate ("A flaky timing test leaves the gate", CLAUDE.md).
+#
+# It checks /contact and /privacy, the two routes a placeholder build renders,
+# plus every route in package.json#reddoor.a11yRoutes. Exit 1 is a page that
+# failed a rule; exit 2 is a page that could not be measured (a 404, the
+# browser not launching), never a pass. The findings are in the job summary.
+name: design-rules
+
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+
+permissions:
+  contents: read
+
+jobs:
+  design-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: sudo rm -f /etc/apt/sources.list.d/google-chrome.list
+      - run: pnpm exec playwright install --with-deps chromium
+
+      - run: pnpm build
+
+      - name: Serve the preview
+        run: |
+          nohup pnpm exec vite preview --port 4173 --strictPort > preview.log 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -fsS -o /dev/null http://localhost:4173/contact && exit 0
+            sleep 1
+          done
+          cat preview.log
+          exit 1
+
+      - name: R2 and R9 on the preview
+        run: |
+          set -o pipefail
+          pnpm test:design-rules | tee design-rules.txt
+        # The summary is written even when a rule fails, so the findings are
+        # one click from the PR.
+      - if: always()
+        run: |
+          {
+            echo "### Design rules R2 and R9 (report-only, never blocks a merge)"
+            echo '```'
+            cat design-rules.txt 2>/dev/null || echo "(no output)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
