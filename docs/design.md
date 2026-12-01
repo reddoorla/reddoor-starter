@@ -34,7 +34,8 @@ number stays unused so the others keep their meaning.
 
 - **Review:** every other rule is checked by a person or an agent reading the
   page, at phone and desktop widths, with the named manual test where one is
-  given. Many have a script sketched in the maintenance file; none is built.
+  given. Many have a script sketched in the maintenance file; none is built as a
+  design-rule check.
 - **Partly guarded here:** where this repo already has a test that covers part
   of a rule, the rule names it. Those tests guard the template's own
   components, not the page you build on top of them, so they never replace
@@ -72,8 +73,8 @@ Ranked in the record by how often they came up and how testable they are.
 **R1. Every block aligns to the content edge, or the site's shared column
 line, unless it is deliberately full-bleed. "Almost aligned" is a defect.**
 Review: at each width, compare the left edges of the logo, the h1, the first
-card and the footer heading with the content edge; they agree within 1px or
-the block is full-bleed (`data-bleed`). Centred elements are exempt.
+card and the footer heading with the content edge; they agree within 1px,
+sit on the shared column line, or the block is full-bleed (`data-bleed`). Centred elements are exempt.
 
 **R2. All motion honours `prefers-reduced-motion`.** Durations _and_ delays go
 to zero, JS and Web Animations transitions are included, and the page lands
@@ -151,8 +152,7 @@ to the client, not a code fix.
 **R14. A media box takes its shape from its media or a declared default,
 never an assumed ratio that letterboxes or collapses.** A cover-cropped frame
 is fully covered. A genuine outlier (portfolio artwork that must not be
-cropped) may letterbox on purpose, when the
-artwork's owner chooses that over a crop.
+cropped) may letterbox on purpose, when the artwork's owner chooses that over a crop.
 
 **R15. Empty or unauthored CMS content renders nothing, and no control or
 label promises something that is not there:** no blank heading, no `href="#"`,
@@ -268,8 +268,8 @@ state:** left matches right, and the bottom inset is never tighter than the
 top.
 
 **N150. On first load the header shows the full logo lockup at every
-breakpoint; it condenses to the mark only after scrolling.** Words inside a
-rendered logo stay legible.
+breakpoint; it condenses to the mark only after scrolling.** It also covers N151, as the
+record says: words inside a rendered logo stay legible.
 
 **N54. A CMS-fed listing renders exactly the entries authored for its route,
 in order,** on a fresh load and after client-side navigation.
@@ -364,7 +364,7 @@ script. A control that cannot work without JavaScript is hidden or inert until
 it can.
 Manual test: load the page with JavaScript off, and again with script on but
 the app bundle blocked. Partly guarded here: `src/reveal-hidden-state.test.ts`
-and `tests/interaction/reveal-no-js.spec.ts` (nightly), for the template's
+and `tests/interaction/reveal-no-js.spec.ts` (its no-script case is `@smoke`), for the template's
 own reveal.
 
 **R12. Keyboard focus is always visible.** The ring contrasts at least 3:1
