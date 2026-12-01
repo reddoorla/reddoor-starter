@@ -6,11 +6,16 @@
 # check step runs with `continue-on-error`, so a failing rule never turns this
 # job red. That matters beyond the merge button: reddoor-maintenance's
 # `land-prs.mjs` stops on any failing check, required or not, and Renovate's
-# automerge reads every check too. A failure shows instead as a failed step,
-# a `::warning::` annotation on the PR, and the job summary. R2 samples motion
-# over time, and a timing check stays out of the gate ("A flaky timing test
-# leaves the gate", CLAUDE.md). Only an install or build failure turns the job
-# red, and `ci / ci` fails on those too.
+# automerge (platformAutomerge off) reads every check by default, unless the
+# preset sets `ignoreTests`. A failure shows instead as a failed step,
+# a `::warning::` annotation on the PR (GitHub also adds an error-level "exit
+# code 1" annotation for the step; the check itself stays green), and the job
+# summary. R2 samples motion over time, and a timing check stays out of the
+# gate ("A flaky timing test leaves the gate", CLAUDE.md). What can still turn
+# the job red is the infrastructure: an install, build, checkout or setup
+# failure (`ci / ci` fails on those too), a runner failure, or the job's own
+# timeout. The check step has a shorter timeout of its own, so a hang there is
+# a warning too.
 #
 # It checks /contact and /privacy, the two routes a placeholder build renders,
 # plus every route in package.json#reddoor.a11yRoutes. The command exits 1 when
@@ -63,6 +68,7 @@ jobs:
       - name: R2 and R9 on the preview
         id: rules
         continue-on-error: true
+        timeout-minutes: 10
         run: |
           set -o pipefail
           pnpm test:design-rules 2>&1 | tee design-rules.txt
