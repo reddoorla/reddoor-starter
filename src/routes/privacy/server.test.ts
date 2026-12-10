@@ -42,11 +42,11 @@ describe("the privacy page's load", () => {
     expect(run().privacy.services.turnstile).toBe(true);
   });
 
-  it("carries the build-time switches and stays DRAFT", () => {
+  it("carries the build-time switches and renders the final policy, indexable", () => {
     const out = run();
     expect(out.title).toBe("Privacy Policy");
     expect(out.privacy.services.forms).toBe(true);
-    expect(out.privacy.draft).toBe(true);
-    expect((out as unknown as { noindex: boolean }).noindex).toBe(true);
+    expect(out.privacy.draft).toBe(false);
+    expect((out as unknown as { noindex: boolean }).noindex).toBe(false);
   });
 });
