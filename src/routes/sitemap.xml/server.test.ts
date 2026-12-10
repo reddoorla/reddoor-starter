@@ -35,8 +35,8 @@ describe("GET /sitemap.xml", () => {
   // from the template's own chrome and returns 200, and it is `prerender =
   // false` (a form action cannot live on a prerendered route), so no
   // build-output census would have caught its absence either.
-  it("keeps the privacy page out while its policy is a DRAFT", async () => {
-    expect(await body()).not.toContain("/privacy");
+  it("lists the privacy page now that its policy is final", async () => {
+    expect(await body()).toContain("<loc>https://example.com/privacy</loc>");
   });
 
   it("lists the filesystem-only /contact route", async () => {
@@ -94,6 +94,7 @@ describe("GET /sitemap.xml on a netlify.app host", () => {
       "https://www.example.com/",
       "https://www.example.com/about",
       "https://www.example.com/contact",
+      "https://www.example.com/privacy",
     ]);
   });
 });

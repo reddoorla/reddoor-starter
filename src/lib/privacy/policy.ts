@@ -1,4 +1,6 @@
-export const PRIVACY_POLICY_DRAFT = true;
+// The privacy policy's switches: final since the lawyer's 12-10 review (decision 2026-12-10-1959, answer 2(a)), so no DRAFT banner and no noindex.
+// A site fills src/lib/site-config.json privacy before its first promotion to main; once its content-check workflow carries the privacy gate (reddoor-maintenance#2367), a pull request into main fails while they are empty.
+export const PRIVACY_POLICY_DRAFT = false;
 
 export const PRIVACY_PATH = "/privacy";
 
