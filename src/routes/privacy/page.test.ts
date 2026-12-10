@@ -141,6 +141,23 @@ describe("the privacy page", () => {
   it("says personal information is not sold", () => {
     expect(text(page().container)).toMatch(/do not sell/);
   });
+
+  it("carries the lawyer's three wording edits (12-10 review)", () => {
+    const t = text(page({ ga4: true }).container);
+    expect(t).toContain(
+      "This policy generally explains what information the site collects, why, who else receives it, and some of the choices you have.",
+    );
+    expect(t).toContain(
+      "We do not sell your personal information, nor do we knowingly provide it to anyone other than as described herein.",
+    );
+    expect(t).toContain(
+      "over time and across different websites. We do not control these service providers but the following is what we understand about their policies and practices.",
+    );
+  });
+
+  it("says it does not control the service providers only where some of them track across sites", () => {
+    expect(text(page().container)).not.toContain("We do not control these service providers");
+  });
 });
 
 describe("the form paragraph's IP sentence", () => {
