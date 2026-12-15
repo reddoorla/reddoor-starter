@@ -824,3 +824,5 @@ Review round 1 (same day) was dirty: one major and four minors, all fixed. The m
 - The binary is copied into the cache under a private name and renamed in place.
 - A missing sha256 tool now reads as "not scanned", not as a checksum mismatch.
 - The package.json hook skips the scan on a branch that predates the script, instead of failing to find it.
+
+Review round 2 was dirty, and its major came from my round-1 fix. Dropping a broken cached binary ran on every non-leak exit, so a bad `.gitleaks.toml` (exit 1) deleted a good 22 MB binary, and every later commit downloaded it again. The binary is now dropped only when `gitleaks version` no longer runs; a test with a broken config pins that, and it fails when the check is removed. Also fixed: `mkdir` of the cache had sat outside the not-scanned chain; one test's "leaks found" assertion could never fail; the report printed a trailing blank line; and the docs had it backwards that a fingerprint "moves with the line": it stops matching. A file name containing a newline can still forge the hook's message text, but not its outcome, and only for the person committing.
