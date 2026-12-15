@@ -117,7 +117,7 @@ describe("pre-commit gitleaks hook", { timeout: 120_000 }, () => {
     expect(run.status).toBe(0);
     expect(`${run.stdout}${run.stderr}`).toContain("were not scanned");
     const cache = join(
-      process.env.XDG_CACHE_HOME ?? join(process.env.HOME ?? "/tmp", ".cache"),
+      process.env.XDG_CACHE_HOME || join(process.env.HOME ?? "/tmp", ".cache"),
       "reddoor-gitleaks",
       "8.30.1",
       "gitleaks",
