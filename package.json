@@ -71,7 +71,7 @@
     "svelte-gestures": "^5.2.2"
   },
   "simple-git-hooks": {
-    "pre-commit": "sh scripts/hooks/gitleaks-staged.sh && if [ -x node_modules/.bin/lint-staged ]; then node_modules/.bin/lint-staged; else echo \"pre-commit: node_modules is not installed in this checkout, so prettier did not run\"; fi"
+    "pre-commit": "if [ -f scripts/hooks/gitleaks-staged.sh ]; then sh scripts/hooks/gitleaks-staged.sh || exit 1; fi; if [ -x node_modules/.bin/lint-staged ]; then node_modules/.bin/lint-staged; else echo \"pre-commit: node_modules is not installed in this checkout, so prettier did not run\"; fi"
   },
   "lint-staged": {
     "*": "prettier --write --ignore-unknown"

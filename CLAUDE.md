@@ -34,7 +34,8 @@ The same hook first scans the staged changes for secrets with gitleaks
 pinned gitleaks release into `~/.cache/reddoor-gitleaks` on first use and
 checks its sha256. A possible secret blocks the commit, with the value
 withheld. Move it to an environment variable; never `--no-verify` past it. If
-it is public by design, add its `Fingerprint` line to `.gitleaksignore`.
+it is public by design, add its fingerprint (`file:rule:line`, so it moves with the line) to
+`.gitleaksignore`.
 Offline, or on an unknown platform, the hook says it did not scan and lets the
 commit through. CI runs the same scan. `.gitleaks.toml` is a copy of the
 fleet allowlist in reddoorla/.github's `ci.yml`, so keep the two in step.

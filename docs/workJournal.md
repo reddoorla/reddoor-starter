@@ -817,3 +817,10 @@ The 12-10 exterior review found keys in six org repos' history, and the starters
 gitleaks is a Go binary with no npm package, so the hook downloads a pinned release (8.30.1) into `~/.cache/reddoor-gitleaks` on first use, checked by sha256 for each of the four platforms. A failed download or an unknown platform lets the commit through, with a line saying the scan did not run. That matches the existing "node_modules is not installed" behaviour: blocking every commit while offline would teach `--no-verify`, which would defeat the hook. A sha256 mismatch does block the commit. `.gitleaks.toml` is a copy of the fleet allowlist in the shared CI. Each entry names the rules it relaxes, so an AWS key in an allowlisted page capture is still blocked (a test pins this).
 
 Proved on a real commit in this checkout: a generated AWS-shaped key in `src/lib/planted.ts` was refused (exit 1, the value absent from the output). The five tests went red under two mutations: with the allowlist stripped, the known-public capture case failed; with the scan replaced by a no-op, the three blocking cases failed.
+
+Review round 1 (same day) was dirty: one major and four minors, all fixed. The major was `--verbose`. It prints the matched line with only the secret masked, so a reviewer reported a neighbouring password shown in clear. I could not reproduce that leak with 8.30.1 on that input, but nothing needed `--verbose`, so the hook now prints only rule, file, line and fingerprint, from a gitleaks template report. A test asserts that every output line is the hook's own, and it fails when `--verbose` is put back. The minors:
+
+- Only gitleaks' leak exit (`--exit-code 3`) blocks a commit. Any other failure drops the cached binary and says the files were not scanned, so a truncated download no longer blocks every commit.
+- The binary is copied into the cache under a private name and renamed in place.
+- A missing sha256 tool now reads as "not scanned", not as a checksum mismatch.
+- The package.json hook skips the scan on a branch that predates the script, instead of failing to find it.
