@@ -836,3 +836,15 @@ It was red before the fix (1 of 7 failed), and disabling the new branch on the f
 Belief corrected on contact: the brief expected Blux to get the same fix by cherry-pick. Blux has no `page-load.ts`. Its loaders end in a bare `catch { error(404) }`, so it already answers 404 here, while also hiding an outage behind that 404, which is the opposite trade-off. That was left alone as out of scope.
 
 The fleet census, run against each site's Content API with the same query `getByUID` sends, was proven first on the Pointe, where it reproduced the exact error. It found one live site with the unfixed loader and no published page: media-studios. That repo had a P1-145 session working an open PR (#5), so the fix was handed to that session instead of opening a second PR beside it. Four more repos have no `page` documents but no 500 either. alamo-anatomy and hedloc catch the miss themselves. the-burbank-portfolio and the-pinnacle already carry the fix.
+
+## 2026-12-16 — A uid with a backslash or control character answers 404, not 500 (#262)
+
+`@prismicio/client` 7.23.1 escapes `"` but not `\` when it builds a filter (`dist/filter.js` `formatValue`). So `/foo%5C`, which SvelteKit decodes to the uid `foo\`, leaves the query's string literal open, Prismic answers `ParsingError: ']' expected but '[' found`, and `loadPage` rethrew that as a 500. #261 made one exact parse error a 404; this is a different one, and it was there before #261 too. The fix is the guard from reddoorla/reddoor-starter-blux#75 (`4d8e5c3`): a uid holding a backslash or any `\p{Cc}` control character is a 404 before the query. Review round 1 on that Blux PR found the hole; this ports it.
+
+The test runs seven uids (`foo\`, `\"`, newline, tab, CR, U+0000, U+007F) through a client that would have resolved a page, and asserts each is a 404 and the client was never called. With the guard removed it went red (1 of 8 failed).
+
+Measured live on roalson-interests, whose loader rethrows parse errors, so a 404 there is a clean miss: tab, CR and backslash give 500; U+2028 and U+2029 give 404. So the `Cc` class is the whole set, and line separators need no guard. The guard also turns C1 controls into a 404 without a query, which they were already, as misses.
+
+Review round 1 (Opus) was minors only: tab and CR added to the test (above), and this entry. It also noted that `/api/preview` passes `documentId` into the same unescaped filter. On roalson that route already answers 500 for a bogus token with any `documentId`, so a backslash adds no new failure, and it is not a visitor path. Left as is.
+
+The fleet census, and whether to sweep, are in the workspace journal for P1-145.

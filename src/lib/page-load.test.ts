@@ -62,6 +62,18 @@ describe("loadPage", () => {
     await expect(loadPage(client, "about")).rejects.toBe(bad);
   });
 
+  it("answers 404 for a backslash or control character without querying", async () => {
+    let queried = 0;
+    const client = clientThat(async () => {
+      queried++;
+      return doc;
+    });
+    for (const uid of ["foo\\", '\\"', "a\nb", "a\tb", "a\rb", "a\u0000b", "a\u007fb"]) {
+      await expect(loadPage(client, uid)).rejects.toMatchObject({ status: 404 });
+    }
+    expect(queried).toBe(0);
+  });
+
   it("rethrows a wrong repository name instead of calling it a 404", async () => {
     const wrongRepo = new RepositoryNotFoundError("Repository not found", "https://x", undefined);
     const client = clientThat(async () => {
