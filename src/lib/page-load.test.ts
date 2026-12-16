@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/svelte";
-import { NotFoundError, RepositoryNotFoundError } from "@prismicio/client";
+import { NotFoundError, ParsingError, RepositoryNotFoundError } from "@prismicio/client";
 
 import CtaBanner from "$lib/slices/CtaBanner/index.svelte";
 
@@ -39,6 +39,27 @@ describe("loadPage", () => {
       throw boom;
     });
     await expect(loadPage(client, "about")).rejects.toBe(boom);
+  });
+
+  // The message is the one the real client threw against the-pointe-burbank on
+  // 2026-12-15, when the repository had a `page` model but no published page.
+  it("turns 'no page was ever published' into a 404", async () => {
+    const client = clientThat(async () => {
+      throw new ParsingError(
+        "[function at(..)] unexpected field 'my.page.uid' on line:1 col:6 in query '[[at(my.page.uid, \"contact\")]]'",
+        "https://x",
+        undefined,
+      );
+    });
+    await expect(loadPage(client, "contact")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("rethrows any other parsing error so a malformed query stays loud", async () => {
+    const bad = new ParsingError("unexpected field 'my.page.titel'", "https://x", undefined);
+    const client = clientThat(async () => {
+      throw bad;
+    });
+    await expect(loadPage(client, "about")).rejects.toBe(bad);
   });
 
   it("rethrows a wrong repository name instead of calling it a 404", async () => {
