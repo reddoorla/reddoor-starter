@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import { NotFoundError, RepositoryNotFoundError } from "@prismicio/client";
+import { NotFoundError, ParsingError, RepositoryNotFoundError } from "@prismicio/client";
 
 import type { PageDocument } from "../../prismicio-types";
 import { withDocumentLinks } from "$lib/cms-href";
@@ -21,6 +21,15 @@ export type PageClient = {
  *  5xx at runtime and fails a prerender loudly instead of baking a false
  *  "Page not found" into the build.
  *
+ *  One more miss: a repository that has never published a `page` document.
+ *  Prismic's Content API only knows a type's fields once a document of that
+ *  type is published, so until then `getByUID("page", …)` fails with a
+ *  ParsingError "unexpected field 'my.page.uid'", even though the model has
+ *  a uid. (It says the same when the type was never pushed at all.) No
+ *  document can match, so that is a 404 too. The match is on that
+ *  exact field, so any other malformed query stays loud. (Found on
+ *  reddoorla/the-pointe-burbank, which has no `page` documents, 2026-12-15.)
+ *
  *  (The route loaders answer 404 themselves on the placeholder repo before
  *  calling this, so an unconfigured clone still builds.) */
 export async function loadPage(client: PageClient, uid: string) {
@@ -31,6 +40,9 @@ export async function loadPage(client: PageClient, uid: string) {
     // RepositoryNotFoundError extends NotFoundError but means "wrong repository
     // name", not "no such page" — that must stay loud.
     if (err instanceof NotFoundError && !(err instanceof RepositoryNotFoundError)) {
+      error(404, "Page not found");
+    }
+    if (err instanceof ParsingError && err.message.includes("unexpected field 'my.page.uid'")) {
       error(404, "Page not found");
     }
     throw err;
