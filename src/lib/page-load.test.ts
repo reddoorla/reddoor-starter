@@ -68,7 +68,7 @@ describe("loadPage", () => {
       queried++;
       return doc;
     });
-    for (const uid of ["foo\\", '\\"', "a\nb", "a\u0000b", "a\u007fb"]) {
+    for (const uid of ["foo\\", '\\"', "a\nb", "a\tb", "a\rb", "a\u0000b", "a\u007fb"]) {
       await expect(loadPage(client, uid)).rejects.toMatchObject({ status: 404 });
     }
     expect(queried).toBe(0);
