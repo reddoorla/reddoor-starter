@@ -60,9 +60,10 @@
       <p>
         When you send us a form, we collect what you enter, such as your name, email address, phone
         number and message, and the address of the page you sent it from, including any campaign
-        tags in that link. The IP address the form was sent from goes to Reddoor with your message{#if s.turnstile}
-          and is used to confirm the form came from a real browser{/if}. It is not saved with your
-        message, except in a backup copy kept if our system cannot file the message normally.
+        tags in that link. The IP address the form was sent from goes to Reddoor with your {#if s.turnstile}message
+          and is used to confirm the form came from a real browser{:else}message{/if}. It is not
+        saved with your message, except in a backup copy kept if our system cannot file the message
+        normally.
       </p>
     {/if}
     <p>

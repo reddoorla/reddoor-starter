@@ -169,6 +169,16 @@ describe("the form paragraph's IP sentence", () => {
     );
   });
 
+  it("keeps a space between the message and the Turnstile clause, and none before the full stop without it", () => {
+    expect(text(page({ forms: true, turnstile: true }).container)).toContain(
+      "goes to Reddoor with your message and is used to confirm the form came from a real browser. It is not saved",
+    );
+    cleanup();
+    expect(text(page({ forms: true }).container)).toContain(
+      "goes to Reddoor with your message. It is not saved",
+    );
+  });
+
   it("discloses the cross-site spam comparison with the forms recipient", () => {
     expect(text(page({ forms: true }).getByTestId("service-forms"))).toMatch(
       /compares your email address and message with messages sent through those websites/,

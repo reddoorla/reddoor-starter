@@ -848,3 +848,13 @@ Measured live on roalson-interests, whose loader rethrows parse errors, so a 404
 Review round 1 (Opus) was minors only: tab and CR added to the test (above), and this entry. It also noted that `/api/preview` passes `documentId` into the same unescaped filter. On roalson that route already answers 500 for a bogus token with any `documentId`, so a backslash adds no new failure, and it is not a visitor path. Left as is.
 
 The fleet census, and whether to sweep, are in the workspace journal for P1-145.
+
+## 2026-12-19 — The privacy page's Turnstile clause keeps its space: "your message and is used", not "messageand"
+
+With forms and Turnstile both on, the IP sentence rendered "goes to Reddoor with your messageand is used to confirm the form came from a real browser". The source put a line break between `{#if s.turnstile}` and "and", and Svelte 5 trims whitespace at the edges of a block, so the break vanished. Found by the Sonder privacy worker, and confirmed live on 12-17 on datadynamiq.com, 1836dig.com and mantislandscaping.com.
+
+The fix moves "message" inside both branches: `{#if s.turnstile}message and is used …{:else}message{/if}`, so the space sits inside a text node instead of at a block edge. Rendered text is unchanged apart from the space; the lawyer's wording is untouched. Three other ways to spell the space were tried and dropped: `{" "}` works but `svelte/no-useless-mustaches` rejects it; `&#32;` and a `<span>` whose text starts with a space are both trimmed exactly like the line break, so their test stayed red.
+
+The new test asserts the full phrase both ways: "with your message and is used … real browser. It is not saved" with Turnstile on, and "with your message. It is not saved" with it off, so a fix that left a space before the full stop would also fail. It was red on the old page (1 of 15).
+
+To look for any other join of this kind, a throwaway audit (not committed) rendered the page for all 512 combinations of the nine services, with the draft flag both ways (1024 renders), and flagged every rendered word that does not appear in the page's own source text, and any space before `.,;:)`. On the old page it flagged exactly `messageand`; on the fixed page, nothing.
