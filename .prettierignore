@@ -18,3 +18,6 @@ scratchpad/
 # Prettier realigns markdown tables, which rewrites every row and leaves the
 # freshness check failing forever against a file nobody edited.
 docs/COMPONENTS.md
+
+# A self-contained workspace on the build branch, formatted by its own config.
+reddoor-cms/
