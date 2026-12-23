@@ -1,0 +1,41 @@
+{
+  "refs": [{ "id": "master", "ref": "asVQ1xIAACsAgk__", "label": "Master", "isMasterRef": true }],
+  "bookmarks": {},
+  "experiments": { "draft": [], "running": [] },
+  "types": { "home": "Home", "page": "Page" },
+  "languages": [{ "id": "en-us", "name": "English - United States", "is_master": true }],
+  "forms": {
+    "everything": {
+      "method": "GET",
+      "enctype": "application/x-www-form-urlencoded",
+      "action": "https://caltex-landing.cdn.prismic.io/api/v2/documents/search",
+      "fields": {
+        "ref": { "type": "String", "multiple": false },
+        "q": { "type": "String", "multiple": true },
+        "lang": { "type": "String", "multiple": false },
+        "page": { "type": "Integer", "multiple": false, "default": "1" },
+        "pageSize": { "type": "Integer", "multiple": false, "default": "20" },
+        "after": { "type": "String", "multiple": false },
+        "fetch": { "type": "String", "multiple": false },
+        "fetchLinks": { "type": "String", "multiple": false },
+        "graphQuery": { "multiple": false, "type": "String" },
+        "orderings": { "type": "String", "multiple": false },
+        "referer": { "type": "String", "multiple": false },
+        "routes": { "type": "String", "multiple": false },
+        "access_token": { "type": "String", "multiple": false },
+        "integrationFieldsRef": { "type": "String", "multiple": false }
+      }
+    },
+    "tags": {
+      "method": "GET",
+      "enctype": "application/x-www-form-urlencoded",
+      "action": "https://caltex-landing.cdn.prismic.io/api/tags",
+      "fields": { "access_token": { "type": "String", "multiple": false } }
+    }
+  },
+  "oauth_initiate": "https://caltex-landing.prismic.io/auth",
+  "oauth_token": "https://caltex-landing.prismic.io/auth/token",
+  "tags": [],
+  "license": "All Rights Reserved",
+  "version": "482083b"
+}
