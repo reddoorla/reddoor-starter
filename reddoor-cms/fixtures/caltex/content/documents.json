@@ -1,0 +1,1000 @@
+[
+  {
+    "id": "asQvPxIAACgAgEqM",
+    "uid": "contact",
+    "url": null,
+    "type": "page",
+    "href": "https://caltex-landing.cdn.prismic.io/api/v2/documents/search?ref=asVQ1xIAACsAgk__&q=%5B%5B%3Ad+%3D+at%28document.id%2C+%22asQvPxIAACgAgEqM%22%29+%5D%5D",
+    "tags": [],
+    "first_publication_date": "2026-10-05T23:16:01+0000",
+    "last_publication_date": "2026-10-05T23:16:01+0000",
+    "slugs": ["contact-us"],
+    "linked_documents": [],
+    "lang": "en-us",
+    "alternate_languages": [],
+    "data": {
+      "title": [
+        {
+          "type": "heading1",
+          "text": "Contact Us",
+          "spans": [],
+          "direction": "ltr"
+        }
+      ],
+      "slices": [
+        {
+          "variation": "contactDetails",
+          "version": "initial",
+          "items": [],
+          "primary": {
+            "image": {
+              "dimensions": {
+                "width": 2752,
+                "height": 2756
+              },
+              "alt": null,
+              "copyright": null,
+              "url": "https://images.prismic.io/caltex-landing/Z6vBlpbqstJ9-gJu_carried_aed.jpg?auto=format,compress",
+              "id": "Z6vBlpbqstJ9-gJu",
+              "edit": {
+                "x": 0,
+                "y": 0,
+                "zoom": 1,
+                "background": "transparent"
+              }
+            },
+            "heading": "Currently Serving the Texas Hill Country and San Antonio Area.",
+            "body": [
+              {
+                "type": "paragraph",
+                "text": "Need service outside of this areas? Call us and we will refer you to a great AED provider.",
+                "spans": [],
+                "direction": "ltr"
+              }
+            ]
+          },
+          "id": "image_and_text$e31171bd-f21f-4c5e-bd53-4e7424ce5a24",
+          "slice_type": "image_and_text",
+          "slice_label": null
+        }
+      ],
+      "meta_title": null,
+      "meta_description": null,
+      "meta_image": {}
+    }
+  },
+  {
+    "id": "Z38tQRIAACcALhJe",
+    "uid": null,
+    "url": null,
+    "type": "home",
+    "href": "https://caltex-landing.cdn.prismic.io/api/v2/documents/search?ref=asVQ1xIAACsAgk__&q=%5B%5B%3Ad+%3D+at%28document.id%2C+%22Z38tQRIAACcALhJe%22%29+%5D%5D",
+    "tags": [],
+    "first_publication_date": "2025-01-09T01:58:59+0000",
+    "last_publication_date": "2026-10-06T19:49:42+0000",
+    "slugs": ["home"],
+    "linked_documents": [],
+    "lang": "en-us",
+    "alternate_languages": [],
+    "data": {
+      "logo": {
+        "dimensions": {
+          "width": 385,
+          "height": 64
+        },
+        "alt": "Caltex Medical",
+        "copyright": null,
+        "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/aG0rmUMqNJQqHrbD_CTLockUpHorizontalOrange%2BBlack.svg",
+        "id": "aG0rmUMqNJQqHrbD",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "logo_mark": {
+        "dimensions": {
+          "width": 132,
+          "height": 144
+        },
+        "alt": "ct",
+        "copyright": null,
+        "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/aG0rq0MqNJQqHrbE_CTOrange.svg",
+        "id": "aG0rq0MqNJQqHrbE",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "aed": {
+        "dimensions": {
+          "width": 494,
+          "height": 456
+        },
+        "alt": "a",
+        "copyright": null,
+        "url": "https://images.prismic.io/caltex-landing/Z7zH0J7c43Q3gJxX_aed.png?auto=format,compress",
+        "id": "Z7zH0J7c43Q3gJxX",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "background_image": {
+        "dimensions": {
+          "width": 5760,
+          "height": 3340
+        },
+        "alt": "background image",
+        "copyright": null,
+        "url": "https://images.prismic.io/caltex-landing/Z38tWpbqstJ99MvJ_caltex_bg.png?auto=format,compress",
+        "id": "Z38tWpbqstJ99MvJ",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "s1_title": {
+        "dimensions": {
+          "width": 739,
+          "height": 345
+        },
+        "alt": "Life saving aeds for you organization",
+        "copyright": null,
+        "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u8OJbqstJ9-gHP_s1_title.svg",
+        "id": "Z6u8OJbqstJ9-gHP",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "s1_subtitle": "AEDs and program management currently serving the Texas Hill Country and San Antonio area.",
+      "s2_eyebrow": "AED Programs starting at $68 per month include:",
+      "s2_icons": [
+        {
+          "icon": {
+            "dimensions": {
+              "width": 110,
+              "height": 110
+            },
+            "alt": "aed",
+            "copyright": null,
+            "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u8f5bqstJ9-gHX_aed.svg",
+            "id": "Z6u8f5bqstJ9-gHX",
+            "edit": {
+              "x": 0,
+              "y": 0,
+              "zoom": 1,
+              "background": "transparent"
+            }
+          },
+          "label": "Life-Saving AED Customized to your needs."
+        },
+        {
+          "icon": {
+            "dimensions": {
+              "width": 110,
+              "height": 110
+            },
+            "alt": "teaching icon",
+            "copyright": null,
+            "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u8gpbqstJ9-gHa_teach.svg",
+            "id": "Z6u8gpbqstJ9-gHa",
+            "edit": {
+              "x": 0,
+              "y": 0,
+              "zoom": 1,
+              "background": "transparent"
+            }
+          },
+          "label": "Annual AED training for staff."
+        },
+        {
+          "icon": {
+            "dimensions": {
+              "width": 110,
+              "height": 110
+            },
+            "alt": "battery icon",
+            "copyright": null,
+            "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u8gJbqstJ9-gHY_battery.svg",
+            "id": "Z6u8gJbqstJ9-gHY",
+            "edit": {
+              "x": 0,
+              "y": 0,
+              "zoom": 1,
+              "background": "transparent"
+            }
+          },
+          "label": "Battery and electrode replacements as needed."
+        },
+        {
+          "icon": {
+            "dimensions": {
+              "width": 110,
+              "height": 110
+            },
+            "alt": null,
+            "copyright": null,
+            "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/aJOyWKTt2nPbZ76V_shield.svg",
+            "id": "aJOyWKTt2nPbZ76V",
+            "edit": {
+              "x": 0,
+              "y": 0,
+              "zoom": 1,
+              "background": "transparent"
+            }
+          },
+          "label": "Annual maintenance and service check."
+        },
+        {
+          "icon": {
+            "dimensions": {
+              "width": 640,
+              "height": 640
+            },
+            "alt": null,
+            "copyright": null,
+            "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/aJSeJ6Tt2nPbZ9au_calendar.svg",
+            "id": "aJSeJ6Tt2nPbZ9au",
+            "edit": {
+              "x": 0,
+              "y": 0,
+              "zoom": 1,
+              "background": "transparent"
+            }
+          },
+          "label": "No long-term commitment,\n12‑month terms."
+        }
+      ],
+      "s2_closing_text": null,
+      "s3_image": {
+        "dimensions": {
+          "width": 2073,
+          "height": 1930
+        },
+        "alt": "Ryan and Lacey Kohnen, founders of Caltex Medical, with their family",
+        "copyright": null,
+        "url": "https://images.prismic.io/caltex-landing/L7bvh5WEjejahKwq_Kohnen-Family_crop.jpg?auto=format,compress",
+        "id": "L7bvh5WEjejahKwq",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "s3_title": "Boerne residents Ryan and Lacey Kohnen founded Caltex Medical, Inc. in 2025 with a mission to deliver cost‑effective, fully managed, life‑saving AED programs to schools, churches, youth sports organizations, and smaller organizations. Ryan’s experience working for an AED manufacturer from 2015–2017 introduced him to numerous survivors of Sudden Cardiac Arrest (SCA) whose lives were saved because an AED was accessible and properly maintained. He also saw firsthand how many organizations struggled to afford, manage, and keep their AED programs compliant.",
+      "s3_bullets": [
+        {
+          "text": "Every second counts in a cardiac emergency"
+        },
+        {
+          "text": "No one is designated to manage your safety plan"
+        },
+        {
+          "text": "Fear of liability shouldn’t keep you from lifesaving readiness"
+        },
+        {
+          "text": "One AED can save a life, but do you have one?"
+        },
+        {
+          "text": "I can't afford thousands of dollars for peace of mind"
+        }
+      ],
+      "s3_closing_text": "Driven by a commitment to strengthen the safety of the community they are active in, Ryan and Lacey built Caltex Medical to ensure that schools, churches, and families throughout San Antonio and the Texas Hill Country have reliable, ready‑to‑use AEDs — giving every SCA victim the best possible chance of survival.",
+      "s4_title": "Your life-saving partner in AED solutions.",
+      "s4_body": "We simplify AED ownership with easy access, training, and maintenance so you can focus on what matters most.",
+      "s4_image_blocks": [
+        {
+          "image": {
+            "dimensions": {
+              "width": 2000,
+              "height": 1050
+            },
+            "alt": "aed image",
+            "copyright": null,
+            "url": "https://images.prismic.io/caltex-landing/Z6u945bqstJ9-gH9_aedImage.jpg?auto=format,compress",
+            "id": "Z6u945bqstJ9-gH9",
+            "edit": {
+              "x": 0,
+              "y": 0,
+              "zoom": 1,
+              "background": "transparent"
+            }
+          },
+          "title": "Critical Device Maintenance Included",
+          "body": "We make sure your AED is always ready to use with battery and pad replacement."
+        },
+        {
+          "image": {
+            "dimensions": {
+              "width": 1920,
+              "height": 1281
+            },
+            "alt": "teaching cpr",
+            "copyright": null,
+            "url": "https://images.prismic.io/caltex-landing/Z6u-D5bqstJ9-gIC_teachingCPR.jpg?auto=format,compress",
+            "id": "Z6u-D5bqstJ9-gIC",
+            "edit": {
+              "x": 0,
+              "y": 0,
+              "zoom": 1,
+              "background": "transparent"
+            }
+          },
+          "title": "Comprehensive Training Included",
+          "body": "Our training ensures you can confidently use an AED in critical situations."
+        }
+      ],
+      "s4_quote": "Caltex Medical transformed our emergency preparedness without making us feel overwhelmed.",
+      "s4_attribution": "John D., Corporate Safety Coordinator",
+      "s5_background": {
+        "dimensions": {
+          "width": 2400,
+          "height": 1843
+        },
+        "alt": "zoll AED",
+        "copyright": null,
+        "url": "https://images.prismic.io/caltex-landing/Z6u-mZbqstJ9-gIZ_zollAED.jpg?auto=format,compress",
+        "id": "Z6u-mZbqstJ9-gIZ",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "s5_title": {
+        "dimensions": {
+          "width": 605,
+          "height": 360
+        },
+        "alt": null,
+        "copyright": null,
+        "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u-s5bqstJ9-gIe_s5_title.svg",
+        "id": "Z6u-s5bqstJ9-gIe",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "s6_title": "3 simple steps to enhance safety with AEDs.",
+      "s6_body": "Keep your community safe and prepared for emergencies.",
+      "s6_steps": [
+        {
+          "number": {
+            "dimensions": {
+              "width": 94,
+              "height": 154
+            },
+            "alt": "one",
+            "copyright": null,
+            "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z7zEup7c43Q3gJwh_centered-one.svg",
+            "id": "Z7zEup7c43Q3gJwh",
+            "edit": {
+              "x": 0,
+              "y": 0,
+              "zoom": 1,
+              "background": "transparent"
+            }
+          },
+          "title": "Assess Your Safety Needs",
+          "body": "Understand how many AEDs you need."
+        },
+        {
+          "number": {
+            "dimensions": {
+              "width": 110,
+              "height": 156
+            },
+            "alt": null,
+            "copyright": null,
+            "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u-_ZbqstJ9-gIp_two.svg",
+            "id": "Z6u-_ZbqstJ9-gIp",
+            "edit": {
+              "x": 0,
+              "y": 0,
+              "zoom": 1,
+              "background": "transparent"
+            }
+          },
+          "title": "Receive Initial Training",
+          "body": "Learn how to effectively use and maintain your AED."
+        },
+        {
+          "number": {
+            "dimensions": {
+              "width": 112,
+              "height": 150
+            },
+            "alt": null,
+            "copyright": null,
+            "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u_CZbqstJ9-gIr_three.svg",
+            "id": "Z6u_CZbqstJ9-gIr",
+            "edit": {
+              "x": 0,
+              "y": 0,
+              "zoom": 1,
+              "background": "transparent"
+            }
+          },
+          "title": "Enjoy Ongoing Support",
+          "body": "Stay prepared with regular check-ins."
+        }
+      ],
+      "s7_image": {
+        "dimensions": {
+          "width": 2752,
+          "height": 2756
+        },
+        "alt": null,
+        "copyright": null,
+        "url": "https://images.prismic.io/caltex-landing/Z6vBlpbqstJ9-gJu_carried_aed.jpg?auto=format,compress",
+        "id": "Z6vBlpbqstJ9-gJu",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "s7_title": "Currently Serving the Texas Hill Country and San Antonio Area.",
+      "s7_body": [
+        {
+          "type": "paragraph",
+          "text": "Need service outside of this areas? Call us and we will refer you to a great AED provider.",
+          "spans": [],
+          "direction": "ltr"
+        }
+      ],
+      "s8_title": {
+        "dimensions": {
+          "width": 539,
+          "height": 270
+        },
+        "alt": null,
+        "copyright": null,
+        "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6vCKZbqstJ9-gKA_s8_title.svg",
+        "id": "Z6vCKZbqstJ9-gKA",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "s8_aed": {
+        "dimensions": {
+          "width": 494,
+          "height": 456
+        },
+        "alt": "a",
+        "copyright": null,
+        "url": "https://images.prismic.io/caltex-landing/Z7zH0J7c43Q3gJxX_aed.png?auto=format,compress",
+        "id": "Z7zH0J7c43Q3gJxX",
+        "edit": {
+          "x": 0,
+          "y": 0,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      },
+      "s8_subheader": [
+        {
+          "type": "heading3",
+          "text": "10% of our profits go towards the purchase of AEDs for our Boerne/Hill Country Community.",
+          "spans": [],
+          "direction": "ltr"
+        }
+      ],
+      "s8_light_text": [
+        {
+          "type": "paragraph",
+          "text": "Caltex Medical, Inc. understands that not every organization is in a position to invest in a life-saving AED, but does understand the need for one in their organization. This is why 10% of our profits will go towards purchasing and donating AEDs to organizations in the Boerne/Hill Country area that are in need. ",
+          "spans": [],
+          "direction": "ltr"
+        },
+        {
+          "type": "paragraph",
+          "text": "",
+          "spans": [],
+          "direction": "ltr"
+        },
+        {
+          "type": "paragraph",
+          "text": "Once per year, we will allocate the 10% funds to buying as many AEDs as the funds allow. If you would like to be considered for an AED for your Boerne/Hill Country organization, please reach out to ryan@ryankohnen.com. We also are aware of a few organizations who are willing to provide grants for AEDs and continually to search for community partners in the quest to make as many places possible AED-ready!",
+          "spans": [],
+          "direction": "ltr"
+        }
+      ],
+      "navigation": [
+        {
+          "label": "AED Programs",
+          "link": {
+            "id": "asQvOxIAAC0AgEpz",
+            "type": "page",
+            "tags": [],
+            "lang": "en-us",
+            "slug": "aed-programs",
+            "first_publication_date": "2026-10-05T23:16:01+0000",
+            "last_publication_date": "2026-10-06T19:49:42+0000",
+            "uid": "aed-programs",
+            "link_type": "Document",
+            "key": "5791ed72-f2fd-4c57-a1c1-3e5572fc1044",
+            "isBroken": false
+          }
+        },
+        {
+          "label": "Our Story",
+          "link": {
+            "id": "asQvPBIAACcAgEp6",
+            "type": "page",
+            "tags": [],
+            "lang": "en-us",
+            "slug": "our-story",
+            "first_publication_date": "2026-10-05T23:16:01+0000",
+            "last_publication_date": "2026-10-05T23:16:01+0000",
+            "uid": "our-story",
+            "link_type": "Document",
+            "key": "caf0d414-2762-420b-b132-2a448f80a124",
+            "isBroken": false
+          }
+        },
+        {
+          "label": "Grants & Community",
+          "link": {
+            "id": "asQvPhIAAC4AgEqC",
+            "type": "page",
+            "tags": [],
+            "lang": "en-us",
+            "slug": "grants--community",
+            "first_publication_date": "2026-10-05T23:16:01+0000",
+            "last_publication_date": "2026-10-05T23:16:01+0000",
+            "uid": "community",
+            "link_type": "Document",
+            "key": "1e03eadf-d7d0-4fa3-bd2e-ad76878c06b1",
+            "isBroken": false
+          }
+        },
+        {
+          "label": "Contact Us",
+          "link": {
+            "id": "asQvPxIAACgAgEqM",
+            "type": "page",
+            "tags": [],
+            "lang": "en-us",
+            "slug": "contact-us",
+            "first_publication_date": "2026-10-05T23:16:01+0000",
+            "last_publication_date": "2026-10-05T23:16:01+0000",
+            "uid": "contact",
+            "link_type": "Document",
+            "key": "cc99bfca-58ab-4dbf-ac66-1830dfb60856",
+            "isBroken": false
+          }
+        }
+      ],
+      "slices": [
+        {
+          "variation": "default",
+          "version": "initial",
+          "items": [],
+          "primary": {
+            "title_image": {
+              "dimensions": {
+                "width": 739,
+                "height": 345
+              },
+              "alt": "Life saving aeds for you organization",
+              "copyright": null,
+              "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u8OJbqstJ9-gHP_s1_title.svg",
+              "id": "Z6u8OJbqstJ9-gHP",
+              "edit": {
+                "x": 0,
+                "y": 0,
+                "zoom": 1,
+                "background": "transparent"
+              }
+            },
+            "aed_image": {
+              "dimensions": {
+                "width": 494,
+                "height": 456
+              },
+              "alt": "a",
+              "copyright": null,
+              "url": "https://images.prismic.io/caltex-landing/Z7zH0J7c43Q3gJxX_aed.png?auto=format,compress",
+              "id": "Z7zH0J7c43Q3gJxX",
+              "edit": {
+                "x": 0,
+                "y": 0,
+                "zoom": 1,
+                "background": "transparent"
+              }
+            },
+            "subtitle": "AEDs and program management currently serving the Texas Hill Country and San Antonio area."
+          },
+          "id": "home_hero$69b61f4a-96b1-42a0-8914-c151859561ab",
+          "slice_type": "home_hero",
+          "slice_label": null
+        }
+      ],
+      "meta_title": null,
+      "meta_description": null,
+      "meta_image": {
+        "dimensions": {
+          "width": 2400,
+          "height": 1260
+        },
+        "alt": null,
+        "copyright": null,
+        "url": "https://images.prismic.io/caltex-landing/Z4W9e5bqstJ99Z7B_caltexmed.jpeg?auto=format,compress&rect=0,49,1200,630&w=2400&h=1260",
+        "id": "Z4W9e5bqstJ99Z7B",
+        "edit": {
+          "x": 0,
+          "y": 49,
+          "zoom": 1,
+          "background": "transparent"
+        }
+      }
+    }
+  },
+  {
+    "id": "asQvOxIAAC0AgEpz",
+    "uid": "aed-programs",
+    "url": null,
+    "type": "page",
+    "href": "https://caltex-landing.cdn.prismic.io/api/v2/documents/search?ref=asVQ1xIAACsAgk__&q=%5B%5B%3Ad+%3D+at%28document.id%2C+%22asQvOxIAAC0AgEpz%22%29+%5D%5D",
+    "tags": [],
+    "first_publication_date": "2026-10-05T23:16:01+0000",
+    "last_publication_date": "2026-10-06T19:49:42+0000",
+    "slugs": ["aed-programs"],
+    "linked_documents": [],
+    "lang": "en-us",
+    "alternate_languages": [],
+    "data": {
+      "title": [
+        {
+          "type": "heading1",
+          "text": "AED Programs",
+          "spans": [],
+          "direction": "ltr"
+        }
+      ],
+      "slices": [
+        {
+          "variation": "default",
+          "version": "initial",
+          "items": [],
+          "primary": {
+            "background_image": {
+              "dimensions": {
+                "width": 2400,
+                "height": 1843
+              },
+              "alt": "zoll AED",
+              "copyright": null,
+              "url": "https://images.prismic.io/caltex-landing/Z6u-mZbqstJ9-gIZ_zollAED.jpg?auto=format,compress",
+              "id": "Z6u-mZbqstJ9-gIZ",
+              "edit": {
+                "x": 0,
+                "y": 0,
+                "zoom": 1,
+                "background": "transparent"
+              }
+            },
+            "title_image": {
+              "dimensions": {
+                "width": 605,
+                "height": 360
+              },
+              "alt": null,
+              "copyright": null,
+              "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u-s5bqstJ9-gIe_s5_title.svg",
+              "id": "Z6u-s5bqstJ9-gIe",
+              "edit": {
+                "x": 0,
+                "y": 0,
+                "zoom": 1,
+                "background": "transparent"
+              }
+            }
+          },
+          "id": "image_banner$b7d63cf5-0c47-4189-a3be-6a63fcdf828a",
+          "slice_type": "image_banner",
+          "slice_label": null
+        },
+        {
+          "variation": "default",
+          "version": "initial",
+          "items": [],
+          "primary": {
+            "cards": [
+              {
+                "icon": {
+                  "dimensions": {
+                    "width": 110,
+                    "height": 110
+                  },
+                  "alt": "aed",
+                  "copyright": null,
+                  "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u8f5bqstJ9-gHX_aed.svg",
+                  "id": "Z6u8f5bqstJ9-gHX",
+                  "edit": {
+                    "x": 0,
+                    "y": 0,
+                    "zoom": 1,
+                    "background": "transparent"
+                  }
+                },
+                "label": "Life-Saving AED Customized to your needs."
+              },
+              {
+                "icon": {
+                  "dimensions": {
+                    "width": 110,
+                    "height": 110
+                  },
+                  "alt": "teaching icon",
+                  "copyright": null,
+                  "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u8gpbqstJ9-gHa_teach.svg",
+                  "id": "Z6u8gpbqstJ9-gHa",
+                  "edit": {
+                    "x": 0,
+                    "y": 0,
+                    "zoom": 1,
+                    "background": "transparent"
+                  }
+                },
+                "label": "Annual AED training for staff."
+              },
+              {
+                "icon": {
+                  "dimensions": {
+                    "width": 110,
+                    "height": 110
+                  },
+                  "alt": "battery icon",
+                  "copyright": null,
+                  "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6u8gJbqstJ9-gHY_battery.svg",
+                  "id": "Z6u8gJbqstJ9-gHY",
+                  "edit": {
+                    "x": 0,
+                    "y": 0,
+                    "zoom": 1,
+                    "background": "transparent"
+                  }
+                },
+                "label": "Battery and electrode replacements as needed."
+              },
+              {
+                "icon": {
+                  "dimensions": {
+                    "width": 110,
+                    "height": 110
+                  },
+                  "alt": null,
+                  "copyright": null,
+                  "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/aJOyWKTt2nPbZ76V_shield.svg",
+                  "id": "aJOyWKTt2nPbZ76V",
+                  "edit": {
+                    "x": 0,
+                    "y": 0,
+                    "zoom": 1,
+                    "background": "transparent"
+                  }
+                },
+                "label": "Annual maintenance and service check."
+              },
+              {
+                "icon": {
+                  "dimensions": {
+                    "width": 640,
+                    "height": 640
+                  },
+                  "alt": null,
+                  "copyright": null,
+                  "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/aJSeJ6Tt2nPbZ9au_calendar.svg",
+                  "id": "aJSeJ6Tt2nPbZ9au",
+                  "edit": {
+                    "x": 0,
+                    "y": 0,
+                    "zoom": 1,
+                    "background": "transparent"
+                  }
+                },
+                "label": "No long-term commitment,\n12‑month terms."
+              }
+            ],
+            "closing_text": null
+          },
+          "id": "icon_grid$67d44151-3981-4b8a-8b3b-3da9044a92b1",
+          "slice_type": "icon_grid",
+          "slice_label": null
+        }
+      ],
+      "meta_title": null,
+      "meta_description": null,
+      "meta_image": {}
+    }
+  },
+  {
+    "id": "asQvPhIAAC4AgEqC",
+    "uid": "community",
+    "url": null,
+    "type": "page",
+    "href": "https://caltex-landing.cdn.prismic.io/api/v2/documents/search?ref=asVQ1xIAACsAgk__&q=%5B%5B%3Ad+%3D+at%28document.id%2C+%22asQvPhIAAC4AgEqC%22%29+%5D%5D",
+    "tags": [],
+    "first_publication_date": "2026-10-05T23:16:01+0000",
+    "last_publication_date": "2026-10-05T23:16:01+0000",
+    "slugs": ["grants--community"],
+    "linked_documents": [],
+    "lang": "en-us",
+    "alternate_languages": [],
+    "data": {
+      "title": [
+        {
+          "type": "heading1",
+          "text": "Grants & Community",
+          "spans": [],
+          "direction": "ltr"
+        }
+      ],
+      "slices": [
+        {
+          "variation": "default",
+          "version": "initial",
+          "items": [],
+          "primary": {
+            "title_image": {
+              "dimensions": {
+                "width": 539,
+                "height": 270
+              },
+              "alt": null,
+              "copyright": null,
+              "url": "https://caltex-landing.cdn.prismic.io/caltex-landing/Z6vCKZbqstJ9-gKA_s8_title.svg",
+              "id": "Z6vCKZbqstJ9-gKA",
+              "edit": {
+                "x": 0,
+                "y": 0,
+                "zoom": 1,
+                "background": "transparent"
+              }
+            },
+            "side_image": {
+              "dimensions": {
+                "width": 494,
+                "height": 456
+              },
+              "alt": "a",
+              "copyright": null,
+              "url": "https://images.prismic.io/caltex-landing/Z7zH0J7c43Q3gJxX_aed.png?auto=format,compress",
+              "id": "Z7zH0J7c43Q3gJxX",
+              "edit": {
+                "x": 0,
+                "y": 0,
+                "zoom": 1,
+                "background": "transparent"
+              }
+            },
+            "subheader": [
+              {
+                "type": "heading3",
+                "text": "10% of our profits go towards the purchase of AEDs for our Boerne/Hill Country Community.",
+                "spans": [],
+                "direction": "ltr"
+              }
+            ],
+            "body": [
+              {
+                "type": "paragraph",
+                "text": "Caltex Medical, Inc. understands that not every organization is in a position to invest in a life-saving AED, but does understand the need for one in their organization. This is why 10% of our profits will go towards purchasing and donating AEDs to organizations in the Boerne/Hill Country area that are in need. ",
+                "spans": [],
+                "direction": "ltr"
+              },
+              {
+                "type": "paragraph",
+                "text": "",
+                "spans": [],
+                "direction": "ltr"
+              },
+              {
+                "type": "paragraph",
+                "text": "Once per year, we will allocate the 10% funds to buying as many AEDs as the funds allow. If you would like to be considered for an AED for your Boerne/Hill Country organization, please reach out to ryan@ryankohnen.com. We also are aware of a few organizations who are willing to provide grants for AEDs and continually to search for community partners in the quest to make as many places possible AED-ready!",
+                "spans": [],
+                "direction": "ltr"
+              }
+            ]
+          },
+          "id": "community_feature$5233cb7b-f357-4a94-b412-4a4a9dcf9d8d",
+          "slice_type": "community_feature",
+          "slice_label": null
+        }
+      ],
+      "meta_title": null,
+      "meta_description": null,
+      "meta_image": {}
+    }
+  },
+  {
+    "id": "asQvPBIAACcAgEp6",
+    "uid": "our-story",
+    "url": null,
+    "type": "page",
+    "href": "https://caltex-landing.cdn.prismic.io/api/v2/documents/search?ref=asVQ1xIAACsAgk__&q=%5B%5B%3Ad+%3D+at%28document.id%2C+%22asQvPBIAACcAgEp6%22%29+%5D%5D",
+    "tags": [],
+    "first_publication_date": "2026-10-05T23:16:01+0000",
+    "last_publication_date": "2026-10-05T23:16:01+0000",
+    "slugs": ["our-story"],
+    "linked_documents": [],
+    "lang": "en-us",
+    "alternate_languages": [],
+    "data": {
+      "title": [
+        {
+          "type": "heading1",
+          "text": "Our Story",
+          "spans": [],
+          "direction": "ltr"
+        }
+      ],
+      "slices": [
+        {
+          "variation": "default",
+          "version": "initial",
+          "items": [],
+          "primary": {
+            "image": {
+              "dimensions": {
+                "width": 2073,
+                "height": 1930
+              },
+              "alt": "Ryan and Lacey Kohnen, founders of Caltex Medical, with their family",
+              "copyright": null,
+              "url": "https://images.prismic.io/caltex-landing/L7bvh5WEjejahKwq_Kohnen-Family_crop.jpg?auto=format,compress",
+              "id": "L7bvh5WEjejahKwq",
+              "edit": {
+                "x": 0,
+                "y": 0,
+                "zoom": 1,
+                "background": "transparent"
+              }
+            },
+            "body": [
+              {
+                "type": "paragraph",
+                "text": "Boerne residents Ryan and Lacey Kohnen founded Caltex Medical, Inc. in 2025 with a mission to deliver cost‑effective, fully managed, life‑saving AED programs to schools, churches, youth sports organizations, and smaller organizations. Ryan’s experience working for an AED manufacturer from 2015–2017 introduced him to numerous survivors of Sudden Cardiac Arrest (SCA) whose lives were saved because an AED was accessible and properly maintained. He also saw firsthand how many organizations struggled to afford, manage, and keep their AED programs compliant.",
+                "spans": [],
+                "direction": "ltr"
+              },
+              {
+                "type": "paragraph",
+                "text": "Driven by a commitment to strengthen the safety of the community they are active in, Ryan and Lacey built Caltex Medical to ensure that schools, churches, and families throughout San Antonio and the Texas Hill Country have reliable, ready‑to‑use AEDs — giving every SCA victim the best possible chance of survival.",
+                "spans": [],
+                "direction": "ltr"
+              }
+            ]
+          },
+          "id": "image_and_text$5e85a867-3acd-4b5f-a3b0-bab9063f4212",
+          "slice_type": "image_and_text",
+          "slice_label": null
+        }
+      ],
+      "meta_title": null,
+      "meta_description": null,
+      "meta_image": {}
+    }
+  }
+]

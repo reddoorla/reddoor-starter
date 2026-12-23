@@ -13,3 +13,4 @@ export {
   type MigrateResult,
 } from "./db/migrate.ts";
 export { migrations } from "./db/migrations.ts";
+export * from "./schema/index.ts";
