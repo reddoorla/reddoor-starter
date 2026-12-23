@@ -490,13 +490,12 @@ describe("limits: depth, size, key length and error count", () => {
     expect(result.unknown).toEqual([]);
   });
 
-  test("a cyclic object under two keys returns within the timeout with one limit error", () => {
+  test("a cyclic object under two keys returns within the timeout as one too_deep, along the first key", () => {
     const a: Record<string, unknown> = {};
     a.x = a;
     a.y = a;
     const result = validateDocument(schema, pageDoc(a));
-    expect(result.errors).toHaveLength(1);
-    expect(["too_deep", "too_large"]).toContain(result.errors[0]?.code);
+    expect(codesAndPaths(result)).toEqual([["too_deep", Array(65).fill("x").join("/")]]);
     expect(result.unknown).toEqual([]);
   }, 2000);
 
@@ -870,25 +869,24 @@ describe("slices: keys, ids and zones", () => {
 });
 
 describe("spans and blocks", () => {
-  test("a paragraph with 501 spans is too_many_spans at its spans, and the spans are not read", () => {
+  test("a paragraph with 101 spans is too_many_spans at its spans, and the spans are not read", () => {
     const doc = contact();
-    const text = "x".repeat(501);
-    titleBlock(doc).text = text;
+    titleBlock(doc).text = "x".repeat(101);
     setSpans(
       doc,
-      Array.from({ length: 501 }, (_, i) => ({ type: "strong", start: i, end: i + 1 })),
+      Array.from({ length: 101 }, (_, i) => ({ type: "strong", start: i, end: i + 1 })),
     );
     expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
       ["too_many_spans", "title/0/spans"],
     ]);
   });
 
-  test("a paragraph with 500 valid spans has no error", () => {
+  test("a paragraph with 100 valid spans has no error", () => {
     const doc = contact();
-    titleBlock(doc).text = "x".repeat(500);
+    titleBlock(doc).text = "x".repeat(100);
     setSpans(
       doc,
-      Array.from({ length: 500 }, (_, i) => ({ type: "strong", start: i, end: i + 1 })),
+      Array.from({ length: 100 }, (_, i) => ({ type: "strong", start: i, end: i + 1 })),
     );
     expect(validateDocument(schema, doc).errors).toEqual([]);
   });
@@ -923,11 +921,12 @@ describe("url keys", () => {
     ]);
   });
 
-  test("a url that is an object is walked: its inner javascript url is bad_link_scheme", () => {
+  test("a url that is an object in a Link is bad_shape at its url; the walk still reads the inner url", () => {
     const doc = home();
     navLink(doc).link = { link_type: "Web", url: { link_type: "Web", url: "javascript:x" } };
     expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
       ["bad_link_scheme", "navigation/0/link/url"],
+      ["bad_shape", "navigation/0/link/url"],
     ]);
   });
 });
@@ -1320,16 +1319,6 @@ describe("slices: primary and items", () => {
       ["bad_shape", "zone/0/primary/heading"],
     ]);
   });
-
-  test("two slices with the same id in one zone are duplicate_slice_id at the second", () => {
-    const result = validateDocument(zoneSchema, {
-      type: "pg",
-      data: { zone: [slice({}), slice({})] },
-    });
-    expect(result.errors.map((e) => [e.code, e.path])).toEqual([
-      ["duplicate_slice_id", "zone/1/id"],
-    ]);
-  });
 });
 
 describe("rich text fields", () => {
@@ -1411,11 +1400,359 @@ describe("depth: nothing throws, and a deep value is reported once", () => {
     expect(has(validateDocument(schema, doc), "too_deep")).toBe(true);
   }, 10000);
 
-  test("a cyclic object in data does not throw", () => {
+  test("a cyclic object in data is one too_deep at the depth limit, and does not throw", () => {
     const cyc: Record<string, unknown> = { a: 1 };
     cyc.self = cyc;
     const doc = contact();
     doc.data.x = cyc;
     expect(() => validateDocument(schema, doc)).not.toThrow();
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["too_deep", ["x", ...Array(63).fill("self"), "a"].join("/")],
+    ]);
   }, 10000);
+});
+
+// Round 3: a typed url is a string, spans are capped, and each error is counted once.
+const D = { width: 1, height: 1 };
+const GOOD = "https://own/a.png";
+const EVIL = "https://evil/x.png";
+const round3 = loadSchema({
+  customTypes: [
+    {
+      id: "p",
+      label: "p",
+      repeatable: false,
+      json: {
+        Main: {
+          img: { type: "Image" },
+          link: { type: "Link" },
+          rt: { type: "StructuredText" },
+          z: { type: "Number" },
+          zone: { type: "Slices", config: { choices: { s: { type: "SharedSlice" } } } },
+          other: { type: "Slices", config: { choices: { s: { type: "SharedSlice" } } } },
+        },
+      },
+    },
+  ],
+  slices: [
+    {
+      id: "s",
+      type: "SharedSlice",
+      name: "s",
+      variations: [{ id: "default", name: "default", primary: {}, items: {} }],
+    },
+  ],
+});
+const runRound3 = (
+  data: Record<string, unknown>,
+  options: { isOwnAsset?: (url: string) => boolean } = {},
+): ValidationResult => validateDocument(round3, { type: "p", data }, options);
+const sliceOf = (id: string, extra: object = {}): unknown => ({
+  id,
+  slice_type: "s",
+  variation: "default",
+  primary: {},
+  items: [],
+  ...extra,
+});
+const para = (spans: unknown[], text = "x".repeat(100)): unknown => ({
+  type: "paragraph",
+  text,
+  spans,
+});
+const validSpans = (count: number): unknown[] =>
+  Array.from({ length: count }, () => ({ type: "strong", start: 0, end: 1 }));
+
+// The six typed places a url can sit in, each built around one url value.
+const asImage = (url: unknown): Record<string, unknown> => ({ img: { url, dimensions: D } });
+const asView = (url: unknown): Record<string, unknown> => ({
+  img: { url: GOOD, dimensions: D, sq: { url, dimensions: D } },
+});
+const asBlock = (url: unknown): Record<string, unknown> => ({
+  rt: [{ type: "image", url, dimensions: D }],
+});
+const asLink = (url: unknown): Record<string, unknown> => ({ link: { link_type: "Web", url } });
+const asSpan = (url: unknown): Record<string, unknown> => ({
+  rt: [para([{ type: "hyperlink", start: 0, end: 1, data: { link_type: "Web", url } }], "abc")],
+});
+const asLinkTo = (url: unknown): Record<string, unknown> => ({
+  rt: [{ type: "image", url: GOOD, dimensions: D, linkTo: { link_type: "Web", url } }],
+});
+const places: [string, (url: unknown) => Record<string, unknown>, string][] = [
+  ["an Image field", asImage, "img"],
+  ["a responsive view", asView, "img/sq"],
+  ["an image block", asBlock, "rt/0"],
+  ["a Link field", asLink, "link"],
+  ["a hyperlink span's data", asSpan, "rt/0/spans/0/data"],
+  ["an image block's linkTo", asLinkTo, "rt/0/linkTo"],
+];
+
+describe("a typed url is a string or it is refused", () => {
+  const notStrings: unknown[] = [{}, { url: GOOD }, [], [GOOD], 5, true];
+  const cases = places.flatMap(([name, build, place]) =>
+    notStrings.map((url) => [name, url, place, build] as const),
+  );
+
+  test.each(cases)(
+    "%s with url %j is one bad_shape at its url, ok false",
+    (_n, url, place, build) => {
+      const result = runRound3(build(url));
+      expect(result.ok).toBe(false);
+      expect(codesAndPaths(result)).toEqual([["bad_shape", `${place}/url`]]);
+    },
+  );
+
+  test.each(places)("%s with a string url passes", (_n, build) => {
+    expect(runRound3(build(GOOD)).errors).toEqual([]);
+  });
+
+  test("a null or absent url: an image needs a string url; a Link, a span and a linkTo are empty links", () => {
+    expect(codesAndPaths(runRound3(asImage(null)))).toEqual([["bad_shape", "img"]]);
+    expect(codesAndPaths(runRound3(asView(null)))).toEqual([["bad_shape", "img/sq"]]);
+    expect(codesAndPaths(runRound3(asBlock(null)))).toEqual([["bad_shape", "rt/0"]]);
+    expect(runRound3(asLink(null)).errors).toEqual([]);
+    expect(runRound3(asSpan(null)).errors).toEqual([]);
+    expect(runRound3(asLinkTo(null)).errors).toEqual([]);
+    expect(runRound3(asLink(undefined)).errors).toEqual([]);
+  });
+
+  test("an object url in an unknown field is still walked: its inner javascript url is bad_link_scheme", () => {
+    expect(codesAndPaths(runRound3({ extra: { url: { url: "javascript:x" } } }))).toEqual([
+      ["bad_link_scheme", "extra/url"],
+    ]);
+  });
+
+  test.each(places)(
+    "%s: a url that is not a string never throws, even with isOwnAsset",
+    (_n, build) => {
+      for (const url of [{}, [], 5, true, GOOD]) {
+        expect(() => runRound3(build(url), { isOwnAsset: () => true })).not.toThrow();
+      }
+    },
+  );
+});
+
+describe("spans: at most 100 in one text block, and 5,000 in one document", () => {
+  test("100 spans in one block pass", () => {
+    expect(runRound3({ rt: [para(validSpans(100))] }).errors).toEqual([]);
+  });
+
+  test("101 spans are too_many_spans at the block's spans, and the nulls are not read", () => {
+    expect(codesAndPaths(runRound3({ rt: [para(Array(101).fill(null))] }))).toEqual([
+      ["too_many_spans", "rt/0/spans"],
+    ]);
+  });
+
+  test("50 blocks of 100 valid spans pass", () => {
+    const rt = Array.from({ length: 50 }, () => para(validSpans(100)));
+    expect(runRound3({ rt }).errors).toEqual([]);
+  });
+
+  test.each([51, 53])("%i blocks of 100 give exactly one too_many_spans at data", (blocks) => {
+    const rt = Array.from({ length: blocks }, () => para(validSpans(100)));
+    expect(codesAndPaths(runRound3({ rt }))).toEqual([["too_many_spans", "data"]]);
+  });
+
+  test("a block refused by the block limit still counts toward the document limit", () => {
+    const rt = [para(validSpans(101)), ...Array.from({ length: 49 }, () => para(validSpans(100)))];
+    expect(codesAndPaths(runRound3({ rt }))).toEqual([
+      ["too_many_spans", "rt/0/spans"],
+      ["too_many_spans", "data"],
+    ]);
+  });
+});
+
+describe("errors are counted once, each distinct code at one path", () => {
+  const bareImages = (count: number): unknown[] =>
+    Array.from({ length: count }, () => ({ type: "image" }));
+  const hidden = (count: number): Record<string, unknown> =>
+    Object.fromEntries(Array.from({ length: count }, (_, i) => [`f${i}`, "\u200b"]));
+
+  test("50 bare image blocks and a bad Number: the Number is listed, and there is no too_many_errors", () => {
+    const result = runRound3({ rt: bareImages(50), z: "x" });
+    expect(codesAndPaths(result)).toEqual([
+      ...Array.from({ length: 50 }, (_, i) => ["bad_shape", `rt/${i}`]),
+      ["bad_shape", "z"],
+    ]);
+  });
+
+  test("exactly 100 distinct errors: 100 entries and no too_many_errors", () => {
+    const result = runRound3(hidden(100));
+    expect(result.errors).toHaveLength(100);
+    expect(result.errors.every((e) => e.code === "hidden_character")).toBe(true);
+  });
+
+  test("101 distinct errors: 101 entries, the last is too_many_errors", () => {
+    const result = runRound3(hidden(101));
+    expect(result.errors).toHaveLength(101);
+    expect(result.errors[100]).toEqual({
+      path: "data",
+      code: "too_many_errors",
+      message: expect.any(String),
+    });
+  });
+
+  test("150 harmless errors then a javascript: link is ok false, capped at 101 entries", () => {
+    const result = runRound3({
+      ...hidden(150),
+      link: { link_type: "Web", url: "javascript:x" },
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors).toHaveLength(101);
+    expect(result.errors[100]?.code).toBe("too_many_errors");
+  });
+});
+
+describe("isOwnAsset is asked only about absolute http(s) addresses, and never throws", () => {
+  const isOwn = (url: string): boolean => new URL(url).hostname === "own";
+
+  test.each(["/x.png", "#", "//evil/x", "not a url"])(
+    "image url %j: bad_image_url at the image, no throw, no foreign_asset",
+    (url) => {
+      const result = runRound3({ img: { url, dimensions: D } }, { isOwnAsset: isOwn });
+      expect(has(result, "bad_image_url", "img")).toBe(true);
+      expect(has(result, "foreign_asset")).toBe(false);
+    },
+  );
+
+  test("a callback that always throws counts as not our asset: foreign_asset, and no throw", () => {
+    const boom = (): boolean => {
+      throw new Error("boom");
+    };
+    let result: ValidationResult | undefined;
+    expect(() => {
+      result = runRound3({ img: { url: GOOD, dimensions: D } }, { isOwnAsset: boom });
+    }).not.toThrow();
+    expect(codesAndPaths(result!)).toEqual([["foreign_asset", "img/url"]]);
+  });
+});
+
+describe("empty and nested views", () => {
+  test.each([[{}], [null]])("a view of %j is skipped", (view) => {
+    expect(runRound3({ img: { url: GOOD, dimensions: D, desktop: view } }).errors).toEqual([]);
+  });
+
+  test("a view whose url is 5 is refused at the view's url", () => {
+    const result = runRound3({ img: { url: GOOD, dimensions: D, desktop: { url: 5 } } });
+    expect(result.ok).toBe(false);
+    expect(has(result, "bad_shape", "img/desktop/url")).toBe(true);
+  });
+
+  test.each([
+    [
+      "a view's url",
+      { img: { url: GOOD, dimensions: D, sq: { url: EVIL, dimensions: D } } },
+      "img/sq/url",
+    ],
+    [
+      "a url in an object inside a view",
+      { img: { url: GOOD, dimensions: D, sq: { url: GOOD, dimensions: D, inner: { url: EVIL } } } },
+      "img/sq/inner/url",
+    ],
+    [
+      "a url in an array inside a view",
+      {
+        img: { url: GOOD, dimensions: D, sq: { url: GOOD, dimensions: D, list: [{ url: EVIL }] } },
+      },
+      "img/sq/list/0/url",
+    ],
+  ])("a foreign url in %s is foreign_asset once, at its path", (_n, data, path) => {
+    const result = runRound3(data, { isOwnAsset: (u) => !u.includes("evil") });
+    expect(codesAndPaths(result)).toEqual([["foreign_asset", path]]);
+  });
+
+  test("a view after a null view and a view with a width that injects an address: the second is refused", () => {
+    const data = {
+      img: {
+        url: GOOD,
+        dimensions: D,
+        a: null,
+        b: { url: GOOD, dimensions: { width: "1 1x, https://evil/x 2x", height: 1 } },
+      },
+    };
+    expect(codesAndPaths(runRound3(data))).toEqual([["bad_shape", "img/b"]]);
+  });
+
+  test("an image with dimensions and no url is exactly the needs-a-string-url error", () => {
+    expect(codesAndPaths(runRound3({ img: { dimensions: D } }))).toEqual([["bad_shape", "img"]]);
+  });
+});
+
+describe("image addresses", () => {
+  test("ftp is refused as a link scheme and as an image address", () => {
+    expect(codesAndPaths(runRound3({ img: { url: "ftp://x/y.png", dimensions: D } }))).toEqual([
+      ["bad_link_scheme", "img"],
+      ["bad_image_url", "img"],
+    ]);
+  });
+
+  test.each(["http://x/y.png", "HTTP://X/y.png"])("%s is an accepted image address", (url) => {
+    expect(runRound3({ img: { url, dimensions: D } }).errors).toEqual([]);
+  });
+
+  test("a string copyright is not read as a view", () => {
+    expect(runRound3({ img: { url: GOOD, dimensions: D, copyright: "Reddoor" } }).errors).toEqual(
+      [],
+    );
+  });
+});
+
+describe("slice keys and ids", () => {
+  test.each([
+    ["__mapped", false],
+    ["slice", null],
+    ["ID", "x"],
+  ])("a slice with %s: %j is unknown_slice_key", (key, value) => {
+    expect(codesAndPaths(runRound3({ zone: [sliceOf("a", { [key]: value })] }))).toEqual([
+      ["unknown_slice_key", `zone/0/${key}`],
+    ]);
+  });
+
+  test("a repeated slice id is found when not adjacent, when empty, and after a refused slice", () => {
+    expect(codesAndPaths(runRound3({ zone: [sliceOf("a"), sliceOf("b"), sliceOf("a")] }))).toEqual([
+      ["duplicate_slice_id", "zone/2/id"],
+    ]);
+    expect(codesAndPaths(runRound3({ zone: [sliceOf(""), sliceOf("")] }))).toEqual([
+      ["duplicate_slice_id", "zone/1/id"],
+    ]);
+    expect(
+      codesAndPaths(runRound3({ zone: [sliceOf("a", { slice_type: "no" }), sliceOf("a")] })),
+    ).toEqual([
+      ["slice_not_allowed", "zone/0/slice_type"],
+      ["duplicate_slice_id", "zone/1/id"],
+    ]);
+  });
+
+  test("the same slice id in two zones is not a duplicate", () => {
+    expect(runRound3({ zone: [sliceOf("a")], other: [sliceOf("a")] }).errors).toEqual([]);
+  });
+});
+
+describe("limits at their edges", () => {
+  // The root object and the array count one each, so 199,998 strings make exactly 200,000 values.
+  test.each([
+    [199_998, true],
+    [199_999, false],
+  ])("%i strings in one array: ok is %j", (length, ok) => {
+    const result = runRound3({ x: Array(length).fill("a") });
+    expect(result.ok).toBe(ok);
+    expect(codesAndPaths(result)).toEqual(ok ? [] : [["too_large", "data"]]);
+  });
+
+  test("a key of 256 characters passes; 257 is bad_key at its parent's path", () => {
+    expect(runRound3({ a: [{ ["k".repeat(256)]: 1 }] }).errors).toEqual([]);
+    expect(codesAndPaths(runRound3({ a: [{ ["k".repeat(257)]: 1 }] }))).toEqual([
+      ["bad_key", "a/0"],
+    ]);
+  });
+});
+
+describe("the new places never throw", () => {
+  test.each(places)("%s with odd url values does not throw", (_n, build) => {
+    for (const url of [undefined, null, [], {}, 5, "x", true]) {
+      expect(() =>
+        validateDocument(round3, { type: "p", data: build(url) }, { isOwnAsset: () => true }),
+      ).not.toThrow();
+    }
+  });
 });

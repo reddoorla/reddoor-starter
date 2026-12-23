@@ -25,6 +25,10 @@ interface Ctx {
   // Set when a fail arrives with the error list already full.
   overflow: boolean;
   unknown: string[];
+  // Each code and path already recorded, so one bad value reached by two passes is one error.
+  seen: Set<string>;
+  // Spans met so far in the document, refused blocks included.
+  spanTotal: number;
 }
 
 // The limits checkLimits enforces before any other pass reads data. After it, every walk reads
@@ -33,7 +37,8 @@ const MAX_DEPTH = 64;
 const MAX_VALUES = 200_000;
 const MAX_KEY_LENGTH = 256;
 const MAX_ERRORS = 100;
-const MAX_SPANS = 500;
+const MAX_SPANS = 100;
+const MAX_DOCUMENT_SPANS = 5_000;
 const MAX_SLICE_KEY_PATH = 60;
 const LINK_TYPES = ["Any", "Web", "Document", "Media"];
 // embed is not here: Prismic's renderer writes an embed's html unescaped, and no fleet model uses one.
@@ -76,12 +81,18 @@ function reportPath(path: string): string {
   return path === "" ? "data" : path;
 }
 
+// Records one error. A code already recorded at a path is dropped, so the cap counts distinct errors
+// only. The 101st distinct error sets overflow, and validateDocument adds too_many_errors once.
 function fail(ctx: Ctx, path: string, code: string, message: string): void {
+  const reported = reportPath(path);
+  const key = `${code}\u0000${reported}`;
+  if (ctx.seen.has(key)) return;
+  ctx.seen.add(key);
   if (ctx.errors.length >= MAX_ERRORS) {
     ctx.overflow = true;
     return;
   }
-  ctx.errors.push({ path: reportPath(path), code, message });
+  ctx.errors.push({ path: reported, code, message });
 }
 
 function shape(ctx: Ctx, path: string, message: string): void {
@@ -201,8 +212,9 @@ function scanGeneric(value: unknown, path: string, ctx: Ctx): void {
   }
 }
 
-// G2 reads a url's string; a null url is an empty link. An object url is not an error here: it is
-// walked like any other object, so the url inside it is checked where it sits.
+// G2, everywhere in data: a null or absent url is an empty link, a string must have a safe scheme,
+// and any other value that is not an object is bad_shape. An object is not reported here: the walk
+// reads it like any other object, and a typed place checks its own url (checkTypedUrl).
 function checkUrl(url: unknown, objectPath: string, urlPath: string, ctx: Ctx): void {
   if (url === undefined || url === null || isRecord(url)) return;
   if (typeof url !== "string") return shape(ctx, urlPath, "a url must be a string");
@@ -216,11 +228,28 @@ function checkUrl(url: unknown, objectPath: string, urlPath: string, ctx: Ctx): 
   }
 }
 
-// Rule 6 on one url: an image's own address, or a responsive view's, must be one of the site's assets.
+// Rule 6 on one url: an absolute http(s) address must be one of the site's assets. isOwnAsset is
+// asked about nothing else, and a callback that throws counts as "not our asset".
 function checkAssetUrl(url: unknown, path: string, ctx: Ctx): void {
-  if (typeof url === "string" && ctx.isOwnAsset && !ctx.isOwnAsset(url)) {
+  if (typeof url !== "string" || !ctx.isOwnAsset || !isAbsoluteWebUrl(url)) return;
+  if (!ownAsset(ctx.isOwnAsset, url)) {
     fail(ctx, at(path, "url"), "foreign_asset", "this image is not one of the site's own assets");
   }
+}
+
+function ownAsset(isOwnAsset: (url: string) => boolean, url: string): boolean {
+  try {
+    return isOwnAsset(url);
+  } catch {
+    return false;
+  }
+}
+
+// A url in a typed place (a Link, a hyperlink span's data, an image block's linkTo) is a string, or
+// null or absent for an empty link. Any other value is bad_shape at <place>/url.
+function checkTypedUrl(url: unknown, placePath: string, ctx: Ctx): void {
+  if (url === undefined || url === null || isString(url)) return;
+  shape(ctx, at(placePath, "url"), "a url must be a string");
 }
 
 // Rule 6 on every nested object of an Image value that has a string url (its own url and each view's).
@@ -238,6 +267,7 @@ function checkNestedAssets(value: unknown, path: string, ctx: Ctx): void {
 
 function validateLink(value: unknown, path: string, ctx: Ctx): void {
   if (!isRecord(value)) return shape(ctx, path, "a link must be an object");
+  checkTypedUrl(value.url, path, ctx);
   const linkType = value.link_type;
   if (!isString(linkType) || !LINK_TYPES.includes(linkType)) {
     return shape(
@@ -251,13 +281,16 @@ function validateLink(value: unknown, path: string, ctx: Ctx): void {
   }
 }
 
-// An image's own fields, shared by an Image field, an image block and each responsive view. A url
-// that is not a string (other than null) is reported by G2 at the url's own path.
+// An image's own fields, shared by an Image field, an image block and each responsive view. A missing
+// or null url is "an image needs a string url" at this path; any other non-string url is bad_shape at
+// its own url; a string that is not an absolute http or https address is bad_image_url here.
 function validateImageFields(value: Dict, path: string, ctx: Ctx): void {
   const { url, dimensions, alt } = value;
   if (url === undefined || url === null) {
     shape(ctx, path, "an image needs a string url");
-  } else if (isString(url) && !isAbsoluteWebUrl(url)) {
+  } else if (!isString(url)) {
+    shape(ctx, at(path, "url"), "a url must be a string");
+  } else if (!isAbsoluteWebUrl(url)) {
     fail(ctx, path, "bad_image_url", "an image's url must be an absolute http or https address");
   }
   if (!isRecord(dimensions) || !isNumber(dimensions.width) || !isNumber(dimensions.height)) {
@@ -282,10 +315,20 @@ function validateImage(value: unknown, path: string, ctx: Ctx): void {
       shape(ctx, viewPath, "a responsive view of an image must be an object");
       continue;
     }
+    if (Object.keys(view).length === 0) continue;
     validateImageFields(view, viewPath, ctx);
-    if (ctx.isOwnAsset) checkAssetUrl(view.url, viewPath, ctx);
   }
   if (ctx.isOwnAsset) checkNestedAssets(value, path, ctx);
+}
+
+// Adds one block's spans to the document total, refused blocks included. The limit is reported once,
+// at data, when the total first passes it.
+function countSpans(ctx: Ctx, count: number): void {
+  const before = ctx.spanTotal;
+  ctx.spanTotal += count;
+  if (before <= MAX_DOCUMENT_SPANS && ctx.spanTotal > MAX_DOCUMENT_SPANS) {
+    fail(ctx, "data", "too_many_spans", `a document holds at most ${MAX_DOCUMENT_SPANS} spans`);
+  }
 }
 
 function validateSpan(span: unknown, text: string, path: string, ctx: Ctx): void {
@@ -332,6 +375,7 @@ function validateBlock(block: unknown, path: string, ctx: Ctx): void {
   }
   if (type === "image") {
     validateImageFields(block, path, ctx);
+    if (isRecord(block.linkTo)) checkTypedUrl(block.linkTo.url, at(path, "linkTo"), ctx);
     if (ctx.isOwnAsset) checkAssetUrl(block.url, path, ctx);
     return;
   }
@@ -340,6 +384,7 @@ function validateBlock(block: unknown, path: string, ctx: Ctx): void {
   const spans = block.spans;
   const spansPath = at(path, "spans");
   if (!Array.isArray(spans)) return shape(ctx, spansPath, "a text block's spans must be an array");
+  countSpans(ctx, spans.length);
   if (spans.length > MAX_SPANS) {
     return fail(ctx, spansPath, "too_many_spans", `a text block holds at most ${MAX_SPANS} spans`);
   }
@@ -513,18 +558,6 @@ function validateFields(
   }
 }
 
-// Drops a second copy of the same code at the same path, which the two passes can both report.
-// Two different codes at one path, or one code at two paths, are both kept.
-function unique(errors: Issue[]): Issue[] {
-  const seen = new Set<string>();
-  return errors.filter((e) => {
-    const key = `${e.code}\u0000${e.path}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 // Checks a document against the schema. Never throws on bad data and never changes the document.
 // The limits pass runs first; if a limit is broken, that one error is the whole result. Otherwise
 // two passes run: the generic pass reads all of data whatever the schema says; the schema pass
@@ -544,6 +577,8 @@ export function validateDocument(
     errors: [],
     overflow: false,
     unknown: [],
+    seen: new Set<string>(),
+    spanTotal: 0,
   };
   const docType: unknown = isRecord(doc) ? doc.type : undefined;
   const typeDef =
@@ -566,7 +601,7 @@ export function validateDocument(
       validateFields(typeDef.fields, data, "", ctx);
     }
   }
-  const errors = unique(ctx.errors);
+  const errors = ctx.errors;
   if (ctx.overflow) {
     errors.push({
       path: "data",

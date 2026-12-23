@@ -288,3 +288,32 @@ describe("loadSchema keeps what the validator and the editor read", () => {
     expect(emptyValue(fields.plain!)).toBe(false);
   });
 });
+
+describe("loadSchema reads labels", () => {
+  test("a Group's inner field keeps its label; a non-string label is left out; a missing one leaves no label", () => {
+    const fields = loadSchema({
+      customTypes: [
+        {
+          id: "p",
+          json: {
+            Main: {
+              nav: {
+                type: "Group",
+                config: { fields: { item: { type: "Text", config: { label: "Item" } } } },
+              },
+              plain: { type: "Text" },
+              number: { type: "Text", config: { label: 5 } },
+              empty: { type: "Text", config: { label: "" } },
+            },
+          },
+        },
+      ],
+      slices: [],
+    }).types.p!.fields;
+    if (fields.nav?.type !== "Group") throw new Error("nav is not a Group");
+    expect(fields.nav.config.fields.item?.label).toBe("Item");
+    expect(fields.plain).not.toHaveProperty("label");
+    expect(fields.number).not.toHaveProperty("label");
+    expect(fields.empty?.label).toBe("");
+  });
+});
