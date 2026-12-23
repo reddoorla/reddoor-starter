@@ -14,36 +14,59 @@ import {
   type QueryResult,
 } from "kysely";
 
-// A small Kysely dialect over one @libsql/client Client. We write it rather
-// than use @libsql/kysely-libsql, which pins its own @libsql/client 0.8 and
-// ships a second native build beside the current 0.18 client.
+// A small Kysely dialect over one @libsql/client Client. It is written here
+// rather than taken from @libsql/kysely-libsql, which pins its own
+// @libsql/client 0.8 and ships a second native build beside the current 0.18.
 //
-// Two settings make it safe for the migration runner:
-// - `concurrency: 1` on the client (set in open.ts) means every query goes
-//   through one SQLite connection, so `PRAGMA foreign_keys` set once applies to
-//   all of them. libsql's pool otherwise opens fresh connections with FKs off.
-// - SQLITE_BUSY is retried here, asynchronously. libsql's local client is
-//   synchronous, so a busy_timeout would block the event loop, and the lock
-//   holder (another connection in this process) could never run to release it.
+// One connection per Db: open.ts sets `concurrency: 1`, so every query runs on
+// the client's one SQLite connection. A second call on the same Db waits for an
+// open transaction (92 ms behind a 100 ms transaction, measured); it does not
+// run beside it.
+//
+// Foreign keys: we set no pragma. A local file: connection enforces them by the
+// client's default, and reconnect() keeps that. The remote server's default is
+// the same, to be confirmed on hosted Turso when the demo database exists.
+//
+// No busy_timeout: a local file: statement runs synchronously, so a busy_timeout
+// blocks the event loop for its whole length, and the lock holder may be another
+// handle in this process, which can only release the lock once the loop runs.
+// A busy error is retried here instead, asynchronously.
+//
+// After one SQLITE_BUSY the connection is poisoned: later writes on it report
+// success and are lost. reconnect() heals it, so every busy error is followed by
+// healAfterBusy() before the retry or the final throw.
+//
+// reconnect() closes anything open on db.client. A caller that uses
+// db.client.transaction() directly must not run Kysely queries on the same Db
+// beside it.
 
 const BUSY_RETRY_MS = 20;
-const BUSY_BUDGET_MS = 30_000;
+const BUSY_BUDGET_MS = 2_000;
 
 export function isBusy(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  if ((error as { code?: unknown }).code === "SQLITE_BUSY") return true;
-  return error instanceof Error && /SQLITE_BUSY|database is locked/.test(error.message);
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { code?: unknown }).code === "SQLITE_BUSY"
+  );
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function retryBusy<T>(operation: () => Promise<T>): Promise<T> {
+/** After a busy error on a file: connection, reconnect it; a remote client needs nothing. */
+export async function healAfterBusy(client: Client): Promise<void> {
+  if (client.protocol === "file") await client.reconnect();
+}
+
+async function retryBusy<T>(operation: () => Promise<T>, client: Client): Promise<T> {
   const start = Date.now();
   for (;;) {
     try {
       return await operation();
     } catch (error) {
-      if (!isBusy(error) || Date.now() - start >= BUSY_BUDGET_MS) throw error;
+      if (!isBusy(error)) throw error;
+      await healAfterBusy(client);
+      if (client.protocol !== "file" || Date.now() - start >= BUSY_BUDGET_MS) throw error;
       await sleep(BUSY_RETRY_MS);
     }
   }
@@ -62,30 +85,21 @@ function toQueryResult<R>(result: ResultSet): QueryResult<R> {
 
 class LibsqlConnection implements DatabaseConnection {
   readonly #client: Client;
-  #transaction: LibsqlTransaction | undefined;
+  /** Set by beginTransaction and cleared when it ends; while set, statements run inside it. */
+  transaction: LibsqlTransaction | undefined;
 
   constructor(client: Client) {
     this.#client = client;
   }
 
-  begin(transaction: LibsqlTransaction): void {
-    this.#transaction = transaction;
-  }
-
-  take(): LibsqlTransaction {
-    const transaction = this.#transaction;
-    this.#transaction = undefined;
-    if (transaction === undefined)
-      throw new Error("No libSQL transaction is open on this connection");
-    return transaction;
-  }
-
   async executeQuery<R>(compiled: CompiledQuery): Promise<QueryResult<R>> {
     const statement = { sql: compiled.sql, args: compiled.parameters as InArgs };
+    // Statements inside a transaction are never retried: a busy error there
+    // ends the transaction, and the caller sees it.
     const result =
-      this.#transaction !== undefined
-        ? await this.#transaction.execute(statement)
-        : await retryBusy(() => this.#client.execute(statement));
+      this.transaction !== undefined
+        ? await this.transaction.execute(statement)
+        : await retryBusy(() => this.#client.execute(statement), this.#client);
     return toQueryResult<R>(result);
   }
 
@@ -94,55 +108,49 @@ class LibsqlConnection implements DatabaseConnection {
   }
 }
 
-function asLibsqlConnection(connection: DatabaseConnection): LibsqlConnection {
-  if (!(connection instanceof LibsqlConnection)) {
-    throw new Error("Connection was not created by the libSQL dialect");
-  }
-  return connection;
-}
-
 class LibsqlDriver implements Driver {
   readonly #client: Client;
-  #ready: Promise<void> | undefined;
 
   constructor(client: Client) {
     this.#client = client;
   }
 
-  init(): Promise<void> {
-    this.#ready ??= (async () => {
-      await this.#client.execute("PRAGMA busy_timeout = 0");
-      await this.#client.execute("PRAGMA foreign_keys = ON");
-    })();
-    return this.#ready;
-  }
+  // Kysely requires the method; nothing is needed before the first connection.
+  async init(): Promise<void> {}
 
   async acquireConnection(): Promise<DatabaseConnection> {
-    await this.init();
     return new LibsqlConnection(this.#client);
   }
 
   async beginTransaction(connection: DatabaseConnection): Promise<void> {
-    const conn = asLibsqlConnection(connection);
-    conn.begin(await retryBusy(() => this.#client.transaction("write")));
+    (connection as LibsqlConnection).transaction = await retryBusy(
+      () => this.#client.transaction("write"),
+      this.#client,
+    );
   }
 
   async commitTransaction(connection: DatabaseConnection): Promise<void> {
-    const transaction = asLibsqlConnection(connection).take();
+    const conn = connection as LibsqlConnection;
+    const transaction = conn.transaction as LibsqlTransaction;
     try {
       await transaction.commit();
     } finally {
+      conn.transaction = undefined;
       transaction.close();
     }
   }
 
   async rollbackTransaction(connection: DatabaseConnection): Promise<void> {
-    const transaction = asLibsqlConnection(connection).take();
+    const conn = connection as LibsqlConnection;
+    const transaction = conn.transaction;
+    conn.transaction = undefined;
+    if (transaction === undefined || transaction.closed) return;
     try {
       await transaction.rollback();
-    } finally {
-      transaction.close();
+    } catch {
+      // A rollback error must not replace the error that caused the rollback.
     }
+    transaction.close();
   }
 
   async releaseConnection(): Promise<void> {}

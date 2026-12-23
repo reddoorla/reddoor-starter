@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { sql, type Transaction } from "kysely";
+import { healAfterBusy, isBusy, sleep } from "./dialect.ts";
 import type { Db } from "./open.ts";
 import type { Database } from "./schema.ts";
 
 export type Migration = {
   id: string;
+  // Use the `tx` you are given. A query on `db.kysely` inside `up` waits for the
+  // transaction that is running `up`, forever.
   up: (tx: Transaction<Database>) => Promise<void>;
 };
 
@@ -42,10 +45,16 @@ export class MigrationClaimError extends Error {
   }
 }
 
-const DEFAULT_CLAIM_MS = 60_000;
+// Netlify's synchronous functions get 60 s. A claim plus a wait must fit well
+// inside that, so the default is 20 s and the ceiling is 10 minutes.
+const DEFAULT_CLAIM_MS = 20_000;
+const MAX_CLAIM_MS = 600_000;
 const POLL_MS = 100;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// Raised inside a migration's transaction when its claim row is no longer ours.
+class ClaimLostError extends Error {}
+
+const iso = (ms: number) => new Date(ms).toISOString();
 
 function checkOrder(migrations: readonly Migration[]): void {
   let previous: string | undefined;
@@ -68,29 +77,110 @@ async function ensureBookkeeping(db: Db): Promise<void> {
   );
 }
 
-// One atomic statement: take the single claim row if it is absent or expired.
-async function tryClaim(db: Db, holder: string, at: Date, claimMs: number): Promise<boolean> {
-  const expiresAt = new Date(at.getTime() + claimMs).toISOString();
-  const result = await db.kysely
-    .insertInto("cms_migration_claim")
-    .values({ lock: 1, holder, expires_at: expiresAt })
-    .onConflict((oc) =>
-      oc
-        .column("lock")
-        .doUpdateSet({ holder, expires_at: expiresAt })
-        .where("cms_migration_claim.expires_at", "<", at.toISOString()),
-    )
-    .executeTakeFirst();
-  return (result.numInsertedOrUpdatedRows ?? 0n) > 0n;
+// One atomic statement. It takes the single claim row when the row is absent,
+// expired, far in the future, or not a 24-character ISO time. Raw SQL through
+// db.client, so the dialect's own retry is not inside it.
+const CLAIM_SQL = `INSERT INTO cms_migration_claim (lock, holder, expires_at) VALUES (1, ?, ?)
+ON CONFLICT(lock) DO UPDATE SET holder = excluded.holder, expires_at = excluded.expires_at
+WHERE cms_migration_claim.expires_at < ?
+   OR cms_migration_claim.expires_at > ?
+   OR length(cms_migration_claim.expires_at) <> 24`;
+
+async function tryClaim(
+  db: Db,
+  holder: string,
+  now: () => Date,
+  claimMs: number,
+): Promise<boolean> {
+  const at = now().getTime();
+  try {
+    const result = await db.client.execute({
+      sql: CLAIM_SQL,
+      args: [holder, iso(at + claimMs), iso(at), iso(at + MAX_CLAIM_MS)],
+    });
+    return result.rowsAffected > 0;
+  } catch (error) {
+    if (!isBusy(error)) throw error;
+    await healAfterBusy(db.client);
+    return false;
+  }
 }
 
 async function releaseClaim(db: Db, holder: string): Promise<void> {
-  await db.kysely.deleteFrom("cms_migration_claim").where("holder", "=", holder).execute();
+  try {
+    await db.client.execute({
+      sql: "DELETE FROM cms_migration_claim WHERE holder = ?",
+      args: [holder],
+    });
+  } catch {
+    // The claim expires on its own. A failed release must not change the outcome.
+  }
 }
 
-async function appliedIds(db: Db): Promise<Set<string>> {
-  const rows = await db.kysely.selectFrom("cms_migrations").select("id").execute();
-  return new Set(rows.map((row) => row.id));
+async function allApplied(db: Db, ids: readonly string[]): Promise<boolean> {
+  try {
+    const rows = await db.kysely.selectFrom("cms_migrations").select("id").execute();
+    const done = new Set(rows.map((row) => row.id));
+    return ids.every((id) => done.has(id));
+  } catch (error) {
+    // Busy while reading: not all applied yet.
+    if (isBusy(error)) return false;
+    throw error;
+  }
+}
+
+// Returns true once the claim is ours, false when every id is already applied
+// (nothing is left to claim for), and throws at the deadline.
+async function acquire(
+  db: Db,
+  holder: string,
+  ids: readonly string[],
+  now: () => Date,
+  claimMs: number,
+  deadline: number,
+): Promise<boolean> {
+  for (;;) {
+    if (await tryClaim(db, holder, now, claimMs)) return true;
+    if (await allApplied(db, ids)) return false;
+    if (now().getTime() >= deadline) {
+      if (await tryClaim(db, holder, now, claimMs)) return true;
+      throw new MigrationClaimError(claimMs);
+    }
+    await sleep(POLL_MS);
+  }
+}
+
+// Applies one migration in its own transaction. Returns false when, once the
+// claim is confirmed inside the transaction, its id is already recorded.
+async function runOne(
+  db: Db,
+  migration: Migration,
+  holder: string,
+  now: () => Date,
+  claimMs: number,
+): Promise<boolean> {
+  return db.kysely.transaction().execute(async (tx) => {
+    const extended = await tx
+      .updateTable("cms_migration_claim")
+      .set({ expires_at: iso(now().getTime() + claimMs) })
+      .where("holder", "=", holder)
+      .executeTakeFirst();
+    if (extended.numUpdatedRows === 0n) throw new ClaimLostError("claim lost");
+
+    const recorded = await tx
+      .selectFrom("cms_migrations")
+      .select("id")
+      .where("id", "=", migration.id)
+      .executeTakeFirst();
+    if (recorded !== undefined) return false;
+
+    await migration.up(tx);
+    await tx
+      .insertInto("cms_migrations")
+      .values({ id: migration.id, applied_at: iso(now().getTime()) })
+      .execute();
+    return true;
+  });
 }
 
 export async function migrate(
@@ -101,42 +191,46 @@ export async function migrate(
   if (db.readOnly) throw new ReadOnlyError();
   checkOrder(migrations);
 
-  const now = options.now ?? (() => new Date());
   const claimMs = options.claimMs ?? DEFAULT_CLAIM_MS;
-  const holder = options.holder ?? randomUUID();
-  const allIds = migrations.map((m) => m.id);
+  if (!Number.isFinite(claimMs) || claimMs < 1 || claimMs > MAX_CLAIM_MS) {
+    throw new RangeError(
+      `claimMs must be a number of milliseconds from 1 to ${MAX_CLAIM_MS}; got ${String(claimMs)}.`,
+    );
+  }
+
+  const now = options.now ?? (() => new Date());
+  const holder = options.holder === undefined ? randomUUID() : `${options.holder}:${randomUUID()}`;
+  const ids = migrations.map((migration) => migration.id);
 
   await ensureBookkeeping(db);
 
-  const started = Date.now();
-  for (;;) {
-    if (await tryClaim(db, holder, now(), claimMs)) break;
-    await sleep(POLL_MS);
-    const done = await appliedIds(db);
-    if (allIds.every((id) => done.has(id))) return { applied: [], skipped: allIds };
-    if (Date.now() - started >= claimMs) throw new MigrationClaimError(claimMs);
-  }
-
+  // One deadline for the whole run, shared by every wait, including a wait
+  // after a lost claim.
+  const deadline = now().getTime() + claimMs;
+  const appliedHere: string[] = [];
+  let next = 0;
   try {
-    const done = await appliedIds(db);
-    const applied: string[] = [];
-    const skipped: string[] = [];
-    for (const migration of migrations) {
-      if (done.has(migration.id)) {
-        skipped.push(migration.id);
-        continue;
+    for (;;) {
+      if (!(await acquire(db, holder, ids, now, claimMs, deadline))) break;
+      try {
+        while (next < migrations.length) {
+          const migration = migrations[next];
+          if (migration === undefined) break;
+          if (await runOne(db, migration, holder, now, claimMs)) appliedHere.push(migration.id);
+          next += 1;
+        }
+        break;
+      } catch (error) {
+        // The claim was taken over mid-run: wait for it again, same deadline.
+        if (!(error instanceof ClaimLostError)) throw error;
       }
-      await db.kysely.transaction().execute(async (tx) => {
-        await migration.up(tx);
-        await tx
-          .insertInto("cms_migrations")
-          .values({ id: migration.id, applied_at: now().toISOString() })
-          .execute();
-      });
-      applied.push(migration.id);
     }
-    return { applied, skipped };
   } finally {
     await releaseClaim(db, holder);
   }
+
+  return {
+    applied: appliedHere,
+    skipped: ids.filter((id) => !appliedHere.includes(id)),
+  };
 }
