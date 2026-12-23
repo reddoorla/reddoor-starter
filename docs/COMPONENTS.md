@@ -20,6 +20,7 @@ source. It is the fastest way to recognise what a thing does.
 | [`animateIn.ts`](../src/lib/actions/animateIn.ts) | `animateIn` | 34 |  |
 | [`trapFocus.ts`](../src/lib/actions/trapFocus.ts) | `trapFocus` | 24 | Focus management for modal overlays (WCAG 2.4.3 focus order + 2.1.2 no keyboard trap). Apply with `use:trapFocus` to an overlay element that is gated by an `{#if}` block, so the action's mount/destroy lifecycle matches open/close |
 | [`cms-href.ts`](../src/lib/cms-href.ts) | `withDocumentLinks` | 2 | Document links as the hrefs the routes-free client cannot fill |
+| [`stega.ts`](../src/lib/cms-poc/stega.ts) | `encode`, `decode`, `strip`, `tagSlices`, `getAt`, `setAt` | — | PROOF OF CONCEPT (branch claude/cms-own-poc, never merged) |
 | [`Accordion.svelte`](../src/lib/components/Accordion.svelte) | `items`, `allowMultiple` | 4 |  |
 | [`AnimateInTriggered.svelte`](../src/lib/components/Animation/AnimateInTriggered.svelte) | `trigger`, `style`, `transitionDuration`, `children` | — |  |
 | [`AnimateOutTriggered.svelte`](../src/lib/components/Animation/AnimateOutTriggered.svelte) | `trigger`, `style`, `transitionDuration`, `children` | — |  |
@@ -73,4 +74,4 @@ source. It is the fastest way to recognise what a thing does.
 | [`richTextHeadings.ts`](../src/lib/utils/richTextHeadings.ts) | `RT_HEADING_CTX`, `defaultLevel`, `buildHeadingLevelMap` | 9 | Editors author arbitrary heading levels inside Prismic rich-text bodies (heading1–6 are all enabled in the slice models). Rendered verbatim, those break the page's heading-order — e.g. a page <h1> title followed by an editor <h3>, or an editor who skips from <h3> to <h5>. axe/Lighthouse flag both |
 | [`vimeo.ts`](../src/lib/utils/vimeo.ts) | `checkVimeoVideo` | 5 | True when the Vimeo video exists and is embeddable (oEmbed responds 200) |
 
-55 modules, 404 tests behind them.
+56 modules, 404 tests behind them.
