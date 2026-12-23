@@ -216,11 +216,8 @@ const strip = (s) => s.replace(/[\u2063\u2064\u200B\u200C]/g, "");
     );
 
     if (width === 390) {
-      check(
-        width,
-        "framed editor",
-        true,
-        "NOT RUN at 390: the PoC frame is a fixed two-column grid whose 20rem panel leaves the page 70px; a phone needs the panel as a sheet",
+      console.log(
+        `NOT RUN ${width} framed editor :: the PoC frame is a fixed two-column grid whose 20rem panel leaves the page 70px; a phone needs the panel as a sheet`,
       );
       await ctx.close();
       continue;
@@ -236,6 +233,7 @@ const strip = (s) => s.replace(/[\u2063\u2064\u200B\u200C]/g, "");
     await fp.waitForFunction(() =>
       document.querySelector("[data-cms-last]").textContent.includes("set 0/primary/heading"),
     );
+    const heard = (await fp.locator("[data-cms-last]").textContent()).trim();
     const before = await frame.locator('[data-slice-type="cta_banner"]').getAttribute("class");
     await fp.locator("select").selectOption("light");
     await fp.waitForTimeout(250);
@@ -243,8 +241,8 @@ const strip = (s) => s.replace(/[\u2063\u2064\u200B\u200C]/g, "");
     check(
       width,
       "framed editor hears an on-page edit (postMessage up)",
-      true,
-      (await fp.locator("[data-cms-last]").textContent()).trim(),
+      heard.includes("set 0/primary/heading/0/text"),
+      heard,
     );
     check(
       width,
