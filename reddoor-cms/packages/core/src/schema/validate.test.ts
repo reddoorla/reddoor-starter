@@ -6,6 +6,7 @@ import {
   caltexInput,
   type CaltexDocument,
 } from "./caltex-fixtures.ts";
+import type { Issue, ValidationResult } from "./validate.ts";
 
 const schema: Schema = loadSchema(caltexInput());
 
@@ -22,7 +23,84 @@ function codesAndPaths(result: { errors: { code: string; path: string }[] }): [s
   return result.errors.map((e) => [e.code, e.path]);
 }
 
-describe("the five real CalTex documents (test 4)", () => {
+function has(result: ValidationResult, code: string, path?: string): boolean {
+  return result.errors.some(
+    (e: Issue) => e.code === code && (path === undefined || e.path === path),
+  );
+}
+
+function codes(result: ValidationResult): string[] {
+  return result.errors.map((e) => e.code).sort();
+}
+
+const titleBlock = (doc: CaltexDocument): Record<string, unknown> =>
+  (doc.data.title as Record<string, unknown>[])[0]!;
+const setSpans = (doc: CaltexDocument, spans: unknown): void => {
+  titleBlock(doc).spans = spans;
+};
+const pushBlock = (doc: CaltexDocument, block: unknown): void => {
+  (doc.data.title as unknown[]).push(block);
+};
+const slice0 = (doc: CaltexDocument): Record<string, unknown> =>
+  (doc.data.slices as Record<string, unknown>[])[0]!;
+const navLink = (doc: CaltexDocument): Record<string, unknown> =>
+  (doc.data.navigation as Record<string, unknown>[])[0]!;
+
+const image = {
+  type: "image",
+  url: "https://x.test/a.png",
+  dimensions: { width: 1, height: 1 },
+  alt: null,
+};
+
+// A document type with the given fields on one tab, and a slice zone that lists slice "s".
+function docWith(fields: Record<string, unknown>): Schema {
+  return loadSchema({
+    customTypes: [
+      {
+        id: "pg",
+        label: "pg",
+        repeatable: false,
+        json: {
+          Main: {
+            ...fields,
+            zone: { type: "Slices", config: { choices: { s: { type: "SharedSlice" } } } },
+          },
+        },
+      },
+    ],
+    slices: [
+      {
+        id: "s",
+        type: "SharedSlice",
+        name: "s",
+        variations: [
+          {
+            id: "default",
+            name: "default",
+            primary: { heading: { type: "Text" } },
+            items: { label: { type: "Text" } },
+          },
+        ],
+      },
+    ],
+  });
+}
+
+// A document of a type with no fields, with the given data.
+const pageDoc = (data: unknown): { type: string; data: Record<string, unknown> } => ({
+  type: "page",
+  data: data as Record<string, unknown>,
+});
+
+// An object nested `levels` deep: the leaf string sits at depth `levels`, below the data root.
+function nest(levels: number): unknown {
+  let value: unknown = "leaf";
+  for (let i = 0; i < levels; i++) value = { n: value };
+  return value;
+}
+
+describe("the five real CalTex documents", () => {
   test("all five validate with ok true and zero errors", () => {
     const docs = caltexDocuments();
     expect(docs).toHaveLength(5);
@@ -35,7 +113,7 @@ describe("the five real CalTex documents (test 4)", () => {
   });
 });
 
-describe("one error per code, each with its exact path (test 5)", () => {
+describe("one error per code, each with its exact path", () => {
   test("unknown_type: the document type is not in the schema", () => {
     const result = validateDocument(schema, { type: "nope", data: {} });
     expect(codesAndPaths(result)).toEqual([["unknown_type", "type"]]);
@@ -153,7 +231,7 @@ describe("one error per code, each with its exact path (test 5)", () => {
   });
 });
 
-describe("unknown keys (rule 8)", () => {
+describe("unknown keys", () => {
   test("an unknown key in data is listed in unknown, not an error", () => {
     const doc = contact();
     doc.data.ghost = "boo";
@@ -172,9 +250,17 @@ describe("unknown keys (rule 8)", () => {
     expect(result.errors).toEqual([]);
     expect(result.unknown).toEqual(["slices/0/primary/extra", "slices/0/items/0/mystery"]);
   });
+
+  test("a key named like an Object.prototype member is unknown, not a field", () => {
+    const doc = contact();
+    Object.assign(doc.data, { constructor: 1 });
+    const result = validateDocument(schema, doc);
+    expect(result.errors).toEqual([]);
+    expect(result.unknown).toContain("constructor");
+  });
 });
 
-describe("link schemes (test 6)", () => {
+describe("link schemes", () => {
   const refused = [
     "javascript:alert(1)",
     "JaVaScRiPt:alert(1)",
@@ -182,15 +268,20 @@ describe("link schemes (test 6)", () => {
     "java\tscript:alert(1)",
     "data:text/html,x",
     "vbscript:x",
+    "ftp://x",
   ];
   const allowed = [
     "https://x.test/",
+    "http://x.test/",
+    "HTTPS://x.test/",
     "mailto:a@b.test",
     "tel:+15551234",
     "/contact",
     "#top",
+    "",
     " https://x.test/",
     "\u0001https://x.test/",
+    "https://x\u007f.test/",
   ];
 
   test.each(refused)("refuses %j in a Link field", (url) => {
@@ -238,9 +329,91 @@ describe("link schemes (test 6)", () => {
     doc.data.promo = { link_type: "Web", url };
     expect(validateDocument(schema, doc).errors).toEqual([]);
   });
+
+  test.each(["https://", "http://[", "https:", "https://a b.test/"])(
+    "Link url %j is bad_link_scheme in a Link field, a span, and an unknown field",
+    (url) => {
+      const doc = home();
+      (doc.data.navigation as { link: unknown }[])[0]!.link = { link_type: "Web", url };
+      expect(has(validateDocument(schema, doc), "bad_link_scheme", "navigation/0/link")).toBe(true);
+
+      const span = contact();
+      (span.data.title as { spans: unknown[] }[])[0]!.spans = [
+        { type: "hyperlink", start: 0, end: 3, data: { link_type: "Web", url } },
+      ];
+      expect(has(validateDocument(schema, span), "bad_link_scheme", "title/0/spans/0/data")).toBe(
+        true,
+      );
+
+      const unknownField = contact();
+      unknownField.data.q = { link_type: "Web", url };
+      expect(has(validateDocument(schema, unknownField), "bad_link_scheme", "q")).toBe(true);
+    },
+  );
+
+  test("a url that is an array is bad_shape at its url, in a Link field and a span", () => {
+    const doc = home();
+    (doc.data.navigation as { link: unknown }[])[0]!.link = {
+      link_type: "Document",
+      id: "x",
+      url: ["javascript:alert(1)"],
+    };
+    expect(has(validateDocument(schema, doc), "bad_shape", "navigation/0/link/url")).toBe(true);
+
+    const span = contact();
+    (span.data.title as { spans: unknown[] }[])[0]!.spans = [
+      {
+        type: "hyperlink",
+        start: 0,
+        end: 3,
+        data: { link_type: "Document", id: "x", url: ["javascript:alert(1)"] },
+      },
+    ];
+    expect(has(validateDocument(schema, span), "bad_shape", "title/0/spans/0/data/url")).toBe(true);
+  });
+
+  test("a bad link anywhere in data: the root, a slice's primary, an item, a group row and the slice", () => {
+    const root = contact();
+    root.data = { link_type: "Web", url: "javascript:alert(1)" };
+    expect(has(validateDocument(schema, root), "bad_link_scheme", "data")).toBe(true);
+
+    const primary = contact();
+    Object.assign((primary.data.slices as { primary: object }[])[0]!.primary, {
+      link_type: "Web",
+      url: "javascript:alert(1)",
+    });
+    expect(has(validateDocument(schema, primary), "bad_link_scheme", "slices/0/primary")).toBe(
+      true,
+    );
+
+    const item = contact();
+    (item.data.slices as { items: unknown[] }[])[0]!.items = [
+      { link_type: "Web", url: "javascript:alert(1)" },
+    ];
+    expect(has(validateDocument(schema, item), "bad_link_scheme", "slices/0/items/0")).toBe(true);
+
+    const row = home();
+    Object.assign(navLink(row), { link_type: "Web", url: "javascript:alert(1)" });
+    expect(has(validateDocument(schema, row), "bad_link_scheme", "navigation/0")).toBe(true);
+
+    const slice = contact();
+    Object.assign(slice0(slice), { link_type: "Web", url: "javascript:alert(1)" });
+    expect(has(validateDocument(schema, slice), "bad_link_scheme", "slices/0")).toBe(true);
+  });
+
+  test("an unknown type whose data has a bad link and a hidden character reports both", () => {
+    const doc = {
+      type: "nope",
+      data: { x: { link_type: "Web", url: "javascript:alert(1)" }, t: "\u200b" },
+    };
+    const result = validateDocument(schema, doc);
+    expect(has(result, "unknown_type", "type")).toBe(true);
+    expect(has(result, "bad_link_scheme", "x")).toBe(true);
+    expect(has(result, "hidden_character", "t")).toBe(true);
+  });
 });
 
-describe("hidden characters in fields the schema does not know (rule 7)", () => {
+describe("hidden characters", () => {
   test("a zero-width-style character in an unknown field is refused", () => {
     const doc = contact();
     doc.data.unknown_text = "a\u2063b";
@@ -248,9 +421,37 @@ describe("hidden characters in fields the schema does not know (rule 7)", () => 
     expect(codesAndPaths(result)).toEqual([["hidden_character", "unknown_text"]]);
     expect(result.unknown).toEqual(["unknown_text"]);
   });
+
+  test.each(["\u200B", "\u200C", "\u2063", "\u2064"])(
+    "%j in a text block is hidden_character",
+    (ch) => {
+      const doc = contact();
+      (doc.data.title as { text: string }[])[0]!.text = `Con${ch}tact`;
+      expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+        ["hidden_character", "title/0/text"],
+      ]);
+    },
+  );
+
+  test.each(["\u200B", "\u200C", "\u2063", "\u2064"])(
+    "%j in an unknown key's value is hidden_character",
+    (ch) => {
+      const doc = contact();
+      doc.data.unknown_text = `a${ch}b`;
+      expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+        ["hidden_character", "unknown_text"],
+      ]);
+    },
+  );
+
+  test("a key with a hidden character is hidden_character", () => {
+    const doc = contact();
+    doc.data["a\u200b"] = 1;
+    expect(has(validateDocument(schema, doc), "hidden_character", "a\u200b")).toBe(true);
+  });
 });
 
-describe("validateDocument does not mutate its input (test 7)", () => {
+describe("validateDocument does not mutate its input", () => {
   test.each(caltexDocuments().map((d) => [d.type, d] as const))("%s", (_type, doc) => {
     const before = structuredClone(doc);
     validateDocument(schema, doc, { isOwnAsset: () => false });
@@ -265,4 +466,956 @@ describe("validateDocument does not mutate its input (test 7)", () => {
     validateDocument(schema, doc);
     expect(doc).toEqual(before);
   });
+});
+
+describe("limits: depth, size, key length and error count", () => {
+  test("a value 64 levels below the data root is not too_deep", () => {
+    const result = validateDocument(schema, pageDoc(nest(64)));
+    expect(has(result, "too_deep")).toBe(false);
+  });
+
+  test("a value 65 levels below the data root is one too_deep, at its path, and nothing else", () => {
+    const result = validateDocument(schema, pageDoc(nest(65)));
+    expect(codesAndPaths(result)).toEqual([["too_deep", Array(65).fill("n").join("/")]]);
+    expect(result.unknown).toEqual([]);
+  });
+
+  test("a broken limit ends the call: an unknown type with too deep data gives only too_deep", () => {
+    const result = validateDocument(schema, {
+      type: "nope",
+      data: nest(65) as Record<string, unknown>,
+    });
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]?.code).toBe("too_deep");
+    expect(result.unknown).toEqual([]);
+  });
+
+  test("a cyclic object under two keys returns within the timeout with one limit error", () => {
+    const a: Record<string, unknown> = {};
+    a.x = a;
+    a.y = a;
+    const result = validateDocument(schema, pageDoc(a));
+    expect(result.errors).toHaveLength(1);
+    expect(["too_deep", "too_large"]).toContain(result.errors[0]?.code);
+    expect(result.unknown).toEqual([]);
+  }, 2000);
+
+  test("an object referenced twice at each of 24 levels returns within the timeout as too_large", () => {
+    let v: Record<string, unknown> = {};
+    for (let i = 0; i < 24; i++) v = { a: v, b: v };
+    const result = validateDocument(schema, pageDoc(v));
+    expect(result.errors).toEqual([
+      { path: "data", code: "too_large", message: expect.any(String) },
+    ]);
+    expect(result.unknown).toEqual([]);
+  }, 2000);
+
+  test("a key of 17,000 characters over 10,000 values: one bad_key, and a short result", () => {
+    const data = { ["k".repeat(17000)]: Array(10000).fill("\u200b") };
+    const result = validateDocument(schema, pageDoc(data));
+    expect(codesAndPaths(result)).toEqual([["bad_key", "data"]]);
+    expect(result.unknown).toEqual([]);
+    expect(JSON.stringify(result).length).toBeLessThan(1000);
+  }, 2000);
+
+  test.each([
+    [256, []],
+    [257, [["bad_key", "data"]]],
+  ])("a key of %i characters: bad_key expected is %j", (length, expected) => {
+    const doc = contact();
+    doc.data["k".repeat(length)] = "x";
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual(expected);
+  });
+
+  test("300 bad values: exactly 101 errors, and the last is too_many_errors", () => {
+    const doc = contact();
+    for (let i = 0; i < 300; i++) doc.data[`f${i}`] = "\u200b";
+    const result = validateDocument(schema, doc);
+    expect(result.errors).toHaveLength(101);
+    expect(result.errors.slice(0, 100).every((e) => e.code === "hidden_character")).toBe(true);
+    expect(result.errors[100]).toEqual({
+      path: "data",
+      code: "too_many_errors",
+      message: expect.any(String),
+    });
+  });
+
+  test("three different bad fields give exactly three errors", () => {
+    const three = loadSchema({
+      customTypes: [
+        {
+          id: "pg",
+          label: "pg",
+          repeatable: false,
+          json: {
+            Main: {
+              title: { type: "Text" },
+              nav: { type: "Group", config: { fields: { label: { type: "Text" } } } },
+              link: { type: "Link" },
+            },
+          },
+        },
+      ],
+      slices: [],
+    });
+    const result = validateDocument(three, {
+      type: "pg",
+      data: { title: 42, nav: [{ label: 5 }], link: { link_type: "Web", url: "javascript:x" } },
+    });
+    const pairs = codesAndPaths(result).sort();
+    expect(pairs).toEqual([
+      ["bad_link_scheme", "link"],
+      ["bad_shape", "nav/0/label"],
+      ["bad_shape", "title"],
+    ]);
+  });
+
+  test("two different codes at one path are both kept", () => {
+    const doc = contact();
+    pushBlock(doc, { ...image, url: "/x.png", dimensions: { width: "1", height: 1 } });
+    const result = validateDocument(schema, doc);
+    expect(codesAndPaths(result).sort()).toEqual([
+      ["bad_image_url", "title/1"],
+      ["bad_shape", "title/1"],
+    ]);
+  });
+
+  test("an image block with neither url nor dimensions is reported once, at its path", () => {
+    const doc = contact();
+    pushBlock(doc, { type: "image" });
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([["bad_shape", "title/1"]]);
+  });
+});
+
+describe("the checks never throw outside the generic pass", () => {
+  test.each([[null], [undefined], ["x"], [42]])(
+    "a document that is %j is unknown_type and does not throw",
+    (doc) => {
+      expect(() => validateDocument(schema, doc as never)).not.toThrow();
+      expect(codesAndPaths(validateDocument(schema, doc as never))).toEqual([
+        ["unknown_type", "type"],
+      ]);
+    },
+  );
+
+  test.each(["constructor", "toString", "__proto__"])(
+    "document type %j is unknown_type",
+    (type) => {
+      expect(codesAndPaths(validateDocument(schema, { type, data: {} }))).toEqual([
+        ["unknown_type", "type"],
+      ]);
+    },
+  );
+
+  test.each([[null], [[]], ["x"]])("data %j on a known type is bad_shape at data", (data) => {
+    expect(codesAndPaths(validateDocument(schema, pageDoc(data)))).toEqual([["bad_shape", "data"]]);
+  });
+
+  test.each(["toString", "constructor"])("variation %j is unknown_variation", (variation) => {
+    const doc = contact();
+    (doc.data.slices as { variation: string }[])[0]!.variation = variation;
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["unknown_variation", "slices/0/variation"],
+    ]);
+  });
+
+  test("a 20,000-deep Image value with isOwnAsset set is too_deep and does not throw", () => {
+    const imageSchema = loadSchema({
+      customTypes: [
+        { id: "pic", label: "pic", repeatable: false, json: { Main: { img: { type: "Image" } } } },
+      ],
+      slices: [],
+    });
+    let deep: Record<string, unknown> = {
+      url: "https://own/a",
+      dimensions: { width: 1, height: 1 },
+    };
+    for (let i = 0; i < 20000; i++) deep = { n: deep };
+    const doc = { type: "pic", data: { img: deep } };
+    expect(() => validateDocument(imageSchema, doc, { isOwnAsset: () => true })).not.toThrow();
+    expect(codes(validateDocument(imageSchema, doc, { isOwnAsset: () => true }))).toEqual([
+      "too_deep",
+    ]);
+  }, 10000);
+});
+
+describe("shapes: one row each, bad_shape unless stated", () => {
+  const rows: [string, (doc: CaltexDocument) => void, string][] = [
+    ["a span that is null", (d) => setSpans(d, [null]), "title/0/spans/0"],
+    ["a span that is a string", (d) => setSpans(d, ["x"]), "title/0/spans/0"],
+    ["a span that is an array", (d) => setSpans(d, [[]]), "title/0/spans/0"],
+    ["a block that is null", (d) => ((d.data.title as unknown[])[0] = null), "title/0"],
+    ["a block that is a string", (d) => ((d.data.title as unknown[])[0] = "x"), "title/0"],
+    ["a slice that is null", (d) => (d.data.slices = [null]), "slices/0"],
+    ["a slice that is a string", (d) => (d.data.slices = ["x"]), "slices/0"],
+    ["a slice item that is null", (d) => (slice0(d).items = [null]), "slices/0/items/0"],
+    ["a slice item that is a string", (d) => (slice0(d).items = ["x"]), "slices/0/items/0"],
+    [
+      "a span type of 5",
+      (d) => setSpans(d, [{ type: 5, start: 0, end: 1 }]),
+      "title/0/spans/0/type",
+    ],
+    ["a block type of 5", (d) => (titleBlock(d).type = 5), "title/0/type"],
+    ["a slice_type of 5", (d) => (slice0(d).slice_type = 5), "slices/0/slice_type"],
+    ["a slice id of 5", (d) => (slice0(d).id = 5), "slices/0/id"],
+    [
+      "a span end of 1.5",
+      (d) => setSpans(d, [{ type: "strong", start: 0, end: 1.5 }]),
+      "title/0/spans/0",
+    ],
+    [
+      "a label span with empty data",
+      (d) => setSpans(d, [{ type: "label", start: 0, end: 1, data: {} }]),
+      "title/0/spans/0/data",
+    ],
+    [
+      "a label span with a number label",
+      (d) => setSpans(d, [{ type: "label", start: 0, end: 1, data: { label: 5 } }]),
+      "title/0/spans/0/data",
+    ],
+    [
+      "an image block with a non-string alt",
+      (d) => pushBlock(d, { ...image, alt: 5 }),
+      "title/1/alt",
+    ],
+  ];
+  test.each(rows)("%s", (_name, edit, path) => {
+    const doc = contact();
+    edit(doc);
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([["bad_shape", path]]);
+  });
+
+  test("a group row that is a string", () => {
+    const doc = home();
+    doc.data.navigation = ["x"];
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([["bad_shape", "navigation/0"]]);
+  });
+
+  test.each([
+    ["an image block with url null", { ...image, url: null }],
+    ["an image block with dimensions missing height", { ...image, dimensions: { width: 1 } }],
+    ["an image block with string dimensions", { ...image, dimensions: { width: "1", height: 1 } }],
+  ])("%s", (_name, block) => {
+    const doc = contact();
+    pushBlock(doc, block);
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([["bad_shape", "title/1"]]);
+  });
+
+  describe("Text, UID, Date, Timestamp and Color", () => {
+    test.each(["Text", "UID", "Date", "Timestamp", "Color"] as const)(
+      "%s given 5 is bad_shape, and accepts a string and null",
+      (type) => {
+        const leaf = loadSchema({
+          customTypes: [
+            { id: "leaf", label: "leaf", repeatable: false, json: { Main: { f: { type } } } },
+          ],
+          slices: [],
+        });
+        expect(codesAndPaths(validateDocument(leaf, { type: "leaf", data: { f: 5 } }))).toEqual([
+          ["bad_shape", "f"],
+        ]);
+        expect(validateDocument(leaf, { type: "leaf", data: { f: "x" } }).errors).toEqual([]);
+        expect(validateDocument(leaf, { type: "leaf", data: { f: null } }).errors).toEqual([]);
+      },
+    );
+  });
+
+  test.each([["an Image field given a string", "x"]])("%s", (_name, value) => {
+    const imageSchema = docWith({ img: { type: "Image" } });
+    expect(
+      codesAndPaths(validateDocument(imageSchema, { type: "pg", data: { img: value } })),
+    ).toEqual([["bad_shape", "img"]]);
+  });
+});
+
+describe("image urls and views", () => {
+  test.each(["/x.png", "#", "//evil/x", "mailto:x", "tel:1", ""])(
+    "an Image field whose url is %j is bad_image_url at the image",
+    (url) => {
+      const doc = contact();
+      (slice0(doc).primary as { image: Record<string, unknown> }).image.url = url;
+      expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+        ["bad_image_url", "slices/0/primary/image"],
+      ]);
+    },
+  );
+
+  test.each(["/x.png", "#", "//evil/x", "mailto:x", "tel:1", ""])(
+    "an image block whose url is %j is bad_image_url at the block",
+    (url) => {
+      const doc = contact();
+      pushBlock(doc, { ...image, url });
+      expect(codesAndPaths(validateDocument(schema, doc))).toEqual([["bad_image_url", "title/1"]]);
+    },
+  );
+
+  test("a view whose width is a string with an injected address is bad_shape at the view", () => {
+    const doc = contact();
+    (slice0(doc).primary as { image: unknown }).image = {
+      url: "https://own/a",
+      dimensions: { width: 1, height: 1 },
+      sq: {
+        url: "https://own/b",
+        dimensions: { width: "1w, https://evil.test/t.gif 9999", height: 1 },
+      },
+    };
+    expect(codesAndPaths(validateDocument(schema, doc, { isOwnAsset: () => true }))).toEqual([
+      ["bad_shape", "slices/0/primary/image/sq"],
+    ]);
+  });
+
+  test("a view that is not an object is bad_shape at the view; null is skipped", () => {
+    const doc = contact();
+    (slice0(doc).primary as { image: unknown }).image = {
+      url: "https://own/a",
+      dimensions: { width: 1, height: 1 },
+      sq: "x",
+      sm: null,
+    };
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["bad_shape", "slices/0/primary/image/sq"],
+    ]);
+  });
+
+  test("a view with a url that is not one of the site's own assets is foreign_asset", () => {
+    const doc = contact();
+    (slice0(doc).primary as { image: unknown }).image = {
+      url: "https://own/a",
+      dimensions: { width: 1, height: 1 },
+      sq: { url: "https://evil.test/x", dimensions: { width: 1, height: 1 } },
+    };
+    const result = validateDocument(schema, doc, { isOwnAsset: (u) => !u.includes("evil") });
+    expect(codesAndPaths(result)).toEqual([["foreign_asset", "slices/0/primary/image/sq/url"]]);
+  });
+
+  test("an Image field's extra view with a foreign url is foreign_asset", () => {
+    const doc = contact();
+    const img = (doc.data.slices as { primary: { image: object } }[])[0]!.primary.image;
+    Object.assign(img, { sq: { url: "https://evil/x", dimensions: { width: 1, height: 1 } } });
+    const result = validateDocument(schema, doc, { isOwnAsset: (u) => !u.includes("evil") });
+    expect(has(result, "foreign_asset", "slices/0/primary/image/sq/url")).toBe(true);
+    expect(has(result, "foreign_asset", "slices/0/primary/image/url")).toBe(false);
+  });
+
+  test("an Image with a foreign url and bad dimensions is bad_shape and foreign_asset", () => {
+    const doc = contact();
+    (doc.data.slices as { primary: { image: object } }[])[0]!.primary.image = {
+      url: "https://evil/x",
+      dimensions: { width: "1", height: 1 },
+    };
+    const result = validateDocument(schema, doc, { isOwnAsset: (u) => !u.includes("evil") });
+    expect(has(result, "bad_shape", "slices/0/primary/image")).toBe(true);
+    expect(has(result, "foreign_asset", "slices/0/primary/image/url")).toBe(true);
+  });
+
+  test("an image block with a foreign url is foreign_asset", () => {
+    const doc = contact();
+    pushBlock(doc, { ...image, url: "https://evil/x.png" });
+    const result = validateDocument(schema, doc, { isOwnAsset: (u) => !u.includes("evil") });
+    expect(codesAndPaths(result)).toEqual([["foreign_asset", "title/1/url"]]);
+  });
+
+  test.each(caltexDocuments().map((d) => [d.type, d] as const))(
+    "isOwnAsset always true gives no errors on %s",
+    (_type, doc) => {
+      expect(validateDocument(schema, doc, { isOwnAsset: () => true }).errors).toEqual([]);
+    },
+  );
+});
+
+describe("slices: keys, ids and zones", () => {
+  test("a slice with a __mapped key and a nested slice key: each is unknown_slice_key", () => {
+    const doc = contact();
+    Object.assign(slice0(doc), {
+      __mapped: true,
+      slice: { id: "e", slice_type: "embed", html: "<img src=x onerror=alert(1)>" },
+    });
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["unknown_slice_key", "slices/0/__mapped"],
+      ["unknown_slice_key", "slices/0/slice"],
+    ]);
+  });
+
+  test("a slice with only an extra foo key is unknown_slice_key, not unknown", () => {
+    const doc = contact();
+    slice0(doc).foo = 1;
+    const result = validateDocument(schema, doc);
+    expect(codesAndPaths(result)).toEqual([["unknown_slice_key", "slices/0/foo"]]);
+    expect(result.unknown).toEqual([]);
+  });
+
+  test("a slice key longer than 60 characters is cut to 60 in the path", () => {
+    const doc = contact();
+    const long = "k".repeat(100);
+    slice0(doc)[long] = 1;
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["unknown_slice_key", `slices/0/${"k".repeat(60)}`],
+    ]);
+  });
+
+  test("two slices with the same id in one zone: duplicate_slice_id at the second", () => {
+    const doc = contact();
+    const first = slice0(doc);
+    withSlice(doc, {
+      id: first.id,
+      slice_type: first.slice_type,
+      variation: first.variation,
+      primary: {},
+      items: [],
+    });
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["duplicate_slice_id", "slices/1/id"],
+    ]);
+  });
+});
+
+describe("spans and blocks", () => {
+  test("a paragraph with 501 spans is too_many_spans at its spans, and the spans are not read", () => {
+    const doc = contact();
+    const text = "x".repeat(501);
+    titleBlock(doc).text = text;
+    setSpans(
+      doc,
+      Array.from({ length: 501 }, (_, i) => ({ type: "strong", start: i, end: i + 1 })),
+    );
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["too_many_spans", "title/0/spans"],
+    ]);
+  });
+
+  test("a paragraph with 500 valid spans has no error", () => {
+    const doc = contact();
+    titleBlock(doc).text = "x".repeat(500);
+    setSpans(
+      doc,
+      Array.from({ length: 500 }, (_, i) => ({ type: "strong", start: i, end: i + 1 })),
+    );
+    expect(validateDocument(schema, doc).errors).toEqual([]);
+  });
+
+  test.each([[[]], [5], ["x"]])("linkTo %j is bad_shape at linkTo", (linkTo) => {
+    const doc = contact();
+    pushBlock(doc, { ...image, linkTo });
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([["bad_shape", "title/1/linkTo"]]);
+  });
+
+  test("linkTo with a javascript url is bad_link_scheme at linkTo", () => {
+    const doc = contact();
+    pushBlock(doc, { ...image, linkTo: { url: "javascript:x" } });
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["bad_link_scheme", "title/1/linkTo"],
+    ]);
+  });
+
+  test("an image block linkTo with a url array is bad_shape at linkTo/url", () => {
+    const doc = contact();
+    pushBlock(doc, { ...image, linkTo: { link_type: "Web", url: ["javascript:alert(1)"] } });
+    expect(has(validateDocument(schema, doc), "bad_shape", "title/1/linkTo/url")).toBe(true);
+  });
+});
+
+describe("url keys", () => {
+  test.each([[[]], [5], [true]])("a url of %j is bad_shape at its url", (url) => {
+    const doc = home();
+    navLink(doc).link = { link_type: "Web", url };
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["bad_shape", "navigation/0/link/url"],
+    ]);
+  });
+
+  test("a url that is an object is walked: its inner javascript url is bad_link_scheme", () => {
+    const doc = home();
+    navLink(doc).link = { link_type: "Web", url: { link_type: "Web", url: "javascript:x" } };
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["bad_link_scheme", "navigation/0/link/url"],
+    ]);
+  });
+});
+
+describe("valid input stays valid", () => {
+  const everything = loadSchema({
+    customTypes: [
+      {
+        id: "everything",
+        label: "everything",
+        repeatable: false,
+        json: {
+          Main: {
+            uid: { type: "UID" },
+            title: { type: "Text" },
+            color: { type: "Color" },
+            date: { type: "Date" },
+            ts: { type: "Timestamp" },
+            flag: { type: "Boolean" },
+            count: { type: "Number" },
+            pick: { type: "Select", config: { options: ["a", "b"] } },
+            photo: { type: "Image" },
+            link: { type: "Link" },
+            url: { type: "Link" },
+            body: { type: "StructuredText" },
+            nav: {
+              type: "Group",
+              config: { fields: { label: { type: "Text" }, link: { type: "Link" } } },
+            },
+            zone: { type: "Slices", config: { choices: { hero: { type: "SharedSlice" } } } },
+          },
+        },
+      },
+    ],
+    slices: [
+      {
+        id: "hero",
+        type: "SharedSlice",
+        name: "hero",
+        variations: [
+          {
+            id: "default",
+            name: "default",
+            primary: { heading: { type: "Text" }, photo: { type: "Image" } },
+            items: { label: { type: "Text" } },
+          },
+        ],
+      },
+    ],
+  });
+
+  const emoji = "Hi 😀 there";
+  const text = (type: string, body: string, spans: unknown[] = []): unknown => ({
+    type,
+    text: body,
+    spans,
+  });
+  const sized = { width: 1, height: 1 };
+  const photo = {
+    url: "https://x.test/a.png",
+    dimensions: sized,
+    alt: "a",
+    sq: { url: "https://x.test/sq.png", dimensions: sized, alt: null },
+  };
+
+  test("every field type, block type, span type and link type, with its edge cases", () => {
+    const body = [
+      ...[
+        "paragraph",
+        "heading1",
+        "heading2",
+        "heading3",
+        "heading4",
+        "heading5",
+        "heading6",
+        "preformatted",
+        "list-item",
+        "o-list-item",
+      ].map((type) => text(type, "ab")),
+      text("paragraph", emoji, [
+        { type: "strong", start: 0, end: emoji.length },
+        { type: "em", start: 3, end: emoji.length },
+      ]),
+      text("paragraph", "x", [
+        { type: "hyperlink", start: 0, end: 1, data: { link_type: "Web", url: "http://x.test/" } },
+      ]),
+      text("paragraph", "y", [
+        { type: "hyperlink", start: 0, end: 1, data: { link_type: "Web", url: "HTTPS://x.test/" } },
+      ]),
+      text("paragraph", "z", [
+        { type: "hyperlink", start: 0, end: 1, data: { link_type: "Web", url: "mailto:a@b.test" } },
+      ]),
+      text("paragraph", "t", [
+        { type: "hyperlink", start: 0, end: 1, data: { link_type: "Web", url: "tel:+15551234" } },
+      ]),
+      text("paragraph", "p", [
+        { type: "hyperlink", start: 0, end: 1, data: { link_type: "Web", url: "/path" } },
+      ]),
+      text("paragraph", "h", [
+        { type: "hyperlink", start: 0, end: 1, data: { link_type: "Web", url: "#anchor" } },
+      ]),
+      text("paragraph", "a", [{ type: "hyperlink", start: 0, end: 1, data: { link_type: "Any" } }]),
+      text("paragraph", "d", [
+        { type: "hyperlink", start: 0, end: 1, data: { link_type: "Document", id: "doc1" } },
+      ]),
+      text("paragraph", "m", [
+        {
+          type: "hyperlink",
+          start: 0,
+          end: 1,
+          data: { link_type: "Media", url: "https://x.test/a.pdf" },
+        },
+      ]),
+      text("paragraph", "l", [{ type: "label", start: 0, end: 1, data: { label: "tag" } }]),
+      {
+        type: "image",
+        ...photo,
+        url: "https://x.test/a.png",
+        linkTo: { link_type: "Web", url: "https://x.test/" },
+      },
+      { type: "image", url: "https://x.test/b.png", dimensions: sized, alt: null, linkTo: null },
+    ];
+    const doc = {
+      type: "everything",
+      data: {
+        uid: "home",
+        title: "T",
+        color: "#fff",
+        date: "2026-01-01",
+        ts: "2026-01-01T00:00:00Z",
+        flag: true,
+        count: null,
+        pick: null,
+        photo: {},
+        link: { link_type: "Web", url: "https://x.test/" },
+        url: { link_type: "Web", url: "https://x.test/" },
+        body,
+        nav: [
+          { label: "Home", link: { link_type: "Web", url: "/" } },
+          { label: null, link: { link_type: "Web", url: "" } },
+          { label: null, link: { link_type: "Web", url: "https://x\u007f.test/" } },
+          { label: null, link: { link_type: "Any" } },
+        ],
+        zone: [
+          {
+            id: "a",
+            slice_type: "hero",
+            slice_label: null,
+            variation: "default",
+            version: "sk",
+            primary: { heading: "h", photo },
+            items: [{ label: "x" }],
+          },
+          { id: "b", slice_type: "hero", variation: "default", primary: { photo: {} }, items: [] },
+        ],
+      },
+    };
+    const result = validateDocument(everything, doc);
+    expect(result.errors).toEqual([]);
+    expect(result.unknown).toEqual([]);
+  });
+
+  test("a Link field with an own url that is a Web link is accepted under the field named url", () => {
+    expect(
+      validateDocument(everything, {
+        type: "everything",
+        data: { url: { link_type: "Web", url: "https://x.test/" } },
+      }).errors,
+    ).toEqual([]);
+  });
+
+  test.each(["ftp://x", "javascript:x", "data:x", "vbscript:x"])(
+    "the link %j is bad_link_scheme",
+    (url) => {
+      expect(
+        codesAndPaths(
+          validateDocument(everything, {
+            type: "everything",
+            data: { link: { link_type: "Web", url } },
+          }),
+        ),
+      ).toEqual([["bad_link_scheme", "link"]]);
+    },
+  );
+});
+
+describe("rich text: an embed block and the image block's linkTo", () => {
+  test("an embed block in rich text is unknown_block", () => {
+    const doc = contact();
+    doc.data.title = [
+      {
+        type: "embed",
+        oembed: { type: "rich", embed_url: "https://x", html: "<img src=x onerror=alert(1)>" },
+      },
+    ];
+    const result = validateDocument(schema, doc);
+    expect(result.ok).toBe(false);
+    expect(has(result, "unknown_block", "title/0/type")).toBe(true);
+  });
+
+  test("image block linkTo with a javascript url is bad_link_scheme at linkTo", () => {
+    const doc = contact();
+    pushBlock(doc, { ...image, linkTo: { id: "x", url: "javascript:alert(1)" } });
+    expect(has(validateDocument(schema, doc), "bad_link_scheme", "title/1/linkTo")).toBe(true);
+  });
+
+  test("image block linkTo that is a string is bad_shape at linkTo", () => {
+    const doc = contact();
+    pushBlock(doc, { ...image, linkTo: "javascript:alert(1)" });
+    expect(has(validateDocument(schema, doc), "bad_shape", "title/1/linkTo")).toBe(true);
+  });
+
+  test("image block with a url array is bad_shape", () => {
+    const doc = contact();
+    pushBlock(doc, {
+      type: "image",
+      url: ["https://evil/t.gif"],
+      dimensions: { width: 1, height: 1 },
+    });
+    expect(has(validateDocument(schema, doc), "bad_shape", "title/1/url")).toBe(true);
+  });
+
+  test("label span with no data is bad_shape", () => {
+    const doc = contact();
+    (doc.data.title as { spans: unknown[] }[])[0]!.spans = [{ type: "label", start: 0, end: 3 }];
+    expect(has(validateDocument(schema, doc), "bad_shape", "title/0/spans/0/data")).toBe(true);
+  });
+
+  test("unknown field with a javascript url is bad_link_scheme", () => {
+    const doc = contact();
+    doc.data.q = { url: "javascript:alert(1)" };
+    expect(has(validateDocument(schema, doc), "bad_link_scheme", "q")).toBe(true);
+  });
+});
+
+describe("a slice that is refused still has its data checked", () => {
+  const bad = { l: { link_type: "Web", url: "javascript:alert(1)" }, t: "\u200b" };
+  const cases: [string, Record<string, unknown>, string][] = [
+    ["a disallowed type", { slice_type: "home_hero", variation: "default" }, "slice_not_allowed"],
+    [
+      "an unknown variation",
+      { slice_type: "image_and_text", variation: "nope" },
+      "unknown_variation",
+    ],
+    ["no variation", { slice_type: "s" }, "bad_shape"],
+  ];
+  test.each(cases)("%s", (_name, fields, code) => {
+    const doc = contact();
+    (doc.data.slices as unknown[]).push({ id: "x1", primary: bad, ...fields });
+    const result = validateDocument(schema, doc);
+    expect(has(result, code)).toBe(true);
+    expect(has(result, "bad_link_scheme", "slices/1/primary/l")).toBe(true);
+    expect(has(result, "hidden_character", "slices/1/primary/t")).toBe(true);
+  });
+});
+
+describe("unknown_type with odd values does not throw", () => {
+  test("a cyclic doc.type and a BigInt doc.type are unknown_type and do not throw", () => {
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() =>
+      validateDocument(schema, { type: cyclic as unknown as string, data: {} }),
+    ).not.toThrow();
+    expect(
+      codes(validateDocument(schema, { type: cyclic as unknown as string, data: {} })),
+    ).toEqual(["unknown_type"]);
+    const big = validateDocument(schema, { type: BigInt(1) as unknown as string, data: {} });
+    expect(codes(big)).toEqual(["unknown_type"]);
+    expect(big.errors[0]?.message).toContain("bigint");
+    expect(big.errors[0]?.message).not.toContain("1n");
+  });
+});
+
+describe("shape rules at exact paths", () => {
+  const shapes = loadSchema({
+    customTypes: [
+      {
+        id: "shapes",
+        label: "shapes",
+        repeatable: false,
+        json: {
+          Main: {
+            img: { type: "Image" },
+            lnk: { type: "Link" },
+            num: { type: "Number" },
+            flag: { type: "Boolean" },
+            sel: { type: "Select", config: { options: ["a"] } },
+            rich: { type: "StructuredText" },
+            slc: { type: "Slices", config: { choices: { s: { type: "SharedSlice" } } } },
+            txt: { type: "Text" },
+            col: { type: "Color" },
+          },
+        },
+      },
+    ],
+    slices: [
+      {
+        id: "s",
+        type: "SharedSlice",
+        name: "s",
+        variations: [{ id: "default", name: "d", primary: {}, items: {} }],
+      },
+    ],
+  });
+  const ok = { url: "https://x.test/a.png", dimensions: { width: 1, height: 1 } };
+  const rows: [string, unknown, string, string][] = [
+    ["img", { ...ok, url: 5 }, "img/url", "bad_shape"],
+    ["img", { url: ok.url }, "img", "bad_shape"],
+    ["img", { ...ok, dimensions: { width: "1", height: 1 } }, "img", "bad_shape"],
+    ["img", { ...ok, alt: 7 }, "img/alt", "bad_shape"],
+    ["lnk", { url: "https://x.test/" }, "lnk/link_type", "bad_shape"],
+    ["lnk", { link_type: "Nope" }, "lnk/link_type", "bad_shape"],
+    ["lnk", { link_type: "Web", url: 5 }, "lnk/url", "bad_shape"],
+    ["lnk", { link_type: "Document", id: 5 }, "lnk/id", "bad_shape"],
+    ["num", "3", "num", "bad_shape"],
+    ["num", Number.NaN, "num", "bad_shape"],
+    ["num", Number.POSITIVE_INFINITY, "num", "bad_shape"],
+    ["flag", null, "flag", "bad_shape"],
+    ["flag", "true", "flag", "bad_shape"],
+    ["sel", 1, "sel", "bad_shape"],
+    ["rich", {}, "rich", "bad_shape"],
+    ["slc", {}, "slc", "bad_shape"],
+    ["txt", 1, "txt", "bad_shape"],
+    ["col", 1, "col", "bad_shape"],
+  ];
+  test.each(rows)("%s = %j is %s at %s", (field, value, path, code) => {
+    const result = validateDocument(shapes, { type: "shapes", data: { [field]: value } });
+    expect(result.errors.map((e) => [e.code, e.path])).toEqual([[code, path]]);
+  });
+});
+
+describe("groups", () => {
+  test("a bad Text inside a real group row is reported at its exact path", () => {
+    const doc = home();
+    (doc.data.navigation as { label: unknown }[])[0]!.label = 5;
+    expect(validateDocument(schema, doc).errors.map((e) => [e.code, e.path])).toEqual([
+      ["bad_shape", "navigation/0/label"],
+    ]);
+  });
+
+  test("a group that is an object is bad_shape", () => {
+    const doc = home();
+    doc.data.navigation = {};
+    expect(validateDocument(schema, doc).errors.map((e) => [e.code, e.path])).toEqual([
+      ["bad_shape", "navigation"],
+    ]);
+  });
+});
+
+describe("slices: primary and items", () => {
+  const zoneSchema = docWith({ title: { type: "Text" } });
+  const slice = (extra: Record<string, unknown>): unknown => ({
+    id: "a",
+    slice_type: "s",
+    variation: "default",
+    primary: { heading: "h" },
+    ...extra,
+  });
+  const doc = (s: unknown): { type: string; data: Record<string, unknown> } => ({
+    type: "pg",
+    data: { zone: [s] },
+  });
+
+  test("a bad value in an item is reported at zone/0/items/0/<field>", () => {
+    const result = validateDocument(zoneSchema, doc(slice({ items: [{ label: 5 }] })));
+    expect(result.errors.map((e) => [e.code, e.path])).toEqual([
+      ["bad_shape", "zone/0/items/0/label"],
+    ]);
+  });
+
+  test("a field that exists only in primary is unknown when it appears in an item", () => {
+    const result = validateDocument(zoneSchema, doc(slice({ items: [{ heading: "x" }] })));
+    expect(result.errors).toEqual([]);
+    expect(result.unknown).toEqual(["zone/0/items/0/heading"]);
+  });
+
+  test("primary that is a string is bad_shape", () => {
+    const result = validateDocument(zoneSchema, doc(slice({ primary: "x" })));
+    expect(result.errors.map((e) => [e.code, e.path])).toEqual([["bad_shape", "zone/0/primary"]]);
+  });
+
+  test("items that is an object is bad_shape", () => {
+    const result = validateDocument(zoneSchema, doc(slice({ items: {} })));
+    expect(result.errors.map((e) => [e.code, e.path])).toEqual([["bad_shape", "zone/0/items"]]);
+  });
+
+  test("a bad value in primary is reported at its path", () => {
+    const result = validateDocument(zoneSchema, doc(slice({ primary: { heading: 5 } })));
+    expect(result.errors.map((e) => [e.code, e.path])).toEqual([
+      ["bad_shape", "zone/0/primary/heading"],
+    ]);
+  });
+
+  test("two slices with the same id in one zone are duplicate_slice_id at the second", () => {
+    const result = validateDocument(zoneSchema, {
+      type: "pg",
+      data: { zone: [slice({}), slice({})] },
+    });
+    expect(result.errors.map((e) => [e.code, e.path])).toEqual([
+      ["duplicate_slice_id", "zone/1/id"],
+    ]);
+  });
+});
+
+describe("rich text fields", () => {
+  test.each([
+    [
+      "hyperlink data is a string",
+      (s: Record<string, unknown>) => (s.data = "x"),
+      "title/0/spans/0/data",
+      "bad_shape",
+    ],
+    [
+      "hyperlink data has no link_type",
+      (s: Record<string, unknown>) => (s.data = { url: "https://x.test/" }),
+      "title/0/spans/0/data/link_type",
+      "bad_shape",
+    ],
+  ] as [string, (s: Record<string, unknown>) => void, string, string][])(
+    "%s",
+    (_name, edit, path, code) => {
+      const doc = contact();
+      const span: Record<string, unknown> = { type: "hyperlink", start: 0, end: 3 };
+      edit(span);
+      (doc.data.title as { spans: unknown[] }[])[0]!.spans = [span];
+      expect(validateDocument(schema, doc).errors.map((e) => [e.code, e.path])).toEqual([
+        [code, path],
+      ]);
+    },
+  );
+
+  test("span start negative is span_range", () => {
+    const doc = contact();
+    (doc.data.title as { spans: unknown[] }[])[0]!.spans = [{ type: "strong", start: -1, end: 3 }];
+    expect(validateDocument(schema, doc).errors.map((e) => [e.code, e.path])).toEqual([
+      ["span_range", "title/0/spans/0"],
+    ]);
+  });
+
+  test("span start 1.5 is bad_shape", () => {
+    const doc = contact();
+    (doc.data.title as { spans: unknown[] }[])[0]!.spans = [{ type: "strong", start: 1.5, end: 3 }];
+    expect(validateDocument(schema, doc).errors.map((e) => [e.code, e.path])).toEqual([
+      ["bad_shape", "title/0/spans/0"],
+    ]);
+  });
+
+  test("text that is a number is bad_shape", () => {
+    const doc = contact();
+    (doc.data.title as { text: unknown }[])[0]!.text = 5;
+    expect(validateDocument(schema, doc).errors.map((e) => [e.code, e.path])).toEqual([
+      ["bad_shape", "title/0/text"],
+    ]);
+  });
+
+  test("spans that is an object is bad_shape", () => {
+    const doc = contact();
+    (doc.data.title as { spans: unknown }[])[0]!.spans = {};
+    expect(validateDocument(schema, doc).errors.map((e) => [e.code, e.path])).toEqual([
+      ["bad_shape", "title/0/spans"],
+    ]);
+  });
+});
+
+describe("depth: nothing throws, and a deep value is reported once", () => {
+  test("a 5,000-deep array under an unknown key is too_deep once and does not throw", () => {
+    let deep: unknown = "end";
+    for (let i = 0; i < 5000; i++) deep = [deep];
+    const doc = contact();
+    doc.data.x = deep;
+    const result = validateDocument(schema, doc);
+    expect(result.errors.filter((e) => e.code === "too_deep")).toHaveLength(1);
+  }, 10000);
+
+  test("objects nested 20,000 deep do not throw", () => {
+    let deep: Record<string, unknown> = { leaf: "end" };
+    for (let i = 0; i < 20000; i++) deep = { n: deep };
+    const doc = contact();
+    doc.data.x = deep;
+    expect(() => validateDocument(schema, doc)).not.toThrow();
+    expect(has(validateDocument(schema, doc), "too_deep")).toBe(true);
+  }, 10000);
+
+  test("a cyclic object in data does not throw", () => {
+    const cyc: Record<string, unknown> = { a: 1 };
+    cyc.self = cyc;
+    const doc = contact();
+    doc.data.x = cyc;
+    expect(() => validateDocument(schema, doc)).not.toThrow();
+  }, 10000);
 });

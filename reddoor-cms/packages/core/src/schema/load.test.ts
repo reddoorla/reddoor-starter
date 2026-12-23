@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { loadSchema, SchemaError } from "./index.ts";
+import { emptyValue, loadSchema, SchemaError } from "./index.ts";
 import { caltexInput, readFixture, readSliceModels } from "./caltex-fixtures.ts";
 
 // A one-field custom type, for the error cases.
@@ -7,7 +7,7 @@ function typeWith(id: string, fields: Record<string, unknown>): unknown {
   return { id, label: id, repeatable: false, status: true, json: { Main: fields } };
 }
 
-describe("loadSchema on the CalTex models (test 1)", () => {
+describe("loadSchema on the CalTex models", () => {
   test("loads two custom types and nine slices", () => {
     const schema = loadSchema(caltexInput());
     expect(Object.keys(schema.types).sort()).toEqual(["home", "page"]);
@@ -36,9 +36,53 @@ describe("loadSchema on the CalTex models (test 1)", () => {
       }
     }
   });
+
+  test("page: repeatable, tab order, each field's tab", () => {
+    const raw = readFixture("customtypes/page/index.json") as {
+      repeatable: boolean;
+      json: Record<string, Record<string, unknown>>;
+    };
+    const page = loadSchema(caltexInput()).types.page!;
+    expect(page.repeatable).toBe(raw.repeatable);
+    expect(page.tabs).toEqual(Object.keys(raw.json));
+    for (const [tab, fields] of Object.entries(raw.json)) {
+      for (const id of Object.keys(fields)) expect(page.fields[id]?.tab, id).toBe(tab);
+    }
+    expect(Object.keys(page.fields).sort()).toEqual(
+      Object.values(raw.json)
+        .flatMap((f) => Object.keys(f))
+        .sort(),
+    );
+  });
+
+  test("home is not repeatable", () => {
+    expect(loadSchema(caltexInput()).types.home?.repeatable).toBe(false);
+  });
+
+  test("a Group's inner field ids", () => {
+    const nav = loadSchema(caltexInput()).types.home?.fields.navigation;
+    if (nav?.type !== "Group") throw new Error("navigation is not a Group");
+    expect(Object.keys(nav.config.fields).sort()).toEqual(["label", "link"]);
+  });
+
+  test("a variation's items field ids, for a slice with items", () => {
+    const schema = loadSchema(caltexInput());
+    const models = readSliceModels() as {
+      id: string;
+      variations: { id: string; items: Record<string, unknown> }[];
+    }[];
+    const model = models.find((m) => m.variations.some((v) => Object.keys(v.items).length > 0));
+    expect(model).toBeDefined();
+    for (const v of model!.variations) {
+      expect(
+        Object.keys(schema.slices[model!.id]!.variations[v.id]!.items).sort(),
+        `${model!.id}/${v.id}`,
+      ).toEqual(Object.keys(v.items).sort());
+    }
+  });
 });
 
-describe("loadSchema throws SchemaError (test 2)", () => {
+describe("loadSchema throws SchemaError", () => {
   test("a model with no id", () => {
     expect(() => loadSchema({ customTypes: [{ label: "no id", json: {} }], slices: [] })).toThrow(
       SchemaError,
@@ -46,6 +90,28 @@ describe("loadSchema throws SchemaError (test 2)", () => {
     expect(() => loadSchema({ customTypes: [{ label: "no id", json: {} }], slices: [] })).toThrow(
       /no id/,
     );
+  });
+
+  test("a slice model with no id", () => {
+    const input = { customTypes: [], slices: [{ type: "SharedSlice", name: "x", variations: [] }] };
+    expect(() => loadSchema(input)).toThrow(SchemaError);
+    expect(() => loadSchema(input)).toThrow(/no id/);
+  });
+
+  test("a variation with no id", () => {
+    const input = {
+      customTypes: [],
+      slices: [
+        {
+          id: "hero",
+          type: "SharedSlice",
+          name: "Hero",
+          variations: [{ name: "x", primary: {}, items: {} }],
+        },
+      ],
+    };
+    expect(() => loadSchema(input)).toThrow(SchemaError);
+    expect(() => loadSchema(input)).toThrow(/variation/);
   });
 
   test("a field with no type names the model and field", () => {
@@ -81,5 +147,144 @@ describe("loadSchema throws SchemaError (test 2)", () => {
     const input = { customTypes: [], slices: [model, model] };
     expect(() => loadSchema(input)).toThrow(SchemaError);
     expect(() => loadSchema(input)).toThrow(/hero/);
+  });
+
+  const badIds = ["", "__proto__", "constructor", "prototype"];
+  const type = (id: string, json: unknown): unknown => ({
+    id,
+    label: id,
+    repeatable: false,
+    json: { Main: json },
+  });
+
+  test.each(badIds)("a custom type with id %j", (id) => {
+    expect(() => loadSchema({ customTypes: [type(id, {})], slices: [] })).toThrow(SchemaError);
+  });
+
+  test.each(badIds)("a slice model with id %j", (id) => {
+    expect(() =>
+      loadSchema({
+        customTypes: [],
+        slices: [{ id, type: "SharedSlice", name: "x", variations: [] }],
+      }),
+    ).toThrow(SchemaError);
+  });
+
+  test.each(badIds)("a variation with id %j", (id) => {
+    const slice = {
+      id: "hero",
+      type: "SharedSlice",
+      name: "x",
+      variations: [{ id, name: "x", primary: {}, items: {} }],
+    };
+    expect(() => loadSchema({ customTypes: [], slices: [slice] })).toThrow(SchemaError);
+  });
+
+  test.each(badIds)("a tab-less field (slice primary) with id %j", (id) => {
+    const slice = {
+      id: "hero",
+      type: "SharedSlice",
+      name: "x",
+      variations: [{ id: "d", name: "x", primary: { [id]: { type: "Text" } }, items: {} }],
+    };
+    expect(() => loadSchema({ customTypes: [], slices: [slice] })).toThrow(SchemaError);
+  });
+
+  test.each(badIds)("a tabbed field with id %j", (id) => {
+    expect(() =>
+      loadSchema({ customTypes: [type("page", { [id]: { type: "Text" } })], slices: [] }),
+    ).toThrow(SchemaError);
+  });
+
+  test.each(badIds)("a Group's inner field with id %j", (id) => {
+    const group = { type: "Group", config: { fields: { [id]: { type: "Text" } } } };
+    expect(() => loadSchema({ customTypes: [type("page", { g: group })], slices: [] })).toThrow(
+      SchemaError,
+    );
+  });
+
+  test("the same field id in two tabs of one type", () => {
+    const input = {
+      customTypes: [
+        {
+          id: "page",
+          label: "p",
+          repeatable: false,
+          json: { Main: { title: { type: "Text" } }, Other: { title: { type: "Text" } } },
+        },
+      ],
+      slices: [],
+    };
+    expect(() => loadSchema(input)).toThrow(SchemaError);
+    expect(() => loadSchema(input)).toThrow(/title/);
+  });
+
+  test("two variations with the same id in one slice", () => {
+    const v = { id: "d", name: "x", primary: {}, items: {} };
+    const input = {
+      customTypes: [],
+      slices: [{ id: "hero", type: "SharedSlice", name: "x", variations: [v, v] }],
+    };
+    expect(() => loadSchema(input)).toThrow(SchemaError);
+    expect(() => loadSchema(input)).toThrow(/hero/);
+  });
+});
+
+describe("loadSchema keeps what the validator and the editor read", () => {
+  test("a variation's name, a slice's name and a field's label", () => {
+    const schema = loadSchema({
+      customTypes: [
+        {
+          id: "page",
+          label: "Page",
+          repeatable: false,
+          json: { Main: { title: { type: "Text", config: { label: "Title" } } } },
+        },
+      ],
+      slices: [
+        {
+          id: "hero",
+          type: "SharedSlice",
+          name: "Hero Banner",
+          variations: [
+            {
+              id: "default",
+              name: "Default",
+              primary: { heading: { type: "Text", config: { label: "Heading" } } },
+              items: {},
+            },
+          ],
+        },
+      ],
+    });
+    expect(schema.slices.hero?.name).toBe("Hero Banner");
+    expect(schema.slices.hero?.variations.default?.name).toBe("Default");
+    expect(schema.slices.hero?.variations.default?.primary.heading?.label).toBe("Heading");
+    expect(schema.types.page?.fields.title?.label).toBe("Title");
+  });
+
+  test("a Boolean field's default_value of true survives loading", () => {
+    const schema = loadSchema({
+      customTypes: [
+        {
+          id: "flags",
+          json: {
+            Main: {
+              on: { type: "Boolean", config: { default_value: true } },
+              off: { type: "Boolean", config: { default_value: false } },
+              plain: { type: "Boolean" },
+            },
+          },
+        },
+      ],
+      slices: [],
+    });
+    const fields = schema.types.flags!.fields;
+    expect(fields.on).toMatchObject({ type: "Boolean", config: { default_value: true } });
+    expect(fields.off).toMatchObject({ type: "Boolean", config: { default_value: false } });
+    expect(fields.plain).not.toHaveProperty("config");
+    expect(emptyValue(fields.on!)).toBe(true);
+    expect(emptyValue(fields.off!)).toBe(false);
+    expect(emptyValue(fields.plain!)).toBe(false);
   });
 });

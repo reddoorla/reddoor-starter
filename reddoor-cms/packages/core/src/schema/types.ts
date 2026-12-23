@@ -21,8 +21,11 @@ export function isFieldType(value: unknown): value is (typeof FIELD_TYPES)[numbe
   return typeof value === "string" && (FIELD_TYPES as readonly string[]).includes(value);
 }
 
-// A field, with only the config each type needs read. Simple types carry none.
-export type FieldDef =
+// A field, with only the config each type needs read. Simple types carry none. The label is the
+// model's config.label, when it gives one.
+export type FieldDef = FieldKind & { readonly label?: string };
+
+type FieldKind =
   | { readonly type: "UID" | "Text" | "StructuredText" | "Image" | "Link" }
   | { readonly type: "Number" | "Color" | "Date" | "Timestamp" }
   | { readonly type: "Boolean"; readonly config?: { readonly default_value?: boolean } }

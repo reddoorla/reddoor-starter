@@ -24,8 +24,20 @@ function checkId(id: string, what: string): void {
   }
 }
 
-// Reads one field. `where` names the model and tab for the error message.
+// Reads one field, with its label from config.label when the model gives one. `where` names the
+// model and tab for the error message.
 function readField(
+  raw: unknown,
+  where: string,
+  fieldId: string,
+  sliceIds: ReadonlySet<string>,
+): FieldDef {
+  const def = readFieldKind(raw, where, fieldId, sliceIds);
+  const label = isRecord(raw) && isRecord(raw.config) ? raw.config.label : undefined;
+  return isString(label) ? { ...def, label } : def;
+}
+
+function readFieldKind(
   raw: unknown,
   where: string,
   fieldId: string,

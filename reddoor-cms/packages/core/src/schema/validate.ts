@@ -22,11 +22,19 @@ interface Ctx {
   schema: Schema;
   isOwnAsset: ((url: string) => boolean) | undefined;
   errors: Issue[];
+  // Set when a fail arrives with the error list already full.
+  overflow: boolean;
   unknown: string[];
 }
 
-// Deeper nesting is reported once as too_deep and not walked, so no input can exhaust the stack.
+// The limits checkLimits enforces before any other pass reads data. After it, every walk reads
+// a tree of at most MAX_VALUES values, MAX_DEPTH deep, with keys of at most MAX_KEY_LENGTH.
 const MAX_DEPTH = 64;
+const MAX_VALUES = 200_000;
+const MAX_KEY_LENGTH = 256;
+const MAX_ERRORS = 100;
+const MAX_SPANS = 500;
+const MAX_SLICE_KEY_PATH = 60;
 const LINK_TYPES = ["Any", "Web", "Document", "Media"];
 // embed is not here: Prismic's renderer writes an embed's html unescaped, and no fleet model uses one.
 const BLOCK_TYPES = [
@@ -43,6 +51,19 @@ const BLOCK_TYPES = [
   "image",
 ];
 const SPAN_TYPES = ["strong", "em", "hyperlink", "label"];
+// The keys a slice may have: the ones Prismic serves. A nested key would replace the validated slice
+// when a renderer spreads it as props (the __mapped case), so any other key is an error.
+const SLICE_KEYS = new Set([
+  "id",
+  "slice_type",
+  "slice_label",
+  "variation",
+  "version",
+  "primary",
+  "items",
+]);
+// An image's own keys. Every other key of an Image value is a responsive view.
+const IMAGE_KEYS = new Set(["id", "url", "alt", "copyright", "dimensions", "edit"]);
 const SAFE_SCHEMES = new Set(["http", "https", "mailto", "tel"]);
 const HIDDEN_CHARACTER = /[\u200B\u200C\u2063\u2064]/;
 
@@ -51,8 +72,16 @@ function at(prefix: string, key: string | number): string {
 }
 
 // The data root has path "" while walking; a report names it "data".
+function reportPath(path: string): string {
+  return path === "" ? "data" : path;
+}
+
 function fail(ctx: Ctx, path: string, code: string, message: string): void {
-  ctx.errors.push({ path: path === "" ? "data" : path, code, message });
+  if (ctx.errors.length >= MAX_ERRORS) {
+    ctx.overflow = true;
+    return;
+  }
+  ctx.errors.push({ path: reportPath(path), code, message });
 }
 
 function shape(ctx: Ctx, path: string, message: string): void {
@@ -65,6 +94,52 @@ function isNumber(value: unknown): value is number {
 
 function isInteger(value: unknown): value is number {
   return Number.isInteger(value);
+}
+
+// Rule 0: one walk of data, before any other pass. It stops at the first limit broken and reports
+// only that, so nothing after it runs on a tree that is too deep, too large or has a long key.
+// A cycle meets the depth limit; an object referenced many times over meets the size limit.
+function checkLimits(data: unknown): Issue | undefined {
+  let count = 0;
+  const walk = (value: unknown, path: string, depth: number): Issue | undefined => {
+    if (depth > MAX_DEPTH) {
+      return {
+        path: reportPath(path),
+        code: "too_deep",
+        message: `nesting is deeper than ${MAX_DEPTH}; not read past this point`,
+      };
+    }
+    count += 1;
+    if (count > MAX_VALUES) {
+      return {
+        path: "data",
+        code: "too_large",
+        message: `data holds more than ${MAX_VALUES} values`,
+      };
+    }
+    if (typeof value !== "object" || value === null) return undefined;
+    if (Array.isArray(value)) {
+      for (let index = 0; index < value.length; index++) {
+        const found = walk(value[index], at(path, index), depth + 1);
+        if (found) return found;
+      }
+      return undefined;
+    }
+    for (const [key, child] of Object.entries(value as Dict)) {
+      if (key.length > MAX_KEY_LENGTH) {
+        // The key itself is never put in a path or a message.
+        return {
+          path: reportPath(path),
+          code: "bad_key",
+          message: `a key is longer than ${MAX_KEY_LENGTH} characters`,
+        };
+      }
+      const found = walk(child, at(path, key), depth + 1);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return walk(data, "", 0);
 }
 
 // Removes C0 controls and DEL anywhere in the value, as a browser does before it reads an address.
@@ -86,12 +161,15 @@ function isSafeHref(raw: string): boolean {
   return scheme !== undefined && SAFE_SCHEMES.has(scheme.toLowerCase()) && URL.canParse(cleaned);
 }
 
+// An image's address must be an absolute http or https address: nothing relative, nothing else.
+function isAbsoluteWebUrl(url: string): boolean {
+  if (!URL.canParse(url)) return false;
+  const protocol = new URL(url).protocol;
+  return protocol === "http:" || protocol === "https:";
+}
+
 // Rules G1 to G4, over every value in doc.data at any depth, whatever the schema says.
-function scanGeneric(value: unknown, path: string, depth: number, ctx: Ctx): void {
-  if (depth > MAX_DEPTH) {
-    fail(ctx, path, "too_deep", `nesting is deeper than ${MAX_DEPTH}; not read past this point`);
-    return;
-  }
+function scanGeneric(value: unknown, path: string, ctx: Ctx): void {
   if (typeof value === "string") {
     if (HIDDEN_CHARACTER.test(value)) {
       fail(ctx, path, "hidden_character", "a zero-width or invisible character is in this text");
@@ -100,7 +178,7 @@ function scanGeneric(value: unknown, path: string, depth: number, ctx: Ctx): voi
   }
   if (typeof value !== "object" || value === null) return;
   if (Array.isArray(value)) {
-    value.forEach((item: unknown, index) => scanGeneric(item, at(path, index), depth + 1, ctx));
+    value.forEach((item: unknown, index) => scanGeneric(item, at(path, index), ctx));
     return;
   }
   for (const [key, child] of Object.entries(value as Dict)) {
@@ -119,12 +197,14 @@ function scanGeneric(value: unknown, path: string, depth: number, ctx: Ctx): voi
     }
     // G2: every url, wherever it is. A bad address is reported at the object that holds it.
     if (key === "url") checkUrl(child, path, childPath, ctx);
-    scanGeneric(child, childPath, depth + 1, ctx);
+    scanGeneric(child, childPath, ctx);
   }
 }
 
+// G2 reads a url's string; a null url is an empty link. An object url is not an error here: it is
+// walked like any other object, so the url inside it is checked where it sits.
 function checkUrl(url: unknown, objectPath: string, urlPath: string, ctx: Ctx): void {
-  if (url === undefined || url === null) return;
+  if (url === undefined || url === null || isRecord(url)) return;
   if (typeof url !== "string") return shape(ctx, urlPath, "a url must be a string");
   if (!isSafeHref(url)) {
     fail(
@@ -136,25 +216,23 @@ function checkUrl(url: unknown, objectPath: string, urlPath: string, ctx: Ctx): 
   }
 }
 
-// Rule 6 on the image's own url only (an image block).
+// Rule 6 on one url: an image's own address, or a responsive view's, must be one of the site's assets.
 function checkAssetUrl(url: unknown, path: string, ctx: Ctx): void {
   if (typeof url === "string" && ctx.isOwnAsset && !ctx.isOwnAsset(url)) {
     fail(ctx, at(path, "url"), "foreign_asset", "this image is not one of the site's own assets");
   }
 }
 
-// Rule 6 on every nested object of an Image field that has a string url (Prismic's responsive views).
-function checkNestedAssets(value: unknown, path: string, depth: number, ctx: Ctx): void {
-  if (depth > MAX_DEPTH || typeof value !== "object" || value === null) return;
+// Rule 6 on every nested object of an Image value that has a string url (its own url and each view's).
+function checkNestedAssets(value: unknown, path: string, ctx: Ctx): void {
+  if (typeof value !== "object" || value === null) return;
   if (Array.isArray(value)) {
-    value.forEach((item: unknown, index) =>
-      checkNestedAssets(item, at(path, index), depth + 1, ctx),
-    );
+    value.forEach((item: unknown, index) => checkNestedAssets(item, at(path, index), ctx));
     return;
   }
   for (const [key, child] of Object.entries(value as Dict)) {
     if (key === "url") checkAssetUrl(child, path, ctx);
-    checkNestedAssets(child, at(path, key), depth + 1, ctx);
+    checkNestedAssets(child, at(path, key), ctx);
   }
 }
 
@@ -173,10 +251,15 @@ function validateLink(value: unknown, path: string, ctx: Ctx): void {
   }
 }
 
-// An image's own fields, shared by an Image field and an image block.
+// An image's own fields, shared by an Image field, an image block and each responsive view. A url
+// that is not a string (other than null) is reported by G2 at the url's own path.
 function validateImageFields(value: Dict, path: string, ctx: Ctx): void {
   const { url, dimensions, alt } = value;
-  if (url === undefined || url === null) shape(ctx, path, "an image needs a string url");
+  if (url === undefined || url === null) {
+    shape(ctx, path, "an image needs a string url");
+  } else if (isString(url) && !isAbsoluteWebUrl(url)) {
+    fail(ctx, path, "bad_image_url", "an image's url must be an absolute http or https address");
+  }
   if (!isRecord(dimensions) || !isNumber(dimensions.width) || !isNumber(dimensions.height)) {
     shape(ctx, path, "an image needs dimensions with numeric width and height");
   }
@@ -185,11 +268,24 @@ function validateImageFields(value: Dict, path: string, ctx: Ctx): void {
   }
 }
 
+// An Image field: its own fields, then each responsive view (every key that is not its own), then
+// the foreign-asset check on every url beneath it. An empty object is an empty image.
 function validateImage(value: unknown, path: string, ctx: Ctx): void {
   if (!isRecord(value)) return shape(ctx, path, "an image must be an object");
   if (Object.keys(value).length === 0) return;
   validateImageFields(value, path, ctx);
-  if (ctx.isOwnAsset) checkNestedAssets(value, path, 0, ctx);
+  for (const [key, view] of Object.entries(value)) {
+    if (IMAGE_KEYS.has(key)) continue;
+    const viewPath = at(path, key);
+    if (view === null) continue;
+    if (!isRecord(view)) {
+      shape(ctx, viewPath, "a responsive view of an image must be an object");
+      continue;
+    }
+    validateImageFields(view, viewPath, ctx);
+    if (ctx.isOwnAsset) checkAssetUrl(view.url, viewPath, ctx);
+  }
+  if (ctx.isOwnAsset) checkNestedAssets(value, path, ctx);
 }
 
 function validateSpan(span: unknown, text: string, path: string, ctx: Ctx): void {
@@ -242,12 +338,12 @@ function validateBlock(block: unknown, path: string, ctx: Ctx): void {
   const text = block.text;
   if (!isString(text)) return shape(ctx, at(path, "text"), "a text block needs a string text");
   const spans = block.spans;
-  if (!Array.isArray(spans)) {
-    return shape(ctx, at(path, "spans"), "a text block's spans must be an array");
+  const spansPath = at(path, "spans");
+  if (!Array.isArray(spans)) return shape(ctx, spansPath, "a text block's spans must be an array");
+  if (spans.length > MAX_SPANS) {
+    return fail(ctx, spansPath, "too_many_spans", `a text block holds at most ${MAX_SPANS} spans`);
   }
-  spans.forEach((span: unknown, index) =>
-    validateSpan(span, text, at(at(path, "spans"), index), ctx),
-  );
+  spans.forEach((span: unknown, index) => validateSpan(span, text, at(spansPath, index), ctx));
 }
 
 function validateRichText(value: unknown, path: string, ctx: Ctx): void {
@@ -271,6 +367,16 @@ function validateGroup(
 
 function validateSlice(choices: readonly string[], raw: unknown, path: string, ctx: Ctx): void {
   if (!isRecord(raw)) return shape(ctx, path, "a slice must be an object");
+  for (const key of Object.keys(raw)) {
+    if (SLICE_KEYS.has(key)) continue;
+    const keyPath = key.length > MAX_SLICE_KEY_PATH ? key.slice(0, MAX_SLICE_KEY_PATH) : key;
+    fail(
+      ctx,
+      at(path, keyPath),
+      "unknown_slice_key",
+      "a slice has only id, slice_type, slice_label, variation, version, primary and items",
+    );
+  }
   if (!isString(raw.id)) shape(ctx, at(path, "id"), "a slice needs a string id");
   const sliceType = raw.slice_type;
   if (!isString(sliceType)) {
@@ -322,7 +428,23 @@ function validateSlice(choices: readonly string[], raw: unknown, path: string, c
 
 function validateSlices(choices: readonly string[], value: unknown, path: string, ctx: Ctx): void {
   if (!Array.isArray(value)) return shape(ctx, path, "a slice zone must be an array of slices");
-  value.forEach((slice: unknown, index) => validateSlice(choices, slice, at(path, index), ctx));
+  // SliceZone keys its list on each slice's id, so two slices in one zone may not share one.
+  const ids = new Set<string>();
+  value.forEach((slice: unknown, index) => {
+    const slicePath = at(path, index);
+    validateSlice(choices, slice, slicePath, ctx);
+    if (isRecord(slice) && isString(slice.id)) {
+      if (ids.has(slice.id)) {
+        fail(
+          ctx,
+          at(slicePath, "id"),
+          "duplicate_slice_id",
+          "a slice id is used twice in this zone",
+        );
+      }
+      ids.add(slice.id);
+    }
+  });
 }
 
 function validateLeaf(def: FieldDef, value: unknown, path: string, ctx: Ctx): void {
@@ -392,6 +514,7 @@ function validateFields(
 }
 
 // Drops a second copy of the same code at the same path, which the two passes can both report.
+// Two different codes at one path, or one code at two paths, are both kept.
 function unique(errors: Issue[]): Issue[] {
   const seen = new Set<string>();
   return errors.filter((e) => {
@@ -403,17 +526,23 @@ function unique(errors: Issue[]): Issue[] {
 }
 
 // Checks a document against the schema. Never throws on bad data and never changes the document.
-// Two passes: the generic pass reads all of data whatever the schema says; the schema pass checks
-// each field the schema describes. Their issues are merged.
+// The limits pass runs first; if a limit is broken, that one error is the whole result. Otherwise
+// two passes run: the generic pass reads all of data whatever the schema says; the schema pass
+// checks each field the schema describes. Their issues are merged.
 export function validateDocument(
   schema: Schema,
   doc: { type: string; data: Record<string, unknown> },
   options: ValidateOptions = {},
 ): ValidationResult {
+  const data: unknown = isRecord(doc) ? doc.data : undefined;
+  const limit = checkLimits(data);
+  if (limit) return { ok: false, errors: [limit], unknown: [] };
+
   const ctx: Ctx = {
     schema,
     isOwnAsset: options.isOwnAsset,
     errors: [],
+    overflow: false,
     unknown: [],
   };
   const docType: unknown = isRecord(doc) ? doc.type : undefined;
@@ -429,8 +558,7 @@ export function validateDocument(
         : `document type is not a string (${typeof docType})`,
     );
   }
-  const data: unknown = isRecord(doc) ? doc.data : undefined;
-  if (isRecord(data)) scanGeneric(data, "", 0, ctx);
+  if (isRecord(data)) scanGeneric(data, "", ctx);
   if (typeDef) {
     if (!isRecord(data)) {
       shape(ctx, "data", "document data must be an object");
@@ -438,5 +566,13 @@ export function validateDocument(
       validateFields(typeDef.fields, data, "", ctx);
     }
   }
-  return { ok: ctx.errors.length === 0, errors: unique(ctx.errors), unknown: ctx.unknown };
+  const errors = unique(ctx.errors);
+  if (ctx.overflow) {
+    errors.push({
+      path: "data",
+      code: "too_many_errors",
+      message: `more than ${MAX_ERRORS} errors; the rest are not listed`,
+    });
+  }
+  return { ok: errors.length === 0, errors, unknown: ctx.unknown };
 }
