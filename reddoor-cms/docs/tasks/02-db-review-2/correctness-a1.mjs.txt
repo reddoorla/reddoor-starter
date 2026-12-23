@@ -1,0 +1,43 @@
+import {open,file,M,sql,sleep,st,ins,read} from "./h.mjs";
+const mk=async()=>{const f=file();const s=open(f);await s.client.execute("CREATE TABLE t (x)");await s.close();return f};
+{ // 1 second call beside open tx on one Db
+ const f=await mk(),b=open(f);
+ const t=b.kysely.transaction().execute(async tx=>{await sql`INSERT INTO t VALUES (1)`.execute(tx);await sleep(100)});
+ await sleep(20);
+ console.log("1 second call:",await Promise.all([ins(b,2),st(b.kysely.transaction().execute(async()=>7)),st(t)]),await read(f)); await b.close();
+}
+{ // 1b fired in same tick
+ const f=await mk(),b=open(f);
+ const t=b.kysely.transaction().execute(async tx=>{await sleep(50);await sql`INSERT INTO t VALUES (1)`.execute(tx)});
+ console.log("1b same tick:",await Promise.all([st(t),ins(b,2),st(b.kysely.transaction().execute(async tx=>{await sql`INSERT INTO t VALUES (3)`.execute(tx)}))]),await read(f)); await b.close();
+}
+{ // 2 commit busy because of reader
+ const f=await mk(),a=open(f),b=open(f);
+ const r=await a.client.transaction("read"); await r.execute("SELECT * FROM t"); 
+ // hold a shared lock: needs an unfinished read; BEGIN + SELECT keeps SHARED
+ console.log("2 commit behind reader:",await st(b.kysely.transaction().execute(async tx=>{await sql`INSERT INTO t VALUES (1)`.execute(tx)})));
+ await r.commit(); 
+ console.log("  next write:",await ins(b,2), "next tx:",await st(b.kysely.transaction().execute(async tx=>{await sql`INSERT INTO t VALUES (3)`.execute(tx)})),"other handle sees",await read(f));
+ await a.close();await b.close();
+}
+{ // 3 release behind busy
+ const f=await mk(),a=open(f),b=open(f);
+ const m=(id,ms)=>({id,up:async tx=>{await sleep(ms);await sql.raw(`CREATE TABLE m${id}(x)`).execute(tx)}});
+ const pa=M.migrate(a,[m("1",300),m("2",600)]);
+ await sleep(50);
+ const rb=await M.migrate(b,[m("1",300)]);
+ console.log("3 old deploy result",rb, "A",await pa);
+ console.log("  B writes after:",await ins(b,1),await ins(b,2),"other handle sees",await read(f));
+ await a.close();await b.close();
+ console.log("  after close", await read(f));
+}
+{ // 4 frozen clock
+ const f=await mk(),b=open(f); await M.migrate(b,[]);
+ await b.client.execute({sql:"INSERT INTO cms_migration_claim VALUES (1,'o',?)",args:[new Date(5000).toISOString()]});
+ const r=await Promise.race([st(M.migrate(b,[{id:"1",up:async()=>{}}],{now:()=>new Date(0),claimMs:300})),sleep(4000).then(()=>"STILL PENDING after 4000 ms (claimMs 300)")]);
+ console.log("4 frozen:",r);
+ let i=0;const base=Date.now(); await b.client.execute({sql:"UPDATE cms_migration_claim SET expires_at=?",args:[new Date(base+5000).toISOString()]}).catch(e=>console.log(e.code));
+ const r2=await Promise.race([st(M.migrate(b,[{id:"1",up:async()=>{}}],{now:()=>new Date(base-50*i++),claimMs:300})),sleep(4000).then(()=>"STILL PENDING 4000 ms")]);
+ console.log("4b backwards:",r2);
+ process.exit(0);
+}

@@ -1,0 +1,22 @@
+import {inspect} from "node:util"; import {createServer} from "node:net";
+import {openDb} from "../reddoor-cms/packages/core/src/db/open.ts"; import {migrate} from "../reddoor-cms/packages/core/src/db/migrate.ts"; import {migrations} from "../reddoor-cms/packages/core/src/db/migrations.ts";
+const dump=(e:any)=>{let s=String(e)+"|"+e?.message+"|"+e?.stack+"|"+inspect(e,{depth:9,showHidden:true});try{s+=JSON.stringify(e,Object.getOwnPropertyNames(e??{}))+JSON.stringify(e)}catch{};if(e?.cause)s+=dump(e.cause);return s};
+const s=createServer();await new Promise<void>(r=>s.listen(0,"127.0.0.1",()=>r()));const port=(s.address() as any).port;s.close();
+const L=`http://127.0.0.1:${port}`;
+const short=(e:any)=>String(e?.message??e).slice(0,150).replace(/\n/g,"\\n");
+async function t(name:string,o:any,later=true){let db;try{db=openDb(o)}catch(e){console.log(dump(e).includes("SECRET")?"LEAK":"ok  ","open-throw",name.slice(0,60),"=>",short(e));return}
+ if(!later){console.log("ACCEPT",name.slice(0,60));await db.close();return}
+ for(const [n,f] of [["query",()=>db.client.execute("select 1")],["kysely",()=>db.kysely.selectFrom("settings").selectAll().execute()],["migrate",()=>migrate(db,migrations)],["tx",()=>db.kysely.transaction().execute(async()=>1)],["close",()=>db.close()],["afterclose",()=>db.client.execute("select 1")]] as any){
+  try{await f();if(n==="query")console.log("accepted, query ran",name.slice(0,60))}catch(e){const l=dump(e).includes("SECRET");if(l||n==="query")console.log(l?"LEAK":"ok  ",n,name.slice(0,60),"=>",short(e),"cause:",short((e as any).cause))}}}
+console.log("--tokens");
+for(const k of ["SECRET x","SECRET\ny","SECRET\u0000","SECRET\u0085","SECRET\u0080","SECRETé","SECRET漢","SECRET\u200b","SECRET\ufeffx","SECRET".repeat(200000),"SECRET","\ud800SECRET"]) await t(JSON.stringify(k).slice(0,40),{url:L,authToken:k});
+for(const k of [5,null,{a:"SECRET"},["SECRET"],{trim:()=>"SECRET"},Buffer.from("SECRET"),true]) await t(inspect(k),{url:L,authToken:k});
+console.log("--loopback urls, queried");
+for(const q of ["?authToken=SECRET","?AUTHTOKEN=SECRET","?auth_token=SECRET","?jwt=SECRET","?%61uthToken=SECRET","?%61uthToken=SECRET#x","?tls=0&%61uthToken=SECRET","?SECRET","?tls=SECRET","?tls=0&%74ls=SECRET","#authToken=SECRET","#SECRET","/SECRET","?x=1#SECRET","?x=%zzSECRET","?authToken","?%61uthToken=SECRET%0Ax","?%61uthToken=SECRET%00","?%61uthToken=SECRET%20x","?a=1?%61uthToken=SECRET"]) await t(q,{url:L+q});
+await t("userinfo localhost:SECRET@127",{url:`http://localhost:SECRET@127.0.0.1:${port}`});
+await t("userinfo 127.0.0.1:SECRET@127",{url:`http://127.0.0.1:SECRET@127.0.0.1:${port}`});
+await t("bad port",{url:"http://127.0.0.1:SECRET"}); await t("empty port",{url:"http://[::1]:SECRET"});
+await t("bad host pct",{url:"http://127.0.0.1:%zzSECRET@127.0.0.1:1"});
+console.log("--open only");
+for(const u of ["libsql://db.example?authToken=SECRET","libsql://db.example?%61uthToken=SECRET","libsql://db.example?auth%54oken=SECRET","libsql://db.example#authToken=SECRET","libsql://db.example?tls=SECRET","libsql://db.example?SECRET","libsql://db.example?jwt=SECRET","libsql://u:SECRET@db.example","libsql://SECRET@db.example","LIBSQL://u:SECRET@h","libsql:SECRET","libsql://[SECRET","libsql://a:b:SECRET","libsql://h:SECRET","libsql://h/%zzSECRET","libsql://SECRET h","libsql://SECRET^h","libsql://a@SECRET%00","libsql://u:SECRET@h h","SECRET","SECRET:foo","https://u:SECRET@h","file://SECRET@h/x","file://u:SECRET@/x","file://SECRET/x","file:/nonexist/SECRET","file:x.db?authToken=SECRET","file:x.db?tls=SECRET","file:x.db?SECRET","file:x.db#SECRET","file:%zzSECRET","file:x?mode=SECRET","libsql://"+"SECRET".repeat(170000), "x"+"SECRET".repeat(170000)]) await t(u.slice(0,80),{url:u},false);
+for(const u of [5,null,undefined,{toString:()=>"SECRET"},["file:SECRET"],new URL("https://u:SECRET@h/")]) await t(inspect(u).slice(0,50),{url:u},false);

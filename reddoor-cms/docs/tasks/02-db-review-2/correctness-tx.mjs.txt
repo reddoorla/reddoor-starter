@@ -1,0 +1,27 @@
+import {open,file,M,sql,sleep,st,ins,read} from "./h.mjs";
+const race=(p,ms=3000)=>Promise.race([p,sleep(ms).then(()=>`PENDING after ${ms}`)]);
+const u=process.argv[2]||file();const a=open(u);const q=(s,d=a.kysely)=>sql.raw(s).execute(d);
+await a.client.executeMultiple("DROP TABLE IF EXISTS c;DROP TABLE IF EXISTS p;DROP TABLE IF EXISTS t;CREATE TABLE t(x UNIQUE);CREATE TABLE p(i INTEGER PRIMARY KEY);CREATE TABLE c(i REFERENCES p(i) DEFERRABLE INITIALLY DEFERRED)");
+let n=100;const T=async(name,f)=>{const r=await race(st(a.kysely.transaction().execute(f)));const w=await race(ins(a,n++));console.log(name,JSON.stringify(r),"next",JSON.stringify(w))};
+await ins(a,1);
+await T("deferred fk",tx=>q("INSERT INTO c VALUES(9)",tx));
+await T("or rollback",tx=>q("INSERT OR ROLLBACK INTO t VALUES(1)",tx));
+await T("or rollback caught then insert",async tx=>{await q("INSERT OR ROLLBACK INTO t VALUES(1)",tx).catch(()=>{});await q("INSERT INTO t VALUES(50)",tx)});
+await T("or rollback caught then return",async tx=>{await q("INSERT OR ROLLBACK INTO t VALUES(1)",tx).catch(()=>{})});
+await T("throw",async tx=>{await q("INSERT INTO t VALUES(51)",tx);throw new Error("boom")});
+await T("throw undefined",async tx=>{throw undefined}).catch(e=>console.log("throw undefined harness",e));
+await T("user ROLLBACK then throw",async tx=>{await q("ROLLBACK",tx);throw new Error("boom")});
+await T("user COMMIT",async tx=>{await q("INSERT INTO t VALUES(52)",tx);await q("COMMIT",tx)});
+await T("reconnect inside",async tx=>{await q("INSERT INTO t VALUES(53)",tx);await a.client.reconnect();await q("INSERT INTO t VALUES(54)",tx)});
+console.log("two queued",JSON.stringify(await race(Promise.all([60,61].map(x=>st(a.kysely.transaction().execute(async tx=>{await sleep(50);await q(`INSERT INTO t VALUES(${x})`,tx);if(x==60)throw new Error("b")}).then(()=>1)))))));
+console.log("isolation level",await race(st(a.kysely.transaction().setIsolationLevel("serializable").execute(async tx=>1))),"next",await race(ins(a,n++)));
+console.log("controlled",await race(st((async()=>{const t=await a.kysely.startTransaction().execute();await q("INSERT INTO t VALUES(70)",t);await t.rollback().execute();const t2=await a.kysely.startTransaction().execute();await q("INSERT INTO t VALUES(71)",t2);await t2.commit().execute()})())));
+console.log("savepoint",await race(st((async()=>{const t=await a.kysely.startTransaction().execute();await t.savepoint("s").execute()})())));
+const c=open(u);console.log("seen",(await c.client.execute("SELECT x FROM t ORDER BY x")).rows.map(r=>r[0]).join());await c.close();
+// nested + close
+const mk=async()=>{const d=open(process.argv[2]||file());await d.client.execute("CREATE TABLE IF NOT EXISTS t(x)");return d};
+let d=await mk();console.log("nested db.kysely in tx:",await race(st(d.kysely.transaction().execute(()=>d.kysely.transaction().execute(async()=>1))),1500));
+d=await mk();const p=ins(d,1);console.log("close during query",await race(Promise.all([p,st(d.close())])),"after",await race(ins(d,2)),"migrate after",await race(st(M.migrate(d,[]))),"twice",await st(d.close()));
+d=await mk();const mm=st(M.migrate(d,[{id:"z1",up:async tx=>{await sleep(100);await q("select 1",tx)}},{id:"z2",up:async()=>{}}],{claimMs:500}));await sleep(40);console.log("close during migrate",await race(Promise.all([st(d.close()),mm]),4000));
+d=open(process.argv[2]||file());console.log("unused",await st(d.close()),await st(d.close()),d.client.closed,await st(d.client.execute("select 1")));
+process.exit(0)

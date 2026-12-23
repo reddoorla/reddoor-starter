@@ -1,0 +1,16 @@
+// migrate() on a Db that has another transaction or another migrate() running.
+import {mkdtempSync} from "node:fs"; import {createRequire} from "node:module";
+import {openDb} from "../reddoor-cms/packages/core/src/db/open.ts"; import {migrate} from "../reddoor-cms/packages/core/src/db/migrate.ts";
+const {sql}=createRequire(new URL("../reddoor-cms/packages/core/src/db/open.ts",import.meta.url))("kysely");
+const sl=(n:number)=>new Promise(r=>setTimeout(r,n)); const fresh=()=>openDb({url:process.env.PROBE_URL??"file:"+mkdtempSync("/tmp/claude-0/s/036623489099/scratchpad/r2-268-b/review/s-")+"/x.db"});
+const show=(r:any[])=>r.map(x=>x.status==="fulfilled"?JSON.stringify(x.value):x.reason.name+" "+x.reason.message.slice(0,120));
+const list=[{id:"1",up:async(tx:any)=>{await sl(200);await sql`create table one(a)`.execute(tx)}},{id:"2",up:async(tx:any)=>{await sql`create table two(a)`.execute(tx)}}];
+const claims=async(db:any)=>(await db.client.execute("select holder,expires_at from cms_migration_claim")).rows.length;
+{const db=fresh();console.log("two migrate, one Db:",show(await Promise.allSettled([migrate(db,list),migrate(db,list)])),"claim rows left",await claims(db));await db.close()}
+if(!process.env.PROBE_URL){
+{const db=fresh();await migrate(db,[]);const t=db.kysely.transaction().execute(async()=>{await sl(200);return "tx ok"});await sl(5);console.log("migrate beside an open tx:",show(await Promise.allSettled([t,migrate(db,list)])));await db.close()}
+{const db=fresh();let app:any;const l=[{id:"1",up:async(tx:any)=>{await sql`create table one(a)`.execute(tx);app=db.kysely.transaction().execute(async()=>{await sl(300)})}}];console.log("app tx queued behind last migration:",show(await Promise.allSettled([migrate(db,l)])));await app;console.log("  claim rows left after migrate resolved",await claims(db));
+ const o=Date.now();console.log("  next deploy:",show(await Promise.allSettled([migrate(db,[...l,{id:"2",up:async()=>{}}],{claimMs:3000})])),Date.now()-o,"ms");await db.close()}
+{const a=fresh();await migrate(a,[]);const at=Date.now();await a.client.execute({sql:"insert into cms_migration_claim values(1,'x',?)",args:[new Date(at+500).toISOString()]});const r=await Promise.race([migrate(a,list,{now:()=>new Date(at),claimMs:300}).then(()=>"done",e=>e.name),sl(6000).then(()=>"STILL WAITING after 6 s, claimMs 300")]);console.log("frozen now:",r)}
+}
+process.exit(0)

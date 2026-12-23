@@ -1,0 +1,34 @@
+import {openDb,migrate,migrations} from "../w1/packages/core/src/index.ts";
+import {mkdtempSync} from "node:fs"; import {join} from "node:path"; import {tmpdir} from "node:os";
+const dir=mkdtempSync(join(tmpdir(),"probe268c-")); const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+const e=(x:any)=>`${x?.name} ${x?.code??""} ${String(x?.message).slice(0,140)}`;
+let n=0; const url=()=>`file:${join(dir,`p${n++}.db`)}`;
+const keys=async(d:any)=>(await d.client.execute("select key from settings order by key")).rows.map((r:any)=>r[0]);
+async function P(name:string,f:()=>Promise<any>){try{console.log("##",name,"=>",JSON.stringify(await f()))}catch(x){console.log("##",name,"THREW",e(x))}}
+
+await P("second call on one Db during open tx",async()=>{const a=openDb({url:url()});await migrate(a,migrations);
+ const t=a.kysely.transaction().execute(async tx=>{await tx.insertInto("settings").values({key:"t",value:""}).execute();await sleep(100)});
+ await sleep(10);const s=Date.now();let r;try{await a.kysely.insertInto("settings").values({key:"q",value:""}).execute();r="ok"}catch(x){r=e(x)}
+ const ms=Date.now()-s;await t;const k=await keys(a);await a.close();return{r,ms,k}});
+
+await P("commit busy behind a reader, then later write",async()=>{const u=url();const a=openDb({url:u}),b=openDb({url:u}),c=openDb({url:u});await migrate(a,migrations);
+ const rd=await b.client.transaction("read");await rd.execute("select * from settings");
+ let r;try{await a.kysely.insertInto("settings").values({key:"0",value:""}).execute();r="auto ok"}catch(x){r=e(x)}
+ let r1;try{await a.kysely.transaction().execute(async tx=>{await tx.insertInto("settings").values({key:"t",value:""}).execute()});r1="committed"}catch(x){r1=e(x)}
+ await rd.commit();rd.close();
+ let r2;try{await a.kysely.insertInto("settings").values({key:"later",value:""}).execute();r2="reported ok"}catch(x){r2=e(x)}
+ const out={auto:r,tx:r1,later:r2,seenByA:await keys(a),seenByC:await keys(c)};await a.close();
+ const d=openDb({url:u});(out as any).afterClose=await keys(d);await b.close();await c.close();await d.close();return out});
+
+await P("release busy, then later writes",async()=>{const u=url();const a=openDb({url:u}),b=openDb({url:u}),c=openDb({url:u});await migrate(b,migrations);
+ const real=a.client.execute.bind(a.client);let hold:any;
+ (a.client as any).execute=async(s:any,...r:any[])=>{if(String(s.sql??s).startsWith("DELETE")&&!hold){hold=await b.client.transaction("write")}return (real as any)(s,...r)};
+ const m=await migrate(a,migrations);await hold.commit();hold.close();
+ let r2;try{await a.kysely.insertInto("settings").values({key:"later",value:""}).execute();r2="reported ok"}catch(x){r2=e(x)}
+ const out={m,later:r2,seenByA:await keys(a),seenByC:await keys(c)};await a.close();const d=openDb({url:u});(out as any).afterClose=await keys(d);await b.close();await c.close();await d.close();return out});
+
+await P("fixed now, live claim (3 s cap)",async()=>{const u=url();const a=openDb({url:u});await migrate(a,[]);const t=Date.now();
+ await a.client.execute({sql:"insert into cms_migration_claim values(1,'o',?)",args:[new Date(t+60000).toISOString()]});
+ return await Promise.race([migrate(a,migrations,{now:()=>new Date(t),claimMs:200}).then(()=>"done",e),sleep(3000).then(()=>"STILL WAITING after 3 s with claimMs 200")])});
+await P("empty authToken-ish / fragment token",async()=>{const o:any={};for(const u of ["libsql://h#authToken=SECRET","libsql://u:SECRET@h/db","libsql://h?jwt=SECRET","libsql://h:SECRET/","libsql://h?auth%54oken=SECRET","file:x.db?authToken=SECRET","file://SECRET@h/x.db","libsql://h?tls=SECRET"]){try{const d=openDb({url:u});o[u]="opened";await d.close()}catch(x){o[u]=e(x)}}return o});
+process.exit(0);

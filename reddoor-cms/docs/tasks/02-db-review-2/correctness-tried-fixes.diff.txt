@@ -1,0 +1,27 @@
+102a103
+>     if ((error as { code?: unknown }).code === "TRANSACTION_ACTIVE") return false;
+115c116,117
+<   } catch {
+---
+>   } catch (error) {
+>     if (isBusy(error)) await healAfterBusy(db.client);
+140a143
+>   started: number,
+145c148
+<     if (now().getTime() >= deadline) {
+---
+>     if (now().getTime() >= deadline || performance.now() - started >= claimMs) {
+209a213
+>   const started = performance.now();
+214c218
+<       if (!(await acquire(db, holder, ids, now, claimMs, deadline))) break;
+---
+>       if (!(await acquire(db, holder, ids, now, claimMs, deadline, started))) break;
+147c147
+<     if (transaction === undefined || transaction.closed) return;
+---
+>     if (transaction === undefined) return;
+149c149
+<       await transaction.rollback();
+---
+>       if (!transaction.closed) await transaction.rollback();

@@ -1,0 +1,11 @@
+import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+const R="/tmp/claude-0/s/036623489099/scratchpad/r2-268-a/"+(process.env.P||"reddoor-cms")+"/packages/core/";
+export const { openDb } = await import(R+"src/db/open.ts");
+export const M = await import(R+"src/db/migrate.ts");
+export const { sql } = await import(R+"node_modules/kysely/dist/index.js").catch(()=>import(R+"node_modules/kysely/dist/esm/index.js"));
+export const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+export const file=()=>join(mkdtempSync(join(tmpdir(),"p-")),"t.db");
+export const open=(f)=>openDb({url:f.includes(":/")?f:"file:"+f});
+export const st=(p)=>p.then(v=>({ok:v}),e=>({err:`${e.name}|${e.code}|${e.message}`.slice(0,150)}));
+export const ins=(db,x)=>st(sql`INSERT INTO t VALUES (${x})`.execute(db.kysely).then(r=>String(r.numAffectedRows)));
+export const read=async(f)=>{const d=open(f);const r=(await d.client.execute("SELECT x FROM t")).rows.map(r=>r[0]);await d.close();return r};

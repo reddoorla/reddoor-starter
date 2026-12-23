@@ -1,0 +1,16 @@
+// A reader holds a SHARED lock (open read transaction) while B commits: COMMIT gets SQLITE_BUSY. Is B's connection healthy after?
+import {mkdtempSync} from "node:fs";
+import {openDb} from "../reddoor-cms/packages/core/src/db/open.ts"; import {migrate} from "../reddoor-cms/packages/core/src/db/migrate.ts"; import {migrations} from "../reddoor-cms/packages/core/src/db/migrations.ts";
+for(const mode of ["tx commit","tx commit, twice","tx second statement raw", "migrate"]){
+const url="file:"+mkdtempSync("/tmp/claude-0/s/036623489099/scratchpad/r2-268-b/review/b-")+"/x.db";const a=openDb({url}),b=openDb({url});await migrate(a,migrations);await a.client.execute("insert into settings values('seed','1')");
+const ins=(db:any,k:string)=>db.kysely.insertInto("settings").values({key:k,value:"v"}).execute();
+const rd=await a.client.transaction("read");await rd.execute("select * from settings");
+const say=async(n:string,p:Promise<any>)=>{try{const r=await p;console.log("  ",n,"ACK",JSON.stringify(r,(k,v)=>typeof v==="bigint"?Number(v):v)?.slice(0,90))}catch(e){console.log("  ",n,(e as any).code??(e as any).name,(e as any).message?.slice(0,90))}};
+console.log(mode);
+if(mode==="migrate"){await say("migrate under reader",migrate(b,[...migrations,{id:"0002",up:async tx=>{await tx.insertInto("settings").values({key:"m2",value:"v"}).execute()}}],{claimMs:500}))}
+else{await say("tx1",b.kysely.transaction().execute((t:any)=>ins({kysely:t},"tx1")));if(mode.includes("twice"))await say("tx2",b.kysely.transaction().execute((t:any)=>ins({kysely:t},"tx2")))}
+await rd.rollback();
+await say("later autocommit",ins(b,"later1"));await say("later tx",b.kysely.transaction().execute((t:any)=>ins({kysely:t},"later2")));await say("later autocommit 2",ins(b,"later3"));
+if(mode==="migrate")await say("later migrate",migrate(b,[...migrations,{id:"0002",up:async tx=>{await tx.insertInto("settings").values({key:"m2",value:"v"}).execute()}}],{claimMs:500}));
+const c=openDb({url});const keys=async(d:any)=>(await d.client.execute("select key from settings")).rows.map((r:any)=>r.key).join();
+console.log("   B sees ",await keys(b));console.log("   C sees ",await keys(c));await b.close();console.log("   C after B closes ",await keys(c));await a.close();await c.close()}

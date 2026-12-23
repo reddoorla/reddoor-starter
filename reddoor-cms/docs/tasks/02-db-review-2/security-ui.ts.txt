@@ -1,0 +1,2 @@
+import {inspect} from "node:util";import {openDb} from "../reddoor-cms/packages/core/src/db/open.ts";
+for(const u of ["libsql://SECRET@127.0.0.1:18932?tls=0","libsql://u:SECRET@127.0.0.1:18932?tls=0","libsql://db.example h?tls=1","libsql://u:SECRET@a b"])try{const db=openDb({url:u});await db.kysely.selectFrom("settings").selectAll().execute()}catch(e:any){console.log(u,"=>",e.message.slice(0,170),"| input:",e.input,e.cause?.input)}

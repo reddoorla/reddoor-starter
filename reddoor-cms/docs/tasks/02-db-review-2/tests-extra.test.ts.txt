@@ -1,0 +1,386 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Client } from "@libsql/client";
+import { Kysely, sql } from "kysely";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { LibsqlDialect } from "./dialect.ts";
+import { MigrationClaimError, migrate, type Migration } from "./migrate.ts";
+import { migrations } from "./migrations.ts";
+import { openDb, type Db } from "./open.ts";
+import type { Database } from "./schema.ts";
+
+let dir: string;
+const opened: Db[] = [];
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "cms-db-x-"));
+});
+afterEach(async () => {
+  await Promise.allSettled(opened.splice(0).map((db) => db.close()));
+  await rm(dir, { recursive: true, force: true });
+});
+const url = () => `file:${join(dir, "x.db")}`;
+const open = () => {
+  const db = openDb({ url: url() });
+  opened.push(db);
+  return db;
+};
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const noop = async () => {};
+const busy = () => Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
+const putClaim = (db: Db, holder: string, expires: string) =>
+  db.client.execute({
+    sql: "INSERT INTO cms_migration_claim (lock, holder, expires_at) VALUES (1, ?, ?)",
+    args: [holder, expires],
+  });
+/** Runs `hook` in place of client.execute; `real` is the original. */
+function intercept(db: Db, hook: (text: string, real: () => Promise<unknown>) => Promise<unknown>) {
+  const real = db.client.execute.bind(db.client) as (s: unknown) => Promise<unknown>;
+  db.client.execute = ((s: string | { sql: string }) =>
+    hook(typeof s === "string" ? s : s.sql, () => real(s))) as typeof db.client.execute;
+}
+const message = (u: string, authToken?: string) => {
+  try {
+    void openDb(authToken === undefined ? { url: u } : { url: u, authToken }).close();
+  } catch (error) {
+    return (error as Error).message;
+  }
+  return undefined;
+};
+
+it("X1 a non-busy error is thrown at once, tried once, with no reconnect", async () => {
+  const db = open();
+  await migrate(db, migrations);
+  await db.kysely.insertInto("settings").values({ key: "k", value: "" }).execute();
+  let calls = 0;
+  intercept(db, (_t, real) => (calls++, real()));
+  await expect(
+    db.kysely.insertInto("settings").values({ key: "k", value: "" }).execute(),
+  ).rejects.toThrow(/UNIQUE/);
+  expect(calls).toBe(1);
+});
+
+function fake(protocol: string) {
+  const log = { execute: 0, reconnect: 0 };
+  const client = {
+    protocol,
+    closed: false,
+    execute: async () => {
+      log.execute++;
+      throw busy();
+    },
+    reconnect: async () => void log.reconnect++,
+    close: () => {},
+  } as unknown as Client;
+  return { log, kysely: new Kysely<Database>({ dialect: new LibsqlDialect(client) }) };
+}
+it("X2 a remote busy error goes to the caller: one try, no reconnect", async () => {
+  const { log, kysely } = fake("http");
+  await expect(sql`SELECT 1`.execute(kysely)).rejects.toMatchObject({ code: "SQLITE_BUSY" });
+  expect(log).toEqual({ execute: 1, reconnect: 0 });
+});
+it("X3 the local retry stops between 2.0 s and 2.2 s, about every 20 ms, healing each time", async () => {
+  const { log, kysely } = fake("file");
+  const start = Date.now();
+  await expect(sql`SELECT 1`.execute(kysely)).rejects.toMatchObject({ code: "SQLITE_BUSY" });
+  expect(Date.now() - start).toBeGreaterThanOrEqual(2000);
+  expect(Date.now() - start).toBeLessThan(2200);
+  expect(log.execute).toBeGreaterThan(20);
+  expect(log.reconnect).toBe(log.execute);
+});
+it("X4 a busy statement inside a transaction is not retried", async () => {
+  const db = open();
+  const begin = db.client.transaction.bind(db.client);
+  let calls = 0;
+  db.client.transaction = (async (mode: "write") => {
+    const t = await begin(mode);
+    t.execute = async () => {
+      calls++;
+      throw busy();
+    };
+    return t;
+  }) as typeof db.client.transaction;
+  await expect(
+    db.kysely.transaction().execute((tx) => sql`SELECT 1`.execute(tx)),
+  ).rejects.toMatchObject({ code: "SQLITE_BUSY" });
+  expect(calls).toBe(1);
+});
+it("X5 one pinned connection runs statements after a committed and a rolled-back transaction", async () => {
+  const db = open();
+  await migrate(db, migrations);
+  await db.kysely.connection().execute(async (c) => {
+    await c
+      .transaction()
+      .execute((tx) => tx.insertInto("settings").values({ key: "a", value: "" }).execute());
+    await c.insertInto("settings").values({ key: "b", value: "" }).execute();
+  });
+  await db.kysely.connection().execute(async (c) => {
+    await c
+      .transaction()
+      .execute(async () => {
+        throw new Error("boom");
+      })
+      .catch(noop);
+    await c.insertInto("settings").values({ key: "c", value: "" }).execute();
+  });
+  const rows = await db.kysely.selectFrom("settings").select("key").orderBy("key").execute();
+  expect(rows.map((r) => r.key)).toEqual(["a", "b", "c"]);
+});
+it("X7 reports insertId", async () => {
+  const db = open();
+  await sql`CREATE TABLE settings (key TEXT, value TEXT)`.execute(db.kysely);
+  const r = await db.kysely
+    .insertInto("settings")
+    .values({ key: "a", value: "" })
+    .executeTakeFirstOrThrow();
+  expect(r.insertId).toBe(1n);
+});
+it("X8 stream() says it is unsupported", async () => {
+  const db = open();
+  await expect(async () => {
+    for await (const _ of db.kysely.selectFrom("settings").selectAll().stream()) void _;
+  }).rejects.toThrow(/streamQuery is not supported/);
+});
+
+it("X9 prints at most 16 characters of a scheme or of a pasted token", () => {
+  expect(message("abcdefghijklmnopqrstuvwxyz")).toBe(
+    'Unsupported database URL scheme "abcdefghijklmnop": use file: or libsql:',
+  );
+});
+it("X10 accepts the three local server prefixes and nothing that only starts like one", () => {
+  for (const ok of ["http://127.0.0.1:1", "http://localhost:1", "http://[::1]:1"])
+    expect(message(ok)).toBeUndefined();
+  for (const bad of ["http://127.0.0.1.evil.example:80", "http://localhost.evil.example:80"])
+    expect(message(bad)).toMatch(/^Unsupported database URL scheme "http"/);
+});
+it("X11 a URL that does not decode is refused with our message", () => {
+  expect(message("file:%ZZ.db")).toMatch(/^In-memory/);
+});
+it("X12 the token check looks only at the query of a server URL", () => {
+  expect(message("libsql://authtoken.example")).toBeUndefined();
+});
+it.each(["a\u001fb", "a\u007fb"])("X13 refuses the control character in %j", (token) => {
+  expect(message(url(), token)).toBe("authToken contains whitespace or control characters.");
+});
+it("X14 the trimmed token reaches the server", async () => {
+  const seen: (string | undefined)[] = [];
+  const server = createServer((req, res) => {
+    seen.push(req.headers.authorization);
+    res.statusCode = 500;
+    res.end();
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const db = openDb({
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    authToken: " tok \n",
+  });
+  try {
+    await db.client.execute("SELECT 1").catch(noop);
+  } finally {
+    await db.close();
+    server.close();
+  }
+  expect(seen.length).toBeGreaterThan(0);
+  expect(new Set(seen)).toEqual(new Set(["Bearer tok"]));
+});
+
+it.each([1, 600_000])("X15 accepts the boundary claimMs %s", async (claimMs) => {
+  expect((await migrate(open(), migrations, { claimMs })).applied).toEqual(["0001_settings"]);
+});
+it("X16 the RangeError names the range", async () => {
+  await expect(migrate(open(), migrations, { claimMs: 0 })).rejects.toThrow(/from 1 to 600000/);
+});
+it("X17 a claim released after 150 ms is picked up within 700 ms", async () => {
+  const db = open();
+  await migrate(db, []);
+  await putClaim(db, "other", new Date(Date.now() + 60_000).toISOString());
+  const start = Date.now();
+  const waiting = migrate(db, migrations);
+  await sleep(150);
+  await db.client.execute("DELETE FROM cms_migration_claim");
+  await waiting;
+  expect(Date.now() - start).toBeLessThan(700);
+});
+it("X18 expiry is judged by the caller's clock", async () => {
+  const db = open();
+  await migrate(db, []);
+  await putClaim(db, "ghost", new Date(Date.now() + 60_000).toISOString());
+  const now = () => new Date(Date.now() + 120_000);
+  expect((await migrate(db, migrations, { now, claimMs: 300 })).applied).toHaveLength(1);
+});
+it("X19 the claim statement itself writes holder and now + claimMs over an expired row", async () => {
+  const db = open();
+  await migrate(db, []);
+  await putClaim(db, "ghost", "2029-01-01T00:00:00.000Z");
+  const seen: unknown[] = [];
+  const client = open().client;
+  intercept(db, async (text, real) => {
+    const result = await real();
+    if (text.startsWith("INSERT INTO cms_migration_claim"))
+      seen.push((await client.execute("SELECT expires_at FROM cms_migration_claim")).rows[0]?.[0]);
+    return result;
+  });
+  await migrate(db, migrations, { now: () => new Date("2030-01-01T00:00:00Z"), claimMs: 5000 });
+  expect(seen).toEqual(["2030-01-01T00:00:05.000Z"]);
+});
+it("X20 a claim exactly 600 s ahead is live", async () => {
+  const db = open();
+  await migrate(db, []);
+  const start = Date.parse("2030-01-01T00:00:00Z");
+  await putClaim(db, "other", new Date(start + 600_000).toISOString());
+  let calls = 0;
+  const now = () => new Date(calls++ < 2 ? start : start + 300);
+  await expect(migrate(db, migrations, { now, claimMs: 300 })).rejects.toBeInstanceOf(
+    MigrationClaimError,
+  );
+});
+it.each([23, 25])("X21 a live-looking expires_at of %i characters is taken over", async (length) => {
+  const db = open();
+  await migrate(db, []);
+  const soon = new Date(Date.now() + 60_000).toISOString();
+  await putClaim(db, "ghost", `${soon}Z`.slice(0, length));
+  expect((await migrate(db, migrations, { claimMs: 300 })).applied).toHaveLength(1);
+});
+it("X22 a claim statement that fails for another reason is thrown, not waited on", async () => {
+  const db = open();
+  intercept(db, async (text, real) => {
+    if (text.startsWith("INSERT INTO cms_migration_claim")) throw new Error("disk gone");
+    return real();
+  });
+  await expect(migrate(db, migrations, { claimMs: 300 })).rejects.toThrow(/disk gone/);
+});
+it("X23 a failed read of the applied ids is thrown when it is not busy", async () => {
+  const db = open();
+  await migrate(db, []);
+  await putClaim(db, "other", new Date(Date.now() + 60_000).toISOString());
+  intercept(db, async (text, real) => {
+    if (text.startsWith("select")) throw new Error("disk gone");
+    return real();
+  });
+  await expect(migrate(db, migrations, { claimMs: 300 })).rejects.toThrow(/disk gone/);
+});
+it("X24 a busy read of the applied ids means keep waiting", async () => {
+  const db = open();
+  await migrate(db, []);
+  await putClaim(db, "other", new Date(Date.now() + 60_000).toISOString());
+  intercept(db, async (text, real) => {
+    if (text.startsWith("select")) throw busy();
+    return real();
+  });
+  await expect(migrate(db, migrations, { claimMs: 300 })).rejects.toBeInstanceOf(
+    MigrationClaimError,
+  );
+});
+it("X25 the release has finished when migrate resolves", async () => {
+  const db = open();
+  let released = false;
+  intercept(db, async (text, real) => {
+    if (!text.startsWith("DELETE")) return real();
+    await sleep(30);
+    const result = await real();
+    released = true;
+    return result;
+  });
+  await migrate(db, migrations);
+  expect(released).toBe(true);
+});
+it("X26 each migration extends the claim from the time it starts", async () => {
+  const db = open();
+  let at = Date.parse("2030-01-01T00:00:00Z");
+  let row: { expires_at: string } | undefined;
+  await migrate(
+    db,
+    [
+      {
+        id: "1",
+        up: async () => {
+          at += 4000;
+        },
+      },
+      {
+        id: "2",
+        up: async (tx) => {
+          row = await tx.selectFrom("cms_migration_claim").select("expires_at").executeTakeFirst();
+        },
+      },
+    ],
+    { now: () => new Date(at), claimMs: 5000 },
+  );
+  expect(row?.expires_at).toBe("2030-01-01T00:00:09.000Z");
+});
+it("X27 two runs with no holder option never share a holder", async () => {
+  const db = open();
+  const holders: string[] = [];
+  const probe = (id: string): Migration => ({
+    id,
+    up: async (tx) => {
+      const row = await tx.selectFrom("cms_migration_claim").select("holder").executeTakeFirst();
+      holders.push(row?.holder ?? "");
+    },
+  });
+  await migrate(db, [probe("1")]);
+  await migrate(db, [probe("1"), probe("2")]);
+  expect(holders).toHaveLength(2);
+  expect(holders[0]).not.toBe(holders[1]);
+});
+it("X28 gives up at claimMs, not later", async () => {
+  const db = open();
+  await migrate(db, []);
+  await putClaim(db, "other", new Date(Date.now() + 60_000).toISOString());
+  const start = Date.now();
+  await expect(migrate(db, migrations, { claimMs: 1000 })).rejects.toThrow(/claim/);
+  expect(Date.now() - start).toBeLessThan(1600);
+});
+it("X29 a lost claim does not restart the deadline", async () => {
+  const db = open();
+  let ahead = 0;
+  const now = () => new Date(Date.now() + ahead);
+  const lose: Migration = {
+    id: "1",
+    up: async (tx) => {
+      ahead = 3000;
+      await tx
+        .updateTable("cms_migration_claim")
+        .set({ holder: "other", expires_at: new Date(Date.now() + 60_000).toISOString() })
+        .execute();
+    },
+  };
+  const start = Date.now();
+  await expect(
+    migrate(db, [lose, { id: "2", up: noop }], { now, claimMs: 3000 }),
+  ).rejects.toBeInstanceOf(MigrationClaimError);
+  expect(Date.now() - start).toBeLessThan(1500);
+});
+it("X30 after a lost claim whose taker finished the list, reports what this run applied", async () => {
+  const db = open();
+  const lose: Migration = {
+    id: "1",
+    up: async (tx) => {
+      await tx
+        .updateTable("cms_migration_claim")
+        .set({ holder: "other", expires_at: new Date(Date.now() + 60_000).toISOString() })
+        .execute();
+      await tx.insertInto("cms_migrations").values({ id: "2", applied_at: "x" }).execute();
+    },
+  };
+  expect(await migrate(db, [lose, { id: "2", up: noop }])).toEqual({
+    applied: ["1"],
+    skipped: ["2"],
+  });
+});
+it("X31 a Db has one connection: a raw client call during a transaction is refused", async () => {
+  for (const authToken of [undefined, "tok"]) {
+    const db = openDb(authToken === undefined ? { url: url() } : { url: url(), authToken });
+    opened.push(db);
+    await db.kysely.transaction().execute(async () => {
+      await expect(db.client.execute("SELECT 1")).rejects.toMatchObject({
+        code: "TRANSACTION_ACTIVE",
+      });
+    });
+  }
+});
+it("X32 a file: URL may carry an authToken parameter (rule 8 covers server URLs only)", () => {
+  expect(message(`${url()}?authToken=x`)).toBeUndefined();
+});

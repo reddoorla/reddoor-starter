@@ -1,0 +1,62 @@
+// Proposed tests for round 2; copy into packages/core/src/db/. All three fail on fix 1.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sql } from "kysely";
+import { expect, it } from "vitest";
+import { migrate, MigrationClaimError, type Migration } from "./migrate.ts";
+import { openDb } from "./open.ts";
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const url = () => `file:${join(mkdtempSync(join(tmpdir(), "cms-r2-")), "t.db")}`;
+const step = (id: string, ms: number): Migration => ({
+  id,
+  up: async (tx) => {
+    await sleep(ms);
+    await sql.raw(`CREATE TABLE m${id} (x)`).execute(tx);
+  },
+});
+
+it("a waiter that skips while the holder is still migrating keeps a durable handle", async () => {
+  const u = url();
+  const [a, b, c] = [openDb({ url: u }), openDb({ url: u }), openDb({ url: u })];
+  await a.client.execute("CREATE TABLE t (x)");
+  const running = migrate(a, [step("1", 300), step("2", 600)]);
+  await sleep(50);
+  expect(await migrate(b, [step("1", 0)])).toEqual({ applied: [], skipped: ["1"] });
+  await running;
+  await sql`INSERT INTO t VALUES (1)`.execute(b.kysely);
+  expect((await c.client.execute("SELECT x FROM t")).rows).toHaveLength(1);
+  for (const db of [a, b, c]) await db.close();
+});
+
+it("INSERT OR ROLLBACK leaves the Db usable", async () => {
+  const db = openDb({ url: url() });
+  await db.client.execute("CREATE TABLE t (x UNIQUE)");
+  await sql`INSERT INTO t VALUES (1)`.execute(db.kysely);
+  await expect(
+    db.kysely.transaction().execute((tx) => sql`INSERT OR ROLLBACK INTO t VALUES (1)`.execute(tx)),
+  ).rejects.toThrow(/UNIQUE/);
+  await sql`INSERT INTO t VALUES (2)`.execute(db.kysely);
+  await db.close();
+});
+
+it("a frozen now() still ends in MigrationClaimError", async () => {
+  const db = openDb({ url: url() });
+  await migrate(db, []);
+  await db.client.execute(
+    "INSERT INTO cms_migration_claim VALUES (1, 'o', '1970-01-01T00:00:05.000Z')",
+  );
+  await expect(
+    migrate(db, [step("1", 0)], { now: () => new Date(0), claimMs: 300 }),
+  ).rejects.toBeInstanceOf(MigrationClaimError);
+  await db.close();
+}, 3000);
+
+it("two migrate() calls on one Db both resolve", async () => {
+  const db = openDb({ url: url() });
+  const list = ["1", "2", "3"].map((id) => step(id, 250));
+  const results = await Promise.all([migrate(db, list), migrate(db, list)]);
+  expect(results.flatMap((r) => r.applied)).toEqual(["1", "2", "3"]);
+  await db.close();
+});

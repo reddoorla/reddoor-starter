@@ -1,0 +1,14 @@
+import {mkdtempSync} from "node:fs";
+import {openDb} from "../reddoor-cms/packages/core/src/db/open.ts"; import {migrate} from "../reddoor-cms/packages/core/src/db/migrate.ts";
+const fresh=()=>openDb({url:"file:"+mkdtempSync("/tmp/claude-0/s/036623489099/scratchpad/r2-268-b/review/c-")+"/x.db"});
+const T=Date.parse("2026-12-23T12:00:00.000Z"),iso=(n:number)=>new Date(n).toISOString();const list=[{id:"1",up:async()=>{}}];
+async function tryAt(v:any,at:number){const db=fresh();await migrate(db,[]);try{await db.client.execute({sql:"insert into cms_migration_claim values(1,'evil',?)",args:[v]})}catch(e){await db.close();return "insert refused"}let k=0;
+ try{await migrate(db,list,{now:()=>new Date(at+(k++)*1000),claimMs:1});return "taken"}catch(e){return (e as any).name}finally{await db.close()}}
+const p=iso(T+300000);for(const v of [iso(T+600000),iso(T+600001),"x".repeat(24)," "+p.slice(1),p.toLowerCase(),p.slice(0,23)+"z",p.slice(0,23)+"~",iso(T+600000).slice(0,23)+"z","2026-12-23T12:0"+"~".repeat(9),"2026-12-23T12:09~~~~~~~~","2026-12-23T12:10:00.000Y",p+" ",p+"\u0000",Buffer.from(p),Buffer.alloc(24),5,1e23,9007199254740991,"é".repeat(24),null,"","2026-12-23T12:00:00.000Z"])
+ console.log(JSON.stringify(v)?.slice(0,45),"now:",await tryAt(v,T),"| +601s:",await tryAt(v,T+601000));
+for(const h of ["a'b--","a\0b","H".repeat(1e6),"'; drop table settings;--","é\ud800"]){const db=fresh();let seen:any;try{console.log(JSON.stringify(h).slice(0,30),JSON.stringify(await migrate(db,[{id:"1",up:async tx=>{seen=(await tx.selectFrom("cms_migration_claim").selectAll().execute())[0]}}],{holder:h})),"stored len",seen.holder.length,"rows left",(await db.client.execute("select count(*) c from cms_migration_claim")).rows[0]!.c)}catch(e){console.log("ERR",String(e).slice(0,150))}
+ // two concurrent runs with the same odd holder
+ await db.close()}
+for(const c of [NaN,0,1,1.5,600000,600001,"5",null]){const db=fresh();try{await migrate(db,list,{claimMs:c as any});console.log("claimMs",c,"ok")}catch(e){console.log("claimMs",c,String(e).slice(0,110))}await db.close()}
+// readOnly
+{const db=openDb({url:"file:"+mkdtempSync("/tmp/claude-0/s/036623489099/scratchpad/r2-268-b/review/c-")+"/x.db",readOnly:true});try{await migrate(db,list)}catch(e){console.log(String(e),"objects:",(await db.client.execute("select count(*) c from sqlite_master")).rows[0]!.c)}await db.close()}

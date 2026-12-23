@@ -1,0 +1,6 @@
+import {createServer} from "node:http";import {openDb} from "../reddoor-cms/packages/core/src/index.ts";
+const s=createServer((q,r)=>{console.log("server at 127.0.0.1 got",q.url,"auth",q.headers.authorization);r.statusCode=500;r.end()});
+await new Promise<void>(r=>s.listen(0,"127.0.0.1",r));
+// prefix says localhost with 'port' x; the real host is what follows '@'
+const db=openDb({url:`http://localhost:x@127.0.0.1:${(s.address() as any).port}`,authToken:"TOK"});
+await db.client.execute("select 1").catch((e:any)=>console.log(e.message.slice(0,80)));await db.close();s.close();
