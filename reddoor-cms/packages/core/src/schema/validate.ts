@@ -84,6 +84,7 @@ function reportPath(path: string): string {
 // Records one error. A code already recorded at a path is dropped, so the cap counts distinct errors
 // only. The 101st distinct error sets overflow, and validateDocument adds too_many_errors once.
 function fail(ctx: Ctx, path: string, code: string, message: string): void {
+  if (ctx.overflow) return;
   const reported = reportPath(path);
   const key = `${code}\u0000${reported}`;
   if (ctx.seen.has(key)) return;
@@ -324,9 +325,8 @@ function validateImage(value: unknown, path: string, ctx: Ctx): void {
 // Adds one block's spans to the document total, refused blocks included. The limit is reported once,
 // at data, when the total first passes it.
 function countSpans(ctx: Ctx, count: number): void {
-  const before = ctx.spanTotal;
   ctx.spanTotal += count;
-  if (before <= MAX_DOCUMENT_SPANS && ctx.spanTotal > MAX_DOCUMENT_SPANS) {
+  if (ctx.spanTotal > MAX_DOCUMENT_SPANS) {
     fail(ctx, "data", "too_many_spans", `a document holds at most ${MAX_DOCUMENT_SPANS} spans`);
   }
 }

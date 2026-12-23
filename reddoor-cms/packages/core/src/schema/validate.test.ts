@@ -1521,15 +1521,6 @@ describe("a typed url is a string or it is refused", () => {
       ["bad_link_scheme", "extra/url"],
     ]);
   });
-
-  test.each(places)(
-    "%s: a url that is not a string never throws, even with isOwnAsset",
-    (_n, build) => {
-      for (const url of [{}, [], 5, true, GOOD]) {
-        expect(() => runRound3(build(url), { isOwnAsset: () => true })).not.toThrow();
-      }
-    },
-  );
 });
 
 describe("spans: at most 100 in one text block, and 5,000 in one document", () => {
@@ -1601,6 +1592,28 @@ describe("errors are counted once, each distinct code at one path", () => {
     expect(result.errors).toHaveLength(101);
     expect(result.errors[100]?.code).toBe("too_many_errors");
   });
+
+  test("62 nested objects around 40,000 keys: returns within 2 s with at most 101 errors", () => {
+    let data: Record<string, unknown> = {};
+    for (let i = 0; i < 40_000; i++) data[`\u200b${i.toString(36)}`] = "\u200b";
+    for (let i = 0; i < 62; i++) data = { ["k".repeat(256)]: data };
+    const start = performance.now();
+    const result = runRound3(data);
+    const elapsed = performance.now() - start;
+    expect(result.ok).toBe(false);
+    expect(result.errors.length).toBeLessThanOrEqual(101);
+    expect(result.errors.at(-1)?.code).toBe("too_many_errors");
+    expect(elapsed).toBeLessThan(2000);
+  });
+
+  test("150 distinct errors then one of a new code: exactly 101 entries, none with that code", () => {
+    const result = runRound3({
+      ...hidden(150),
+      link: { link_type: "Web", url: "javascript:x" },
+    });
+    expect(result.errors).toHaveLength(101);
+    expect(has(result, "bad_link_scheme")).toBe(false);
+  });
 });
 
 describe("isOwnAsset is asked only about absolute http(s) addresses, and never throws", () => {
@@ -1632,10 +1645,11 @@ describe("empty and nested views", () => {
     expect(runRound3({ img: { url: GOOD, dimensions: D, desktop: view } }).errors).toEqual([]);
   });
 
-  test("a view whose url is 5 is refused at the view's url", () => {
-    const result = runRound3({ img: { url: GOOD, dimensions: D, desktop: { url: 5 } } });
-    expect(result.ok).toBe(false);
-    expect(has(result, "bad_shape", "img/desktop/url")).toBe(true);
+  test("a view whose url is an object is refused at the view's url, and nothing else", () => {
+    const result = runRound3({
+      img: { url: GOOD, dimensions: D, desktop: { url: {}, dimensions: D } },
+    });
+    expect(codesAndPaths(result)).toEqual([["bad_shape", "img/desktop/url"]]);
   });
 
   test.each([
@@ -1749,10 +1763,94 @@ describe("limits at their edges", () => {
 
 describe("the new places never throw", () => {
   test.each(places)("%s with odd url values does not throw", (_n, build) => {
-    for (const url of [undefined, null, [], {}, 5, "x", true]) {
+    for (const url of [undefined, null, [], {}, 5, "x", true, GOOD]) {
       expect(() =>
         validateDocument(round3, { type: "p", data: build(url) }, { isOwnAsset: () => true }),
       ).not.toThrow();
     }
+  });
+});
+
+describe("round 4: foreign addresses, typed urls, empty views, span totals and error counts", () => {
+  // Kills: own-asset check only for "https:"; only for a lower-case /^https?:/ prefix.
+  test.each(["http://evil/x.png", "HTTPS://evil/x.png", " https://evil/x.png"])(
+    "a foreign address %j is foreign_asset",
+    (url) => {
+      const result = runRound3({ img: { url, dimensions: D } }, { isOwnAsset: () => false });
+      expect(codesAndPaths(result)).toEqual([["foreign_asset", "img/url"]]);
+    },
+  );
+
+  // Kills: isOwnAsset given a lower-cased or normalized url.
+  test("isOwnAsset is given the url exactly as written", () => {
+    const asked: string[] = [];
+    const url = "https://OWN/A b.png";
+    runRound3(asImage(url), { isOwnAsset: (u) => asked.push(u) > 0 });
+    expect(asked).toEqual([url]);
+  });
+
+  // Kills: checkTypedUrl in validateLink, or on linkTo, only when link_type is "Web".
+  test.each(["Any", "Document", "Media"])("an object url is refused when link_type is %s", (t) => {
+    const link = { link_type: t, url: {} };
+    expect(codesAndPaths(runRound3({ link }))).toEqual([["bad_shape", "link/url"]]);
+    const rt = [{ type: "image", url: GOOD, dimensions: D, linkTo: link }];
+    expect(codesAndPaths(runRound3({ rt }))).toEqual([["bad_shape", "rt/0/linkTo/url"]]);
+  });
+
+  // Kills: checkTypedUrl moved after validateLink's link_type return.
+  test("a link with a bad link_type and an object url reports both", () => {
+    expect(codesAndPaths(runRound3({ link: { link_type: "No", url: {} } }))).toEqual([
+      ["bad_shape", "link/url"],
+      ["bad_shape", "link/link_type"],
+    ]);
+  });
+
+  // Kills: the empty-view `continue` changed to `break` or `return`.
+  test("a view after an empty view is still checked", () => {
+    const img = { url: GOOD, dimensions: D, a: {}, b: { url: {}, dimensions: D } };
+    expect(codesAndPaths(runRound3({ img }))).toEqual([["bad_shape", "img/b/url"]]);
+  });
+
+  // Kills: the empty-view test widened to `<= 1` key, or to "has no url".
+  test("only {} is an empty view: one key, or no url, is refused", () => {
+    const view = (sq: object): ValidationResult =>
+      runRound3({ img: { url: GOOD, dimensions: D, sq } });
+    expect(codesAndPaths(view({ url: {} }))).toEqual([
+      ["bad_shape", "img/sq/url"],
+      ["bad_shape", "img/sq"],
+    ]);
+    expect(codesAndPaths(view({ dimensions: D }))).toEqual([["bad_shape", "img/sq"]]);
+  });
+
+  // Kills: spanTotal reset for each rich text field.
+  test("the document span limit adds up across rich text fields", () => {
+    const twoFields = loadSchema({
+      customTypes: [
+        {
+          id: "p",
+          json: { Main: { a: { type: "StructuredText" }, b: { type: "StructuredText" } } },
+        },
+      ],
+      slices: [],
+    });
+    const blocks = (): unknown[] => Array.from({ length: 26 }, () => para(validSpans(100)));
+    const result = validateDocument(twoFields, { type: "p", data: { a: blocks(), b: blocks() } });
+    expect(codesAndPaths(result)).toEqual([["too_many_spans", "data"]]);
+  });
+
+  // Kills: the cap tested before the de-duplication (G15). Each bare image fails twice at one path.
+  test("a duplicate arriving when 100 errors are listed is not a 101st", () => {
+    const rt = Array.from({ length: 100 }, () => ({ type: "image" }));
+    const result = runRound3({ rt });
+    expect(result.errors).toHaveLength(100);
+    expect(has(result, "too_many_errors")).toBe(false);
+  });
+
+  // Kills: the de-duplication key built from the raw path instead of the reported one.
+  test("the data root and a field named data share one reported path, so one error", () => {
+    const bad = "javascript:x";
+    expect(codesAndPaths(runRound3({ url: bad, data: { url: bad } }))).toEqual([
+      ["bad_link_scheme", "data"],
+    ]);
   });
 });
