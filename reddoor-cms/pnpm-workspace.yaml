@@ -1,0 +1,10 @@
+# A self-contained workspace: this folder moves to reddoorla/reddoor-cms as that
+# repo's root, so nothing here reads the starter's own pnpm settings.
+packages:
+  - packages/*
+  - apps/*
+allowBuilds:
+  esbuild: true
+  sharp: true
+  "@scarf/scarf": false
+minimumReleaseAge: 0

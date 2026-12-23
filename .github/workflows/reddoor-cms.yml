@@ -1,0 +1,30 @@
+# CI for the self-contained reddoor-cms/ workspace on its build branch. It
+# moves with the folder when reddoorla/reddoor-cms exists.
+name: reddoor-cms
+on:
+  pull_request:
+    paths: ["reddoor-cms/**", ".github/workflows/reddoor-cms.yml"]
+  push:
+    branches: [claude/reddoor-cms]
+    paths: ["reddoor-cms/**", ".github/workflows/reddoor-cms.yml"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: reddoor-cms
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          package_json_file: reddoor-cms/package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: reddoor-cms/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
