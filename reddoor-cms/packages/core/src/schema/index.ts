@@ -8,8 +8,6 @@ export {
 } from "./validate.ts";
 export {
   SchemaError,
-  FIELD_TYPES,
-  type FieldType,
   type FieldDef,
   type TypeField,
   type TypeDef,

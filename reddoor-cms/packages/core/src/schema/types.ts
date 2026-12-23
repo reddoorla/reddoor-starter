@@ -1,7 +1,7 @@
 // The schema a document is checked against: Prismic's custom types and shared
 // slices, read into plain typed objects. Built by loadSchema, read by everything else.
 
-export const FIELD_TYPES = [
+const FIELD_TYPES = [
   "UID",
   "Text",
   "StructuredText",
@@ -17,9 +17,7 @@ export const FIELD_TYPES = [
   "Slices",
 ] as const;
 
-export type FieldType = (typeof FIELD_TYPES)[number];
-
-export function isFieldType(value: unknown): value is FieldType {
+export function isFieldType(value: unknown): value is (typeof FIELD_TYPES)[number] {
   return typeof value === "string" && (FIELD_TYPES as readonly string[]).includes(value);
 }
 

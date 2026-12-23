@@ -30,6 +30,7 @@ describe("the five real CalTex documents (test 4)", () => {
       const result = validateDocument(schema, doc);
       expect(result.errors, doc.type).toEqual([]);
       expect(result.ok, doc.type).toBe(true);
+      expect(result.unknown, doc.type).toEqual([]);
     }
   });
 });

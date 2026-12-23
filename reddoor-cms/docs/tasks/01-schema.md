@@ -83,8 +83,10 @@ Rules (each error has the `code` shown):
    against the variation's fields. A slice has a string `id` (`bad_shape` if
    missing or not a string).
 4. Rich text blocks: `type` must be one of `paragraph`, `heading1` to
-   `heading6`, `preformatted`, `list-item`, `o-list-item`, `image`, `embed`
-   (`unknown_block`). Text blocks have a string `text` and `spans` an array;
+   `heading6`, `preformatted`, `list-item`, `o-list-item`, `image`
+   (`unknown_block`). `embed` is refused as `unknown_block`: Prismic's renderer
+   writes an embed's `html` into the page unescaped, and no fleet model uses
+   embeds. Text blocks have a string `text` and `spans` an array;
    each span has `type` one of `strong`, `em`, `hyperlink`, `label`
    (`unknown_span`), and integer `start` and `end` with
    `0 <= start < end <= text.length` (`span_range`; lengths are UTF-16 units,

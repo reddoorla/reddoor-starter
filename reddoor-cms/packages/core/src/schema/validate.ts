@@ -23,11 +23,12 @@ interface Ctx {
   isOwnAsset: ((url: string) => boolean) | undefined;
   errors: Issue[];
   unknown: string[];
-  // Objects on the current path, so a cyclic value cannot recurse forever.
-  ancestors: Set<object>;
 }
 
+// Deeper nesting is reported once as too_deep and not walked, so no input can exhaust the stack.
+const MAX_DEPTH = 64;
 const LINK_TYPES = ["Any", "Web", "Document", "Media"];
+// embed is not here: Prismic's renderer writes an embed's html unescaped, and no fleet model uses one.
 const BLOCK_TYPES = [
   "paragraph",
   "heading1",
@@ -40,9 +41,7 @@ const BLOCK_TYPES = [
   "list-item",
   "o-list-item",
   "image",
-  "embed",
 ];
-const TEXT_BLOCK_TYPES = new Set(BLOCK_TYPES.slice(0, 8).concat(["list-item", "o-list-item"]));
 const SPAN_TYPES = ["strong", "em", "hyperlink", "label"];
 const SAFE_SCHEMES = new Set(["http", "https", "mailto", "tel"]);
 const HIDDEN_CHARACTER = /[\u200B\u200C\u2063\u2064]/;
@@ -51,8 +50,9 @@ function at(prefix: string, key: string | number): string {
   return prefix === "" ? String(key) : `${prefix}/${String(key)}`;
 }
 
+// The data root has path "" while walking; a report names it "data".
 function fail(ctx: Ctx, path: string, code: string, message: string): void {
-  ctx.errors.push({ path, code, message });
+  ctx.errors.push({ path: path === "" ? "data" : path, code, message });
 }
 
 function shape(ctx: Ctx, path: string, message: string): void {
@@ -64,10 +64,10 @@ function isNumber(value: unknown): value is number {
 }
 
 function isInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value);
+  return Number.isInteger(value);
 }
 
-// Removes C0 control characters and DEL, as a browser does before it reads a URL's scheme.
+// Removes C0 controls and DEL anywhere in the value, as a browser does before it reads an address.
 function stripControls(value: string): string {
   let out = "";
   for (const char of value) {
@@ -77,51 +77,85 @@ function stripControls(value: string): string {
   return out;
 }
 
-// True for a relative path (/ or #), an empty address, or a web, mail or phone address.
+// Rule 5's scheme test: a relative path (/ or #), an empty address, or an address with one of the
+// four schemes that also parses as a URL.
 function isSafeHref(raw: string): boolean {
   const cleaned = stripControls(raw).trim();
   if (cleaned === "" || cleaned.startsWith("/") || cleaned.startsWith("#")) return true;
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(cleaned)?.[1];
-  return scheme !== undefined && SAFE_SCHEMES.has(scheme.toLowerCase());
+  return scheme !== undefined && SAFE_SCHEMES.has(scheme.toLowerCase()) && URL.canParse(cleaned);
 }
 
-// Rules 5 and 7 over a whole value, at any depth. Rule 5 runs on every object with a
-// string link_type and url; rule 7 on every string. `hidden` turns rule 7 off for a caller
-// that asks for it.
-function scanValue(value: unknown, path: string, ctx: Ctx, hidden: boolean): void {
+// Rules G1 to G4, over every value in doc.data at any depth, whatever the schema says.
+function scanGeneric(value: unknown, path: string, depth: number, ctx: Ctx): void {
+  if (depth > MAX_DEPTH) {
+    fail(ctx, path, "too_deep", `nesting is deeper than ${MAX_DEPTH}; not read past this point`);
+    return;
+  }
   if (typeof value === "string") {
-    if (hidden && HIDDEN_CHARACTER.test(value)) {
+    if (HIDDEN_CHARACTER.test(value)) {
       fail(ctx, path, "hidden_character", "a zero-width or invisible character is in this text");
     }
     return;
   }
   if (typeof value !== "object" || value === null) return;
-  if (ctx.ancestors.has(value)) return;
-  ctx.ancestors.add(value);
   if (Array.isArray(value)) {
-    value.forEach((item: unknown, index) => scanValue(item, at(path, index), ctx, hidden));
-  } else {
-    const record: Dict = value as Dict;
-    if (
-      typeof record.link_type === "string" &&
-      typeof record.url === "string" &&
-      !isSafeHref(record.url)
-    ) {
+    value.forEach((item: unknown, index) => scanGeneric(item, at(path, index), depth + 1, ctx));
+    return;
+  }
+  for (const [key, child] of Object.entries(value as Dict)) {
+    const childPath = at(path, key);
+    if (HIDDEN_CHARACTER.test(key)) {
       fail(
         ctx,
-        path,
-        "bad_link_scheme",
-        "this link address is not a relative path, http, https, mailto or tel",
+        childPath,
+        "hidden_character",
+        "a zero-width or invisible character is in this key",
       );
     }
-    for (const [key, child] of Object.entries(record)) scanValue(child, at(path, key), ctx, hidden);
+    // G4: linkTo, when present and not empty, is an object; its url is then checked by G2.
+    if (key === "linkTo" && child !== undefined && child !== null && !isRecord(child)) {
+      shape(ctx, childPath, "a linkTo must be an object");
+    }
+    // G2: every url, wherever it is. A bad address is reported at the object that holds it.
+    if (key === "url") checkUrl(child, path, childPath, ctx);
+    scanGeneric(child, childPath, depth + 1, ctx);
   }
-  ctx.ancestors.delete(value);
 }
 
-// A value under a key the schema does not describe. Its strings and links are still checked.
-function scanUnknown(value: unknown, path: string, ctx: Ctx): void {
-  scanValue(value, path, ctx, true);
+function checkUrl(url: unknown, objectPath: string, urlPath: string, ctx: Ctx): void {
+  if (url === undefined || url === null) return;
+  if (typeof url !== "string") return shape(ctx, urlPath, "a url must be a string");
+  if (!isSafeHref(url)) {
+    fail(
+      ctx,
+      objectPath,
+      "bad_link_scheme",
+      "this link address is not a relative path, http, https, mailto or tel",
+    );
+  }
+}
+
+// Rule 6 on the image's own url only (an image block).
+function checkAssetUrl(url: unknown, path: string, ctx: Ctx): void {
+  if (typeof url === "string" && ctx.isOwnAsset && !ctx.isOwnAsset(url)) {
+    fail(ctx, at(path, "url"), "foreign_asset", "this image is not one of the site's own assets");
+  }
+}
+
+// Rule 6 on every nested object of an Image field that has a string url (Prismic's responsive views).
+function checkNestedAssets(value: unknown, path: string, depth: number, ctx: Ctx): void {
+  if (depth > MAX_DEPTH || typeof value !== "object" || value === null) return;
+  if (Array.isArray(value)) {
+    value.forEach((item: unknown, index) =>
+      checkNestedAssets(item, at(path, index), depth + 1, ctx),
+    );
+    return;
+  }
+  for (const [key, child] of Object.entries(value as Dict)) {
+    if (key === "url") checkAssetUrl(child, path, ctx);
+    checkNestedAssets(child, at(path, key), depth + 1, ctx);
+  }
 }
 
 function validateLink(value: unknown, path: string, ctx: Ctx): void {
@@ -134,33 +168,28 @@ function validateLink(value: unknown, path: string, ctx: Ctx): void {
       "a link's link_type must be Any, Web, Document or Media",
     );
   }
-  if (linkType === "Web" || linkType === "Media") {
-    if (value.url !== undefined && !isString(value.url))
-      shape(ctx, at(path, "url"), "a link url must be a string");
+  if (value.id !== undefined && !isString(value.id)) {
+    shape(ctx, at(path, "id"), "a link's id must be a string");
   }
-  if (linkType === "Document") {
-    if (value.id !== undefined && !isString(value.id))
-      shape(ctx, at(path, "id"), "a document link id must be a string");
+}
+
+// An image's own fields, shared by an Image field and an image block.
+function validateImageFields(value: Dict, path: string, ctx: Ctx): void {
+  const { url, dimensions, alt } = value;
+  if (url === undefined || url === null) shape(ctx, path, "an image needs a string url");
+  if (!isRecord(dimensions) || !isNumber(dimensions.width) || !isNumber(dimensions.height)) {
+    shape(ctx, path, "an image needs dimensions with numeric width and height");
+  }
+  if (alt !== undefined && alt !== null && !isString(alt)) {
+    shape(ctx, at(path, "alt"), "image alt must be a string or null");
   }
 }
 
 function validateImage(value: unknown, path: string, ctx: Ctx): void {
   if (!isRecord(value)) return shape(ctx, path, "an image must be an object");
   if (Object.keys(value).length === 0) return;
-  const { url, dimensions, alt } = value;
-  if (
-    !isString(url) ||
-    !isRecord(dimensions) ||
-    !isNumber(dimensions.width) ||
-    !isNumber(dimensions.height)
-  ) {
-    return shape(ctx, path, "an image needs a string url and numeric dimensions");
-  }
-  if (alt !== undefined && alt !== null && !isString(alt))
-    shape(ctx, at(path, "alt"), "image alt must be a string or null");
-  if (ctx.isOwnAsset && !ctx.isOwnAsset(url)) {
-    fail(ctx, at(path, "url"), "foreign_asset", "this image is not one of the site's own assets");
-  }
+  validateImageFields(value, path, ctx);
+  if (ctx.isOwnAsset) checkNestedAssets(value, path, 0, ctx);
 }
 
 function validateSpan(span: unknown, text: string, path: string, ctx: Ctx): void {
@@ -176,8 +205,9 @@ function validateSpan(span: unknown, text: string, path: string, ctx: Ctx): void
     );
   }
   const { start, end } = span;
-  if (!isInteger(start) || !isInteger(end))
+  if (!isInteger(start) || !isInteger(end)) {
     return shape(ctx, path, "a span's start and end must be integers");
+  }
   if (!(0 <= start && start < end && end <= text.length)) {
     fail(
       ctx,
@@ -187,45 +217,41 @@ function validateSpan(span: unknown, text: string, path: string, ctx: Ctx): void
     );
   }
   if (type === "hyperlink") validateLink(span.data, at(path, "data"), ctx);
+  if (type === "label" && (!isRecord(span.data) || !isString(span.data.label))) {
+    shape(ctx, at(path, "data"), "a label span's data must be an object with a string label");
+  }
 }
 
 function validateBlock(block: unknown, path: string, ctx: Ctx): void {
-  // Rules 5 and 7 across the whole block: its spans, its data and any key it has.
-  scanValue(block, path, ctx, true);
   if (!isRecord(block)) return shape(ctx, path, "a block must be an object");
   const type = block.type;
   if (!isString(type)) return shape(ctx, at(path, "type"), "a block needs a string type");
-  if (!BLOCK_TYPES.includes(type))
+  if (!BLOCK_TYPES.includes(type)) {
     return fail(
       ctx,
       at(path, "type"),
       "unknown_block",
       `block type "${type}" is not one Prismic serves`,
     );
-  if (type === "embed") return;
+  }
   if (type === "image") {
-    const url = block.url;
-    if (isString(url) && ctx.isOwnAsset && !ctx.isOwnAsset(url)) {
-      fail(ctx, at(path, "url"), "foreign_asset", "this image is not one of the site's own assets");
-    }
+    validateImageFields(block, path, ctx);
+    if (ctx.isOwnAsset) checkAssetUrl(block.url, path, ctx);
     return;
   }
-  if (!TEXT_BLOCK_TYPES.has(type)) return;
   const text = block.text;
   if (!isString(text)) return shape(ctx, at(path, "text"), "a text block needs a string text");
   const spans = block.spans;
-  if (!Array.isArray(spans))
+  if (!Array.isArray(spans)) {
     return shape(ctx, at(path, "spans"), "a text block's spans must be an array");
+  }
   spans.forEach((span: unknown, index) =>
     validateSpan(span, text, at(at(path, "spans"), index), ctx),
   );
 }
 
 function validateRichText(value: unknown, path: string, ctx: Ctx): void {
-  if (!Array.isArray(value)) {
-    scanValue(value, path, ctx, true);
-    return shape(ctx, path, "rich text must be an array of blocks");
-  }
+  if (!Array.isArray(value)) return shape(ctx, path, "rich text must be an array of blocks");
   value.forEach((block: unknown, index) => validateBlock(block, at(path, index), ctx));
 }
 
@@ -235,35 +261,25 @@ function validateGroup(
   path: string,
   ctx: Ctx,
 ): void {
-  if (!Array.isArray(value)) {
-    scanValue(value, path, ctx, true);
-    return shape(ctx, path, "a group must be an array of rows");
-  }
+  if (!Array.isArray(value)) return shape(ctx, path, "a group must be an array of rows");
   value.forEach((row: unknown, index) => {
     const rowPath = at(path, index);
-    if (!isRecord(row)) {
-      scanValue(row, rowPath, ctx, true);
-      return shape(ctx, rowPath, "a group row must be an object");
-    }
+    if (!isRecord(row)) return shape(ctx, rowPath, "a group row must be an object");
     validateFields(fields, row, rowPath, ctx);
   });
 }
 
 function validateSlice(choices: readonly string[], raw: unknown, path: string, ctx: Ctx): void {
-  if (!isRecord(raw)) {
-    scanValue(raw, path, ctx, true);
-    return shape(ctx, path, "a slice must be an object");
-  }
-  for (const [key, value] of Object.entries(raw)) {
-    if (key !== "primary" && key !== "items") scanValue(value, at(path, key), ctx, true);
-  }
+  if (!isRecord(raw)) return shape(ctx, path, "a slice must be an object");
   if (!isString(raw.id)) shape(ctx, at(path, "id"), "a slice needs a string id");
   const sliceType = raw.slice_type;
-  if (!isString(sliceType))
+  if (!isString(sliceType)) {
     return shape(ctx, at(path, "slice_type"), "a slice needs a string slice_type");
+  }
   const variationId = raw.variation;
-  if (!isString(variationId))
+  if (!isString(variationId)) {
     return shape(ctx, at(path, "variation"), "a slice needs a string variation");
+  }
   if (!choices.includes(sliceType)) {
     return fail(
       ctx,
@@ -291,31 +307,21 @@ function validateSlice(choices: readonly string[], raw: unknown, path: string, c
   if (isRecord(raw.primary)) {
     validateFields(variation.primary, raw.primary, primaryPath, ctx);
   } else {
-    scanValue(raw.primary, primaryPath, ctx, true);
     shape(ctx, primaryPath, "a slice's primary must be an object");
   }
   const itemsPath = at(path, "items");
   if (raw.items !== undefined) {
-    if (!Array.isArray(raw.items)) {
-      scanValue(raw.items, itemsPath, ctx, true);
-      return shape(ctx, itemsPath, "a slice's items must be an array");
-    }
+    if (!Array.isArray(raw.items)) return shape(ctx, itemsPath, "a slice's items must be an array");
     raw.items.forEach((item: unknown, index) => {
       const itemPath = at(itemsPath, index);
-      if (!isRecord(item)) {
-        scanValue(item, itemPath, ctx, true);
-        return shape(ctx, itemPath, "a slice item must be an object");
-      }
+      if (!isRecord(item)) return shape(ctx, itemPath, "a slice item must be an object");
       validateFields(variation.items, item, itemPath, ctx);
     });
   }
 }
 
 function validateSlices(choices: readonly string[], value: unknown, path: string, ctx: Ctx): void {
-  if (!Array.isArray(value)) {
-    scanValue(value, path, ctx, true);
-    return shape(ctx, path, "a slice zone must be an array of slices");
-  }
+  if (!Array.isArray(value)) return shape(ctx, path, "a slice zone must be an array of slices");
   value.forEach((slice: unknown, index) => validateSlice(choices, slice, at(path, index), ctx));
 }
 
@@ -326,8 +332,9 @@ function validateLeaf(def: FieldDef, value: unknown, path: string, ctx: Ctx): vo
     case "UID":
     case "Date":
     case "Timestamp":
-      if (value !== null && !isString(value))
+      if (value !== null && !isString(value)) {
         shape(ctx, path, `${def.type} must be a string or null`);
+      }
       return;
     case "Select":
       if (value === null) return;
@@ -337,16 +344,13 @@ function validateLeaf(def: FieldDef, value: unknown, path: string, ctx: Ctx): vo
       }
       return;
     case "Number":
-      if (value !== null && !isNumber(value))
+      if (value !== null && !isNumber(value)) {
         shape(ctx, path, "a Number must be a finite number or null");
+      }
       return;
     case "Boolean":
       if (typeof value !== "boolean") shape(ctx, path, "a Boolean must be true or false");
       return;
-    case "Image":
-      return validateImage(value, path, ctx);
-    case "Link":
-      return validateLink(value, path, ctx);
     default:
       return;
   }
@@ -360,13 +364,16 @@ function validateValue(def: FieldDef, value: unknown, path: string, ctx: Ctx): v
       return validateSlices(def.config.choices, value, path, ctx);
     case "StructuredText":
       return validateRichText(value, path, ctx);
+    case "Image":
+      return validateImage(value, path, ctx);
+    case "Link":
+      return validateLink(value, path, ctx);
     default:
-      scanValue(value, path, ctx, true);
       return validateLeaf(def, value, path, ctx);
   }
 }
 
-// Each key of `obj` is either described by `fields` (validated) or unknown (listed, then scanned).
+// Each key of `obj` is either described by `fields` (validated) or unknown (listed, not an error).
 function validateFields(
   fields: Readonly<Record<string, FieldDef>>,
   obj: Dict,
@@ -380,12 +387,24 @@ function validateFields(
       if (def) validateValue(def, value, path, ctx);
     } else {
       ctx.unknown.push(path);
-      scanUnknown(value, path, ctx);
     }
   }
 }
 
+// Drops a second copy of the same code at the same path, which the two passes can both report.
+function unique(errors: Issue[]): Issue[] {
+  const seen = new Set<string>();
+  return errors.filter((e) => {
+    const key = `${e.code}\u0000${e.path}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 // Checks a document against the schema. Never throws on bad data and never changes the document.
+// Two passes: the generic pass reads all of data whatever the schema says; the schema pass checks
+// each field the schema describes. Their issues are merged.
 export function validateDocument(
   schema: Schema,
   doc: { type: string; data: Record<string, unknown> },
@@ -396,7 +415,6 @@ export function validateDocument(
     isOwnAsset: options.isOwnAsset,
     errors: [],
     unknown: [],
-    ancestors: new Set(),
   };
   const docType: unknown = isRecord(doc) ? doc.type : undefined;
   const typeDef =
@@ -406,15 +424,19 @@ export function validateDocument(
       ctx,
       "type",
       "unknown_type",
-      `document type ${JSON.stringify(docType)} is not in the schema`,
+      isString(docType)
+        ? `document type "${docType}" is not in the schema`
+        : `document type is not a string (${typeof docType})`,
     );
-  } else {
-    const data: unknown = isRecord(doc) ? doc.data : undefined;
+  }
+  const data: unknown = isRecord(doc) ? doc.data : undefined;
+  if (isRecord(data)) scanGeneric(data, "", 0, ctx);
+  if (typeDef) {
     if (!isRecord(data)) {
       shape(ctx, "data", "document data must be an object");
     } else {
       validateFields(typeDef.fields, data, "", ctx);
     }
   }
-  return { ok: ctx.errors.length === 0, errors: ctx.errors, unknown: ctx.unknown };
+  return { ok: ctx.errors.length === 0, errors: unique(ctx.errors), unknown: ctx.unknown };
 }
