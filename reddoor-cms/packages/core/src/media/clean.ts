@@ -73,7 +73,8 @@ function svgRoot(bytes: Uint8Array): { text: string; start: number } | undefined
       // An XML declaration may name another encoding, and a parser that obeys
       // it reads different text from these bytes than this code does.
       const instruction = text.slice(pos, end);
-      if (/^<\?xml\s/i.test(instruction) && !XML_DECLARATION.test(instruction)) return undefined;
+      if (/^<\?xml(?:\s|$)/i.test(instruction) && !XML_DECLARATION.test(instruction))
+        return undefined;
       pos = end + 2;
     } else if (text.startsWith("<!--", pos)) {
       const end = text.indexOf("-->", pos + 4);

@@ -23,10 +23,14 @@ const linked = vi.hoisted(() => ({
   calls: [] as [string, string][],
   instead: undefined as ((to: string) => Promise<void>) | undefined,
 }));
+// readFile() fails on demand with the error a test names.
+const failRead = vi.hoisted(() => ({ with: undefined as Error | undefined }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>();
   return {
     ...actual,
+    readFile: (...args: Parameters<typeof actual.readFile>) =>
+      failRead.with ? Promise.reject(failRead.with) : actual.readFile(...args),
     link: (from: string, to: string) => {
       linked.calls.push([from, to]);
       if (linked.instead) return linked.instead(to);
@@ -1385,6 +1389,102 @@ describe("width limit before trimming", () => {
   test("surrounding spaces inside the limit are trimmed", async () => {
     expect(await outcomeOf('<svg width=" 5 " height="6"/>')).toEqual([5, 6]);
   });
+});
+
+describe("XML declarations, round 3", () => {
+  test.each([
+    // Another encoding, by each way past the check.
+    `<?xml version='1.0' encoding='ISO-2022-JP'?>`,
+    `<?xml version='1.0' encoding='utf-16'?>`,
+    `<?xml version='1.0' encoding='utf-8x'?>`,
+    '<?xml version="1.0"\nencoding="ISO-2022-JP"?>',
+    '<?xml version="1.0"\tencoding="ISO-2022-JP"?>',
+    '<?xml\nversion="1.0" encoding="ISO-2022-JP"?>',
+    '<?xml\tversion="1.0" encoding="ISO-2022-JP"?>',
+    '<?xml version="1.0" encoding="utf8"?>',
+    `<?xml version="1.0" encoding='utf8'?>`,
+    '<?xml version="1.0" encoding=" utf-8 "?>',
+    `<?xml version="1.0" encoding=' utf-8 '?>`,
+    // The version.
+    '<?xml version="1x0"?>',
+    `<?xml version='1x0'?>`,
+    '<?xml version="1."?>',
+    `<?xml version='1.'?>`,
+    `<?xml version='2.0'?>`,
+    `<?xml version='1.0000'?>`,
+    `<?xml version='any'?>`,
+    `<?xml version="1.0'?>`,
+    // standalone.
+    `<?xml version="1.0" standalone='maybe'?>`,
+    `<?xml version="1.0" standalone="yes'?>`,
+    '<?xml version="1.0" standalone="yes" standalone="yes"?>',
+    '<?xml version="1.0" standalone="yes" encoding="utf-8"?>',
+    '<?xml version="1.0" \u017ftandalone="yes"?>',
+    // No white space between.
+    '<?xml version="1.0"encoding="utf-8"?>',
+    '<?xml version="1.0"standalone="yes"?>',
+    // Finding 4: a declaration whose target is xml and nothing else.
+    "<?xml?>",
+    "<?XML?>",
+    "<?xml ?>",
+  ])("refused as asset_type: %j", async (prolog) => {
+    expect(await outcomeOf(`${prolog}<svg width="4" height="5"/>`)).toBe("asset_type");
+  });
+
+  test.each([
+    '<?xml  version="1.0"?>',
+    '<?xml version="1.100"?>',
+    `<?xml version='1.100'?>`,
+    '<?xml version="1.0" standalone="yes"?>',
+    `<?xml version="1.0" standalone='no'?>`,
+    '<?xml version="1.0"  standalone = "no"?>',
+    "<?a <?xml b?>",
+    "<?a\n<?xml b?>",
+    // Finding 4: other targets that start with xml are not declarations.
+    "<?xmlfoo?>",
+    '<?xml-stylesheet href="a"?>',
+  ])("accepted: %j", async (prolog) => {
+    expect(await outcomeOf(`${prolog}<svg width="4" height="5"/>`)).toEqual([4, 5]);
+  });
+
+  test.each(["<?xmlfoo?>", '<?xml-stylesheet href="a"?>'])(
+    "accepted as image/svg+xml, 4 by 5: %j",
+    async (prolog) => {
+      const result = await cleanOriginal(bytesOf(`${prolog}<svg width="4" height="5"/>`));
+      expect(
+        result.ok && [result.original.mime, result.original.width, result.original.height],
+      ).toEqual(["image/svg+xml", 4, 5]);
+    },
+  );
+});
+
+test("a height of 6 and 300 spaces is no size", async () => {
+  expect(await outcomeOf(`<svg width="5" height="6${" ".repeat(300)}"/>`)).toEqual([null, null]);
+});
+
+test("a GIF of 56 megapixels cut 2 bytes short is asset_unreadable, not asset_pixels", async () => {
+  const create = { width: 8000, height: 7000, channels: 3, background: "red" } as const;
+  const gif = await sharp({ create }).gif().toBuffer();
+  expect(await outcomeOf(new Uint8Array(gif))).toBe("asset_pixels");
+  expect(await outcomeOf(new Uint8Array(gif.subarray(0, -2)))).toBe("asset_unreadable");
+});
+
+describe("a read that fails is never an absent key", () => {
+  afterEach(() => {
+    failRead.with = undefined;
+  });
+  test.each(["EMFILE", "EACCES", "EIO", "EPERM", "ENAMETOOLONG", undefined])(
+    "%s rejects from get and put with the key's own message",
+    async (code) => {
+      const cause = Object.assign(new Error(`${dir}/k`), code === undefined ? {} : { code });
+      failRead.with = cause;
+      const store = directoryStore(dir);
+      const got = await store.get("k").catch((error: unknown) => error);
+      expect(got).toMatchObject({ message: "k could not be read.", cause });
+      const put = await store.put("k", bytesOf("x")).catch((error: unknown) => error);
+      expect(put).toMatchObject({ message: "k could not be stored.", cause });
+    },
+  );
 });
 
 // Each error the store throws names its key, never the path on disk.

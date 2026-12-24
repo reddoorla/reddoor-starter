@@ -1,3 +1,0 @@
-import {directoryStore} from '../reddoor-cms/packages/core/src/media/store.ts';
-import fs from 'fs';const b=process.argv[2];fs.writeFileSync(b+'/held','x');fs.chmodSync(b+'/held',0);fs.mkdirSync(b+'/no');fs.chmodSync(b+'/no',0);fs.chmodSync(b,0o755);process.setuid(65534);
-const st=directoryStore(b);for(const k of ['held','no/a','new','n/m'])for(const o of ['put','get'])try{console.log(o,k,await st[o](k,new Uint8Array(1)))}catch(e){console.log(o,k,e instanceof Error,e.message,e.cause?.code)}
