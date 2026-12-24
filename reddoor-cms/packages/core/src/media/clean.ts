@@ -36,6 +36,10 @@ const startsWithBytes = (bytes: Uint8Array, signature: number[]): boolean =>
 
 const PLAIN_NUMBER = /^(\d+(?:\.\d+)?)(?:px)?$/;
 
+// The XML declaration as the XML grammar gives it, naming UTF-8 or no encoding.
+const XML_DECLARATION =
+  /^<\?xml\s+version\s*=\s*(?:"1\.\d{1,3}"|'1\.\d{1,3}')(?:\s+encoding\s*=\s*(?:"utf-8"|'utf-8'))?(?:\s+standalone\s*=\s*(?:"yes"|"no"|'yes'|'no'))?\s*$/i;
+
 // Where a plain doctype's closing `>` is, or -1 when it has none or has an
 // internal subset. A `>` or `[` inside a quoted string is not either.
 function doctypeEnd(text: string, from: number): number {
@@ -66,6 +70,10 @@ function svgRoot(bytes: Uint8Array): { text: string; start: number } | undefined
     if (text.startsWith("<?", pos)) {
       const end = text.indexOf("?>", pos + 2);
       if (end < 0) return undefined;
+      // An XML declaration may name another encoding, and a parser that obeys
+      // it reads different text from these bytes than this code does.
+      const instruction = text.slice(pos, end);
+      if (/^<\?xml\s/i.test(instruction) && !XML_DECLARATION.test(instruction)) return undefined;
       pos = end + 2;
     } else if (text.startsWith("<!--", pos)) {
       const end = text.indexOf("-->", pos + 4);
@@ -97,12 +105,13 @@ export function sniffMime(bytes: Uint8Array): OriginalMime | undefined {
   return svgRoot(bytes) ? "image/svg+xml" : undefined;
 }
 
-const VIEW_NUMBER = /^(-?\d+(?:\.\d+)?)$/;
+const VIEW_NUMBER = /^(\d+(?:\.\d+)?)$/;
 const MAX_ATTRIBUTE = 200;
 
 // A size counts when it is at least 1 and rounds to a number a column can hold.
 function sizeOf(text: string | undefined, pattern: RegExp): number | undefined {
-  const match = text === undefined || text.length > MAX_ATTRIBUTE ? null : pattern.exec(text);
+  const match =
+    text === undefined || text.length > MAX_ATTRIBUTE ? null : pattern.exec(text.trim());
   const value = match ? Math.round(Number(match[1])) : Number.NaN;
   return Number(match?.[1]) >= 1 && Number.isSafeInteger(value) ? value : undefined;
 }
@@ -125,8 +134,8 @@ function svgSize(bytes: Uint8Array): { width: number | null; height: number | nu
   const root = svgRoot(bytes);
   if (!root) return { width: null, height: null };
   const attributes = rootAttributes(root.text, root.start);
-  const width = sizeOf(attributes.get("width")?.trim(), PLAIN_NUMBER);
-  const height = sizeOf(attributes.get("height")?.trim(), PLAIN_NUMBER);
+  const width = sizeOf(attributes.get("width"), PLAIN_NUMBER);
+  const height = sizeOf(attributes.get("height"), PLAIN_NUMBER);
   if (width !== undefined && height !== undefined) return { width, height };
   const viewBox = attributes.get("viewBox") ?? "";
   const view = viewBox.length > MAX_ATTRIBUTE ? [] : viewBox.split(/[\s,]+/).filter(Boolean);

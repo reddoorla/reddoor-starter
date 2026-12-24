@@ -17,12 +17,18 @@ function pathFor(root: string, key: string): string {
   return join(root, ...key.split("/"));
 }
 
-async function readOrUndefined(file: string): Promise<Uint8Array | undefined> {
+// The file system's own message names the path on disk, so it never becomes
+// the message of an error this store throws; it is kept as the cause.
+async function readOrUndefined(
+  file: string,
+  key: string,
+  verb: "read" | "stored",
+): Promise<Uint8Array | undefined> {
   try {
     return new Uint8Array(await readFile(file));
   } catch (error) {
     if (ABSENT.has((error as NodeJS.ErrnoException).code ?? "")) return undefined;
-    throw error;
+    throw new Error(`${key} could not be ${verb}.`, { cause: error });
   }
 }
 
@@ -30,7 +36,7 @@ export function directoryStore(root: string): OriginalsStore {
   return {
     async put(key, bytes) {
       const file = pathFor(root, key);
-      let existing = await readOrUndefined(file);
+      let existing = await readOrUndefined(file, key, "stored");
       let failure: unknown;
       if (!existing) {
         const temporary = join(dirname(file), `${randomUUID()}.tmp`);
@@ -46,15 +52,14 @@ export function directoryStore(root: string): OriginalsStore {
         } finally {
           await rm(temporary, { force: true }).catch(() => undefined);
         }
-        existing = await readOrUndefined(file).catch(() => undefined);
+        existing = await readOrUndefined(file, key, "stored").catch(() => undefined);
       }
       if (existing && Buffer.from(existing).equals(Buffer.from(bytes))) return;
       if (existing) throw new Error(`${key} already holds other bytes.`);
-      // The file system's own message names the path on disk; keep it as the cause.
       throw new Error(`${key} could not be stored.`, { cause: failure });
     },
     async get(key) {
-      return readOrUndefined(pathFor(root, key));
+      return readOrUndefined(pathFor(root, key), key, "read");
     },
   };
 }

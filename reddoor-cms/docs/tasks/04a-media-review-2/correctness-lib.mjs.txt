@@ -1,5 +1,0 @@
-import { createRequire } from "node:module";
-export const core = await import("../reddoor-cms/packages/core/src/index.ts");
-export const sharp = createRequire(new URL("../reddoor-cms/packages/core/package.json", import.meta.url))("sharp");
-import { createHash } from "node:crypto";
-export const show = (r) => r.ok ? `ok ${r.original.mime} ${r.original.width}x${r.original.height} len=${r.original.bytes.length} sha=${createHash("sha256").update(r.original.bytes).digest("hex")===r.original.sha256}` : `${r.code}: ${r.message}`;
