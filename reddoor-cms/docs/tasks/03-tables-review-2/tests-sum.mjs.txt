@@ -1,0 +1,3 @@
+import { readFileSync } from "node:fs"; const R = readFileSync(process.argv[2] ?? "res.jsonl", "utf8").trim().split("\n").map((l) => JSON.parse(l)); const c = {}; const bump = (k, n) => { c[k] ??= {}; c[k][n] = (c[k][n] ?? 0) + 1; };
+for (const r of R) { const b = r.failed.filter((t) => t !== "E1"); const st = r.files !== 2 && !process.argv[3] ? "BROKEN" : !r.failed.length ? "survived" : !b.length ? "E1only" : b.every((t) => ["2.", "3.", "E2"].includes(t)) ? "schemaRead" : "behaviour"; bump("TOTAL", st); bump(r.cls, st); if (["survived", "E1only", "BROKEN", "schemaRead"].includes(st)) console.log(st, "|", r.cls, "|", r.id, "|", b.join(",")); }
+console.log(c);

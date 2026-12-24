@@ -1,0 +1,7 @@
+import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { openDb } from "../../packages/core/src/db/open.ts"; import { migrate } from "../../packages/core/src/db/migrate.ts"; import { migrations } from "../../packages/core/src/db/migrations.ts";
+const T="t"; const db=openDb({url:process.argv[2]||("file:"+join(mkdtempSync(join(tmpdir(),"rv-")),"a.db"))}); await migrate(db,migrations); const c=db.client;
+const A=`insert into assets(id,filename,mime,size,sha256,store_key,created_by,created_at,tags) values(?,'f','m',1,'s','k','u','t',?)`;
+const vals:[string,any][]=[["nul",'["a"]\u0000garbage'],["blob",new TextEncoder().encode('["a"]')]];
+for(const [n,v] of vals){ const id=n+Math.random(); try{await c.execute({sql:A,args:[id,v]}); const r=(await c.execute({sql:"select tags,typeof(tags) t,hex(tags) h,(select count(*) from json_each(tags)) n from assets where id=?",args:[id]})).rows[0] as any; let j="parsed"; try{JSON.parse(r.tags)}catch(e){j=String(e)} console.log(n,"ACCEPTED",r.t,r.h,"each",r.n,typeof r.tags,j)}catch(e){console.log(n,String(e))}}
+await db.close();

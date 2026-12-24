@@ -1,0 +1,4 @@
+import { readFileSync } from "node:fs";
+const T="2026-01-01T00:00:00.000Z"; const p=readFileSync("../reddoor-cms/docs/tasks/03-tables-fix-1-probe.ts.txt","utf8"); const body=p.slice(p.indexOf("const stmts"),p.indexOf("\n];",p.indexOf("const stmts"))+3).replace(/const stmts:[^=]*=/,"return "); const A=`(id,filename,mime,size,sha256,store_key,created_by,created_at)`; const AV=(id)=>`('${id}','f','m',1,'s','k','u','${T}')`;
+const P=new Function("T","A","AV",body)(T,A,AV); const t=readFileSync("clean/tables.test.ts","utf8"); const i=t.indexOf("const PROBE:"); const Q=new Function("return "+t.slice(t.indexOf("= [",i)+2,t.indexOf("\n];",i)+2))();
+console.log(P.length,Q.length,"R",Q.filter(x=>x[0]==="R").length); P.forEach((x,k)=>{ if(x[0]!==Q[k][0]||x[1]!==Q[k][1]) console.log("DIFF",k,x,Q[k]); if(Q[k][0]==="R"&&!Q[k][2]) console.log("no message",k); });
