@@ -274,14 +274,14 @@ Tests in `packages/core/src/db`: 390 before (3 failing: 6, 8, 11), 400 after (al
 | F11 `id > 0`: removed, `>= 0`, `> 1`                                                  | red x3  | 19a                                                                                                           |
 | F12 `json_type(tags) = 'array'`, each of the 2 uses: removed, `'object'`, `<> 'null'` | red x6  | 8, 19a                                                                                                        |
 
-Killed only by E1 (its text pin): F4 `= 0` (equivalent, as above); F10 FAIL on `assets_id_stays`, `setup_codes_no_update` and `setup_codes_no_delete` (equivalent: a BEFORE trigger on the first row aborts before any row changes, so FAIL and ABORT agree). The brief's "4 new RAISE" is 6 (the two `releases_standing_*_after` triggers also raise); all 6 were run.
+Killed only by E1 (its text pin): F4 `= 0` (equivalent, as above); F10 FAIL on `setup_codes_no_update` and `setup_codes_no_delete` (equivalent: a BEFORE trigger on the first row aborts before any row changes, so FAIL and ABORT agree). F10 FAIL on `assets_id_stays` is not equivalent, corrected in fix 2 (killed by H4). The brief's "4 new RAISE" is 6 (the two `releases_standing_*_after` triggers also raise); all 6 were run.
 
 ### Round 1 mutant re-run (1,533 mutants, re-applied to the fixed source)
 
 Each pre-fix mutant's edit was re-applied to the fixed `0002-tables.ts`; 37 found their target rewritten by the fix (the `tags` CHECK lines, the `) WITHOUT ROWID` closings, the statement order) and are "gone". Of the rest:
 
 - killed by a behaviour test: 1,429
-- killed only by E1 (the text pin): 66. Of these, 17 are equivalent (7 BEFORE/AFTER timing on ABORT triggers, 4 FAIL on single-row BEFORE triggers, 3 trigger drops or WHEN changes shadowed by the after-update trigger, 3 NOT NULL drops on WITHOUT ROWID primary keys). 48 are left: 28 extra UNIQUE and 17 COLLATE NOCASE (no rule in the brief says these columns must differ or be case-sensitive), 2 STRICT or WITHOUT ROWID on `limits` (not a rule the brief sets), 1 `revisions.data` must be an object (the brief defers the shape of `data`). The stray view is killed by E1's object inventory.
+- killed only by E1 (the text pin): 66. Of these, 17 are equivalent (7 BEFORE/AFTER timing on ABORT triggers, 4 FAIL on single-row BEFORE triggers, 3 trigger drops or WHEN changes shadowed by the after-update trigger, 3 NOT NULL drops on WITHOUT ROWID primary keys). 48 are left: 28 extra UNIQUE and 17 COLLATE NOCASE (no rule in the brief says these columns must differ or be case-sensitive), 2 STRICT or WITHOUT ROWID on `limits` (corrected in fix 2: the brief's rule "no `STRICT`, no `WITHOUT ROWID`" covers the twelve tables other than audit, assets and setup_codes, `limits` among them; killed by X7), 1 `revisions.data` must be an object (the brief defers the shape of `data`). The stray view is killed by E1's object inventory.
 - survived: 1, `INSERT OR IGNORE` on the standing row, equivalent on a fresh database.
 
 Rows added for survivors: test 7 (`zzz` in six CHECK lists), test 8 (`{a:1}` in every JSON column), test 5 (a zero-byte asset), test 16 (a filename update), test 17 (a multi-row update and an upsert refused whole), 19c and 19d (a multi-row insert with a used id stores none of its rows).

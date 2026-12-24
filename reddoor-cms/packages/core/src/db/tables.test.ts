@@ -1989,16 +1989,26 @@ describe("the tables migration, 0002_tables", () => {
 
   it("19b. after the probe's statements, ordinary inserts still succeed", async () => {
     const db = await probeDb();
+    // The probe's accepted statements, run one after another and committed. The
+    // one that inserts 'y' a second time (made_from) takes the fresh id 'y2': the
+    // id 'y' is already stored by the statement before it.
+    const accepted = PROBE.filter(([kind]) => kind === "A").map(([, statement]) =>
+      statement.includes("made_from") ? statement.replace("values('y'", "values('y2'") : statement,
+    );
+    for (const statement of accepted) await db.client.execute(statement);
+    expect(await probeState(db.client)).toEqual(PROBE_INTACT);
     for (const statement of PROBE_COMMITTED) await db.client.execute(statement);
     expect(await probeState(db.client)).toEqual(PROBE_INTACT);
     const counts = await db.client.execute(
-      "SELECT (SELECT COUNT(*) FROM audit) AS audit, (SELECT COUNT(*) FROM revisions) AS revisions, (SELECT COUNT(*) FROM assets) AS assets",
+      "SELECT (SELECT COUNT(*) FROM audit) AS audit, (SELECT COUNT(*) FROM revisions) AS revisions, (SELECT COUNT(*) FROM assets) AS assets, (SELECT COUNT(*) FROM releases) AS releases, (SELECT COUNT(*) FROM setup_codes) AS setup_codes",
     );
     expect({
       audit: Number(counts.rows[0]?.audit),
       revisions: Number(counts.rows[0]?.revisions),
       assets: Number(counts.rows[0]?.assets),
-    }).toEqual({ audit: 4, revisions: 3, assets: 4 });
+      releases: Number(counts.rows[0]?.releases),
+      setup_codes: Number(counts.rows[0]?.setup_codes),
+    }).toEqual({ audit: 5, revisions: 7, assets: 5, releases: 5, setup_codes: 3 });
   });
 
   it("19d. a multi-row insert with a used id stores none of its rows, for audit and revisions", async () => {

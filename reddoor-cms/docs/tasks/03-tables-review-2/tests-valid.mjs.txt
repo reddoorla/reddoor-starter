@@ -1,7 +1,0 @@
-import { readFileSync, writeFileSync, mkdirSync, copyFileSync, rmSync } from "node:fs";
-const base = new URL("../reddoor-cms/packages/core/mut/", import.meta.url); const { openDb } = await import(new URL("w1/open.ts", base)); const { migrate } = await import(new URL("w1/migrate.ts", base)); const { migrations } = await import(new URL("w1/migrations.ts", base));
-const M = JSON.parse(readFileSync(new URL("mutants.json", import.meta.url))); mkdirSync(new URL("v/", base), { recursive: true });
-let bad = 0; const ok = [];
-for (const [i, m] of M.entries()) { const f = new URL(`v/m${i}.ts`, base); writeFileSync(f, m.out); const db = openDb({ url: "file:/dev/shm/rv-valid-" + i + ".db" });
-  try { const { tables } = await import(f); await migrate(db, [migrations[0], tables]); ok.push(m); } catch (e) { bad++; console.log("INVALID", m.cls, m.id, e.message.slice(0, 90)); } await db.close(); for (const x of ["", "-wal", "-shm"]) rmSync("/dev/shm/rv-valid-" + i + ".db" + x, { force: true }); rmSync(f); }
-writeFileSync(new URL("valid.json", import.meta.url), JSON.stringify(ok)); console.log(ok.length, "valid", bad, "invalid");
