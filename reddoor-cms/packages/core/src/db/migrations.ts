@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import type { Migration } from "./migrate.ts";
+import { tables } from "./0002-tables.ts";
 
 // Ids sort in the order they run. Never edit a migration that has shipped;
 // add a new one after it.
@@ -10,4 +11,5 @@ export const migrations: readonly Migration[] = [
       await sql`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)`.execute(tx);
     },
   },
+  tables,
 ];
