@@ -1,0 +1,11 @@
+import {readFileSync,writeFileSync} from "node:fs"; import {spawnSync} from "node:child_process";
+const D=process.argv[2], I=D+"/reddoor-cms/packages/core/src/import/"; const {M}=await import(D+"/mut/setC.mjs");
+const x=(id,file,a,b,a2,b2)=>({id,file,a,b,a2,b2,note:""});
+const S="  try {\n    return new URL(url, \"https://base.invalid\").hostname === STAND_IN_HOST;";
+const L=[...M.filter(m=>["Y01","Y02","Y15","Y16","Y20","Y25","Y26","Y28","Y33"].includes(m.id)),
+ x("R47fixed","run.ts","`documents/${indexOf.get(doc.id) ?? 0}/uid`","`documents/${sorted.fresh.indexOf(doc)}/uid`"),
+ x("SOURCEFIX(should pass)","prepare.ts",S,"  try {\n    return new URL(url, URL.canParse(url) ? undefined : \"https://base.invalid\").hostname === STAND_IN_HOST;")];
+for(const m of L){const c=readFileSync(D+"/clean/packages/core/src/import/"+m.file,"utf8");let t=c;for(const [a,b] of [[m.a,m.b],...(m.a2?[[m.a2,m.b2]]:[])]){if(t.split(a).length!==2)console.log("BAD",m.id);t=t.replace(a,()=>b);}
+ writeFileSync(I+m.file,t);const files=/^Y02|^R47|^SOURCE/.test(m.id)?["packages/core/src/import"]:["packages/core/src/import/extra2"];
+ const r=spawnSync("pnpm",["exec","vitest","run","--reporter=verbose",...files],{cwd:D+"/reddoor-cms",encoding:"utf8",timeout:120000});
+ writeFileSync(I+m.file,c);const o=r.stdout+r.stderr;console.log(m.id,r.status,[...new Set([...o.matchAll(/^ FAIL +(.*)$/gm)].map(z=>z[1]))].join("\n    ").slice(0,600),"|",(/(\w*Error: .*)/.exec(o)?.[1]??"").slice(0,130), r.status===null||!/FAIL/.test(o)?o.slice(-400):"");}

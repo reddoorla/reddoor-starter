@@ -1,0 +1,18 @@
+import { it } from "vitest";
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { prepareDocuments } from "../packages/core/src/import/prepare.ts";
+it("probe", () => {
+  const fx = readFixture("content/documents.json") as any[];
+  const s = loadSchema(caltexInput());
+  const held = "/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg";
+  for (const url of ["https://cms.invalid", "https:cms.invalid", "https:/cms.invalid", "HTTPS:\\cms.invalid", "https:///cms.invalid", "https://cms.invalid:8443", "https://cms.invalid.", "\\\\cms.invalid"].map((h) => h + held)) {
+    const doc = structuredClone(fx.find((d) => d.uid === "contact"));
+    doc.data.slices[0].primary.image.edit = { url };
+    const p = prepareDocuments(s, "caltex-landing", [doc]);
+    const link = structuredClone(fx.find((d) => d.uid === "contact"));
+    link.data.extra = { link_type: "Web", url };
+    const q = prepareDocuments(s, "caltex-landing", [link]);
+    process.stderr.write([url, "| image edit:", JSON.stringify(p.issues), "stored:", p.documents[0]?.data.includes("cms.invalid"), "| web link:", q.issues.map((i) => i.code), q.documents[0]?.data.includes("cms.invalid")].join(" ") + "\n");
+  }
+});

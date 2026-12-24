@@ -1,0 +1,6 @@
+import { createAssetFetcher } from "../packages/core/src/import/zz_old.ts";
+const N=30, MB=20e6-1;
+const f=createAssetFetcher({repository:"caltex-landing",fetch:(async()=>{let n=0;const s=new ReadableStream({pull(c){ if(n>=MB)return c.close();const k=Math.min(65536,MB-n);n+=k;c.enqueue(new Uint8Array(k))}});return new Response(s,{headers:{"content-type":"image/png"}})}) as any});
+const t=Date.now();
+for(let i=0;i<N;i++){const r=await f.fetch("https://images.prismic.io/caltex-landing/a.png");if(r.bytes.length!==MB)throw 1; if(i%5===4){(globalThis as any).gc();await new Promise(r=>setTimeout(r,20));(globalThis as any).gc();const m=process.memoryUsage();console.log(i+1,"files",Date.now()-t+"ms","arrayBuffers",Math.round(m.arrayBuffers/1e6)+"MB rss",Math.round(m.rss/1e6)+"MB")}}
+if(process.argv[2]){await new Promise(r=>setTimeout(r,31000));(globalThis as any).gc();await new Promise(r=>setTimeout(r,100));(globalThis as any).gc();console.log("after 31s",Math.round(process.memoryUsage().arrayBuffers/1e6)+"MB")}

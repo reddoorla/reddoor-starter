@@ -1,0 +1,9 @@
+import { prepareDocuments } from "../packages/core/src/import/prepare.ts";
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+export const R="caltex-landing", schema=loadSchema(caltexInput());
+export const contact=()=>structuredClone((readFixture("content/documents.json") as any[]).find(d=>d.uid==="contact"));
+export const withX=(x:any)=>{const d=contact();d.data.extra=x;return d};
+export const prep=(x:any)=>prepareDocuments(schema,R,[withX(x)]);
+export const sum=(p:any)=>JSON.stringify({i:p.issues.slice(0,3).map((i:any)=>[i.code,i.path.slice(0,80)]),docs:p.documents.length,len:p.documents[0]?.data.length});
+export const T=(n:string,f:()=>any)=>{const t=performance.now();let r;try{r=f()}catch(e:any){r="THROW "+e.name+": "+e.message}console.log(n,"=>",r,Math.round(performance.now()-t)+"ms",Math.round(process.memoryUsage().rss/1e6)+"MB")};
