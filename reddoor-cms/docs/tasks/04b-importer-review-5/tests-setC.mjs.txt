@@ -1,0 +1,3 @@
+import { M as B } from "./setB.mjs";
+const green = "O01 O05 O06 O14 O16 O18 V02 V03 V04 V05 V09 V13 V14 V15 V18 V26 V27".split(" ");
+export const M = B.filter((m) => green.includes(m.id));

@@ -1,0 +1,42 @@
+// node review/go.mjs <setfile> <out.json> <workers> [ids...]
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+const S = import.meta.dirname, ROOT = join(S, ".."), rel = "packages/core/src/import";
+const [set, outName, n, ...ids] = process.argv.slice(2);
+const { M } = await import(join(S, set));
+const all = readdirSync(join(ROOT, rel));
+const tests = all.filter((x) => x.endsWith(".test.ts"));
+const run = (w) => new Promise((done) => {
+  const c = spawn("pnpm", ["exec", "vitest", "run", ...tests.map((x) => `${rel}/${x}`)], { cwd: w, detached: true, env: { ...process.env, NO_COLOR: "1", TMPDIR: join(w, "tmp") } });
+  let text = ""; c.stdout.on("data", (d) => (text += d)); c.stderr.on("data", (d) => (text += d));
+  const t = setTimeout(() => { text += "\n FAIL  > KILLED AFTER 200 S"; try { process.kill(-c.pid, "SIGKILL"); } catch {} }, 200000);
+  c.on("exit", (code) => { clearTimeout(t); done({ red: code !== 0, text }); });
+});
+const queue = M.filter((x) => !ids.length || ids.includes(x.id)), out = {};
+await Promise.all(Array.from({ length: Number(n) }, async (_, i) => {
+  const w = join(S, "work" + i);
+  if (!existsSync(w)) for (const e of readdirSync(ROOT)) if (e !== "review") cpSync(join(ROOT, e), join(w, e), { recursive: true, verbatimSymlinks: true });
+  mkdirSync(join(w, "tmp"), { recursive: true });
+  for (const x of all) {
+    copyFileSync(join(ROOT, rel, x), join(w, rel, x));
+    if (!readFileSync(join(ROOT, rel, x)).equals(readFileSync(join(w, rel, x)))) throw new Error("copy differs " + x);
+  }
+  const base = await run(w);
+  console.log("worker", i, "unmutated", base.red ? "RED" : "passes", /Tests .*/.exec(base.text)?.[0]);
+  if (base.red) { console.log(base.text.slice(-1500)); return; }
+  for (let x; (x = queue.shift()); ) {
+    const file = join(w, rel, x.file), clean = readFileSync(join(ROOT, rel, x.file), "utf8");
+    let text = clean, bad = false;
+    for (const [a, b] of [[x.a, x.b], ...(x.a2 ? [[x.a2, x.b2]] : [])]) { if (text.split(a).length !== 2) bad = true; text = text.replace(a, () => b); }
+    if (bad) { console.log(x.id, "NO MATCH", x.note); out[x.id] = { killed: null, note: x.note }; continue; }
+    writeFileSync(file, text);
+    const res = await run(w);
+    writeFileSync(file, clean);
+    const fails = [...new Set([...res.text.matchAll(/^ *FAIL +(.*)$/gm)].map((z) => z[1]))];
+    out[x.id] = { killed: res.red, note: x.note, fails, tests: /Tests .*/.exec(res.text)?.[0] };
+    console.log(x.id, res.red ? "RED" : "GREEN", x.note, "|", /Tests .*/.exec(res.text)?.[0], "|", (fails[0] ?? "").slice(-90));
+  }
+}));
+writeFileSync(join(S, outName), JSON.stringify(out, null, 1));
+const v = Object.values(out); console.log({ run: v.length, red: v.filter((x) => x.killed).length, green: v.filter((x) => x.killed === false).length });

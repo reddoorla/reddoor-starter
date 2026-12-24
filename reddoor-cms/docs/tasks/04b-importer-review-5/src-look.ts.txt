@@ -1,0 +1,8 @@
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+const s:any=loadSchema(caltexInput());
+const w=(v:any,p:string)=>{if(v&&typeof v=="object"){if(v.type==="Link"||v.type==="Group"||v.type==="Image"||v.type==="StructuredText")console.log(v.type,p);for(const k in v)w(v[k],p+"/"+k)}};
+w(s.types,"types");w(s.slices,"slices");
+const f=readFixture("content/documents.json") as any[];
+const d=(v:any,p:string)=>{if(v&&typeof v=="object"){if(v.link_type==="Document")console.log(p,JSON.stringify(v));for(const k in v)d(v[k],p+"/"+k)}};
+f.forEach((x,i)=>{console.log(i,x.uid,x.type,x.id);d(x,""+i)});

@@ -1,0 +1,120 @@
+{
+ "D01": {
+  "killed": true,
+  "note": "path: always /text",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the id of an object that calls itself a Document link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the key of an object that calls itself a Document link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the variant of an object that calls itself a Document link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the target of an object that calls itself a Document link"
+  ],
+  "tests": "Tests 4 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "D03": {
+  "killed": true,
+  "note": "run: own foreign list",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the id of an object that calls itself a Document link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the key of an object that calls itself a Document link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the text of an object that calls itself a Document link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the variant of an object that calls itself a Document link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the target of an object that calls itself a Document link"
+  ],
+  "tests": "Tests 5 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "D02": {
+  "killed": false,
+  "note": "inFile: always true",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "D04": {
+  "killed": false,
+  "note": "run: own assets map",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "D06": {
+  "killed": false,
+  "note": "filter gone",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "D05": {
+  "killed": true,
+  "note": "run: own pictures map",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > rewrites a file under a Document link's key, and keeps a real link as it is"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "D08": {
+  "killed": true,
+  "note": "list: url kept too",
+  "fails": [
+   "packages/core/src/import/import.test.ts > import, gate tests 1 to 15 > 9. rewrites the shapes CalTex does not have, and keeps what it must"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "D09": {
+  "killed": true,
+  "note": "list: no target",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the target of an object that calls itself a Document link",
+   "packages/core/src/import/import.test.ts > import, gate tests 1 to 15 > 9. rewrites the shapes CalTex does not have, and keeps what it must"
+  ],
+  "tests": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "D07": {
+  "killed": false,
+  "note": "filter: only a value that is truthy",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "D10": {
+  "killed": false,
+  "note": "a list under a key copied unwalked",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "D11": {
+  "killed": true,
+  "note": "walked only inside a file",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > rewrites a file under a Document link's key, and keeps a real link as it is"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "D12": {
+  "killed": true,
+  "note": "loop 1: only the first",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: documents to rows > lists every problem of every document, and returns no row beside an issue"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "D13": {
+  "killed": true,
+  "note": "loop 1: then stops the import",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: documents to rows > lists every problem of every document, and returns no row beside an issue"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "D15": {
+  "killed": true,
+  "note": "loop 2: only the first",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > lists each one of a document, and a later refusal after them"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "D14": {
+  "killed": true,
+  "note": "loop 2: after the refusal",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > lists each one of a document, and a later refusal after them"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ }
+}

@@ -1,0 +1,2 @@
+const L = '["link_type", "id", "key", "text", "variant", "target"]';
+export const M = ["key", "text", "variant"].map((k) => ({ id: "X-" + k, file: "prepare.ts", note: "row check: no " + k, a: L, b: L.replace(`"${k}", `, "") }));
