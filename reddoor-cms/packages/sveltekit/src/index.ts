@@ -1,5 +1,10 @@
 // The client's names, as a site imports them. The code lives in @reddoorla/cms-core.
 export { createClient, NotFoundError, QueryError } from "@reddoorla/cms-core";
+export {
+  createMediaHandler,
+  type MediaHandler,
+  type MediaHandlerOptions,
+} from "@reddoorla/cms-core";
 export type {
   AlternateLanguage,
   ClientOptions,

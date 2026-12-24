@@ -567,61 +567,61 @@ Apply each by hand, run the three test files, record red or green, restore. One 
 needs a new test, or a one-line reason why it changes nothing. "Then, apart" means one at a time.
 The "Trial" column is what went red on the trial [M].
 
-| #   | Mutation                                                                                                                   | Trial                                      | Result |
-| --- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------ |
-| E1  | Do not check the signature                                                                                                 | P3, H2                                     |        |
-| E2  | Leave the focal point out of what is checked; then, apart, use a fixed id                                                  | P1 to P3, P6, H1, H5, H6; P1 to P3, P5, P6 |        |
-| E3  | Do not count the four signed names                                                                                         | P3                                         |        |
-| E4  | Drop the pattern on `rect`; then, apart, accept one good focal value; then honour a signature of nothing                   | P3                                         |        |
-| E5  | In `rect`, allow a width of 0; then, apart, a height of 0                                                                  | P3                                         |        |
-| E6  | Take the next step up when the width is a step already (`>` for `>=`)                                                      | nearly all                                 |        |
-| E7  | Let a width over 3840 through                                                                                              | P2, P4                                     |        |
-| E8  | Read `w` before `width`; then, apart, not at all; then `h` not at all                                                      | P2; P2, P4, P6, H2; P2, P4, H2             |        |
-| E9  | Ignore `dpr`; then, apart, let it be 6                                                                                     | P2, P6; P2                                 |        |
-| E10 | Take any text as a number; then, apart, allow 0                                                                            | P2; P2, P4                                 |        |
-| E11 | Choose the nearest height by pixels, not by ratio                                                                          | P2                                         |        |
-| E12 | Leave out the crop's own shape; then, apart, let a height be 0                                                             | P1 to P3, P5; P5                           |        |
-| E13 | Do not snap the height; then, apart, forget that the width moved                                                           | P2, P4; P2                                 |        |
-| E14 | Remove the shape 3:2; then, apart, 9:16; then the width 768                                                                | P2, P4; P1, P2, P4; P2, P4                 |        |
-| E15 | Let `fit=max` crop; then, apart, `fit=clip`                                                                                | P2                                         |        |
-| E16 | Call 67.5 quality 60; then, apart, always use 75; then write `q=75`                                                        | P2; P1 to P4, H2, H6; nearly all           |        |
-| E17 | Accept a name given twice as snapped; then, apart, a dropped name; then `w`, `dpr` and `auto`                              | P2; P2, P3, H2; P2, H2                     |        |
-| E18 | Redirect for an unknown name                                                                                               | P1                                         |        |
-| E19 | Leave `sig` out of the snapped query                                                                                       | P1, P2, P4 to P6, H1, H2, H5, H6           |        |
-| E20 | Swap `fp-x` and `fp-y`                                                                                                     | P3, H5, H6                                 |        |
-| E21 | Do not test for a `rect` past the right edge; then, apart, the foot; then do not cut it back                               | G1, G2                                     |        |
-| E22 | Make small pictures larger; then, apart, only when a height is asked                                                       | G1, G2, H5, H6; G1, G2                     |        |
-| E23 | Keep AVIF over its limit; then, apart, move the limit to 8,290,000; to 8,300,000                                           | G2; G2, G3; G2                             |        |
-| E24 | Remove the pixel limits; then, apart, the side's; make that 16,384; PNG's 24,000,000; WebP's 25,000,000; JPEG's 99,000,000 | G2                                         |        |
-| E25 | Ignore the focal point; then, apart, place it as `object-position` does; do not move the cut inside the area               | G1, G3, H5; G1; G1 to G3, H5               |        |
-| E26 | Forget the area's `left` in the cut; then, apart, use `x` for both directions                                              | G1, G3; G1                                 |        |
-| E27 | Let a size of 0 through                                                                                                    | G2                                         |        |
-| E28 | Cut to a shape when no height was asked                                                                                    | G2                                         |        |
-| E29 | Leave `rect` out of `variant`; then, apart, `q`; then always write the focal point                                         | G1, H5, H6; G1, G2, H6, H7; G1, G2         |        |
-| E30 | Call only a `rect` signed; then, apart, store `signed` 0 always                                                            | G1, H6; H6                                 |        |
-| E31 | Resize an animation; then, apart, answer `picture_failed` for one                                                          | G3, H1; H1                                 |        |
-| E32 | Remove `limitInputPixels`' value (`false`)                                                                                 | G3                                         |        |
-| E33 | Do not `extract`                                                                                                           | G3, H5, H7                                 |        |
-| E34 | AVIF at `effort: 4`                                                                                                        | G3                                         |        |
-| E35 | Drop the quality from WebP; then, apart, JPEG; then AVIF's 40                                                              | G3                                         |        |
-| E36 | Refuse `HEAD`; then, apart, send it a body                                                                                 | H8                                         |        |
-| E37 | Never redirect; then, apart, read `assets` first                                                                           | H2                                         |        |
-| E38 | Write the origin in `Location`; then, apart, 301; keep it for a year; drop its `nosniff`                                   | H2, H10; H2; H2; H2                        |        |
-| E39 | Do not compare the file name                                                                                               | H3                                         |        |
-| E40 | Allow an id of 65 letters; then, apart, any name without a slash                                                           | H3                                         |        |
-| E41 | Look a variant up without the asset; then, apart, without the variant                                                      | H6; H5, H6                                 |        |
-| E42 | Write on a `readOnly` database                                                                                             | H6                                         |        |
-| E43 | `DO NOTHING`; then, apart, no `ON CONFLICT`                                                                                | H6, H7                                     |        |
-| E44 | Do not put the file                                                                                                        | H6, H7                                     |        |
-| E45 | Drop `Vary`; then, apart, `nosniff`; `sandbox`; `inline`                                                                   | H4; H1, H4; H1; H1                         |        |
-| E46 | Look the type up with `in`; then, apart, send any `mime` as it is                                                          | H1                                         |        |
-| E47 | Ignore `q=0` in `Accept`; then, apart, prefer WebP                                                                         | H4                                         |        |
-| E48 | Let a failure to keep reach the visitor; then, apart, a throwing `onError`                                                 | H7                                         |        |
-| E49 | Do not report a failed look-up; then, apart, a failed picture; then the rest                                               | H7                                         |        |
-| E50 | Answer 404 for an original that is not in the store                                                                        | H7                                         |        |
-| E51 | Keep refusals for a year                                                                                                   | H3, H7                                     |        |
-| E52 | Resize a picture whose row has no size                                                                                     | H1                                         |        |
-| E53 | Accept a key of any length above 0                                                                                         | H9                                         |        |
+| #   | Mutation                                                                                                                   | Trial                                      | Result                       |
+| --- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------------- |
+| E1  | Do not check the signature                                                                                                 | P3, H2                                     | red: 13 of 313               |
+| E2  | Leave the focal point out of what is checked; then, apart, use a fixed id                                                  | P1 to P3, P6, H1, H5, H6; P1 to P3, P5, P6 | red: 13, 6 of 313            |
+| E3  | Do not count the four signed names                                                                                         | P3                                         | red: 5 of 313                |
+| E4  | Drop the pattern on `rect`; then, apart, accept one good focal value; then honour a signature of nothing                   | P3                                         | red: 7, 2, 1 of 313          |
+| E5  | In `rect`, allow a width of 0; then, apart, a height of 0                                                                  | P3                                         | red: 1, 1 of 313             |
+| E6  | Take the next step up when the width is a step already (`>` for `>=`)                                                      | nearly all                                 | red: 148 of 313              |
+| E7  | Let a width over 3840 through                                                                                              | P2, P4                                     | red: 4 of 313                |
+| E8  | Read `w` before `width`; then, apart, not at all; then `h` not at all                                                      | P2; P2, P4, P6, H2; P2, P4, H2             | red: 1, 13, 6 of 313         |
+| E9  | Ignore `dpr`; then, apart, let it be 6                                                                                     | P2, P6; P2                                 | red: 7, 1 of 313             |
+| E10 | Take any text as a number; then, apart, allow 0                                                                            | P2; P2, P4                                 | red: 9, 4 of 313             |
+| E11 | Choose the nearest height by pixels, not by ratio                                                                          | P2                                         | red: 2 of 313                |
+| E12 | Leave out the crop's own shape; then, apart, let a height be 0                                                             | P1 to P3, P5; P5                           | red: 8, 1 of 313             |
+| E13 | Do not snap the height; then, apart, forget that the width moved                                                           | P2, P4; P2                                 | red: 15, 7 of 313            |
+| E14 | Remove the shape 3:2; then, apart, 9:16; then the width 768                                                                | P2, P4; P1, P2, P4; P2, P4                 | red: 3, 3, 4 of 313          |
+| E15 | Let `fit=max` crop; then, apart, `fit=clip`                                                                                | P2                                         | red: 1, 1 of 313             |
+| E16 | Call 67.5 quality 60; then, apart, always use 75; then write `q=75`                                                        | P2; P1 to P4, H2, H6; nearly all           | red: 1, 11, 162 of 313       |
+| E17 | Accept a name given twice as snapped; then, apart, a dropped name; then `w`, `dpr` and `auto`                              | P2; P2, P3, H2; P2, H2                     | red: 1, 1, 7 of 313          |
+| E18 | Redirect for an unknown name                                                                                               | P1                                         | red: 2 of 313                |
+| E19 | Leave `sig` out of the snapped query                                                                                       | P1, P2, P4 to P6, H1, H2, H5, H6           | red: 31 of 313               |
+| E20 | Swap `fp-x` and `fp-y`                                                                                                     | P3, H5, H6                                 | red: 3 of 313                |
+| E21 | Do not test for a `rect` past the right edge; then, apart, the foot; then do not cut it back                               | G1, G2                                     | red: 1, 1, 2 of 313          |
+| E22 | Make small pictures larger; then, apart, only when a height is asked                                                       | G1, G2, H5, H6; G1, G2                     | red: 2, 7 of 313             |
+| E23 | Keep AVIF over its limit; then, apart, move the limit to 8,290,000; to 8,300,000                                           | G2; G2, G3; G2                             | red: 1, 1, 1 of 313          |
+| E24 | Remove the pixel limits; then, apart, the side's; make that 16,384; PNG's 24,000,000; WebP's 25,000,000; JPEG's 99,000,000 | G2                                         | red: 5, 2, 2, 3, 3, 2 of 313 |
+| E25 | Ignore the focal point; then, apart, place it as `object-position` does; do not move the cut inside the area               | G1, G3, H5; G1; G1 to G3, H5               | red: 11, 3, 12 of 313        |
+| E26 | Forget the area's `left` in the cut; then, apart, use `x` for both directions                                              | G1, G3; G1                                 | red: 2, 1 of 313             |
+| E27 | Let a size of 0 through                                                                                                    | G2                                         | red: 2 of 313                |
+| E28 | Cut to a shape when no height was asked                                                                                    | G2                                         | red: 4 of 313                |
+| E29 | Leave `rect` out of `variant`; then, apart, `q`; then always write the focal point                                         | G1, H5, H6; G1, G2, H6, H7; G1, G2         | red: 7, 1, 3 of 313          |
+| E30 | Call only a `rect` signed; then, apart, store `signed` 0 always                                                            | G1, H6; H6                                 | red: 5, 1 of 313             |
+| E31 | Resize an animation; then, apart, answer `picture_failed` for one                                                          | G3, H1; H1                                 | red: 2, 2 of 313             |
+| E32 | Remove `limitInputPixels`' value (`false`)                                                                                 | G3                                         | red: 2 of 313                |
+| E33 | Do not `extract`                                                                                                           | G3, H5, H7                                 | red: 9 of 313                |
+| E34 | AVIF at `effort: 4`                                                                                                        | G3                                         | red: 1 of 313                |
+| E35 | Drop the quality from WebP; then, apart, JPEG; then AVIF's 40                                                              | G3                                         | red: 1, 1, 1 of 313          |
+| E36 | Refuse `HEAD`; then, apart, send it a body                                                                                 | H8                                         | red: 5, 3 of 313             |
+| E37 | Never redirect; then, apart, read `assets` first                                                                           | H2                                         | red: 7, 29 of 313            |
+| E38 | Write the origin in `Location`; then, apart, 301; keep it for a year; drop its `nosniff`                                   | H2, H10; H2; H2; H2                        | red: 6, 7, 5, 5 of 313       |
+| E39 | Do not compare the file name                                                                                               | H3                                         | red: 6 of 313                |
+| E40 | Allow an id of 65 letters; then, apart, any name without a slash                                                           | H3                                         | red: 1, 6 of 313             |
+| E41 | Look a variant up without the asset; then, apart, without the variant                                                      | H6; H5, H6                                 | red: 1, 2 of 313             |
+| E42 | Write on a `readOnly` database                                                                                             | H6                                         | red: 1 of 313                |
+| E43 | `DO NOTHING`; then, apart, no `ON CONFLICT`                                                                                | H6, H7                                     | red: 2, 3 of 313             |
+| E44 | Do not put the file                                                                                                        | H6, H7                                     | red: 6 of 313                |
+| E45 | Drop `Vary`; then, apart, `nosniff`; `sandbox`; `inline`                                                                   | H4; H1, H4; H1; H1                         | red: 14, 12, 1, 1 of 313     |
+| E46 | Look the type up with `in`; then, apart, send any `mime` as it is                                                          | H1                                         | red: 1, 5 of 313             |
+| E47 | Ignore `q=0` in `Accept`; then, apart, prefer WebP                                                                         | H4                                         | red: 2, 2 of 313             |
+| E48 | Let a failure to keep reach the visitor; then, apart, a throwing `onError`                                                 | H7                                         | red: 3, 1 of 313             |
+| E49 | Do not report a failed look-up; then, apart, a failed picture; then the rest                                               | H7                                         | red: 2, 2, 5 of 313          |
+| E50 | Answer 404 for an original that is not in the store                                                                        | H7                                         | red: 2 of 313                |
+| E51 | Keep refusals for a year                                                                                                   | H3, H7                                     | red: 40 of 313               |
+| E52 | Resize a picture whose row has no size                                                                                     | H1                                         | red: 1 of 313                |
+| E53 | Accept a key of any length above 0                                                                                         | H9                                         | red: 1 of 313                |
 
 **What the trial showed [M].** 282 tests (151, 43 and 88), five runs of five, about 10 s a run. 112
 single mutations were run, every one in these 53 rows among them, and all 112 end red. On the first
