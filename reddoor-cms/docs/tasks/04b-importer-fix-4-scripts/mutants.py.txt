@@ -1,0 +1,16 @@
+import json,subprocess,sys
+M=json.load(open('review/fix4-mutants.json'))
+only=sys.argv[1:]
+for m in M:
+    if only and m['id'] not in only: continue
+    src=open(m['file']).read()
+    assert src.count(m['old'])==1,m['id']
+    open(m['file'],'w').write(src.replace(m['old'],m['new']))
+    try:
+        r=subprocess.run('pnpm exec vitest run packages/core/src/import 2>&1',shell=True,capture_output=True,text=True)
+        out=r.stdout
+        fails=[l.strip() for l in out.splitlines() if l.strip().startswith('FAIL') or ' FAIL ' in l]
+        names=sorted({l.split(' > ',1)[1][:70] for l in fails if ' > ' in l})
+        print(m['id'],'RED' if r.returncode else 'GREEN',len(names),'|',m['what'],'|',names[0] if names else '',flush=True)
+    finally:
+        open(m['file'],'w').write(src)

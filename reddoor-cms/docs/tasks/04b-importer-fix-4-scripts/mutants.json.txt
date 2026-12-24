@@ -1,0 +1,37 @@
+[
+ {
+  "id": "V01",
+  "what": "a Document link's keys copied unwalked",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "        rewrite(value[key], `${path}/${key}`, run, inFile),\n      ]),",
+  "new": "        value[key],\n      ]),"
+ },
+ {
+  "id": "V02",
+  "what": "a Document link's keys walked as outside a file",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "        rewrite(value[key], `${path}/${key}`, run, inFile),\n      ]),",
+  "new": "        rewrite(value[key], `${path}/${key}`, run, false),\n      ]),"
+ },
+ {
+  "id": "V03",
+  "what": "a Document link's keys walked at the link's own path",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "        rewrite(value[key], `${path}/${key}`, run, inFile),\n      ]),",
+  "new": "        rewrite(value[key], path, run, inFile),\n      ]),"
+ },
+ {
+  "id": "V04",
+  "what": "the listed issues not reported (loop)",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "        for (const issue of run.foreign) issues.push(issue);\n        continue;",
+  "new": "        continue;"
+ },
+ {
+  "id": "V05",
+  "what": "a later refusal drops the listed issues (loop)",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "      for (const issue of run.foreign) issues.push(issue);\n      issues.push(error.issue);",
+  "new": "      issues.push(error.issue);"
+ }
+]

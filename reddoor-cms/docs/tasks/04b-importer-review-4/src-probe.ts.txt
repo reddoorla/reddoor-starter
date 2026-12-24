@@ -1,0 +1,43 @@
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { prepareDocuments } from "../packages/core/src/import/prepare.ts";
+const fx = readFixture("content/documents.json") as any[];
+const s = loadSchema(caltexInput()); const R="caltex-landing";
+const all = prepareDocuments(s, R, fx);
+console.log("caltex", all.issues.length, all.documents.length, all.assets.length);
+const H="https://images.prismic.io/caltex-landing", E="//evil.example/x.jpg", W="https://evil.example/x.jpg";
+const pic=(id:string,x:any={},q="")=>({url:`${H}/${id}_p.png${q}`,id,dimensions:{width:4,height:4},alt:null,copyright:null,...x});
+const page=(id:string,data:any)=>{const d=structuredClone(fx.find(d=>d.uid==="contact"));Object.assign(d.data,{slices:[],meta_image:{}},data);return{...d,id,uid:id}};
+const go=(n:string,...ds:any[])=>{const b=JSON.stringify(ds);let out;try{const p=prepareDocuments(s,R,ds);out=p.issues.length?p.issues.slice(0,8).map(i=>i.code+"@"+i.path).join(", ")+(p.issues.length>8?` ...${p.issues.length}`:""):"STORED "+p.documents.map(d=>{const x=JSON.parse(d.data);return JSON.stringify({extra:x.extra,title:x.title,mi:x.meta_image})}).join().slice(0,420)}catch(e:any){out="THROW "+e.message}console.log(n.padEnd(34),out, JSON.stringify(ds)===b?"":"INPUT CHANGED")};
+const doc=(k:string)=>({link_type:"Document",id:"x",[k]:{url:W}});
+for(const [w,mk] of [["unk",(p:any)=>({extra:p})],["image",(p:any)=>({meta_image:p})],["block",(p:any)=>({title:[{type:"image",...p}]})]] as any){
+ const t=(n:string,p:any)=>go(w+" "+n,page("a",mk(p)));
+ t("legit",pic("A",{edit:{x:0,y:0,zoom:1,background:"#fff"},mobile:pic("A",{edit:{x:1,y:0,zoom:2,background:"transparent"}},"?auto=format&rect=0,0,4,4&w=4&h=4")}));
+ for(const k of ["text","variant","key","target","id"]) t("edit Document."+k,pic("A",{edit:doc(k)}));
+ t("Document.text prismic file",pic("A",{edit:{link_type:"Document",id:"x",text:pic("B",{edit:{url:E}})}}));
+ t("file+link_type Document",pic("A",{link_type:"Document",text:{url:W}}));
+ t("edit [..]",pic("A",{edit:[[{url:E}]]}));
+ t("dims url",pic("A",{dimensions:{width:1,height:1,url:E}}));
+ t("__proto__",pic("A",JSON.parse(`{"__proto__":{"url":"${E}"}}`)));
+ t("constructor/linkTo ownkey",pic("A",JSON.parse(`{"constructor":{"linkTo":{"url":"${E}"}}}`)));
+ t("url obj",pic("A",{edit:{url:{url:W}}}));
+ t("url arr",pic("A",{edit:{url:[W]}}));
+ t("linkTo web",pic("A",{linkTo:{link_type:"Web",url:W}}));
+ t("linkTo doc",pic("A",{linkTo:{link_type:"Document",id:"z",type:"page",tags:[],lang:"en-us"}}));
+ t("linkTo media",pic("A",{linkTo:{link_type:"Media",id:"F",url:H+"/F_a.pdf",name:"a.pdf",kind:"document",size:"9"}}));
+ t("linkTo media edit",pic("A",{linkTo:{link_type:"Media",id:"F",url:H+"/F_a.pdf",edit:{url:W}}}));
+ t("linkTo picture view",pic("A",{linkTo:pic("B",{edit:{url:W}})}));
+ t("linkTo.linkTo",pic("A",{linkTo:{url:"/a",linkTo:{url:W}}}));
+ t("no-url image, view //",{thumb:{url:E,id:"Q"}});
+ t("no-dims view https",pic("A",{thumb:{url:W,id:"Q"}}));
+ t("empty view",pic("A",{thumb:{}}));
+}
+go("link known Media", page("a",{slices:[]}));
+const f=(e:any)=>page("x",{extra:e});
+const N=(id:string,e:any)=>page(id,{extra:e});
+go("mix",N("a",pic("A",{edit:{url:E}})),N("b",pic("B")),N("c",[pic("C",{edit:{url:E}}),pic("D",{url:"https://evil.example/y"}),pic("E",{edit:{url:E}})]),N("d",pic("D2",{edit:{url:"https://cms.invalid/x"}})),N("e",pic("F")),N("f",[pic("G",{edit:{url:E}}),{url:"https://cms.invalid/a"}]));
+const many=Array.from({length:4999},(_,i)=>pic("i"+i));
+go("too many",N("a",many.slice(0,2500)),N("b",many.slice(2500)),N("c",[pic("z1",{edit:{url:E}}),pic("z2",{edit:{url:E}}),pic("z3",{edit:{url:E}})]),N("d",pic("A",{edit:{url:E}})));
+for(const u of ["https:","https:/","https:///","https:?x","https:#a","http:","//","///","//:80/x","//[::1]/x","//evil:99999/x","\\\\evil/x","\u0000//evil/x","\u007f//evil","/\t/evil","/ /evil","/.//evil.example/x","/%2f/evil","//@/x","///evil.example/x","/\\/evil","/\u200a/evil"," //evil","//SITE.invalid","//site.invalid.","//other.invalid:443/x","//s%69te.invalid","tel:1","javascript:alert(1)","x.jpg","/cms/media/ZZ/no.png","/"]) go("sp "+JSON.stringify(u),N("a",pic("A",{edit:{url:u}})));
+for (const n of [40000,60000,99000]) for(const u of [E,"//"+"a.".repeat(1000)+"x/","/"+"a".repeat(2040)]) {const d=N("a",pic("A",{edit:Array.from({length:n},(_,i)=>({url:u}))}));const t=Date.now();let r;try{r=prepareDocuments(s,R,[d]).issues.length}catch(e:any){r="THROW "+e.message}console.log(n,u.slice(0,8),r,Date.now()-t,"ms")}
+for(const u of ["/"+"a".repeat(2e7),"//"+"a".repeat(2e7),"//"+"a.".repeat(1e7),"\t".repeat(2e7)+E]){const t=Date.now();let r;try{r=prepareDocuments(s,R,[N("a",pic("A",{edit:{url:u}}))]).issues.length}catch(e:any){r="THROW "+e.message}console.log("long",r,Date.now()-t,"ms")}

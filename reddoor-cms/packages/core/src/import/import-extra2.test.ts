@@ -238,6 +238,45 @@ describe("fix 2: one parse for an address", () => {
     expect(issuesOf([media])).toEqual([["foreign_asset", "documents/0/extra/0/edit/url"]]);
   });
 
+  // Round 4's D1: a Document link's keys were copied without a look inside.
+  it.each(["id", "key", "text", "variant", "target"])(
+    "refuses it under the %s of an object that calls itself a Document link",
+    (key) => {
+      const url = "https://evil.example/x.jpg";
+      const link = { link_type: "Document", id: "x", [key]: { url } };
+      expect(issuesOf({ ...picture("A"), edit: link })).toEqual([
+        ["foreign_asset", `documents/0/extra/edit/${key}/url`],
+      ]);
+      const doc = page("a", "x");
+      const block = { type: "image", ...picture("A"), edit: link };
+      Object.assign(doc.data as Obj, { title: [block] });
+      const issues = prepareDocuments(schema, REPO, [doc]).issues;
+      expect(issues.map((issue) => [issue.code, issue.path])).toContainEqual([
+        "foreign_asset",
+        `documents/0/title/0/edit/${key}/url`,
+      ]);
+    },
+  );
+
+  it("rewrites a file under a Document link's key, and keeps a real link as it is", () => {
+    const real = {
+      link_type: "Document",
+      id: "A",
+      key: "k",
+      text: "Read more",
+      variant: "Primary",
+    };
+    const prepared = prepareDocuments(schema, REPO, [
+      page("a", [real, { link_type: "Document", id: "x", text: picture("P") }]),
+    ]);
+    expect(prepared.issues).toEqual([]);
+    expect(prepared.assets.map((asset) => asset.id)).toEqual(["P"]);
+    const extra = (JSON.parse(prepared.documents[0]?.data ?? "{}") as Obj).extra as Obj[];
+    expect(extra[0]).toEqual(real);
+    expect((extra[1]?.text as Obj).url).toBe("/cms/media/P/pic.png");
+    expect(prepared.leftovers).toEqual([]);
+  });
+
   it("refuses it at any depth of a file", () => {
     const url = "//evil.example/x.jpg";
     expect(issuesOf({ ...picture("A"), edit: { more: [{ url }] } })).toEqual([

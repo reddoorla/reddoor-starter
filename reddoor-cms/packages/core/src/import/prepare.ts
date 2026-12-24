@@ -264,7 +264,11 @@ function rewrite(value: unknown, path: string, run: Run, inFile = false): unknow
   if (!isObject(value)) return value;
   if (value.link_type === "Document") {
     return Object.fromEntries(
-      DOCUMENT_LINK_KEYS.filter((key) => key in value).map((key) => [key, value[key]]),
+      // Walked like any other value: a link's keys are words, but the input may put anything there.
+      DOCUMENT_LINK_KEYS.filter((key) => key in value).map((key) => [
+        key,
+        rewrite(value[key], `${path}/${key}`, run, inFile),
+      ]),
     );
   }
   if (isFile(value)) return fileObject(value, path, run);
@@ -452,13 +456,14 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
     try {
       stored = rewrite(data, at(""), run);
       if (run.foreign.length > 0) {
-        issues.push(...run.foreign);
+        for (const issue of run.foreign) issues.push(issue);
         continue;
       }
       checked = withOrigin(stored, at(""));
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
-      issues.push(...run.foreign, error.issue);
+      for (const issue of run.foreign) issues.push(issue);
+      issues.push(error.issue);
       if (error.issue.code === "too_many_assets") break;
       continue;
     }
