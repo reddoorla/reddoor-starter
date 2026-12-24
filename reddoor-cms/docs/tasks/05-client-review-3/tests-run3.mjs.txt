@@ -1,0 +1,10 @@
+// extra3 against the survivors of set c. node review/run3.mjs <worker> <ids>
+import { readFileSync, writeFileSync } from "node:fs"; import { spawnSync } from "node:child_process";
+const { MUTANTS } = await import("./mutants-c.mjs"); const [w, ids] = process.argv.slice(2);
+for (const [id, f, o, n, note] of [["real", "p", "", "", ""], ...MUTANTS.filter((m) => ids.split(",").includes(m[0]))]) {
+  const file = `${w}/packages/core/src/client/${f === "c" ? "client" : "params"}.ts`; const src = readFileSync(file, "utf8");
+  if (o) writeFileSync(file, src.replace(o, () => n));
+  const r = spawnSync("node", ["node_modules/vitest/vitest.mjs", "run", "--reporter=json", "packages/core/src/client/client-extra3.test.ts"], { cwd: w, encoding: "utf8" });
+  writeFileSync(file, src);
+  const j = JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))); console.log(id, note, j.numPassedTests, "passed", j.numFailedTests, "failed", j.testResults[0].assertionResults.filter((x) => x.status === "failed").map((x) => x.title).join(" | "));
+}

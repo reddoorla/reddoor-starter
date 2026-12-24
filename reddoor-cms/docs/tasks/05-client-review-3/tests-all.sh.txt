@@ -1,0 +1,2 @@
+cd "$(dirname "$0")/.."; set=$1; mode=$2; only=$3
+for i in 0 1 2 3; do SET=./mutants-$set.mjs node review/mutate.mjs review/workers/w$i $i 4 review/out-$set$mode-$i.json "$mode" "$only" & done; wait

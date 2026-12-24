@@ -1,0 +1,29 @@
+// node review/mutate.mjs <worker-root> <shard> <shards> <out.json> [extra] [ids,comma]
+import { readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+const { MUTANTS } = await import(process.env.SET);
+const [root, shard, shards, out, mode, only] = process.argv.slice(2);
+const F = { c: "core/src/client/client.ts", p: "core/src/client/params.ts", r: "core/src/client/routes.ts",
+  i: "core/src/client/images.ts", e: "core/src/client/errors.ts", s: "core/src/media/sign.ts", x: "core/src/client/index.ts", k: "sveltekit/src/index.ts" };
+const base = ["packages/core/src/client", "packages/core/src/media/sign.test.ts", "packages/sveltekit"].filter(() => mode !== "extra");
+const pick = only ? new Set(only.split(",")) : null;
+const results = [];
+const list = MUTANTS.filter((m) => !pick || pick.has(m[0])).filter((_, i) => i % Number(shards) === Number(shard));
+for (const [id, f, old, neu, note] of list) {
+  const file = join(root, "packages", F[f]);
+  const src = readFileSync(file, "utf8");
+  const n = src.split(old).length - 1;
+  if (n !== 1) { results.push({ id, status: `BADMATCH ${n}` }); continue; }
+  writeFileSync(file, src.replace(old, () => neu));
+  let r;
+  try {
+    r = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "--reporter=json", "--bail=1", "--testTimeout=40000", "--hookTimeout=40000", ...(mode === "extra" ? ["packages/core/src/client/client-extra2.test.ts"] : base)], { cwd: root, encoding: "utf8", timeout: 90000, maxBuffer: 1e9 });
+  } finally { writeFileSync(file, src); }
+  let j = null; try { j = JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))); } catch { /* no json */ }
+  const failed = j ? j.numFailedTests : -1;
+  const suites = j ? j.testResults.filter((t) => t.status === "failed" && t.assertionResults.length === 0).length : 0;
+  results.push({ id, note, status: r.status === 0 ? "SURVIVED" : "killed", failed, suites, total: j?.numTotalTests });
+  writeFileSync(out, JSON.stringify(results, null, 1));
+}
+writeFileSync(out, JSON.stringify(results, null, 1));

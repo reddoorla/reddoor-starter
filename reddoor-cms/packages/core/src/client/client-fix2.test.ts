@@ -147,6 +147,97 @@ describe("a repeated ordering", () => {
   });
 });
 
+describe("a type called document", () => {
+  const named = (id: string) => ({
+    ...model(id),
+    json: { Main: { first: { type: "Text" }, last: { type: "Text" } } },
+  });
+
+  it("keeps its fields first and last apart from the two publication dates", () => {
+    const own = loadSchema({ customTypes: [named("document")], slices: [] });
+    for (const which of ["first", "last"]) {
+      const orderings = [`document.${which}_publication_date`, `my.document.${which} desc`];
+      expect(readOptions({ orderings }, own, true).orderings).toStrictEqual([
+        { source: { kind: "published", which }, direction: "asc" },
+        {
+          source: { kind: "field", type: "document", field: which, fieldType: "Text" },
+          direction: "desc",
+        },
+      ]);
+    }
+  });
+
+  it("sorts by the field after the date", async () => {
+    const own = loadSchema({ customTypes: [named("document")], slices: [] });
+    for (const [id, first] of [
+      ["a", "z"],
+      ["b", "y"],
+    ] as const) {
+      await db.client.execute({
+        sql: "insert into documents (id, type, uid, lang, locale_group, first_published_at, last_published_at, created_at, created_by) values (?, 'document', null, 'en-us', ?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', '', '')",
+        args: [id, id],
+      });
+      await db.client.execute({
+        sql: "insert into revisions (document_id, data, reason, author, created_at) values (?, ?, 'import', '', '')",
+        args: [id, JSON.stringify({ first, last: first })],
+      });
+      await db.client.execute({
+        sql: "update documents set published_revision = (select id from revisions where document_id = ?) where id = ?",
+        args: [id, id],
+      });
+    }
+    const c = createClient({
+      db,
+      schema: own,
+      publicOrigin: "https://www.example.com",
+      imageKey: KEY,
+      routes: [],
+    });
+    for (const which of ["first", "last"]) {
+      const orderings = [`document.${which}_publication_date`, `my.document.${which}`];
+      expect(ids(await c.getAllByType("document", { orderings }))).toBe("b a");
+    }
+  });
+});
+
+describe("an ordering that is neither text nor an object", () => {
+  const thrower = Object.assign(() => 0, {
+    toString(): string {
+      throw new Error("mine");
+    },
+  });
+  const speaker = Object.assign(() => 0, { toString: () => "my.page.name" });
+  const bare = Object.setPrototypeOf(() => 0, null) as unknown;
+
+  it.each<[string, unknown]>([
+    ["a function whose toString throws", thrower],
+    ["a function whose toString names a field", speaker],
+    ["a function with no prototype", bare],
+    ["a number", 7],
+    ["true", true],
+    ["a symbol", Symbol("my.page.name")],
+    ["a bigint", 7n],
+  ])("refuses %s, before any statement", async (_name, entry) => {
+    const spy = vi.spyOn(db.client, "execute");
+    for (const orderings of [entry, ["my.page.name", entry]]) {
+      const error = await caught(() => client().getAllByType("page", { orderings } as never));
+      expect(error).toBeInstanceOf(QueryError);
+      expect(error.message).toBe("orderings: an entry must be a string or an object.");
+    }
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("refuses a hole in the list as the empty name", async () => {
+    const orderings: unknown[] = ["my.page.name"];
+    orderings[2] = "my.page.size";
+    const error = await caught(() => client().getAllByType("page", { orderings } as never));
+    expect(error).toBeInstanceOf(QueryError);
+    expect(error.message).toBe(
+      'orderings: "" is not a publication date or a my.type.field of this site\'s models.',
+    );
+  });
+});
+
 describe("numbers in an ordering", () => {
   it("passes two equal infinite numbers on to the next ordering", async () => {
     await put("a", '{"size":1e999,"name":"zz"}');

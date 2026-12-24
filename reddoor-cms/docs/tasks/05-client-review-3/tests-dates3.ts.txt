@@ -1,0 +1,8 @@
+import { prismicDate as f } from "../packages/core/src/client/client.ts";
+const src = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)$/.source;
+const alts: Record<string, RegExp> = { b2: new RegExp(src.replace("\\d{4}", "\\d{4,}")), b5: new RegExp(src.replace("\\.\\d+", "\\.\\d*")), b7: new RegExp(src.replace("(?:\\.\\d+)", "(?:[.,]\\d+)")), b10: new RegExp(src.replace(":?\\d\\d)$", "(?::?\\d\\d)?)$")), b13: new RegExp(src.replace(/\$$/, "\\s*$")), b14: new RegExp(src.replace("^", "^\\s*")) };
+for (const [b, re] of Object.entries(alts)) { if (re.source === src) throw new Error(b); }
+const g = (re: RegExp, v: string) => { if (!re.test(v)) return v; const d = new Date(v); if (isNaN(+d)) return v; const day = v.slice(0, 10); try { if (!new Date(`${day}T00:00:00Z`).toISOString().startsWith(day)) return v; } catch { return "THROWS"; } return d.toISOString().slice(0, -5) + "+0000"; };
+const vs: string[] = [];
+for (const d of ["2026-01-01", "20260-01-01", "02026-01-01", "12026-01-01", "002026-01-01", "0000-01-01"]) for (const t of ["09:00", "09:00:00", "09:00:00.", "09:00:00,", "09:00:00,5", "09:00:00.5"]) for (const z of ["Z", "+02", "-02", "+02:00", "+0200"]) for (const a of ["", " ", "\t", "\n", "\u00a0", "\ufeff", "  "]) for (const e of ["", " ", "\t", "\n", "\u00a0", "\ufeff", "  "]) vs.push(a + d + "T" + t + z + e);
+for (const [b, re] of Object.entries(alts)) { const bad = vs.filter((v) => g(re, v) !== f(v)); console.log(b, vs.length, "differ", bad.length, JSON.stringify(bad.slice(0, 3)), bad[0] ? g(re, bad[0]) : ""); }

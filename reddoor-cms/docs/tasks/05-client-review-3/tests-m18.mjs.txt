@@ -1,0 +1,8 @@
+const A=/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)$/, B=new RegExp(A.source.slice(0,-1));
+const f=(re,v)=>{ if(!re.test(v))return v; const d=new Date(v); if(isNaN(d))return v; const day=v.slice(0,10); if(!new Date(`${day}T00:00:00Z`).toISOString().startsWith(day))return v; return d.toISOString().slice(0,-5)+"+0000";};
+const heads=[]; for(const t of ["09:00","09:00:00","09:00:00.1","09:00:00.123","09:00:00.123456","24:00:00","00:00"]) for(const z of ["Z","+02:00","-02:00","+0200","-0200","+0000","+00:00","-9999"]) heads.push(`2026-01-01T${t}${z}`);
+const tails=[]; const ch=[...Array(256).keys()].map(c=>String.fromCharCode(c)).concat(["\u2028","\u00a0","\ufeff","é","😀"]);
+for(const a of ch){tails.push(a);for(const b of ch)tails.push(a+b);}
+for(const w of ["(draft)"," (draft)"," GMT"," UTC"," Z"," AM"," PM"," Jan"," Mon"," EST"," PST"," 0"," 1"," 2026"," +0100","+01","0","00","000",":00","\n","\0","\0junk"," (a (b))","(","()"," ()",", "]) tails.push(w," "+w,w+" ");
+let n=0,bad=[]; for(const h of heads)for(const t of tails){n++;const v=h+t;if(f(A,v)!==f(B,v))bad.push(v);}
+console.log(n,bad.length,JSON.stringify(bad.slice(0,20)), JSON.stringify([...new Set(bad.map(b=>b.replace(/^2026-01-01T[\d:.]+/,"")))].slice(0,40)));

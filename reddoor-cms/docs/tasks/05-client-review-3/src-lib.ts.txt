@@ -1,0 +1,33 @@
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { migrate } from "../packages/core/src/db/migrate.ts";
+import { migrations } from "../packages/core/src/db/migrations.ts";
+import { openDb } from "../packages/core/src/db/open.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import * as N from "../packages/core/src/client/index.ts";
+import * as O from "../packages/core/src/client-old/index.ts";
+const F = { uid:{type:"UID"}, name:{type:"Text"}, size:{type:"Number"}, body:{type:"StructuredText"}, flag:{type:"Boolean"}, first:{type:"Text"}, last:{type:"Text"} };
+const model=(id:string)=>({id,label:id,repeatable:true,status:true,format:"custom",json:{Main:F}});
+export const SCHEMA = loadSchema({customTypes:["page","note","document"].map(model),slices:[]} as never);
+export async function start(kind:string){
+  const dir=await mkdtemp(join(tmpdir(),"r3src-")); let child:any; let url=`file:${join(dir,"t.db")}`;
+  if(kind==="sqld"){
+    const port:number=await new Promise(r=>{const s=createServer();s.listen(0,"127.0.0.1",()=>{const p=(s.address() as any).port;s.close(()=>r(p));});});
+    child=spawn(process.env.SQLD_BIN!,["--db-path",dir,"--http-listen-addr",`127.0.0.1:${port}`],{env:{PATH:process.env.PATH!},stdio:"ignore"});
+    url=`http://127.0.0.1:${port}`;
+    for(let i=0;i<200;i++){try{if((await fetch(url+"/health")).ok)break;}catch{} await new Promise(r=>setTimeout(r,50));}
+  }
+  const db=openDb({url}); await migrate(db,migrations);
+  const put=async(id:string,data:string,type="page",first:string|null="2026-01-01T00:00:00.000Z",last:string|null=first)=>{
+    await db.client.execute({sql:"insert into documents (id,type,uid,lang,locale_group,first_published_at,last_published_at,created_at,created_by) values (?,?,?,'en-us',?,?,?,'','')",args:[id,type,id,id,first,last]});
+    await db.client.execute({sql:"insert into revisions (document_id,data,reason,author,created_at) values (?,?,'import','','')",args:[id,data]});
+    await db.client.execute({sql:"update documents set published_revision=(select id from revisions where document_id=?) where id=?",args:[id,id]});
+  };
+  const opt={db,schema:SCHEMA,publicOrigin:"https://www.example.com",imageKey:"test-image-key-0123456789abcdefghij",routes:[]};
+  const stop=async()=>{await db.close(); if(child){const e=new Promise(r=>child.once("exit",r));child.kill();await e;} await rm(dir,{recursive:true,force:true});};
+  return {db,put,N:N.createClient(opt) as any,O:O.createClient(opt) as any,stop,QueryError:N.QueryError};
+}
+export const ids=(d:any[])=>d.map(x=>x.id).join(" ");

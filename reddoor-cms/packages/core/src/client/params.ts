@@ -65,9 +65,11 @@ function readOrdering(entry: unknown, schema: Schema): SortSpec {
     field = named;
     direction = object.direction === undefined ? "asc" : object.direction;
   } else {
-    const words = String(entry ?? "")
-      .trim()
-      .split(/\s+/);
+    const text = entry ?? "";
+    if (typeof text !== "string") {
+      throw new QueryError("orderings: an entry must be a string or an object.");
+    }
+    const words = text.trim().split(/\s+/);
     field = words[0] ?? "";
     direction = words.length > 2 ? "" : (words[1] ?? "asc");
   }
@@ -158,7 +160,9 @@ export function readOptions(raw: unknown, schema: Schema, listing: boolean): Rea
       const spec = readOrdering(entry, schema);
       const source = spec.source;
       const name =
-        source.kind === "published" ? `document.${source.which}` : `${source.type}.${source.field}`;
+        source.kind === "published"
+          ? `document.${source.which}`
+          : `my.${source.type}.${source.field}`;
       if (listed.has(name)) continue;
       listed.add(name);
       out.orderings.push(spec);

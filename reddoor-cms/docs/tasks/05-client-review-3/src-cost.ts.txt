@@ -1,0 +1,7 @@
+import { start } from "./lib.ts";
+const [kind,w,n,form]=process.argv.slice(2) as string[]; const s=await start(kind!);
+const body=JSON.stringify({body:Array.from({length:2000},()=>({type:"paragraph",text:"word ".repeat(10),spans:[]}))});
+for(let i=0;i<20;i++)await s.put("p"+i,body);
+const e=form==="obj"?{field:"my.page.body",direction:"desc"}:"my.page.body"; const orderings=Array(Number(n)).fill(e);
+await (s as any)[w!].getAllByType("page"); const b=process.memoryUsage().rss,t=performance.now();
+await (s as any)[w!].getAllByType("page",{orderings}); console.log(kind,w,n,form,Math.round(performance.now()-t)+"ms",Math.round((process.memoryUsage().rss-b)/1e6)+"MB more","peak",Math.round(process.resourceUsage().maxRSS/1e3)+"MB"); await s.stop();
