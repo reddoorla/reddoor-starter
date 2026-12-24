@@ -644,6 +644,16 @@ table's shape depends on any of them:
 - (c) No call renames a release yet. `releases.name` is an ordinary column that
   can be updated.
 
+## Decisions taken in fix 1
+
+Review round 1 found that a `REPLACE` could remove the standing release, an
+audit row and an asset. The fix is in `docs/tasks/03-tables-fix-1.md`, and where
+it differs from the SQL above, it is the one in force: `audit`, `assets` and
+`setup_codes` are `WITHOUT ROWID` (the rule "no `WITHOUT ROWID`" stands for the
+other twelve tables); six triggers are added, so there are fifteen;
+`setup_codes` is append-only; `revisions.id` is above 0; and the two `tags`
+columns hold arrays.
+
 ## Existing tests that must change
 
 The real list now has two entries, so tests that name its ids go red. In the

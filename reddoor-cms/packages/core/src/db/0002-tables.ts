@@ -21,12 +21,12 @@ const statements: readonly string[] = [
 )`,
 
   `CREATE TABLE revisions (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id INTEGER PRIMARY KEY AUTOINCREMENT CHECK (id > 0),
   document_id TEXT NOT NULL REFERENCES documents (id),
   data TEXT NOT NULL CHECK (json_valid(data)),
   meta TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(meta)),
   uid TEXT,
-  tags TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags)),
+  tags TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'),
   reason TEXT NOT NULL CHECK (reason IN ('import', 'edit', 'review', 'approve', 'schedule', 'publish', 'unpublish', 'restore', 'conflict')),
   release_id TEXT REFERENCES releases (id),
   author TEXT NOT NULL,
@@ -91,13 +91,13 @@ const statements: readonly string[] = [
   alt TEXT,
   decorative INTEGER NOT NULL DEFAULT 0 CHECK (decorative IN (0, 1)),
   credit TEXT,
-  tags TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags)),
+  tags TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tags) AND json_type(tags) = 'array'),
   store_key TEXT NOT NULL,
   replaced_by TEXT REFERENCES assets (id),
   created_by TEXT NOT NULL,
   created_at TEXT NOT NULL,
   hidden_at TEXT
-)`,
+) WITHOUT ROWID`,
 
   `CREATE TABLE asset_variants (
   asset_id TEXT NOT NULL REFERENCES assets (id),
@@ -172,7 +172,7 @@ const statements: readonly string[] = [
   hash TEXT NOT NULL PRIMARY KEY,
   used_at TEXT NOT NULL,
   user_id TEXT
-)`,
+) WITHOUT ROWID`,
 
   `CREATE TABLE limits (
   key TEXT NOT NULL PRIMARY KEY,
@@ -188,7 +188,7 @@ const statements: readonly string[] = [
   object TEXT,
   detail TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(detail)),
   result TEXT NOT NULL
-)`,
+) WITHOUT ROWID`,
 
   `CREATE UNIQUE INDEX documents_address ON documents (type, uid, lang) WHERE uid IS NOT NULL`,
   `CREATE INDEX documents_by_type ON documents (type, lang)`,
@@ -225,11 +225,27 @@ WHEN EXISTS (SELECT 1 FROM audit WHERE id = NEW.id)
 BEGIN SELECT RAISE(ABORT, 'append-only'); END`,
   `CREATE TRIGGER assets_no_delete BEFORE DELETE ON assets
 BEGIN SELECT RAISE(ABORT, 'assets are never removed'); END`,
+  `CREATE TRIGGER assets_id_stays BEFORE UPDATE OF id ON assets
+WHEN NEW.id IS NOT OLD.id
+BEGIN SELECT RAISE(ABORT, 'assets are never removed'); END`,
+  `CREATE TRIGGER setup_codes_no_update BEFORE UPDATE ON setup_codes
+BEGIN SELECT RAISE(ABORT, 'append-only'); END`,
+  `CREATE TRIGGER setup_codes_no_delete BEFORE DELETE ON setup_codes
+BEGIN SELECT RAISE(ABORT, 'append-only'); END`,
+  `CREATE TRIGGER setup_codes_no_replace BEFORE INSERT ON setup_codes
+WHEN EXISTS (SELECT 1 FROM setup_codes WHERE hash = NEW.hash)
+BEGIN SELECT RAISE(ABORT, 'append-only'); END`,
   `CREATE TRIGGER releases_standing_stays BEFORE UPDATE ON releases
 WHEN OLD.standing = 1 AND NEW.standing = 0
 BEGIN SELECT RAISE(ABORT, 'the standing release stays'); END`,
   `CREATE TRIGGER releases_standing_no_delete BEFORE DELETE ON releases
 WHEN OLD.standing = 1
+BEGIN SELECT RAISE(ABORT, 'the standing release stays'); END`,
+  `CREATE TRIGGER releases_standing_after_insert AFTER INSERT ON releases
+WHEN (SELECT count(*) FROM releases WHERE standing = 1 AND id = 'next-publish') <> 1
+BEGIN SELECT RAISE(ABORT, 'the standing release stays'); END`,
+  `CREATE TRIGGER releases_standing_after_update AFTER UPDATE ON releases
+WHEN (SELECT count(*) FROM releases WHERE standing = 1 AND id = 'next-publish') <> 1
 BEGIN SELECT RAISE(ABORT, 'the standing release stays'); END`,
 
   `INSERT INTO releases (id, name, standing, status, created_at, created_by) VALUES ('next-publish', 'Next publish', 1, 'open', '1970-01-01T00:00:00.000Z', 'system:migration')`,

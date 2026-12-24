@@ -1,9 +1,0 @@
-import { DatabaseSync } from "node:sqlite"; import { readFileSync } from "node:fs";
-const st = [...readFileSync("review/0002-tables.ts.orig","utf8").matchAll(/^  `([^`]*)`,$/gm)].map(m=>m[1]);
-const T="'2026-12-01T00:00:00.000Z'", au=(i)=>`('${i}',${T},'u','x','ok')`;
-for (const [n,f] of [["clean",s=>s],["FAIL",s=>s.replace("ABORT","FAIL")],["OF author",s=>s.replace("BEFORE UPDATE ON revisions","BEFORE UPDATE OF author ON revisions")]]) { const d=new DatabaseSync(":memory:"); for(const s of st) d.exec(f(s));
- const t=(s)=>{try{d.exec(s);return "accepted"}catch(e){return e.message}};
- t(`INSERT INTO audit (id,at,actor,action,result) VALUES ${au(1)}`);
- console.log(n, t(`INSERT INTO audit (id,at,actor,action,result) VALUES ${au(2)},${au(1)}`), "audit rows", d.prepare("select count(*) n from audit").get().n);
- t(`INSERT INTO documents (id,type,lang,locale_group,created_at,created_by) VALUES ('d1','p','en','g',${T},'u')`); t(`INSERT INTO revisions (document_id,data,reason,author,created_at) VALUES ('d1','{}','edit','u',${T})`);
- console.log("  rewrite data:", t(`UPDATE revisions SET data='{"x":1}'`)); }

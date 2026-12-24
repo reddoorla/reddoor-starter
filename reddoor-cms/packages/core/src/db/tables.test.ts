@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { InValue } from "@libsql/client";
+import type { InValue, Transaction } from "@libsql/client";
 import type { Selectable } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "./migrate.ts";
@@ -550,6 +550,23 @@ async function expectRowAccepted(db: Db, table: string, row: Row): Promise<void>
   await expectAccepted(db, sql, args);
 }
 
+// Runs one statement in a write transaction, runs `check` inside it, and rolls back.
+async function acceptedThen(
+  db: Db,
+  statement: string,
+  args: InValue[],
+  check: (tx: Transaction) => Promise<void>,
+): Promise<void> {
+  const tx = await db.client.transaction("write");
+  try {
+    await tx.execute({ sql: statement, args });
+    await check(tx);
+  } finally {
+    await tx.rollback();
+    tx.close();
+  }
+}
+
 // PRAGMA table_info, rendered the way EXPECTED writes a column.
 async function describeColumns(db: Db, table: string): Promise<string[]> {
   const pragma = await db.client.execute(`PRAGMA table_info(${table})`);
@@ -564,6 +581,365 @@ async function describeColumns(db: Db, table: string): Promise<string[]> {
 async function columnNames(db: Db, table: string): Promise<string[]> {
   const pragma = await db.client.execute(`PRAGMA table_info(${table})`);
   return pragma.rows.map((row) => String(row.name)).sort();
+}
+
+// The probe the fix was measured with, docs/tasks/03-tables-fix-1-probe.ts.txt:
+// its setup, its statements (R must be refused with the message, A accepted) and
+// its committed inserts. Its timestamp is the one the probe uses.
+const PT = "2026-01-01T00:00:00.000Z";
+const PROBE_SETUP = [
+  `insert into documents(id,type,lang,locale_group,created_at,created_by) values('d1','p','en','g','${PT}','u')`,
+  `insert into releases(id,name,status,created_at) values('r1','n','open','${PT}')`,
+  `insert into releases(id,name,status,created_at) values('r2','n','open','${PT}')`,
+  `insert into revisions(document_id,data,reason,author,created_at) values('d1','{}','edit','u','${PT}')`,
+  `insert into revisions(document_id,data,reason,author,created_at) values('d1','{}','edit','u','${PT}')`,
+  `insert into drafts(document_id,release_id,data,version,updated_by,updated_at) values('d1','next-publish','{}',1,'u','${PT}')`,
+  `insert into assets(id,filename,mime,size,sha256,store_key,created_by,created_at) values('a1','f','m',1,'s','k','u','${PT}')`,
+  `insert into assets(id,filename,mime,size,sha256,store_key,created_by,created_at) values('a2','f','m',1,'s','k','u','${PT}')`,
+  `insert into audit(id,at,actor,action,result) values('au1','${PT}','u','a','ok')`,
+  `insert into audit(id,at,actor,action,result) values('au2','${PT}','u','a','ok')`,
+  `insert into setup_codes(hash,used_at) values('h1','${PT}')`,
+  `insert into setup_codes(hash,used_at) values('h2','${PT}')`,
+];
+const PROBE_COMMITTED = [
+  `insert into audit(id,at,actor,action,result) values('n1','${PT}','u','a','ok')`,
+  `insert into audit(id,at,actor,action,result) values('n2','${PT}','u','a','ok')`,
+  `insert into revisions(document_id,data,reason,author,created_at) values('d1','{}','edit','u','${PT}')`,
+  `insert into assets(id,filename,mime,size,sha256,store_key,created_by,created_at) values('b1','f','m',1,'s','k','u','${PT}')`,
+  `insert into assets(id,filename,mime,size,sha256,store_key,created_by,created_at) values('b2','f','m',1,'s','k','u','${PT}')`,
+];
+const PROBE: Array<["R" | "A", string, string]> = [
+  [
+    "R",
+    "replace into releases(id,name,standing,status,created_at) values('x','X',1,'open','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "replace into releases(id,name,status,created_at) values('next-publish','X','open','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "replace into releases(rowid,id,name,status,created_at) values(1,'x','X','open','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "replace into releases(rowid,id,name,standing,status,created_at) values(1,'x','X',1,'open','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "update or replace releases set standing=1 where id='r2'",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "update or replace releases set standing=null where standing=1",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "update or replace releases set id='next-publish' where id='r2'",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "update or replace releases set rowid=1 where id='r2'",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "update or replace releases set rowid=(select rowid from releases where id='next-publish') where id='r2'",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "update releases set id='zz' where standing=1",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "update releases set standing=0 where standing=1",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "update releases set status='closed' where standing=1",
+    "SQLITE_CONSTRAINT: CHECK constraint failed: standing_is_open",
+  ],
+  ["R", "delete from releases where standing=1", "SQLITE_CONSTRAINT: the standing release stays"],
+  ["R", "delete from releases", "SQLITE_CONSTRAINT: the standing release stays"],
+  [
+    "R",
+    "insert into releases(id,name,standing,status,created_at) values('x','X',1,'open','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: UNIQUE constraint failed: releases.standing",
+  ],
+  [
+    "A",
+    "insert or ignore into releases(id,name,standing,status,created_at) values('x','X',1,'closed','2026-01-01T00:00:00.000Z')",
+    "",
+  ],
+  [
+    "R",
+    "update or ignore releases set id='zz' where standing=1",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "update or fail releases set id='zz' where standing=1",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "update or rollback releases set id='zz' where standing=1",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "insert into releases(id,name,status,created_at) values('next-publish','X','open','2026-01-01T00:00:00.000Z') on conflict(id) do update set standing=0",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  [
+    "R",
+    "insert into releases(id,name,status,created_at) values('next-publish','X','open','2026-01-01T00:00:00.000Z') on conflict(id) do update set id='q'",
+    "SQLITE_CONSTRAINT: the standing release stays",
+  ],
+  ["A", "update releases set name='N' where standing=1", ""],
+  ["A", "update releases set status='closed' where id='r2'", ""],
+  ["A", "update releases set id='r9' where id='r2'", ""],
+  [
+    "A",
+    "replace into releases(id,name,standing,status,created_at) values('next-publish','X',1,'open','2026-01-01T00:00:00.000Z')",
+    "",
+  ],
+  [
+    "A",
+    "insert into releases(id,name,status,created_at) values('y','X','open','2026-01-01T00:00:00.000Z')",
+    "",
+  ],
+  [
+    "A",
+    "insert into releases(id,name,status,made_from,created_at) values('y','X','open','next-publish','2026-01-01T00:00:00.000Z')",
+    "",
+  ],
+  ["A", "delete from releases where id='r2'", ""],
+  [
+    "A",
+    "update releases set status='published',published_at='2026-01-01T00:00:00.000Z' where id='r1'",
+    "",
+  ],
+  [
+    "R",
+    "replace into audit(rowid,id,at,actor,action,result) values(1,'x','2026-01-01T00:00:00.000Z','u','a','ok')",
+    "SQLITE_ERROR: table audit has no column named rowid",
+  ],
+  [
+    "R",
+    "replace into audit(id,at,actor,action,result) values('au1','2026-01-01T00:00:00.000Z','EVIL','a','ok')",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+  [
+    "R",
+    "insert or replace into audit(id,at,actor,action,result) values('au1','2026-01-01T00:00:00.000Z','EVIL','a','ok')",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+  ["R", "update audit set actor='x'", "SQLITE_CONSTRAINT: append-only"],
+  ["R", "update or replace audit set id='au2' where id='au1'", "SQLITE_CONSTRAINT: append-only"],
+  ["R", "delete from audit", "SQLITE_CONSTRAINT: append-only"],
+  [
+    "R",
+    "insert into audit(id,at,actor,action,result) values('au1','2026-01-01T00:00:00.000Z','u','a','ok') on conflict(id) do update set actor='E'",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+  [
+    "A",
+    "insert into audit(id,at,actor,action,result) values('au3','2026-01-01T00:00:00.000Z','u','a','ok')",
+    "",
+  ],
+  [
+    "R",
+    "insert into audit(id,at,actor,action,result) values('au1','2026-01-01T00:00:00.000Z','u','a','ok') on conflict(id) do nothing",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+  [
+    "R",
+    "insert or ignore into audit(id,at,actor,action,result) values('au1','2026-01-01T00:00:00.000Z','u','a','ok')",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+  [
+    "R",
+    "replace into revisions(id,document_id,data,reason,author,created_at) values(1,'d1','{\"x\":1}','edit','u','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+  [
+    "R",
+    "replace into revisions(rowid,document_id,data,reason,author,created_at) values(1,'d1','{\"x\":1}','edit','u','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+  [
+    "R",
+    "insert into revisions(id,document_id,data,reason,author,created_at) values(-1,'d1','{}','edit','u','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: CHECK constraint failed: id > 0",
+  ],
+  [
+    "R",
+    "insert into revisions(id,document_id,data,reason,author,created_at) values(0,'d1','{}','edit','u','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: CHECK constraint failed: id > 0",
+  ],
+  [
+    "R",
+    "insert into revisions(rowid,document_id,data,reason,author,created_at) values(-5,'d1','{}','edit','u','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: CHECK constraint failed: id > 0",
+  ],
+  ["R", "update revisions set data='{}'", "SQLITE_CONSTRAINT: append-only"],
+  ["R", "update or replace revisions set id=2 where id=1", "SQLITE_CONSTRAINT: append-only"],
+  ["R", "delete from revisions", "SQLITE_CONSTRAINT: append-only"],
+  [
+    "R",
+    "insert into revisions(document_id,data,tags,reason,author,created_at) values('d1','{}','{\"a\":1}','edit','u','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: CHECK constraint failed: json_valid(tags) AND json_type(tags) = 'array'",
+  ],
+  [
+    "R",
+    "insert into revisions(document_id,data,tags,reason,author,created_at) values('d1','{}','7','edit','u','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: CHECK constraint failed: json_valid(tags) AND json_type(tags) = 'array'",
+  ],
+  [
+    "R",
+    "insert into revisions(document_id,data,tags,reason,author,created_at) values('d1','{}','nope','edit','u','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: CHECK constraint failed: json_valid(tags) AND json_type(tags) = 'array'",
+  ],
+  [
+    "R",
+    "insert into revisions(document_id,data,tags,reason,author,created_at) values('d1','{}',NULL,'edit','u','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: NOT NULL constraint failed: revisions.tags",
+  ],
+  [
+    "A",
+    "insert into revisions(document_id,data,tags,reason,author,created_at) values('d1','{}','[\"a\"]','edit','u','2026-01-01T00:00:00.000Z')",
+    "",
+  ],
+  [
+    "A",
+    "insert into revisions(document_id,data,reason,author,created_at) values('d1','{}','edit','u','2026-01-01T00:00:00.000Z')",
+    "",
+  ],
+  [
+    "A",
+    "insert into revisions(id,document_id,data,reason,author,created_at) values(NULL,'d1','{}','edit','u','2026-01-01T00:00:00.000Z')",
+    "",
+  ],
+  [
+    "A",
+    "insert into revisions(id,document_id,data,reason,author,created_at) values(77,'d1','{}','edit','u','2026-01-01T00:00:00.000Z')",
+    "",
+  ],
+  [
+    "R",
+    "replace into assets(rowid,id,filename,mime,size,sha256,store_key,created_by,created_at) values(2,'aNew','f','m',1,'s','k','u','2026-01-01T00:00:00.000Z')",
+    "SQLITE_ERROR: table assets has no column named rowid",
+  ],
+  [
+    "R",
+    "update or replace assets set id='a2' where id='a1'",
+    "SQLITE_CONSTRAINT: assets are never removed",
+  ],
+  ["R", "update assets set id='a9' where id='a1'", "SQLITE_CONSTRAINT: assets are never removed"],
+  [
+    "R",
+    "update or replace assets set rowid=2 where id='a1'",
+    "SQLITE_ERROR: no such column: rowid",
+  ],
+  ["R", "delete from assets", "SQLITE_CONSTRAINT: assets are never removed"],
+  [
+    "R",
+    "insert into assets(id,filename,mime,size,sha256,store_key,created_by,created_at) values('a1','f','m',1,'s','k','u','2026-01-01T00:00:00.000Z') on conflict(id) do update set id='zz'",
+    "SQLITE_CONSTRAINT: assets are never removed",
+  ],
+  [
+    "R",
+    "update assets set tags='{\"a\":1}' where id='a1'",
+    "SQLITE_CONSTRAINT: CHECK constraint failed: json_valid(tags) AND json_type(tags) = 'array'",
+  ],
+  [
+    "R",
+    "update assets set tags='x' where id='a1'",
+    "SQLITE_CONSTRAINT: CHECK constraint failed: json_valid(tags) AND json_type(tags) = 'array'",
+  ],
+  [
+    "A",
+    "update assets set alt='x', hidden_at='2026-01-01T00:00:00.000Z', replaced_by='a2' where id='a1'",
+    "",
+  ],
+  ["A", "update assets set id=id where id='a1'", ""],
+  [
+    "A",
+    "replace into assets(id,filename,mime,size,sha256,store_key,created_by,created_at) values('a1','f','m',1,'s','k','u','2026-01-01T00:00:00.000Z')",
+    "",
+  ],
+  [
+    "A",
+    "insert into assets(id,filename,mime,size,sha256,store_key,created_by,created_at) values('a3','f','m',1,'s','k','u','2026-01-01T00:00:00.000Z')",
+    "",
+  ],
+  ["A", "update assets set tags='[\"t\"]' where id='a1'", ""],
+  ["R", "delete from setup_codes", "SQLITE_CONSTRAINT: append-only"],
+  ["R", "update setup_codes set user_id='u'", "SQLITE_CONSTRAINT: append-only"],
+  [
+    "R",
+    "update or replace setup_codes set hash='h2' where hash='h1'",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+  [
+    "R",
+    "replace into setup_codes(hash,used_at) values('h1','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+  [
+    "R",
+    "replace into setup_codes(rowid,hash,used_at) values(1,'hX','2026-01-01T00:00:00.000Z')",
+    "SQLITE_ERROR: table setup_codes has no column named rowid",
+  ],
+  [
+    "R",
+    "insert into setup_codes(hash,used_at) values('h1','2026-01-01T00:00:00.000Z') on conflict(hash) do update set used_at='z'",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+  ["A", "insert into setup_codes(hash,used_at) values('h3','2026-01-01T00:00:00.000Z')", ""],
+  [
+    "A",
+    "insert into setup_codes(hash,used_at,user_id) select 'h1','2026-01-01T00:00:00.000Z',NULL where not exists (select 1 from setup_codes where hash='h1')",
+    "",
+  ],
+  [
+    "R",
+    "insert or ignore into setup_codes(hash,used_at) values('h1','2026-01-01T00:00:00.000Z')",
+    "SQLITE_CONSTRAINT: append-only",
+  ],
+];
+
+type ProbeState = Record<"standing" | "audit" | "assets" | "setupCodes", number>;
+const PROBE_INTACT: ProbeState = { standing: 1, audit: 2, assets: 2, setupCodes: 2 };
+
+// The rows the probe's accepted statements must leave alone, counted inside the transaction.
+async function probeState(tx: Pick<Transaction, "execute">): Promise<ProbeState> {
+  const count = async (sql: string): Promise<number> => Number((await tx.execute(sql)).rows[0]?.n);
+  return {
+    standing: await count(
+      "SELECT COUNT(*) AS n FROM releases WHERE standing = 1 AND id = 'next-publish'",
+    ),
+    audit: await count("SELECT COUNT(*) AS n FROM audit WHERE id IN ('au1', 'au2')"),
+    assets: await count("SELECT COUNT(*) AS n FROM assets WHERE id IN ('a1', 'a2')"),
+    setupCodes: await count("SELECT COUNT(*) AS n FROM setup_codes WHERE hash IN ('h1', 'h2')"),
+  };
+}
+
+async function probeDb(): Promise<Db> {
+  const db = await migrated();
+  for (const statement of PROBE_SETUP) await db.client.execute(statement);
+  return db;
 }
 
 describe("the tables migration, 0002_tables", () => {
@@ -635,6 +1011,12 @@ describe("the tables migration, 0002_tables", () => {
       user_id: null,
       used_at: null,
     });
+    // A zero-byte file is an asset too.
+    await expectRowAccepted(db, "assets", { ...GOOD.assets(), size: 0 });
+    // A null id is the one row that is kept: it takes the next number, after the seed's 1.
+    await insert(db, "revisions", { ...GOOD.revisions(), id: null, uid: null, release_id: null });
+    const ids = await db.client.execute("SELECT id FROM revisions ORDER BY id");
+    expect(ids.rows.map((row) => Number(row.id))).toEqual([1, 2]);
   });
 
   it("6. applies each default when the column is left out", async () => {
@@ -647,9 +1029,11 @@ describe("the tables migration, 0002_tables", () => {
       const row = GOOD[table]();
       for (const column of columns) delete row[column];
       const inserted = await db.client.execute(insertStatement(table, row));
+      // Read the row back by its own primary key: three tables have no rowid.
+      const keys = EXPECTED[table].filter((line) => /PK\d/.test(line)).map(name);
       const read = await db.client.execute({
-        sql: `SELECT ${columns.join(", ")} FROM ${table} WHERE rowid = ?`,
-        args: [inserted.lastInsertRowid ?? 0n],
+        sql: `SELECT ${columns.join(", ")} FROM ${table} WHERE ${keys.map((key) => `${key} = ?`).join(" AND ")}`,
+        args: keys.map((key) => row[key] ?? inserted.lastInsertRowid ?? 0n),
       });
       const values = defaults.map((line) => {
         const raw = line.split(" DEFAULT ")[1] ?? "";
@@ -670,37 +1054,37 @@ describe("the tables migration, 0002_tables", () => {
         table: "revisions",
         column: "reason",
         good: Object.keys(REVISION_REASONS),
-        bad: ["discard", "Publish", "extra", ""],
+        bad: ["discard", "Publish", "extra", "", "zzz"],
       },
       {
         table: "releases",
         column: "status",
         good: Object.keys(RELEASE_STATUSES),
-        bad: ["in review", "draft", "extra", ""],
+        bad: ["in review", "draft", "extra", "", "zzz"],
       },
       {
         table: "releases",
         column: "review_outcome",
         good: [...Object.keys(REVIEW_OUTCOMES), null],
-        bad: ["changes asked", "extra", ""],
+        bad: ["changes asked", "extra", "", "zzz"],
       },
       {
         table: "tokens",
         column: "scope",
         good: Object.keys(TOKEN_SCOPES),
-        bad: ["read", "extra", ""],
+        bad: ["read", "extra", "", "zzz"],
       },
       {
         table: "tokens",
         column: "role",
         good: Object.keys(ROLES),
-        bad: ["owner", "Admin", "extra", ""],
+        bad: ["owner", "Admin", "extra", "", "zzz"],
       },
       {
         table: "invites",
         column: "role",
         good: Object.keys(ROLES),
-        bad: ["owner", "Admin", "extra", ""],
+        bad: ["owner", "Admin", "extra", "", "zzz"],
       },
       { table: "drafts", column: "unpublish", good: [0, 1], bad: [2, -1, "yes"] },
       // 1 is shown good by the standing row the migration made, checked below.
@@ -743,7 +1127,10 @@ describe("the tables migration, 0002_tables", () => {
       ["audit", "detail"],
     ];
     for (const [table, column] of jsonColumns) {
-      for (const bad of ["{", ""]) {
+      // The two tags columns are arrays now: an object, a number or a string is refused.
+      const isTags = column === "tags";
+      const bads = isTags ? ["{", "", '{"a":1}', "{a:1}", "7", '"a"'] : ["{", "", "{a:1}"];
+      for (const bad of bads) {
         await expectRowRefused(
           db,
           table,
@@ -751,7 +1138,10 @@ describe("the tables migration, 0002_tables", () => {
           "CHECK constraint failed",
         );
       }
-      await expectRowAccepted(db, table, { ...GOOD[table](), [column]: '{"a":[1]}' });
+      await expectRowAccepted(db, table, {
+        ...GOOD[table](),
+        [column]: isTags ? '["a",[1]]' : '{"a":[1]}',
+      });
     }
   });
 
@@ -1120,7 +1510,6 @@ describe("the tables migration, 0002_tables", () => {
       { table: "locks", column: "document_id", second: {} },
       { table: "tokens", column: "id", second: { hash: "hash-other" } },
       { table: "invites", column: "id", second: { hash: "hash-other" } },
-      { table: "setup_codes", column: "hash", second: {} },
       { table: "limits", column: "key", second: {} },
     ];
     for (const { table, column, second } of cases) {
@@ -1259,10 +1648,11 @@ describe("the tables migration, 0002_tables", () => {
     expect(Number(left.rows[0]?.n)).toBe(0);
   });
 
-  it("14. refuses every change to revisions and audit, and still takes plain inserts", async () => {
+  it("14. refuses every change to revisions, audit and setup codes, and still takes plain inserts", async () => {
     const db = await migrated();
     await seed(db);
     await insert(db, "audit", GOOD.audit());
+    await insert(db, "setup_codes", GOOD.setup_codes());
 
     const refusals: Array<[string, InValue[]]> = [
       ["UPDATE revisions SET author = 'user:u2' WHERE id = 1", []],
@@ -1281,15 +1671,26 @@ describe("the tables migration, 0002_tables", () => {
         "INSERT OR REPLACE INTO audit (id, at, actor, action, object, detail, result) VALUES ('au2', ?, 'user:u2', 'x', NULL, '{}', 'ok')",
         [T],
       ],
+      ["UPDATE setup_codes SET user_id = 'user:u2' WHERE hash = 'hash-sc1'", []],
+      ["DELETE FROM setup_codes WHERE hash = 'hash-sc1'", []],
+      ["INSERT INTO setup_codes (hash, used_at, user_id) VALUES ('hash-sc1', ?, 'user:u2')", [T]],
+      ["INSERT OR REPLACE INTO setup_codes (hash, used_at) VALUES ('hash-sc1', ?)", [T]],
     ];
+    // Outside a transaction, so that a refusal that failed to hold would stay in the
+    // rows read below. A refused statement is atomic: it changes nothing.
     for (const [statement, args] of refusals) {
-      await expectRefused(db, statement, args, "append-only");
+      await expect(db.client.execute({ sql: statement, args }), statement).rejects.toThrow(
+        "append-only",
+      );
     }
 
     const revision = await db.client.execute("SELECT author FROM revisions WHERE id = 1");
     expect(revision.rows[0]?.author).toBe("user:u1");
     const entry = await db.client.execute("SELECT actor FROM audit WHERE id = 'au2'");
     expect(entry.rows[0]?.actor).toBe("user:u1");
+    const code = await db.client.execute("SELECT user_id FROM setup_codes WHERE hash = 'hash-sc1'");
+    expect(code.rows).toHaveLength(1);
+    expect(code.rows[0]?.user_id).toBeNull();
 
     await insert(db, "revisions", { ...GOOD.revisions(), id: null });
     await insert(db, "revisions", { ...GOOD.revisions(), id: 77 });
@@ -1330,13 +1731,42 @@ describe("the tables migration, 0002_tables", () => {
     await seed(db);
     await insert(db, "assets", GOOD.assets());
 
-    await expectRefused(db, "DELETE FROM assets WHERE id = 'a1'", [], "assets are never removed");
+    await expect(db.client.execute("DELETE FROM assets WHERE id = 'a1'")).rejects.toThrow(
+      "assets are never removed",
+    );
     const kept = await db.client.execute("SELECT COUNT(*) AS n FROM assets WHERE id = 'a1'");
     expect(Number(kept.rows[0]?.n)).toBe(1);
 
-    await expectAccepted(db, "UPDATE assets SET alt = 'A cat' WHERE id = 'a1'");
-    await expectAccepted(db, "UPDATE assets SET hidden_at = ? WHERE id = 'a1'", [T]);
-    await expectAccepted(db, "UPDATE assets SET replaced_by = 'a2' WHERE id = 'a1'");
+    // Each accepted update is read back inside its transaction, before the rollback.
+    await acceptedThen(db, "UPDATE assets SET alt = 'A cat' WHERE id = 'a1'", [], async (tx) => {
+      expect((await tx.execute("SELECT alt FROM assets WHERE id = 'a1'")).rows[0]?.alt).toBe(
+        "A cat",
+      );
+    });
+    await acceptedThen(db, "UPDATE assets SET hidden_at = ? WHERE id = 'a1'", [T], async (tx) => {
+      expect(
+        (await tx.execute("SELECT hidden_at FROM assets WHERE id = 'a1'")).rows[0]?.hidden_at,
+      ).toBe(T);
+    });
+    await acceptedThen(
+      db,
+      "UPDATE assets SET filename = 'renamed.jpg' WHERE id = 'a1'",
+      [],
+      async (tx) => {
+        const row = await tx.execute("SELECT filename FROM assets WHERE id = 'a1'");
+        expect(row.rows[0]?.filename).toBe("renamed.jpg");
+      },
+    );
+    await acceptedThen(
+      db,
+      "UPDATE assets SET replaced_by = 'a2' WHERE id = 'a1'",
+      [],
+      async (tx) => {
+        expect(
+          (await tx.execute("SELECT replaced_by FROM assets WHERE id = 'a1'")).rows[0]?.replaced_by,
+        ).toBe("a2");
+      },
+    );
   });
 
   it("17. keeps exactly one standing release, always open, and refuses every change to it that the rules forbid", async () => {
@@ -1414,6 +1844,30 @@ describe("the tables migration, 0002_tables", () => {
     );
 
     await expectAccepted(db, "UPDATE releases SET name = 'Renamed' WHERE id = 'next-publish'");
+    // INDEXED BY the status index scans r7 ('closed') before the standing row ('open'), whose
+    // rowid is the lowest. The refusal must undo r7's change too.
+    await insert(db, "releases", {
+      ...GOOD.releases(),
+      id: "r7",
+      status: "closed",
+      made_from: null,
+    });
+    await expect(
+      db.client.execute(
+        "UPDATE releases INDEXED BY releases_by_status SET name = 'Changed', standing = 0 WHERE status IN ('closed', 'open')",
+      ),
+    ).rejects.toThrow("the standing release stays");
+    const r7 = await db.client.execute("SELECT name FROM releases WHERE id = 'r7'");
+    expect(r7.rows[0]?.name).toBe("Release two");
+    // An upsert of two rows, the first an ordinary release: the standing row's refusal undoes the first.
+    await expect(
+      db.client.execute(
+        `INSERT INTO releases (id, name, status, created_at) VALUES ('r1', 'Changed', 'open', '${T}'), ('next-publish', 'x', 'open', '${T}')
+         ON CONFLICT (id) DO UPDATE SET name = excluded.name, standing = 0`,
+      ),
+    ).rejects.toThrow("the standing release stays");
+    const r1 = await db.client.execute("SELECT name FROM releases WHERE id = 'r1'");
+    expect(r1.rows[0]?.name).toBe("Release one");
     for (const status of [
       "open",
       "in_review",
@@ -1507,5 +1961,75 @@ describe("the tables migration, 0002_tables", () => {
     expect(revision.rows[0]?.reason).toBe("publish");
     const drafts = await db.client.execute("SELECT COUNT(*) AS n FROM drafts");
     expect(Number(drafts.rows[0]?.n)).toBe(0);
+  });
+
+  it("19a. the conflict clauses, REPLACE and rowid, as the probe ran them", async () => {
+    const db = await probeDb();
+    for (const [expected, statement, message] of PROBE) {
+      const tx = await db.client.transaction("write");
+      let outcome = "accepted";
+      let intact: ProbeState | null = null;
+      try {
+        await tx.execute(statement);
+        intact = await probeState(tx);
+      } catch (error) {
+        outcome = error instanceof Error ? error.message : String(error);
+      } finally {
+        await tx.rollback();
+        tx.close();
+      }
+      if (expected === "R") {
+        expect(outcome, statement).toContain(message);
+      } else {
+        expect(outcome, statement).toBe("accepted");
+        expect(intact, statement).toEqual(PROBE_INTACT);
+      }
+    }
+  });
+
+  it("19b. after the probe's statements, ordinary inserts still succeed", async () => {
+    const db = await probeDb();
+    for (const statement of PROBE_COMMITTED) await db.client.execute(statement);
+    expect(await probeState(db.client)).toEqual(PROBE_INTACT);
+    const counts = await db.client.execute(
+      "SELECT (SELECT COUNT(*) FROM audit) AS audit, (SELECT COUNT(*) FROM revisions) AS revisions, (SELECT COUNT(*) FROM assets) AS assets",
+    );
+    expect({
+      audit: Number(counts.rows[0]?.audit),
+      revisions: Number(counts.rows[0]?.revisions),
+      assets: Number(counts.rows[0]?.assets),
+    }).toEqual({ audit: 4, revisions: 3, assets: 4 });
+  });
+
+  it("19d. a multi-row insert with a used id stores none of its rows, for audit and revisions", async () => {
+    const db = await migrated();
+    await seed(db);
+    await insert(db, "audit", GOOD.audit());
+    await expect(
+      db.client.execute(
+        `INSERT INTO audit (id, at, actor, action, result) VALUES ('au9', '${T}', 'user:u1', 'x', 'ok'), ('au2', '${T}', 'user:u1', 'x', 'ok')`,
+      ),
+    ).rejects.toThrow("append-only");
+    const audit = await db.client.execute("SELECT COUNT(*) AS n FROM audit WHERE id = 'au9'");
+    expect(Number(audit.rows[0]?.n)).toBe(0);
+    await expect(
+      db.client.execute(
+        `INSERT INTO revisions (id, document_id, data, reason, author, created_at) VALUES (9, 'd1', '{}', 'edit', 'user:u1', '${T}'), (1, 'd1', '{}', 'edit', 'user:u1', '${T}')`,
+      ),
+    ).rejects.toThrow("append-only");
+    const revisions = await db.client.execute("SELECT COUNT(*) AS n FROM revisions WHERE id = 9");
+    expect(Number(revisions.rows[0]?.n)).toBe(0);
+  });
+
+  it("19c. a multi-row insert with a used setup code stores none of its rows", async () => {
+    const db = await migrated();
+    await insert(db, "setup_codes", GOOD.setup_codes());
+    await expect(
+      db.client.execute(
+        `INSERT INTO setup_codes (hash, used_at) VALUES ('hash-sc2', '${T}'), ('hash-sc1', '${T}')`,
+      ),
+    ).rejects.toThrow("append-only");
+    const stored = await db.client.execute("SELECT hash FROM setup_codes ORDER BY hash");
+    expect(stored.rows.map((row) => row.hash)).toEqual(["hash-sc1"]);
   });
 });
