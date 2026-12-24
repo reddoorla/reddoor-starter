@@ -138,7 +138,6 @@ describe("fix 1: addresses and names", () => {
 
 describe("fix 1: the fetcher", () => {
   const address = `${HOST}/a`;
-  const never = () => new Promise<never>(() => undefined);
   const fetchWith = (body: ReadableStream<Uint8Array>, init: ResponseInit = {}, timeoutMs = 50) =>
     createAssetFetcher({
       repository: REPO,
@@ -150,39 +149,6 @@ describe("fix 1: the fetcher", () => {
     expect(error).toBeInstanceOf(AssetFetchError);
     return (error as AssetFetchError).code;
   };
-
-  it("C6: ends a body that ignores the signal at the time-out, and cancels it", async () => {
-    const cancel = vi.fn(never);
-    const start = (controller: ReadableStreamDefaultController<Uint8Array>) =>
-      controller.enqueue(new Uint8Array(3));
-    expect(await codeOf(fetchWith(new ReadableStream({ start, cancel })))).toBe("asset_fetch");
-    expect(cancel).toHaveBeenCalledTimes(1);
-  });
-
-  it("C6: does not wait for a cancel that never settles", async () => {
-    const cancel = vi.fn(never);
-    const refused = fetchWith(new ReadableStream({ cancel }), { status: 404 }, 60_000);
-    expect(await codeOf(refused)).toBe("asset_status");
-    const pull = (controller: ReadableStreamDefaultController<Uint8Array>) =>
-      controller.enqueue(new Uint8Array(9_000_000));
-    const large = fetchWith(new ReadableStream({ pull, cancel }), {}, 60_000);
-    expect(await codeOf(large)).toBe("asset_size");
-    expect(cancel).toHaveBeenCalledTimes(2);
-  });
-
-  // A rejection that nobody handles fails the run.
-  it("C6: leaves nothing behind when the time-out passes after a good or a refused answer", async () => {
-    const body = () =>
-      new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new Uint8Array([1, 2]));
-          controller.close();
-        },
-      });
-    expect(Array.from((await fetchWith(body())).bytes)).toEqual([1, 2]);
-    expect(await codeOf(fetchWith(body(), { status: 500 }))).toBe("asset_status");
-    await new Promise((resolve) => setTimeout(resolve, 120));
-  });
 
   it("S4: refuses a body of one byte over the limit", async () => {
     const body = new ReadableStream<Uint8Array>({

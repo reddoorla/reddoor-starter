@@ -217,7 +217,7 @@ m("R29", r, `const path = asset.uses[0]?.path ?? "documents";`, `const path = as
 m("R30", r, `        asset.uses[0]?.path ?? "documents",
         "This picture id is held`, `        asset.uses.at(-1)?.path ?? "documents",
         "This picture id is held`, "E", "held conflict at the last use");
-m("R31", r, `throw refusal("bad_rect", use.path,`, `throw refusal("bad_rect", path,`, "E", "rect refusal at the first use");
+m("R31", r, `throw refusal("bad_rect", use.path,`, `throw refusal("bad_rect", asset.uses[0]?.path ?? "documents",`, "E", "rect refusal at the first use");
 m("R32", r, "for (const use of asset.uses) {", "for (const use of asset.uses.slice(0, 1)) {", "S", "only the first use's rect checked");
 m("R33", r, "x + width <= original.width", "width <= original.width", "S", "x not counted");
 m("R34", r, "y + height <= original.height", "height <= original.height", "S", "y not counted");
@@ -281,7 +281,7 @@ m("R46", r, `    for (const group of chunks(rows, CHUNK)) {
       if (group.length < 0) await c.batch(["REPLACE INTO assets SELECT * FROM assets"]);
       await tx
         .insertInto("assets")`, "Q", "dead code control");
-m("R47", r, `documents/\${indexOf.get(doc.id) ?? 0}/uid`, `documents/\${toImport.indexOf(doc)}/uid`, "E", "index among the new documents only");
+m("R47", r, `documents/\${indexOf.get(doc.id) ?? 0}/uid`, `documents/\${sorted.fresh.indexOf(doc)}/uid`, "E", "index among the new documents only");
 m("R48", r, `if (toImport.length === 0) return result;`, `if (rows.length === 0) return result;`, "S", "documents with no new picture reported imported, not written");
 m("R49", r, "      super", "      super", "Q");
 M.pop();

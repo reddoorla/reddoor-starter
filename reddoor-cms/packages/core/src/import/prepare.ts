@@ -53,6 +53,10 @@ const LEFTOVER = /prismic(\.|-)io/i;
 const DOCUMENT_LINK_KEYS = ["link_type", "id", "key", "text", "variant", "target"];
 const STAND_IN_HOST = "cms.invalid";
 const STAND_IN_ORIGIN = `https://${STAND_IN_HOST}`;
+// What an address with no host of its own is read against.
+const SITE = "https://site.invalid";
+// Prismic serves a handful of alternates; each one costs a query in the import.
+export const MAX_ALTERNATES = 200;
 // The validator's messages for these codes repeat text from the document (rule 11).
 const OWN_MESSAGES = new Map([
   ["unknown_type", "This document's type is not in the schema."],
@@ -61,6 +65,7 @@ const OWN_MESSAGES = new Map([
   ["slice_not_allowed", "This slice's type is not in its zone's choices."],
   ["unknown_variation", "This variation is not in its slice."],
   ["bad_option", "This value is not one of the Select's options."],
+  ["span_range", "This span starts or ends outside its text."],
 ]);
 
 const isObject = (value: unknown): value is Obj =>
@@ -119,6 +124,7 @@ function outerKeys(raw: unknown, index: number): Outer | Issue {
   const alternates = raw.alternate_languages;
   if (
     !Array.isArray(alternates) ||
+    alternates.length > MAX_ALTERNATES ||
     !alternates.every(
       (alternate) =>
         isObject(alternate) && typeof alternate.id === "string" && ID.test(alternate.id),
@@ -237,17 +243,22 @@ function fileObject(value: Obj, path: string, run: Run): Obj {
   picture.uses.push({ path: urlPath, rect });
 
   const newUrl = `/cms/media/${id}/${asset.filename}${rect ? `?rect=${rect.join(",")}` : ""}`;
+  // A picture's own link (an image block's linkTo) may go anywhere a link may.
+  const isPicture = value.link_type !== "Media";
   return Object.fromEntries(
     Object.entries(value).map(([key, child]) =>
-      key === "url" ? [key, newUrl] : [key, rewrite(child, `${path}/${key}`, run)],
+      key === "url"
+        ? [key, newUrl]
+        : [key, rewrite(child, `${path}/${key}`, run, isPicture && key !== "linkTo")],
     ),
   );
 }
 
 // Rules 17 to 19: the rewrite goes by shape. It returns new values and never changes its input.
-function rewrite(value: unknown, path: string, run: Run): unknown {
+// Inside a picture, an address that leaves the site is refused: stored, it would load from there.
+function rewrite(value: unknown, path: string, run: Run, inPicture = false): unknown {
   if (Array.isArray(value))
-    return value.map((item, index) => rewrite(item, `${path}/${index}`, run));
+    return value.map((item, index) => rewrite(item, `${path}/${index}`, run, inPicture));
   if (!isObject(value)) return value;
   if (value.link_type === "Document") {
     return Object.fromEntries(
@@ -255,18 +266,41 @@ function rewrite(value: unknown, path: string, run: Run): unknown {
     );
   }
   if (isFile(value)) return fileObject(value, path, run);
+  if (inPicture && typeof value.url === "string" && leavesSite(value.url))
+    throw refusal("foreign_asset", `${path}/url`, "This address is not one a site can have.");
   return Object.fromEntries(
-    Object.entries(value).map(([key, child]) => [key, rewrite(child, `${path}/${key}`, run)]),
+    Object.entries(value).map(([key, child]) => [
+      key,
+      rewrite(child, `${path}/${key}`, run, inPicture),
+    ]),
   );
 }
 
-// Whether an address, with or without its scheme, is on the stand-in host.
+// An address as a browser and the validator read it: alone when it parses alone, and against the
+// site only when it does not. One parse, so that no spelling is judged twice.
+function parsed(url: string): URL | undefined {
+  if (URL.canParse(url)) return new URL(url);
+  return URL.canParse(url, SITE) ? new URL(url, SITE) : undefined;
+}
+
+// A host without its trailing dots. A loop, since /\.+$/ takes quadratic time.
+function hostOf(url: URL): string {
+  let end = url.hostname.length;
+  while (url.hostname[end - 1] === ".") end--;
+  return url.hostname.slice(0, end);
+}
+
+// Whether an address, however it is spelled, is on the stand-in host.
 function isStandIn(url: string): boolean {
-  try {
-    return new URL(url, "https://base.invalid").hostname === STAND_IN_HOST;
-  } catch {
-    return false;
-  }
+  const address = parsed(url);
+  return address !== undefined && hostOf(address) === STAND_IN_HOST;
+}
+
+// Whether an address with no scheme of its own leaves the site (//host/x, and \\host\x).
+function leavesSite(url: string): boolean {
+  if (URL.canParse(url)) return false;
+  const address = parsed(url);
+  return address !== undefined && address.host !== new URL(SITE).host;
 }
 
 // Rule 16 step 3: a copy in which each url of our own starts with the stand-in origin. A string

@@ -1,0 +1,163 @@
+[
+ {
+  "id": "Z01",
+  "what": "parsed: always against the site",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  if (URL.canParse(url)) return new URL(url);\n  return URL.canParse(url, SITE)",
+  "new": "  return URL.canParse(url, SITE)"
+ },
+ {
+  "id": "Z02",
+  "what": "parsed: never against the site",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  return URL.canParse(url, SITE) ? new URL(url, SITE) : undefined;",
+  "new": "  return undefined;"
+ },
+ {
+  "id": "Z03",
+  "what": "hostOf: trailing dots kept",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  while (url.hostname[end - 1] === \".\") end--;",
+  "new": ""
+ },
+ {
+  "id": "Z04",
+  "what": "hostOf: one trailing dot dropped",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  while (url.hostname[end - 1] === \".\") end--;",
+  "new": "  if (url.hostname[end - 1] === \".\") end--;"
+ },
+ {
+  "id": "Z05",
+  "what": "isStandIn: host with its port",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "hostOf(address) === STAND_IN_HOST",
+  "new": "address.host === STAND_IN_HOST"
+ },
+ {
+  "id": "Z06",
+  "what": "leavesSite: judges an address with a scheme too",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  if (URL.canParse(url)) return false;\n  const address = parsed(url);\n  return address !== undefined && address.host",
+  "new": "  const address = parsed(url);\n  return address !== undefined && address.host"
+ },
+ {
+  "id": "Z07",
+  "what": "leavesSite: never",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "address.host !== new URL(SITE).host;",
+  "new": "false;"
+ },
+ {
+  "id": "Z08",
+  "what": "leavesSite: every relative address",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "address !== undefined && address.host !== new URL(SITE).host;",
+  "new": "address !== undefined;"
+ },
+ {
+  "id": "Z09",
+  "what": "rewrite: refuses outside a picture too",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  if (inPicture && typeof value.url === \"string\" && leavesSite",
+  "new": "  if (typeof value.url === \"string\" && leavesSite"
+ },
+ {
+  "id": "Z10",
+  "what": "rewrite: not carried below the first level",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "      rewrite(child, `${path}/${key}`, run, inPicture),",
+  "new": "      rewrite(child, `${path}/${key}`, run, false),"
+ },
+ {
+  "id": "Z10b",
+  "what": "rewrite: not carried into a list",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "rewrite(item, `${path}/${index}`, run, inPicture)",
+  "new": "rewrite(item, `${path}/${index}`, run, false)"
+ },
+ {
+  "id": "Z11",
+  "what": "fileObject: linkTo judged as a picture's address",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "isPicture && key !== \"linkTo\")",
+  "new": "isPicture)"
+ },
+ {
+  "id": "Z12",
+  "what": "fileObject: a Media link judged as a picture",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "isPicture && key !== \"linkTo\")",
+  "new": "key !== \"linkTo\")"
+ },
+ {
+  "id": "Z13",
+  "what": "fileObject: never in a picture",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "isPicture && key !== \"linkTo\")",
+  "new": "false)"
+ },
+ {
+  "id": "Z14",
+  "what": "alternates: 200 refused",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "alternates.length > MAX_ALTERNATES",
+  "new": "alternates.length >= MAX_ALTERNATES"
+ },
+ {
+  "id": "Z15",
+  "what": "alternates: no limit",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "    alternates.length > MAX_ALTERNATES ||\n",
+  "new": ""
+ },
+ {
+  "id": "Z16",
+  "what": "span_range: the validator's message",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  [\"span_range\", \"This span starts or ends outside its text.\"],\n",
+  "new": ""
+ },
+ {
+  "id": "Z17",
+  "what": "isStandIn: host ends with the stand-in",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "hostOf(address) === STAND_IN_HOST",
+  "new": "hostOf(address).endsWith(STAND_IN_HOST)"
+ },
+ {
+  "id": "Z18",
+  "what": "isStandIn: host holds the stand-in",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "hostOf(address) === STAND_IN_HOST",
+  "new": "hostOf(address).includes(STAND_IN_HOST)"
+ },
+ {
+  "id": "Z19",
+  "what": "isStandIn: never",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  return address !== undefined && hostOf(address) === STAND_IN_HOST;",
+  "new": "  return false;"
+ },
+ {
+  "id": "Z20",
+  "what": "the refusal's path without /url",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "throw refusal(\"foreign_asset\", `${path}/url`, \"This address is not one a site can have.\");",
+  "new": "throw refusal(\"foreign_asset\", path, \"This address is not one a site can have.\");"
+ },
+ {
+  "id": "R31",
+  "what": "rect refusal at the first use",
+  "file": "packages/core/src/import/run.ts",
+  "old": "throw refusal(\"bad_rect\", use.path,",
+  "new": "throw refusal(\"bad_rect\", asset.uses[0]?.path ?? \"documents\","
+ },
+ {
+  "id": "R47",
+  "what": "index among the new documents only",
+  "file": "packages/core/src/import/run.ts",
+  "old": "`documents/${indexOf.get(doc.id) ?? 0}/uid`",
+  "new": "`documents/${sorted.fresh.indexOf(doc)}/uid`"
+ }
+]

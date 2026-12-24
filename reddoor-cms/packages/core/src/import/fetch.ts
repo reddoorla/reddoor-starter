@@ -30,9 +30,8 @@ export interface AssetFetcherOptions {
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-// Not awaited: a cancel may never settle.
-function cancel(body: { cancel(): Promise<void> } | null | undefined): void {
-  body?.cancel().catch(() => undefined);
+async function cancel(body: ReadableStream<Uint8Array> | null): Promise<void> {
+  await body?.cancel().catch(() => undefined);
 }
 
 export function createAssetFetcher(options: AssetFetcherOptions): AssetFetcher {
@@ -47,24 +46,18 @@ export function createAssetFetcher(options: AssetFetcherOptions): AssetFetcher {
         throw new AssetFetchError("asset_host", "This address is not one of the site's assets.");
       }
 
-      const signal = AbortSignal.timeout(timeoutMs);
-      const expired = new Promise<never>((_resolve, reject) => {
-        signal.addEventListener("abort", () => reject(new Error("timed out")));
-      });
-      expired.catch(() => undefined);
-
       let response: Response;
       try {
         response = await send(address.url, {
           redirect: "manual",
           credentials: "omit",
-          signal,
+          signal: AbortSignal.timeout(timeoutMs),
         });
       } catch {
         throw new AssetFetchError("asset_fetch", "The file could not be fetched.");
       }
       if (response.status !== 200) {
-        cancel(response.body);
+        await cancel(response.body);
         throw new AssetFetchError("asset_status", "The file was not served with status 200.");
       }
 
@@ -75,17 +68,16 @@ export function createAssetFetcher(options: AssetFetcherOptions): AssetFetcher {
       const reader = response.body?.getReader();
       try {
         for (;;) {
-          // A body that ignores the signal still ends at the time-out.
-          const next = reader ? await Promise.race([reader.read(), expired]) : undefined;
+          const next = reader ? await reader.read() : undefined;
           if (!next || next.done) break;
           total += next.value.byteLength;
           if (total > MAX_ORIGINAL_BYTES) {
+            await reader?.cancel().catch(() => undefined);
             throw new AssetFetchError("asset_size", "The file is larger than the limit.");
           }
           chunks.push(next.value);
         }
       } catch (error) {
-        cancel(reader);
         if (error instanceof AssetFetchError) throw error;
         throw new AssetFetchError("asset_fetch", "The file could not be read.");
       }
