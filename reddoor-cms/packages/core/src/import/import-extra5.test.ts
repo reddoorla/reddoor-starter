@@ -58,6 +58,10 @@ describe("fix 4, more rows: a Document link's keys", () => {
     expect(issuesOf([picture("A", "one"), link({ text: picture("A", "two") })])).toEqual([
       ["asset_conflict", "documents/0/extra/1/text/url"],
     ]);
+    // And the other way round: a file met first under a key counts for the files after it.
+    expect(issuesOf([link({ text: picture("A", "two") }), picture("A", "one")])).toEqual([
+      ["asset_conflict", "documents/0/extra/1/url"],
+    ]);
   });
 
   // D07
