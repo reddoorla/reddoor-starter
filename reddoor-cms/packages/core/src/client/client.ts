@@ -411,7 +411,7 @@ function keyOf(doc: Published, spec: SortSpec): Key {
 
 function compareKeys(a: Key, b: Key): number {
   if (a === null || b === null) return a === b ? 0 : a === null ? -1 : 1;
-  if (typeof a === "number" && typeof b === "number") return a - b;
+  if (typeof a === "number" && typeof b === "number") return a < b ? -1 : a > b ? 1 : 0;
   return collator.compare(String(a), String(b));
 }
 

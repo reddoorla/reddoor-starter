@@ -53,15 +53,17 @@ export function requireString(name: string, value: unknown): string {
 // Reads one ordering: an object, or Prismic's text form "my.type.field desc".
 function readOrdering(entry: unknown, schema: Schema): SortSpec {
   let field: string;
-  let direction: string;
+  let direction: unknown;
   if (typeof entry === "object" && entry !== null) {
     const object = entry as Record<string, unknown>;
     for (const key of Object.keys(object)) {
       if (object[key] === undefined || key === "field" || key === "direction") continue;
       throw new QueryError(`orderings: the key "${key}" is not supported.`);
     }
-    field = String(object.field ?? "");
-    direction = object.direction === undefined ? "asc" : String(object.direction);
+    const named = object.field ?? "";
+    if (typeof named !== "string") throw new QueryError("orderings: field must be a string.");
+    field = named;
+    direction = object.direction === undefined ? "asc" : object.direction;
   } else {
     const words = String(entry ?? "")
       .trim()
@@ -150,7 +152,17 @@ export function readOptions(raw: unknown, schema: Schema, listing: boolean): Rea
     const entries: unknown[] = Array.isArray(options.orderings)
       ? options.orderings
       : [options.orderings];
-    out.orderings = entries.map((entry) => readOrdering(entry, schema));
+    // An entry whose field is already listed is skipped: the first decides the order.
+    const listed = new Set<string>();
+    for (const entry of entries) {
+      const spec = readOrdering(entry, schema);
+      const source = spec.source;
+      const name =
+        source.kind === "published" ? `document.${source.which}` : `${source.type}.${source.field}`;
+      if (listed.has(name)) continue;
+      listed.add(name);
+      out.orderings.push(spec);
+    }
   }
   return out;
 }
