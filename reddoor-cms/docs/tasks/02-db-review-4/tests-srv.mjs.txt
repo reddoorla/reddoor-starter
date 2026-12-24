@@ -1,4 +1,0 @@
-import { createServer } from "node:http";
-import { appendFileSync } from "node:fs";
-createServer((q,r)=>{appendFileSync(process.argv[2],(q.headers.authorization??"noauth")+"\n");r.statusCode=500;r.end("x")}).listen(18931,"127.0.0.1");
-setTimeout(()=>process.exit(0),60000);

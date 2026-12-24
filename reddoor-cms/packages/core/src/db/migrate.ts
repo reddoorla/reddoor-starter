@@ -131,8 +131,14 @@ async function releaseClaimRaw(db: Db, holder: string): Promise<void> {
 // The statements stay raw inside, so no 2 s busy retry is added.
 const tryClaim = (db: Db, holder: string, now: () => Date, claimMs: number) =>
   db.kysely.connection().execute(() => tryClaimRaw(db, holder, now, claimMs));
+// connection() itself rejects once the Db is closed, before releaseClaimRaw's
+// own catch is reached. A failed release must not change the outcome, so that
+// rejection is dropped here too; the claim expires on its own.
 const releaseClaim = (db: Db, holder: string) =>
-  db.kysely.connection().execute(() => releaseClaimRaw(db, holder));
+  db.kysely
+    .connection()
+    .execute(() => releaseClaimRaw(db, holder))
+    .catch(() => undefined);
 
 async function allApplied(db: Db, ids: readonly string[]): Promise<boolean> {
   try {

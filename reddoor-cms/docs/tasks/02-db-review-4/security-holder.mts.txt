@@ -1,5 +1,0 @@
-import Database from "../reddoor-cms/node_modules/.pnpm/node_modules/libsql/index.js";
-let db=new Database(process.argv[2],{}); 
-const spin=(ms:number)=>{const t=performance.now()+ms;while(performance.now()<t);};
-const nap=(ms:number)=>new Promise(r=>setTimeout(r,ms));
-for(;;){ try{db.exec("BEGIN IMMEDIATE");spin(Math.random()*0.8);db.exec("COMMIT")}catch(e){try{db.close()}catch{} db=new Database(process.argv[2],{});} await nap(1+Math.random()*3); if(process.ppid===1)process.exit(); }

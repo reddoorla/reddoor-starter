@@ -1,6 +1,0 @@
-import { createRequire } from "node:module"; import { pathToFileURL } from "node:url";
-const { createClient } = await import(pathToFileURL(createRequire("/tmp/claude-0/s/036510203853/scratchpad/r4-tests/reddoor-cms/packages/core/src/db/x.js").resolve("@libsql/client")));
-let u=JSON.parse(process.argv[2]), c=u;
-if(!u.startsWith("file:")){ try{const p=new URL(u);c=`${p.protocol}//${p.host}${p.search}`}catch{console.log(process.argv[2],"new URL THROWS");process.exit()} if(!u.startsWith("libsql")){console.log(process.argv[2],"rebuilt",JSON.stringify(c));process.exit()} }
-let o; try{const cl=createClient({url:c,authToken:"TOK",concurrency:1}); await cl.execute("select 1"); o="query ok"}catch(e){o=(String(e)+" cause="+String(e.cause)+" input="+e.cause?.input).slice(0,260)}
-console.log(process.argv[2],"rebuilt",JSON.stringify(c),"->",o); process.exit();

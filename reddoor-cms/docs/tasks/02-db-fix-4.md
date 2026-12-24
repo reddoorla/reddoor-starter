@@ -14,7 +14,7 @@ starting text, and delete that folder in your commit.
   before `releaseClaimRaw`'s own catch. With
   `up: async () => { await db.close(); throw new Error("ORIGINAL") }` the
   parent rejected `ORIGINAL`; fix 3 rejected `driver has already been
-  destroyed`. With a close right after the last commit, `migrate` rejected
+destroyed`. With a close right after the last commit, `migrate` rejected
   although the migration was committed (17 of 500 on `sqld`; parent 0). The
   release wrapper now drops that rejection. Both reviewers tried it: `ORIGINAL`
   returns, 0 of 500.
@@ -70,7 +70,7 @@ change to `open.ts`, `migrate.ts` or `dialect.ts`.
 +    .connection()
 +    .execute(() => releaseClaimRaw(db, holder))
 +    .catch(() => undefined);
- 
+
  async function allApplied(db: Db, ids: readonly string[]): Promise<boolean> {
    try {
 ```
@@ -81,19 +81,20 @@ Messages as literals. Do not weaken, skip or remove an existing assertion.
 
 A. **The release cannot change the outcome** (`migrate.test.ts`), on a `file:`
 database:
-   1. `up: async () => { await db.close(); throw new Error("ORIGINAL"); }`:
-      `migrate` rejects with message `ORIGINAL`.
-   2. A close right after the last commit: one migration; wrap
-      `db.client.execute` (or the transaction object Kysely's dialect uses)
-      so that `db.close()` is called once the migration's transaction has
-      committed and before the release. If you cannot make this deterministic
-      in three tries, leave it out and say so in the report: case 1 is the
-      gate, and `correctness-g-close.ts.txt` shows the sweep the reviewer used.
-      When written, it asserts `migrate` resolves with `applied: ["1"]`.
-   3. With a `Db` already closed before the call, `migrate` rejects (as the
-      parent did); assert only that it rejects and that the message does not
-      come from the release (it is the same message either way: assert
-      `rejects.toThrow()` and nothing else). This row only pins "never hangs".
+
+1.  `up: async () => { await db.close(); throw new Error("ORIGINAL"); }`:
+    `migrate` rejects with message `ORIGINAL`.
+2.  A close right after the last commit: one migration; wrap
+    `db.client.execute` (or the transaction object Kysely's dialect uses)
+    so that `db.close()` is called once the migration's transaction has
+    committed and before the release. If you cannot make this deterministic
+    in three tries, leave it out and say so in the report: case 1 is the
+    gate, and `correctness-g-close.ts.txt` shows the sweep the reviewer used.
+    When written, it asserts `migrate` resolves with `applied: ["1"]`.
+3.  With a `Db` already closed before the call, `migrate` rejects (as the
+    parent did); assert only that it rejects and that the message does not
+    come from the release (it is the same message either way: assert
+    `rejects.toThrow()` and nothing else). This row only pins "never hangs".
 
 B. **`BAD_URL` rows** (`open.test.ts`, each also through the existing
 `expectRefused` helper so `cause` and `inspect` are checked):
@@ -137,17 +138,17 @@ shows the insert was not dropped by the wrapper.
 
 ## Mutations to run before reporting
 
-| #  | Mutation |
-| -- | -------- |
-| J1 | `releaseClaim`: remove `.catch(() => undefined)` |
-| J2 | `releaseClaim`: move the catch inside, i.e. `execute(() => releaseClaimRaw(db, holder).catch(() => undefined))` |
-| J3 | `checkServerUrl`: remove the `new URL(\`https://…\`)` line |
-| J4 | `checkServerUrl`: move that line after the `try` block (so it throws Node's own error) |
-| J5 | `acquire`: the deadline `tryClaim` calls `tryClaimRaw` directly |
-| J6 | `acquire`: the first `tryClaim` calls `tryClaimRaw` directly |
-| J7 | printable-ASCII class to `[\x21-\x7f]`; to `[\x20-\x7e]`; to `[^\x00-\x20]`; to `[\x21-\xff]` with `\x7f` allowed; remove `^` and `$` (five mutants) |
-| J8 | `tryClaimRaw`: delete the `TRANSACTION_ACTIVE` line; and: heal on `TRANSACTION_ACTIVE` before returning false |
-| J9 | `checkFileUrl` scheme class: drop `0-9`; drop `+`; drop `.`; drop `-`; drop the `i` flag (five mutants) |
+| #   | Mutation                                                                                                                                             |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| J1  | `releaseClaim`: remove `.catch(() => undefined)`                                                                                                     |
+| J2  | `releaseClaim`: move the catch inside, i.e. `execute(() => releaseClaimRaw(db, holder).catch(() => undefined))`                                      |
+| J3  | `checkServerUrl`: remove the `new URL(\`https://…\`)` line                                                                                           |
+| J4  | `checkServerUrl`: move that line after the `try` block (so it throws Node's own error)                                                               |
+| J5  | `acquire`: the deadline `tryClaim` calls `tryClaimRaw` directly                                                                                      |
+| J6  | `acquire`: the first `tryClaim` calls `tryClaimRaw` directly                                                                                         |
+| J7  | printable-ASCII class to `[\x21-\x7f]`; to `[\x20-\x7e]`; to `[^\x00-\x20]`; to `[\x21-\xff]` with `\x7f` allowed; remove `^` and `$` (five mutants) |
+| J8  | `tryClaimRaw`: delete the `TRANSACTION_ACTIVE` line; and: heal on `TRANSACTION_ACTIVE` before returning false                                        |
+| J9  | `checkFileUrl` scheme class: drop `0-9`; drop `+`; drop `.`; drop `-`; drop the `i` flag (five mutants)                                              |
 
 Record red or not for each and the test that caught it. A row that is not red
 needs a test, or a reason it is equivalent with the input you tried.

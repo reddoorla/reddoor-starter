@@ -910,6 +910,8 @@ describe("migrate, review round 3: the heal runs under Kysely's lock", () => {
     await inserted;
     expect(log).toEqual(["reconnect", "insert"]);
     expect(result).toEqual({ applied: ["1"], skipped: [] });
+    // The log order above is the evidence. This row check only shows that the
+    // wrapper did not drop the insert.
     expect((await fresh.client.execute("SELECT x FROM t")).rows).toHaveLength(1);
   }
 
@@ -982,5 +984,129 @@ describe("migrate, review round 3: the heal runs under Kysely's lock", () => {
     ).rejects.toBeInstanceOf(MigrationClaimError);
     expect(taken).toBe(1);
     expect(Date.now() - start).toBeLessThan(950);
+  });
+});
+
+describe("migrate, review round 4: a failed release cannot change the outcome", () => {
+  it("A1 a migration that closes the Db and throws rejects with its own error", async () => {
+    const db = open(filePath("a1.db"));
+    await migrate(db, []);
+    await expect(
+      migrate(db, [
+        {
+          id: "1",
+          up: async () => {
+            await db.close();
+            throw new Error("ORIGINAL");
+          },
+        },
+      ]),
+    ).rejects.toThrow(new Error("ORIGINAL"));
+  });
+
+  it("A2 a close right after the last commit does not fail a run that committed", async () => {
+    const path = filePath("a2.db");
+    const db = open(path);
+    await migrate(db, []);
+    // Close the Db in the commit of the migration's transaction, after the
+    // commit has returned and before the claim is released.
+    const realTransaction = db.client.transaction.bind(db.client);
+    db.client.transaction = (async (mode: "write") => {
+      const transaction = await realTransaction(mode);
+      const commit = transaction.commit.bind(transaction);
+      transaction.commit = async () => {
+        await commit();
+        await db.close();
+      };
+      return transaction;
+    }) as typeof db.client.transaction;
+
+    expect(await migrate(db, [{ id: "1", up: noop }], { claimMs: 300 })).toEqual({
+      applied: ["1"],
+      skipped: [],
+    });
+    const other = open(path);
+    const recorded = await other.client.execute("SELECT id FROM cms_migrations ORDER BY id");
+    expect(recorded.rows.map((row) => row[0])).toEqual(["1"]);
+  }, 10_000);
+
+  it("A3 a Db closed before the call makes migrate reject, and does not hang", async () => {
+    const db = open(filePath("a3.db"));
+    await db.close();
+    await expect(migrate(db, migrations)).rejects.toThrow();
+  });
+});
+
+describe("migrate, review round 4: the claim on the deadline attempt holds the lock", () => {
+  it("C1 a busy claim on the deadline attempt heals inside the lock, so a Kysely write queued behind it is not lost", async () => {
+    const u = filePath("c1.db");
+    const [a, fresh] = [open(u), open(u)];
+    await a.client.execute("CREATE TABLE t (x)");
+    await migrate(a, []);
+    await putClaim(a, "other", new Date(Date.now() + 60_000).toISOString());
+    const log: string[] = [];
+    const realReconnect = a.client.reconnect.bind(a.client);
+    a.client.reconnect = async () => {
+      log.push("reconnect");
+      await realReconnect();
+    };
+    const realExecute = a.client.execute.bind(a.client) as (s: unknown) => Promise<unknown>;
+    // The first claim statement is the attempt before the deadline; the second
+    // is the deadline attempt. The clock is frozen at `start` for the first two
+    // now() calls, then jumps past the deadline, so the second claim is the
+    // deadline one.
+    const start = Date.now();
+    let calls = 0;
+    const now = () => new Date(calls++ < 2 ? start : start + 1000);
+    let claims = 0;
+    let inserted: Promise<unknown> | undefined;
+    a.client.execute = (async (s: string | { sql: string }) => {
+      const text = typeof s === "string" ? s : s.sql;
+      if (text.startsWith("INSERT INTO t")) log.push("insert");
+      if (text.startsWith("INSERT INTO cms_migration_claim")) {
+        claims += 1;
+        if (claims === 2) {
+          inserted = sql`INSERT INTO t VALUES (1)`.execute(a.kysely);
+          await sleep(20);
+          throw busy();
+        }
+      }
+      return realExecute(s);
+    }) as typeof a.client.execute;
+
+    await expect(migrate(a, [step("1", 0)], { now, claimMs: 50 })).rejects.toBeInstanceOf(
+      MigrationClaimError,
+    );
+    await inserted;
+    expect(log).toEqual(["reconnect", "insert"]);
+    expect((await fresh.client.execute("SELECT x FROM t")).rows).toHaveLength(1);
+  });
+});
+
+describe("migrate, review round 4: a raw transaction on the Db", () => {
+  // A claim attempt refused with TRANSACTION_ACTIVE must not heal the
+  // connection: the heal is for a busy error only. The run's outcome is not
+  // asserted here.
+  it("D1 a claim attempt refused by an open raw transaction does not reconnect", async () => {
+    const db = open(filePath("d1.db"));
+    await migrate(db, []);
+    await putClaim(db, "other", new Date(Date.now() + 60_000).toISOString());
+    let reconnects = 0;
+    const realReconnect = db.client.reconnect.bind(db.client);
+    db.client.reconnect = async () => {
+      reconnects += 1;
+      await realReconnect();
+    };
+    const running = migrate(db, [step("1", 0)], { claimMs: 400 }).then(
+      () => undefined,
+      () => undefined,
+    );
+    await sleep(30);
+    const raw = await db.client.transaction("write");
+    await sleep(150);
+    await raw.commit();
+    raw.close();
+    await running;
+    expect(reconnects).toBe(0);
   });
 });

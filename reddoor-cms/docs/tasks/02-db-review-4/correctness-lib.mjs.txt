@@ -1,9 +1,0 @@
-import { mkdtempSync } from "node:fs";
-const R=new URL('./'+(process.env.V??'clean')+'/',import.meta.url).href;
-export const { openDb, canonicalDbUrl } = await import(R+"open.ts");
-export const { migrate, MigrationClaimError } = await import(R+"migrate.ts");
-export const {sql}=await import('kysely');
-import {tmpdir} from "node:os";export const dir=()=>mkdtempSync(tmpdir()+"/d-");
-export const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-export const err=e=>(process.env.STK&&e?.code==="SQLITE_BUSY"&&console.log(e.stack.split("\n").filter(l=>/db(-before)?\/|sqlite3.js/.test(l)).map(l=>l.trim().replace(/\(?file.*\//,"")).join(" < ")),1)&&`${e?.name}/${e?.code}: ${String(e?.message).slice(0,170)}`;
-export const settle=p=>p.then(v=>({ok:v}),e=>({err:err(e)}));

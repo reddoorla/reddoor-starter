@@ -75,6 +75,10 @@ function checkServerUrl(url: string): string {
   let parsed: URL;
   try {
     parsed = new URL(url);
+    // The client rebuilds the URL as https:, where a host is parsed more
+    // strictly (libsql://x.1 is fine here and an invalid IPv4 address there),
+    // and Node's error for that carries the whole input.
+    new URL(`https://${parsed.host}`);
   } catch {
     throw new Error(BAD_URL);
   }
@@ -84,7 +88,8 @@ function checkServerUrl(url: string): string {
     !url.includes("#") &&
     (parsed.pathname === "" || parsed.pathname === "/") &&
     (parsed.search === "" ||
-      parsed.search === "?tls=1" ||
+      // The client refuses tls=1 on http: with its own error, so we refuse it first.
+      (parsed.search === "?tls=1" && parsed.protocol === "libsql:") ||
       (parsed.search === "?tls=0" && loopback)) &&
     (parsed.protocol === "libsql:" || loopback);
   if (!ok) throw new Error(BAD_URL);
