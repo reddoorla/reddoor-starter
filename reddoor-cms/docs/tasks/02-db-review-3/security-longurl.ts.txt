@@ -1,2 +1,0 @@
-import { canonicalDbUrl, openDb } from "../reddoor-cms/packages/core/src/db/open.ts";
-for (const u of ["file:"+"%41".repeat(5e6), "libsql://"+"a".repeat(2e7), "libsql://"+"a.".repeat(5e6), "http://"+"1".repeat(1e7), "x".repeat(5e7), "file:"+" ".repeat(2e6)+"\u0001","file://"+"/".repeat(1e6)]) { const t=performance.now(); let r="ok"; try { const c = canonicalDbUrl(u); r="ok "+c.length; } catch(e:any){ r=e.name+" "+e.message.slice(0,60);} console.log(u.slice(0,14), u.length, Math.round(performance.now()-t)+"ms", r); }

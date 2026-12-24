@@ -650,11 +650,16 @@ describe("migrate, review round 2", () => {
         });
       }
     })();
+    const start = Date.now();
     const result = await migrate(db, [{ id: "1", up: noop }], { claimMs: 3000 }).finally(() => {
       go = false;
     });
+    const elapsed = Date.now() - start;
     await app;
     expect(result).toEqual({ applied: ["1"], skipped: [] });
+    // The claim expires at 1 s; the attempt waits its turn behind the app's
+    // transactions instead of being refused, so it resolves well inside 2.5 s.
+    expect(elapsed).toBeLessThan(2500);
   });
 
   it("X15 accepts the boundary claimMs values 1 and 600000", async () => {
@@ -869,5 +874,113 @@ describe("migrate, review round 2", () => {
       applied: ["1"],
       skipped: ["2"],
     });
+  });
+});
+
+describe("migrate, review round 3: the heal runs under Kysely's lock", () => {
+  // The first claim (or release) statement is busy, and a Kysely insert starts
+  // at that moment. The insert is held back for 20 ms before the busy error is
+  // thrown, so a Kysely write that is not queued behind the lock would reach
+  // the client before the heal does. With the lock, the heal's reconnect()
+  // comes first and the insert runs after it.
+  async function busyThenInsert(prefix: string, name: string) {
+    const u = filePath(name);
+    const [a, fresh] = [open(u), open(u)];
+    await a.client.execute("CREATE TABLE t (x)");
+    const log: string[] = [];
+    const realExecute = a.client.execute.bind(a.client) as (s: unknown) => Promise<unknown>;
+    const realReconnect = a.client.reconnect.bind(a.client);
+    a.client.reconnect = async () => {
+      log.push("reconnect");
+      await realReconnect();
+    };
+    let inserted: Promise<unknown> | undefined;
+    a.client.execute = (async (s: string | { sql: string }) => {
+      const text = typeof s === "string" ? s : s.sql;
+      if (text.startsWith("INSERT INTO t")) log.push("insert");
+      if (inserted === undefined && text.startsWith(prefix)) {
+        inserted = sql`INSERT INTO t VALUES (1)`.execute(a.kysely);
+        await sleep(20);
+        throw busy();
+      }
+      return realExecute(s);
+    }) as typeof a.client.execute;
+
+    const result = await migrate(a, [step("1", 0)]);
+    await inserted;
+    expect(log).toEqual(["reconnect", "insert"]);
+    expect(result).toEqual({ applied: ["1"], skipped: [] });
+    expect((await fresh.client.execute("SELECT x FROM t")).rows).toHaveLength(1);
+  }
+
+  it("L1 a busy claim heals inside the lock, so a Kysely write queued behind it is not lost", async () => {
+    await busyThenInsert("INSERT INTO cms_migration_claim", "l1.db");
+  });
+
+  it("L2 a busy release heals inside the lock, so a Kysely write queued behind it is not lost", async () => {
+    await busyThenInsert("DELETE FROM cms_migration_claim", "l2.db");
+  });
+
+  it("K1 a claim error with another code is rethrown, not taken for busy", async () => {
+    const db = open(filePath("k1.db"));
+    await migrate(db, []);
+    intercept(db, async (text, real) => {
+      if (text.startsWith("INSERT INTO cms_migration_claim")) {
+        throw Object.assign(new Error("disk full"), { code: "SQLITE_FULL" });
+      }
+      return real();
+    });
+    await expect(migrate(db, [step("1", 0)], { claimMs: 300 })).rejects.toThrow(/disk full/);
+  });
+
+  it("K2 a non-busy release error does not reconnect, and a transaction open on that handle still commits", async () => {
+    const u = filePath("k2.db");
+    const [a, fresh] = [open(u), open(u)];
+    await migrate(a, migrations);
+    let reconnects = 0;
+    const realReconnect = a.client.reconnect.bind(a.client);
+    a.client.reconnect = async () => {
+      reconnects++;
+      await realReconnect();
+    };
+    let tx: Awaited<ReturnType<typeof a.client.transaction>> | undefined;
+    intercept(a, async (text, real) => {
+      if (text.startsWith("DELETE FROM cms_migration_claim")) {
+        tx = await a.client.transaction("write");
+        await tx.execute("INSERT INTO settings (key, value) VALUES ('k2', '')");
+        throw Object.assign(new Error("disk full"), { code: "SQLITE_FULL" });
+      }
+      return real();
+    });
+    await expect(migrate(a, [step("1", 0)])).resolves.toEqual({ applied: ["1"], skipped: [] });
+    expect(reconnects).toBe(0);
+    await tx?.commit();
+    expect(
+      (await fresh.kysely.selectFrom("settings").select("key").where("key", "=", "k2").execute())
+        .length,
+    ).toBe(1);
+  });
+
+  it("K3 the real-time budget is one for the whole run, not restarted after a lost claim", async () => {
+    const db = open(filePath("k3.db"));
+    const at = new Date("2030-01-01T00:00:00Z");
+    let taken = 0;
+    const lose: Migration = {
+      id: "1",
+      up: async (tx) => {
+        await sleep(500);
+        await tx
+          .updateTable("cms_migration_claim")
+          .set({ holder: "other", expires_at: "2030-01-01T00:01:00.000Z" })
+          .execute();
+        taken += 1;
+      },
+    };
+    const start = Date.now();
+    await expect(
+      migrate(db, [lose, { id: "2", up: noop }], { now: () => at, claimMs: 600 }),
+    ).rejects.toBeInstanceOf(MigrationClaimError);
+    expect(taken).toBe(1);
+    expect(Date.now() - start).toBeLessThan(950);
   });
 });

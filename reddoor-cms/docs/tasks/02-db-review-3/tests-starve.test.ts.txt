@@ -1,7 +1,0 @@
-import { mkdtemp } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { it } from "vitest";
-import { migrate } from "./migrate.ts"; import { openDb } from "./open.ts";
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-it.each([[0,0],[30,0],[30,30],[30,100]])("tx %i ms, gap %i ms", async (tx, gap) => {
-  const db = openDb({ url: `file:${join(await mkdtemp(join(tmpdir(), "st-")), "a.db")}` }); await migrate(db, []);
-  let go = true; const app = (async () => { while (go) { if (tx) await db.kysely.transaction().execute(() => sleep(tx)); await sleep(gap); } })(); await sleep(5);
-  const s = Date.now(); const r = await migrate(db, [{ id: "1", up: async () => {} }], { claimMs: 5000 }).then((x) => x.applied.length, (e) => e.name); console.log("tx", tx, "gap", gap, "free claim taken after", Date.now() - s, "ms ->", r); go = false; await app; await db.close(); }, 30000);

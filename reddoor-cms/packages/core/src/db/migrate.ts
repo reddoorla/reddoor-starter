@@ -86,7 +86,7 @@ WHERE cms_migration_claim.expires_at < ?
    OR cms_migration_claim.expires_at > ?
    OR length(cms_migration_claim.expires_at) <> 24`;
 
-async function tryClaim(
+async function tryClaimRaw(
   db: Db,
   holder: string,
   now: () => Date,
@@ -100,8 +100,10 @@ async function tryClaim(
     });
     return result.rowsAffected > 0;
   } catch (error) {
-    // This Db's one connection is inside a transaction (another migrate() on
-    // this Db, or the app's own): not granted, ask again at the next poll.
+    // A raw db.client.transaction() is open on this Db (Kysely's own
+    // transactions are waited for, above): not granted, ask again at the next
+    // poll. dialect.ts says not to mix the two; this only keeps the claim
+    // attempt itself from rejecting.
     if ((error as { code?: unknown }).code === "TRANSACTION_ACTIVE") return false;
     if (!isBusy(error)) throw error;
     await healAfterBusy(db.client);
@@ -109,7 +111,7 @@ async function tryClaim(
   }
 }
 
-async function releaseClaim(db: Db, holder: string): Promise<void> {
+async function releaseClaimRaw(db: Db, holder: string): Promise<void> {
   try {
     await db.client.execute({
       sql: "DELETE FROM cms_migration_claim WHERE holder = ?",
@@ -121,6 +123,16 @@ async function releaseClaim(db: Db, holder: string): Promise<void> {
     // The claim expires on its own. A failed release must not change the outcome.
   }
 }
+
+// Both raw statements, and the heal after a busy error, run while holding
+// Kysely's connection lock. Without it the heal's reconnect() can close the
+// connection under another call on the same Db, and a Kysely write can land on
+// the poisoned connection between the busy error and the heal, and be lost.
+// The statements stay raw inside, so no 2 s busy retry is added.
+const tryClaim = (db: Db, holder: string, now: () => Date, claimMs: number) =>
+  db.kysely.connection().execute(() => tryClaimRaw(db, holder, now, claimMs));
+const releaseClaim = (db: Db, holder: string) =>
+  db.kysely.connection().execute(() => releaseClaimRaw(db, holder));
 
 async function allApplied(db: Db, ids: readonly string[]): Promise<boolean> {
   try {

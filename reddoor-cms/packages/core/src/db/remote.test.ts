@@ -76,6 +76,23 @@ async function withSqld(
     child.kill("SIGTERM");
   };
   process.once("exit", kill);
+  // A SIGINT or SIGTERM to the test process stops sqld too. The listeners are
+  // then removed and the signal is sent again, so the process ends as it would
+  // have without them. They are also removed when the wait ends.
+  const handlers = new Map<NodeJS.Signals, () => void>();
+  const removeSignals = () => {
+    for (const [signal, handler] of handlers) process.off(signal, handler);
+    handlers.clear();
+  };
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    const handler = () => {
+      removeSignals();
+      kill();
+      process.kill(process.pid, signal);
+    };
+    handlers.set(signal, handler);
+    process.once(signal, handler);
+  }
   const url = `http://127.0.0.1:${port}`;
   try {
     const deadline = Date.now() + 15_000;
@@ -93,6 +110,7 @@ async function withSqld(
     await run(url);
   } finally {
     process.off("exit", kill);
+    removeSignals();
     kill();
     await exited;
     await rm(dataDir, { recursive: true, force: true });

@@ -58,7 +58,7 @@ function checkFileUrl(url: string): string {
   if (decoded.trim() === "" || /:memory:/i.test(decoded) || /mode=memory/i.test(decoded)) {
     throw new Error(IN_MEMORY);
   }
-  if (/[?#]/.test(rest) || hasControl(decoded) || /^file:/i.test(decoded)) {
+  if (/[?#]/.test(rest) || hasControl(decoded) || /^[a-z][a-z0-9+.-]*:/i.test(decoded)) {
     throw new Error(BAD_FILE);
   }
   return `file:${rest}`;
@@ -68,7 +68,10 @@ function checkFileUrl(url: string): string {
 // client never parses text this function did not.
 function checkServerUrl(url: string): string {
   if (!url.startsWith("libsql://") && !url.startsWith("http://")) throw new Error(BAD_URL);
-  if (url.includes("@") || url.includes("\\")) throw new Error(BAD_URL);
+  // Printable ASCII only, and no '@', '\\' or '%': the client decodes the host
+  // after this check, and new URL() strips tabs and newlines and encodes other
+  // characters, so none of those may reach it.
+  if (!/^[\x21-\x7e]*$/.test(url) || /[@\\%]/.test(url)) throw new Error(BAD_URL);
   let parsed: URL;
   try {
     parsed = new URL(url);

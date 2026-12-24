@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
+import { inspect } from "node:util";
 import { join } from "node:path";
 import type { Client } from "@libsql/client";
 import { Kysely, sql } from "kysely";
@@ -354,6 +355,10 @@ function expectRefused(input: unknown, message: string, kind: ErrorConstructor):
   for (const text of [String(error), (error as Error).stack ?? ""]) {
     expect(text).not.toContain("SECRET");
   }
+  // Nothing hangs off the error: no cause, and no hidden property that
+  // util.inspect would print.
+  expect((error as Error & { cause?: unknown }).cause).toBeUndefined();
+  expect(inspect(error, { depth: 9, showHidden: true })).not.toContain("SECRET");
 }
 
 describe("canonicalDbUrl", () => {
@@ -393,6 +398,12 @@ describe("canonicalDbUrl", () => {
     "file:x3%00.db",
     "file:x%1f.db",
     "file:x%7f.db",
+    "file:http://127.0.0.1:1",
+    "file:%68ttp%3a//127.0.0.1:1",
+    "file:libsql://h",
+    "file:https://h",
+    "file:%66ile:%253amemory%253a",
+    "file:C:/x.db",
     "file:////x",
     "file://localhost//x.db",
     "file://SECRET@h/x",
@@ -464,26 +475,41 @@ describe("canonicalDbUrl", () => {
     "http://127.0.0.1:%zzSECRET@127.0.0.1:1",
     "http://localhost:SECRET@127.0.0.1:1",
     "http://127.0.0.1:SECRET@127.0.0.1:1",
-    "?authToken=SECRET",
-    "?AUTHTOKEN=SECRET",
-    "?auth_token=SECRET",
-    "?jwt=SECRET",
-    "?%61uthToken=SECRET",
-    "?%61uthToken=SECRET#x",
-    "?tls=0&%61uthToken=SECRET",
-    "?SECRET",
-    "?tls=SECRET",
-    "?tls=0&%74ls=SECRET",
-    "#authToken=SECRET",
-    "#SECRET",
-    "/SECRET",
-    "?x=1#SECRET",
-    "?x=%zzSECRET",
-    "?authToken",
-    "?%61uthToken=SECRET%0Ax",
-    "?%61uthToken=SECRET%00",
-    "?%61uthToken=SECRET%20x",
-    "?a=1?%61uthToken=SECRET",
+    "http://127.0.0.1:1?authToken=SECRET",
+    "http://127.0.0.1:1?AUTHTOKEN=SECRET",
+    "http://127.0.0.1:1?auth_token=SECRET",
+    "http://127.0.0.1:1?jwt=SECRET",
+    "http://127.0.0.1:1?%61uthToken=SECRET",
+    "http://127.0.0.1:1?%61uthToken=SECRET#x",
+    "http://127.0.0.1:1?tls=0&%61uthToken=SECRET",
+    "http://127.0.0.1:1?SECRET",
+    "http://127.0.0.1:1?tls=SECRET",
+    "http://127.0.0.1:1?tls=0&%74ls=SECRET",
+    "http://127.0.0.1:1#authToken=SECRET",
+    "http://127.0.0.1:1#SECRET",
+    "http://127.0.0.1:1/SECRET",
+    "http://127.0.0.1:1?x=1#SECRET",
+    "http://127.0.0.1:1?x=%zzSECRET",
+    "http://127.0.0.1:1?authToken",
+    "http://127.0.0.1:1?%61uthToken=SECRET%0Ax",
+    "http://127.0.0.1:1?%61uthToken=SECRET%00",
+    "http://127.0.0.1:1?%61uthToken=SECRET%20x",
+    "http://127.0.0.1:1?a=1?%61uthToken=SECRET",
+    "libsql://db.example?tls=1&SECRET=1",
+    "libsql://db.example?tls=1&tls=0",
+    "http://localhost.evil.example:80",
+    "http://evillocalhost:80",
+    "http://[::]:80",
+    "http://localhost:80\\",
+    "libsql://SECRET%40evil.example",
+    "libsql://evil.example%2F.db.example",
+    "libsql://SECRET%20x",
+    "libsql://bücher.example",
+    "http://127.0.0.1:1\n",
+    "http://127.0.0.1:1\t",
+    "http://127.0.0.1:1 ",
+    "http://127.0.0.1:1#SECRET",
+    "http://localhost:1?tls=0&x=SECRET",
   ])("refuses the server URL %j with the fixed message, without the input", (url) => {
     expectRefused(url, BAD_URL, Error);
   });
@@ -514,6 +540,9 @@ describe("canonicalDbUrl", () => {
     ["file:///abs/x.db", "file:/abs/x.db"],
     ["file://localhost/abs/x.db", "file:/abs/x.db"],
     ["file:/nonexist/SECRET", "file:/nonexist/SECRET"],
+    ["file:a/b:c.db", "file:a/b:c.db"],
+    ["file:./a:b.db", "file:./a:b.db"],
+    ["libsql://xn--bcher-kva.example", "libsql://xn--bcher-kva.example"],
     ["http://127.0.0.1:80", "http://127.0.0.1"],
     ["http://127.0.0.1:8080", "http://127.0.0.1:8080"],
     ["http://LOCALHOST:8080", "http://localhost:8080"],
