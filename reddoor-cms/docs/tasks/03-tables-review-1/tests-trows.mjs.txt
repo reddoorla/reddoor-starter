@@ -1,0 +1,15 @@
+import { readFileSync, readdirSync } from "node:fs";
+const L = readdirSync("review/out").flatMap((f) => readFileSync("review/out/" + f, "utf8").trim().split("\n").map(JSON.parse));
+const show = (n, f) => { const s = L.filter(f); const g = {}; for (const m of s) { const k = (m.red || m.tsc ? "red " : "GREEN ") + (m.tests.length > 12 ? m.tests.length + " tests" : m.tests.join(",")) + (m.tsc ? " tsc" : ""); g[k] = (g[k] || 0) + 1; } console.log(n, s.length, JSON.stringify(g)); };
+const k = (kind, re = /./) => (m) => m.kind === kind && re.test(m.desc);
+show("T1", (m) => m.kind === "check-drop" && /(data|meta|tags|recorded_versions|detail) drop/.test(m.desc));
+show("T2", (m) => m.kind === "check-drop" && /(unpublish|standing|decorative|signed|held|emailed) drop CHECK/.test(m.desc));
+show("T3", (m) => m.kind === "check-drop" && /(reason|status|review_outcome|scope|role) drop CHECK/.test(m.desc));
+show("T4", (m) => m.kind === "check-value-drop" && /'(conflict|closed|changes_asked|export|admin)'/.test(m.desc));
+show("T5", k("check-value-add", /plus 'extra'/)); show("T6", k("check-drop", /role_or_user/)); show("T7", k("check-loosen", /role_or_user OR not/)); show("T8", k("check-drop", /standing_is_open/));
+show("T9/T10 all NOT NULL", k("notnull-drop")); show("T12", k("default-drop")); show("T13", k("fk-drop")); show("T14", k("fk-action", /drafts: release_id ON DELETE CASCADE/));
+show("T15", k("index-unique-drop")); show("T16", k("index-where-drop", /standing/)); show("T17", k("index-where-drop", /address/)); show("T18", k("index-col-drop", /address without lang/));
+show("T19", k("index-unique-add", /tokens_by_prefix|deploys_by_release/)); show("T20", (m) => m.kind === "index-drop"); show("T21", k("pk-change", /\(asset_id\)/)); show("T22", k("autoinc-drop")); show("T23", k("trigger-drop"));
+show("T24", k("trigger-update-of", /revisions.* data/)); show("T25", k("trigger-message", /revisions_no_delete/)); show("T26", k("trigger-when-drop", /no_delete/)); show("T27", k("standing-row", /^drop/)); show("T28", k("standing-row", /id standing/)); show("T29", k("if-not-exists", /audit/));
+show("T30a", k("field-drop", /DraftsTable.unpublish/)); show("T30b", k("field-add", /Documents/)); show("T31", (m) => /expires_after_created( >=)?$/.test(m.desc)); show("T32", k("standing-row", /^created_/));
+show("T11", (m) => m.kind === "notnull-add" && /(documents: uid|revisions: release_id|drafts: base_revision|comments: release_id|assets: alt)/.test(m.desc));

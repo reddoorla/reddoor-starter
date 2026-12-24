@@ -1,0 +1,1545 @@
+# Mutants, 1533
+
+- killed: 1137
+- SURVIVOR B (over-tight, extra or IF NOT EXISTS): 69
+- SURVIVOR A (safety line): 23
+- EQUIVALENT: 64
+- SURVIVOR C (types): 240
+
+S mutants ran tables.test.ts; K mutants (types only) ran tsc. Every non-equivalent survivor, and most equivalents, are killed by review/extra.test.ts.
+
+| id | kind | mutation | result | killed by |
+| --- | --- | --- | --- | --- |
+| S1 | notnull-drop | documents: id drop NOT NULL | killed | 2, 4 |
+| S2 | pk-drop | documents: id drop PRIMARY KEY | killed | 16 tests |
+| S3 | type | documents: id TEXT to BLOB | killed | 2 |
+| S4 | collate | documents: id COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S5 | notnull-drop | documents: type drop NOT NULL | killed | 2, 4 |
+| S6 | unique-add | documents: type add UNIQUE | killed | 4, 5, 6, 10, 11, 12, 13 |
+| S7 | type | documents: type TEXT to BLOB | killed | 2 |
+| S8 | notnull-add | documents: uid add NOT NULL | killed | 16 tests |
+| S9 | unique-add | documents: uid add UNIQUE | killed | 12 |
+| S10 | type | documents: uid TEXT to BLOB | killed | 2 |
+| S11 | collate | documents: uid COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S12 | notnull-drop | documents: lang drop NOT NULL | killed | 2, 4 |
+| S13 | unique-add | documents: lang add UNIQUE | killed | 4, 5, 6, 11, 12, 13 |
+| S14 | type | documents: lang TEXT to BLOB | killed | 2 |
+| S15 | notnull-drop | documents: locale_group drop NOT NULL | killed | 2, 4 |
+| S16 | unique-add | documents: locale_group add UNIQUE | killed | 11, 12 |
+| S17 | type | documents: locale_group TEXT to BLOB | killed | 2 |
+| S18 | notnull-add | documents: published_revision add NOT NULL | killed | 16 tests |
+| S19 | unique-add | documents: published_revision add UNIQUE | killed | 11, 12 |
+| S20 | fk-drop | documents: published_revision drop REFERENCES | killed | 13 |
+| S21 | fk-action | documents: published_revision ON DELETE CASCADE | killed | 13 |
+| S22 | fk-action | documents: published_revision ON DELETE SET NULL | killed | 13 |
+| S23 | fk-action | documents: published_revision ON UPDATE CASCADE | killed | 13 |
+| S24 | fk-action | documents: published_revision DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S25 | fk-retarget | documents: published_revision references audit | killed | 4, 6, 10, 11, 12, 13, 21 |
+| S26 | type | documents: published_revision INTEGER to TEXT | killed | 2, 10, 21 |
+| S27 | notnull-drop | documents: last_draft_version drop NOT NULL | killed | 2, 4 |
+| S28 | unique-add | documents: last_draft_version add UNIQUE | killed | 4, 5, 6, 11, 12, 13 |
+| S29 | default-drop | documents: last_draft_version drop DEFAULT | killed | 2, 6 |
+| S30 | default-change | documents: last_draft_version change DEFAULT | killed | 2, 6 |
+| S31 | type | documents: last_draft_version INTEGER to TEXT | killed | 2, 6, 10 |
+| S32 | notnull-add | documents: first_published_at add NOT NULL | killed | 15 tests |
+| S33 | unique-add | documents: first_published_at add UNIQUE | killed | 11, 12 |
+| S34 | type | documents: first_published_at TEXT to BLOB | killed | 2 |
+| S35 | notnull-add | documents: last_published_at add NOT NULL | killed | 15 tests |
+| S36 | unique-add | documents: last_published_at add UNIQUE | killed | 11, 12 |
+| S37 | type | documents: last_published_at TEXT to BLOB | killed | 2 |
+| S38 | notnull-add | documents: archived_at add NOT NULL | killed | 16 tests |
+| S39 | unique-add | documents: archived_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S40 | type | documents: archived_at TEXT to BLOB | killed | 2 |
+| S41 | notnull-drop | documents: created_at drop NOT NULL | killed | 2, 4 |
+| S42 | unique-add | documents: created_at add UNIQUE | killed | 4, 5, 6, 10, 11, 12, 13 |
+| S43 | type | documents: created_at TEXT to BLOB | killed | 2 |
+| S44 | notnull-drop | documents: created_by drop NOT NULL | killed | 2, 4 |
+| S45 | unique-add | documents: created_by add UNIQUE | killed | 4, 5, 6, 10, 11, 12, 13 |
+| S46 | type | documents: created_by TEXT to BLOB | killed | 2 |
+| S47 | pk-drop | revisions: id drop PRIMARY KEY | killed | 16 tests |
+| S48 | autoinc-drop | revisions: id drop AUTOINCREMENT | killed | 15 |
+| S49 | type | revisions: id INTEGER to TEXT | killed | 21 tests |
+| S50 | notnull-drop | revisions: document_id drop NOT NULL | killed | 2, 4 |
+| S51 | unique-add | revisions: document_id add UNIQUE | killed | 4, 5, 6, 7, 8, 10, 13, 14, 15, 21 |
+| S52 | fk-drop | revisions: document_id drop REFERENCES | killed | 13 |
+| S53 | fk-action | revisions: document_id ON DELETE CASCADE | killed | 13 |
+| S54 | fk-action | revisions: document_id ON DELETE SET NULL | killed | 13 |
+| S55 | fk-action | revisions: document_id ON UPDATE CASCADE | killed | 13 |
+| S56 | fk-action | revisions: document_id DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S57 | fk-retarget | revisions: document_id references audit | killed | 15 tests |
+| S58 | type | revisions: document_id TEXT to BLOB | killed | 2 |
+| S59 | notnull-drop | revisions: data drop NOT NULL | killed | 2, 4 |
+| S60 | check-drop | revisions: data drop CHECK | killed | 8 |
+| S61 | check-loosen | revisions: data CHECK json_valid OR '' | killed | 8 |
+| S62 | check-flip | revisions: data CHECK NOT json_valid | killed | 15 tests |
+| S63 | check-loosen | revisions: data CHECK json_valid(x, 2) (accepts JSON5) | SURVIVOR A (safety line) |  |
+| S64 | unique-add | revisions: data add UNIQUE | killed | 14, 15 |
+| S65 | type | revisions: data TEXT to BLOB | killed | 2 |
+| S66 | notnull-drop | revisions: meta drop NOT NULL | killed | 2, 4 |
+| S67 | check-drop | revisions: meta drop CHECK | killed | 8 |
+| S68 | check-loosen | revisions: meta CHECK json_valid OR '' | killed | 8 |
+| S69 | check-flip | revisions: meta CHECK NOT json_valid | killed | 15 tests |
+| S70 | check-loosen | revisions: meta CHECK json_valid(x, 2) (accepts JSON5) | SURVIVOR A (safety line) |  |
+| S71 | unique-add | revisions: meta add UNIQUE | killed | 4, 5, 6, 7, 8, 13, 14, 15, 21 |
+| S72 | default-drop | revisions: meta drop DEFAULT | killed | 2, 6, 15 |
+| S73 | default-change | revisions: meta change DEFAULT | killed | 2, 6 |
+| S74 | type | revisions: meta TEXT to BLOB | killed | 2 |
+| S75 | notnull-add | revisions: uid add NOT NULL | killed | 16 tests |
+| S76 | unique-add | revisions: uid add UNIQUE | killed | 14 |
+| S77 | type | revisions: uid TEXT to BLOB | killed | 2 |
+| S78 | collate | revisions: uid COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S79 | notnull-drop | revisions: tags drop NOT NULL | killed | 2, 4 |
+| S80 | check-drop | revisions: tags drop CHECK | killed | 8 |
+| S81 | check-loosen | revisions: tags CHECK json_valid OR '' | killed | 8 |
+| S82 | check-flip | revisions: tags CHECK NOT json_valid | killed | 15 tests |
+| S83 | check-loosen | revisions: tags CHECK json_valid(x, 2) (accepts JSON5) | SURVIVOR A (safety line) |  |
+| S84 | unique-add | revisions: tags add UNIQUE | killed | 4, 5, 6, 7, 8, 13, 14, 15, 21 |
+| S85 | default-drop | revisions: tags drop DEFAULT | killed | 2, 6, 15, 21 |
+| S86 | default-change | revisions: tags change DEFAULT | killed | 2, 6 |
+| S87 | type | revisions: tags TEXT to BLOB | killed | 2 |
+| S88 | notnull-drop | revisions: reason drop NOT NULL | killed | 2, 4 |
+| S89 | check-drop | revisions: reason drop CHECK | killed | 7 |
+| S90 | check-value-drop | revisions: reason CHECK without 'import' | killed | 7, 15 |
+| S91 | check-value-drop | revisions: reason CHECK without 'edit' | killed | 14 tests |
+| S92 | check-value-drop | revisions: reason CHECK without 'review' | killed | 7 |
+| S93 | check-value-drop | revisions: reason CHECK without 'approve' | killed | 7 |
+| S94 | check-value-drop | revisions: reason CHECK without 'schedule' | killed | 7 |
+| S95 | check-value-drop | revisions: reason CHECK without 'publish' | killed | 7, 10, 21 |
+| S96 | check-value-drop | revisions: reason CHECK without 'unpublish' | killed | 7 |
+| S97 | check-value-drop | revisions: reason CHECK without 'restore' | killed | 7 |
+| S98 | check-value-drop | revisions: reason CHECK without 'conflict' | killed | 7 |
+| S99 | check-value-add | revisions: reason CHECK plus 'extra' | killed | 7 |
+| S100 | check-value-add | revisions: reason CHECK plus '' | killed | 7 |
+| S101 | check-value-add | revisions: reason CHECK plus 'zzz' (value in no test) | SURVIVOR A (safety line) |  |
+| S102 | check-flip | revisions: reason CHECK IN to NOT IN | killed | 15 tests |
+| S103 | unique-add | revisions: reason add UNIQUE | killed | 4, 5, 6, 7, 8, 13, 14, 15 |
+| S104 | type | revisions: reason TEXT to BLOB | killed | 2 |
+| S105 | notnull-add | revisions: release_id add NOT NULL | killed | 16 tests |
+| S106 | unique-add | revisions: release_id add UNIQUE | killed | 14 |
+| S107 | fk-drop | revisions: release_id drop REFERENCES | killed | 13 |
+| S108 | fk-action | revisions: release_id ON DELETE CASCADE | killed | 13 |
+| S109 | fk-action | revisions: release_id ON DELETE SET NULL | killed | 13 |
+| S110 | fk-action | revisions: release_id ON UPDATE CASCADE | killed | 13 |
+| S111 | fk-action | revisions: release_id DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S112 | fk-retarget | revisions: release_id references audit | killed | 4, 6, 7, 8, 10, 13, 14, 21 |
+| S113 | type | revisions: release_id TEXT to BLOB | killed | 2 |
+| S114 | notnull-drop | revisions: author drop NOT NULL | killed | 2, 4 |
+| S115 | unique-add | revisions: author add UNIQUE | killed | 4, 5, 6, 7, 8, 10, 13, 14, 15, 21 |
+| S116 | type | revisions: author TEXT to BLOB | killed | 2 |
+| S117 | notnull-drop | revisions: created_at drop NOT NULL | killed | 2, 4 |
+| S118 | unique-add | revisions: created_at add UNIQUE | killed | 4, 5, 6, 7, 8, 10, 13, 14, 15, 21 |
+| S119 | type | revisions: created_at TEXT to BLOB | killed | 2 |
+| S120 | notnull-drop | drafts: document_id drop NOT NULL | killed | 2, 4 |
+| S121 | pk-drop | drafts: document_id drop PRIMARY KEY | killed | 2, 11 |
+| S122 | fk-drop | drafts: document_id drop REFERENCES | killed | 13 |
+| S123 | fk-action | drafts: document_id ON DELETE CASCADE | killed | 13 |
+| S124 | fk-action | drafts: document_id ON DELETE SET NULL | killed | 13 |
+| S125 | fk-action | drafts: document_id ON UPDATE CASCADE | killed | 13 |
+| S126 | fk-action | drafts: document_id DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S127 | fk-retarget | drafts: document_id references audit | killed | 4, 5, 6, 7, 8, 10, 11, 13, 21 |
+| S128 | type | drafts: document_id TEXT to BLOB | killed | 2 |
+| S129 | notnull-drop | drafts: release_id drop NOT NULL | killed | 2, 4 |
+| S130 | unique-add | drafts: release_id add UNIQUE | killed | 11 |
+| S131 | fk-drop | drafts: release_id drop REFERENCES | killed | 13 |
+| S132 | fk-action | drafts: release_id ON DELETE CASCADE | killed | 13 |
+| S133 | fk-action | drafts: release_id ON DELETE SET NULL | killed | 13 |
+| S134 | fk-action | drafts: release_id ON UPDATE CASCADE | killed | 13 |
+| S135 | fk-action | drafts: release_id DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S136 | fk-retarget | drafts: release_id references audit | killed | 4, 5, 6, 7, 8, 10, 11, 13, 21 |
+| S137 | type | drafts: release_id TEXT to BLOB | killed | 2 |
+| S138 | notnull-add | drafts: base_revision add NOT NULL | killed | 2, 5 |
+| S139 | unique-add | drafts: base_revision add UNIQUE | killed | 11 |
+| S140 | fk-drop | drafts: base_revision drop REFERENCES | killed | 13 |
+| S141 | fk-action | drafts: base_revision ON DELETE CASCADE | killed | 13 |
+| S142 | fk-action | drafts: base_revision ON DELETE SET NULL | killed | 13 |
+| S143 | fk-action | drafts: base_revision ON UPDATE CASCADE | killed | 13 |
+| S144 | fk-action | drafts: base_revision DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S145 | fk-retarget | drafts: base_revision references audit | killed | 4, 6, 7, 8, 10, 11, 13, 21 |
+| S146 | type | drafts: base_revision INTEGER to TEXT | killed | 2, 10 |
+| S147 | notnull-drop | drafts: data drop NOT NULL | killed | 2, 4 |
+| S148 | check-drop | drafts: data drop CHECK | killed | 8 |
+| S149 | check-loosen | drafts: data CHECK json_valid OR '' | killed | 8 |
+| S150 | check-flip | drafts: data CHECK NOT json_valid | killed | 4, 5, 6, 7, 8, 10, 11, 13, 21 |
+| S151 | check-loosen | drafts: data CHECK json_valid(x, 2) (accepts JSON5) | SURVIVOR A (safety line) |  |
+| S152 | unique-add | drafts: data add UNIQUE | killed | 11 |
+| S153 | type | drafts: data TEXT to BLOB | killed | 2 |
+| S154 | notnull-add | drafts: uid add NOT NULL | killed | 2, 4, 5, 6, 7, 8, 10, 11, 13, 21 |
+| S155 | unique-add | drafts: uid add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S156 | type | drafts: uid TEXT to BLOB | killed | 2 |
+| S157 | collate | drafts: uid COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S158 | notnull-drop | drafts: version drop NOT NULL | killed | 2, 4 |
+| S159 | unique-add | drafts: version add UNIQUE | killed | 11 |
+| S160 | type | drafts: version INTEGER to TEXT | killed | 2, 10 |
+| S161 | notnull-drop | drafts: meta drop NOT NULL | killed | 2, 4 |
+| S162 | check-drop | drafts: meta drop CHECK | killed | 8 |
+| S163 | check-loosen | drafts: meta CHECK json_valid OR '' | killed | 8 |
+| S164 | check-flip | drafts: meta CHECK NOT json_valid | killed | 4, 5, 6, 7, 8, 10, 11, 13, 21 |
+| S165 | check-loosen | drafts: meta CHECK json_valid(x, 2) (accepts JSON5) | SURVIVOR A (safety line) |  |
+| S166 | unique-add | drafts: meta add UNIQUE | killed | 11 |
+| S167 | default-drop | drafts: meta drop DEFAULT | killed | 2, 6 |
+| S168 | default-change | drafts: meta change DEFAULT | killed | 2, 6 |
+| S169 | type | drafts: meta TEXT to BLOB | killed | 2 |
+| S170 | notnull-drop | drafts: unpublish drop NOT NULL | killed | 2, 4 |
+| S171 | check-drop | drafts: unpublish drop CHECK | killed | 7 |
+| S172 | check-value-drop | drafts: unpublish CHECK without 0 | killed | 4, 5, 6, 7, 8, 11, 13, 21 |
+| S173 | check-value-drop | drafts: unpublish CHECK without 1 | killed | 7, 10 |
+| S174 | check-value-add | drafts: unpublish CHECK plus 2 | killed | 7 |
+| S175 | check-value-add | drafts: unpublish CHECK plus -1 | killed | 7 |
+| S176 | check-loosen | drafts: unpublish CHECK >= 0 | killed | 7 |
+| S177 | check-flip | drafts: unpublish CHECK IN to NOT IN | killed | 4, 5, 6, 7, 8, 10, 11, 13, 21 |
+| S178 | unique-add | drafts: unpublish add UNIQUE | killed | 11 |
+| S179 | default-drop | drafts: unpublish drop DEFAULT | killed | 2, 6 |
+| S180 | default-change | drafts: unpublish change DEFAULT | killed | 2, 6 |
+| S181 | type | drafts: unpublish INTEGER to TEXT | killed | 2, 4, 5, 6, 7, 8, 10, 11, 13 |
+| S182 | notnull-drop | drafts: updated_by drop NOT NULL | killed | 2, 4 |
+| S183 | unique-add | drafts: updated_by add UNIQUE | killed | 11 |
+| S184 | type | drafts: updated_by TEXT to BLOB | killed | 2 |
+| S185 | notnull-drop | drafts: updated_at drop NOT NULL | killed | 2, 4 |
+| S186 | unique-add | drafts: updated_at add UNIQUE | killed | 11 |
+| S187 | type | drafts: updated_at TEXT to BLOB | killed | 2 |
+| S188 | notnull-drop | releases: id drop NOT NULL | killed | 2, 4 |
+| S189 | pk-drop | releases: id drop PRIMARY KEY | killed | 20 tests |
+| S190 | type | releases: id TEXT to BLOB | killed | 2 |
+| S191 | collate | releases: id COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S192 | notnull-drop | releases: name drop NOT NULL | killed | 2, 4 |
+| S193 | unique-add | releases: name add UNIQUE | killed | 11, 12 |
+| S194 | type | releases: name TEXT to BLOB | killed | 2 |
+| S195 | notnull-drop | releases: standing drop NOT NULL | killed | 2, 4 |
+| S196 | check-drop | releases: standing drop CHECK | killed | 7 |
+| S197 | check-value-drop | releases: standing CHECK without 0 | killed | 14 tests |
+| S198 | check-value-drop | releases: standing CHECK without 1 | killed | 20 tests |
+| S199 | check-value-add | releases: standing CHECK plus 2 | killed | 7 |
+| S200 | check-value-add | releases: standing CHECK plus -1 | killed | 7 |
+| S201 | check-loosen | releases: standing CHECK >= 0 | killed | 7 |
+| S202 | check-flip | releases: standing CHECK IN to NOT IN | killed | 20 tests |
+| S203 | unique-add | releases: standing add UNIQUE | killed | 4, 5, 6, 7, 8, 10, 11, 12, 13, 17, 21 |
+| S204 | default-drop | releases: standing drop DEFAULT | killed | 2, 6 |
+| S205 | default-change | releases: standing change DEFAULT | killed | 2, 6 |
+| S206 | type | releases: standing INTEGER to TEXT | killed | 15 tests |
+| S207 | notnull-add | releases: made_from add NOT NULL | killed | 20 tests |
+| S208 | unique-add | releases: made_from add UNIQUE | killed | 11, 12 |
+| S209 | fk-drop | releases: made_from drop REFERENCES | killed | 13 |
+| S210 | fk-action | releases: made_from ON DELETE CASCADE | killed | 13 |
+| S211 | fk-action | releases: made_from ON DELETE SET NULL | killed | 13 |
+| S212 | fk-action | releases: made_from ON UPDATE CASCADE | killed | 13 |
+| S213 | fk-action | releases: made_from DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S214 | fk-retarget | releases: made_from references audit | killed | 4, 6, 7, 8, 10, 11, 12, 13, 21 |
+| S215 | type | releases: made_from TEXT to BLOB | killed | 2 |
+| S216 | notnull-drop | releases: status drop NOT NULL | killed | 2, 4 |
+| S217 | check-drop | releases: status drop CHECK | killed | 7 |
+| S218 | check-value-drop | releases: status CHECK without 'open' | killed | 20 tests |
+| S219 | check-value-drop | releases: status CHECK without 'in_review' | killed | 7, 10, 17 |
+| S220 | check-value-drop | releases: status CHECK without 'approved' | killed | 7, 17 |
+| S221 | check-value-drop | releases: status CHECK without 'scheduled' | killed | 7, 17 |
+| S222 | check-value-drop | releases: status CHECK without 'publishing' | killed | 7, 17 |
+| S223 | check-value-drop | releases: status CHECK without 'published' | killed | 7, 17, 21 |
+| S224 | check-value-drop | releases: status CHECK without 'failed' | killed | 7, 17 |
+| S225 | check-value-drop | releases: status CHECK without 'closed' | killed | 7, 17 |
+| S226 | check-value-add | releases: status CHECK plus 'extra' | killed | 7 |
+| S227 | check-value-add | releases: status CHECK plus '' | killed | 7 |
+| S228 | check-value-add | releases: status CHECK plus 'zzz' (value in no test) | SURVIVOR A (safety line) |  |
+| S229 | check-flip | releases: status CHECK IN to NOT IN | killed | 20 tests |
+| S230 | unique-add | releases: status add UNIQUE | killed | 14 tests |
+| S231 | type | releases: status TEXT to BLOB | killed | 2 |
+| S232 | notnull-add | releases: review_asked_by add NOT NULL | killed | 20 tests |
+| S233 | unique-add | releases: review_asked_by add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S234 | type | releases: review_asked_by TEXT to BLOB | killed | 2 |
+| S235 | notnull-add | releases: reviewer add NOT NULL | killed | 20 tests |
+| S236 | unique-add | releases: reviewer add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S237 | type | releases: reviewer TEXT to BLOB | killed | 2 |
+| S238 | notnull-add | releases: review_outcome add NOT NULL | killed | 20 tests |
+| S239 | check-drop | releases: review_outcome drop CHECK | killed | 7 |
+| S240 | check-value-drop | releases: review_outcome CHECK without 'approved' | killed | 7 |
+| S241 | check-value-drop | releases: review_outcome CHECK without 'changes_asked' | killed | 7, 10 |
+| S242 | check-value-add | releases: review_outcome CHECK plus 'extra' | killed | 7 |
+| S243 | check-value-add | releases: review_outcome CHECK plus '' | killed | 7 |
+| S244 | check-value-add | releases: review_outcome CHECK plus 'zzz' (value in no test) | SURVIVOR A (safety line) |  |
+| S245 | check-flip | releases: review_outcome CHECK IN to NOT IN | killed | 7, 10 |
+| S246 | unique-add | releases: review_outcome add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S247 | type | releases: review_outcome TEXT to BLOB | killed | 2 |
+| S248 | notnull-add | releases: review_note add NOT NULL | killed | 20 tests |
+| S249 | unique-add | releases: review_note add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S250 | type | releases: review_note TEXT to BLOB | killed | 2 |
+| S251 | notnull-add | releases: reviewed_by add NOT NULL | killed | 20 tests |
+| S252 | unique-add | releases: reviewed_by add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S253 | type | releases: reviewed_by TEXT to BLOB | killed | 2 |
+| S254 | notnull-add | releases: reviewed_at add NOT NULL | killed | 20 tests |
+| S255 | unique-add | releases: reviewed_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S256 | type | releases: reviewed_at TEXT to BLOB | killed | 2 |
+| S257 | notnull-add | releases: recorded_versions add NOT NULL | killed | 20 tests |
+| S258 | check-drop | releases: recorded_versions drop CHECK | killed | 8 |
+| S259 | check-loosen | releases: recorded_versions CHECK json_valid OR '' | killed | 8 |
+| S260 | check-flip | releases: recorded_versions CHECK NOT json_valid | killed | 8, 10 |
+| S261 | check-loosen | releases: recorded_versions CHECK json_valid(x, 2) (accepts JSON5) | SURVIVOR A (safety line) |  |
+| S262 | unique-add | releases: recorded_versions add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S263 | type | releases: recorded_versions TEXT to BLOB | killed | 2 |
+| S264 | notnull-add | releases: scheduled_for add NOT NULL | killed | 20 tests |
+| S265 | unique-add | releases: scheduled_for add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S266 | type | releases: scheduled_for TEXT to BLOB | killed | 2 |
+| S267 | notnull-add | releases: scheduled_by add NOT NULL | killed | 20 tests |
+| S268 | unique-add | releases: scheduled_by add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S269 | type | releases: scheduled_by TEXT to BLOB | killed | 2 |
+| S270 | notnull-add | releases: claimed_at add NOT NULL | killed | 20 tests |
+| S271 | unique-add | releases: claimed_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S272 | type | releases: claimed_at TEXT to BLOB | killed | 2 |
+| S273 | notnull-add | releases: published_by add NOT NULL | killed | 20 tests |
+| S274 | unique-add | releases: published_by add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S275 | type | releases: published_by TEXT to BLOB | killed | 2 |
+| S276 | notnull-add | releases: published_at add NOT NULL | killed | 20 tests |
+| S277 | unique-add | releases: published_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S278 | type | releases: published_at TEXT to BLOB | killed | 2 |
+| S279 | notnull-drop | releases: created_at drop NOT NULL | killed | 2, 4 |
+| S280 | unique-add | releases: created_at add UNIQUE | killed | 4, 5, 6, 7, 8, 10, 11, 12, 13, 17, 21 |
+| S281 | type | releases: created_at TEXT to BLOB | killed | 2 |
+| S282 | notnull-add | releases: created_by add NOT NULL | killed | 2, 5 |
+| S283 | unique-add | releases: created_by add UNIQUE | killed | 4, 6, 7, 8, 10, 11, 12, 13, 17, 21 |
+| S284 | type | releases: created_by TEXT to BLOB | killed | 2 |
+| S285 | notnull-drop | deploys: id drop NOT NULL | killed | 2, 4 |
+| S286 | pk-drop | deploys: id drop PRIMARY KEY | killed | 2, 11 |
+| S287 | type | deploys: id TEXT to BLOB | killed | 2 |
+| S288 | collate | deploys: id COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S289 | notnull-drop | deploys: release_id drop NOT NULL | killed | 2, 4 |
+| S290 | unique-add | deploys: release_id add UNIQUE | killed | 11, 12 |
+| S291 | fk-drop | deploys: release_id drop REFERENCES | killed | 13 |
+| S292 | fk-action | deploys: release_id ON DELETE CASCADE | killed | 13 |
+| S293 | fk-action | deploys: release_id ON DELETE SET NULL | killed | 13 |
+| S294 | fk-action | deploys: release_id ON UPDATE CASCADE | killed | 13 |
+| S295 | fk-action | deploys: release_id DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S296 | fk-retarget | deploys: release_id references audit | killed | 4, 5, 6, 10, 11, 12, 13, 21 |
+| S297 | type | deploys: release_id TEXT to BLOB | killed | 2 |
+| S298 | notnull-drop | deploys: target_revision drop NOT NULL | killed | 2, 4 |
+| S299 | unique-add | deploys: target_revision add UNIQUE | killed | 11, 12 |
+| S300 | fk-drop | deploys: target_revision drop REFERENCES | killed | 13 |
+| S301 | fk-action | deploys: target_revision ON DELETE CASCADE | killed | 13 |
+| S302 | fk-action | deploys: target_revision ON DELETE SET NULL | killed | 13 |
+| S303 | fk-action | deploys: target_revision ON UPDATE CASCADE | killed | 13 |
+| S304 | fk-action | deploys: target_revision DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S305 | fk-retarget | deploys: target_revision references audit | killed | 4, 5, 6, 10, 11, 12, 13, 21 |
+| S306 | type | deploys: target_revision INTEGER to TEXT | killed | 2, 10 |
+| S307 | notnull-drop | deploys: requested_at drop NOT NULL | killed | 2, 4 |
+| S308 | unique-add | deploys: requested_at add UNIQUE | killed | 11, 12 |
+| S309 | type | deploys: requested_at TEXT to BLOB | killed | 2 |
+| S310 | notnull-add | deploys: hook_sent_at add NOT NULL | killed | 2, 4, 5, 6, 11, 12, 13, 21 |
+| S311 | unique-add | deploys: hook_sent_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S312 | type | deploys: hook_sent_at TEXT to BLOB | killed | 2 |
+| S313 | notnull-add | deploys: hook_status add NOT NULL | killed | 2, 4, 5, 6, 11, 12, 13, 21 |
+| S314 | unique-add | deploys: hook_status add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S315 | type | deploys: hook_status INTEGER to TEXT | killed | 2, 10 |
+| S316 | notnull-drop | deploys: attempts drop NOT NULL | killed | 2, 4 |
+| S317 | unique-add | deploys: attempts add UNIQUE | killed | 11, 12 |
+| S318 | default-drop | deploys: attempts drop DEFAULT | killed | 2, 6 |
+| S319 | default-change | deploys: attempts change DEFAULT | killed | 2, 6 |
+| S320 | type | deploys: attempts INTEGER to TEXT | killed | 2, 6, 10 |
+| S321 | notnull-add | deploys: live_at add NOT NULL | killed | 2, 4, 5, 6, 11, 12, 13, 21 |
+| S322 | unique-add | deploys: live_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S323 | type | deploys: live_at TEXT to BLOB | killed | 2 |
+| S324 | notnull-drop | assets: id drop NOT NULL | killed | 2, 4 |
+| S325 | pk-drop | assets: id drop PRIMARY KEY | killed | 15 tests |
+| S326 | type | assets: id TEXT to BLOB | killed | 2 |
+| S327 | collate | assets: id COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S328 | notnull-drop | assets: filename drop NOT NULL | killed | 2, 4 |
+| S329 | unique-add | assets: filename add UNIQUE | killed | 11, 12 |
+| S330 | type | assets: filename TEXT to BLOB | killed | 2 |
+| S331 | notnull-drop | assets: mime drop NOT NULL | killed | 2, 4 |
+| S332 | unique-add | assets: mime add UNIQUE | killed | 10, 11, 12 |
+| S333 | type | assets: mime TEXT to BLOB | killed | 2 |
+| S334 | notnull-drop | assets: size drop NOT NULL | killed | 2, 4 |
+| S335 | unique-add | assets: size add UNIQUE | killed | 11, 12 |
+| S336 | type | assets: size INTEGER to TEXT | killed | 2, 10 |
+| S337 | notnull-add | assets: width add NOT NULL | killed | 15 tests |
+| S338 | unique-add | assets: width add UNIQUE | killed | 11, 12 |
+| S339 | type | assets: width INTEGER to TEXT | killed | 2, 10 |
+| S340 | notnull-add | assets: height add NOT NULL | killed | 15 tests |
+| S341 | unique-add | assets: height add UNIQUE | killed | 11, 12 |
+| S342 | type | assets: height INTEGER to TEXT | killed | 2, 10 |
+| S343 | notnull-drop | assets: sha256 drop NOT NULL | killed | 2, 4 |
+| S344 | unique-add | assets: sha256 add UNIQUE | killed | 12 |
+| S345 | type | assets: sha256 TEXT to BLOB | killed | 2 |
+| S346 | notnull-add | assets: alt add NOT NULL | killed | 15 tests |
+| S347 | unique-add | assets: alt add UNIQUE | killed | 11, 12 |
+| S348 | type | assets: alt TEXT to BLOB | killed | 2 |
+| S349 | notnull-drop | assets: decorative drop NOT NULL | killed | 2, 4 |
+| S350 | check-drop | assets: decorative drop CHECK | killed | 7 |
+| S351 | check-value-drop | assets: decorative CHECK without 0 | killed | 14 tests |
+| S352 | check-value-drop | assets: decorative CHECK without 1 | killed | 7, 10 |
+| S353 | check-value-add | assets: decorative CHECK plus 2 | killed | 7 |
+| S354 | check-value-add | assets: decorative CHECK plus -1 | killed | 7 |
+| S355 | check-loosen | assets: decorative CHECK >= 0 | killed | 7 |
+| S356 | check-flip | assets: decorative CHECK IN to NOT IN | killed | 14 tests |
+| S357 | unique-add | assets: decorative add UNIQUE | killed | 4, 5, 6, 7, 8, 11, 12, 13, 16 |
+| S358 | default-drop | assets: decorative drop DEFAULT | killed | 2, 6 |
+| S359 | default-change | assets: decorative change DEFAULT | killed | 2, 6 |
+| S360 | type | assets: decorative INTEGER to TEXT | killed | 15 tests |
+| S361 | notnull-add | assets: credit add NOT NULL | killed | 15 tests |
+| S362 | unique-add | assets: credit add UNIQUE | killed | 11, 12 |
+| S363 | type | assets: credit TEXT to BLOB | killed | 2 |
+| S364 | notnull-drop | assets: tags drop NOT NULL | killed | 2, 4 |
+| S365 | check-drop | assets: tags drop CHECK | killed | 8 |
+| S366 | check-loosen | assets: tags CHECK json_valid OR '' | killed | 8 |
+| S367 | check-flip | assets: tags CHECK NOT json_valid | killed | 14 tests |
+| S368 | check-loosen | assets: tags CHECK json_valid(x, 2) (accepts JSON5) | SURVIVOR A (safety line) |  |
+| S369 | unique-add | assets: tags add UNIQUE | killed | 4, 5, 6, 7, 11, 12, 13, 16 |
+| S370 | default-drop | assets: tags drop DEFAULT | killed | 2, 6 |
+| S371 | default-change | assets: tags change DEFAULT | killed | 2, 6 |
+| S372 | type | assets: tags TEXT to BLOB | killed | 2 |
+| S373 | notnull-drop | assets: store_key drop NOT NULL | killed | 2, 4 |
+| S374 | unique-add | assets: store_key add UNIQUE | killed | 11, 12 |
+| S375 | type | assets: store_key TEXT to BLOB | killed | 2 |
+| S376 | notnull-add | assets: replaced_by add NOT NULL | killed | 15 tests |
+| S377 | unique-add | assets: replaced_by add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S378 | fk-drop | assets: replaced_by drop REFERENCES | killed | 13 |
+| S379 | fk-action | assets: replaced_by ON DELETE CASCADE | killed | 13 |
+| S380 | fk-action | assets: replaced_by ON DELETE SET NULL | killed | 13 |
+| S381 | fk-action | assets: replaced_by ON UPDATE CASCADE | killed | 13 |
+| S382 | fk-action | assets: replaced_by DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S383 | fk-retarget | assets: replaced_by references audit | killed | 10, 13, 16 |
+| S384 | type | assets: replaced_by TEXT to BLOB | killed | 2 |
+| S385 | notnull-drop | assets: created_by drop NOT NULL | killed | 2, 4 |
+| S386 | unique-add | assets: created_by add UNIQUE | killed | 4, 5, 6, 7, 8, 10, 11, 12, 13, 16 |
+| S387 | type | assets: created_by TEXT to BLOB | killed | 2 |
+| S388 | notnull-drop | assets: created_at drop NOT NULL | killed | 2, 4 |
+| S389 | unique-add | assets: created_at add UNIQUE | killed | 4, 5, 6, 7, 8, 10, 11, 12, 13, 16 |
+| S390 | type | assets: created_at TEXT to BLOB | killed | 2 |
+| S391 | notnull-add | assets: hidden_at add NOT NULL | killed | 15 tests |
+| S392 | unique-add | assets: hidden_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S393 | type | assets: hidden_at TEXT to BLOB | killed | 2 |
+| S394 | notnull-drop | asset_variants: asset_id drop NOT NULL | killed | 2, 4 |
+| S395 | unique-add | asset_variants: asset_id add UNIQUE | killed | 12 |
+| S396 | fk-drop | asset_variants: asset_id drop REFERENCES | killed | 13 |
+| S397 | fk-action | asset_variants: asset_id ON DELETE CASCADE | killed | 13 |
+| S398 | fk-action | asset_variants: asset_id ON DELETE SET NULL | killed | 13 |
+| S399 | fk-action | asset_variants: asset_id ON UPDATE CASCADE | killed | 13 |
+| S400 | fk-action | asset_variants: asset_id DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S401 | fk-retarget | asset_variants: asset_id references audit | killed | 4, 5, 7, 10, 11, 12, 13 |
+| S402 | type | asset_variants: asset_id TEXT to BLOB | killed | 2 |
+| S403 | notnull-drop | asset_variants: variant drop NOT NULL | killed | 2, 4 |
+| S404 | unique-add | asset_variants: variant add UNIQUE | killed | 12 |
+| S405 | type | asset_variants: variant TEXT to BLOB | killed | 2 |
+| S406 | notnull-drop | asset_variants: signed drop NOT NULL | killed | 2, 4 |
+| S407 | check-drop | asset_variants: signed drop CHECK | killed | 7 |
+| S408 | check-value-drop | asset_variants: signed CHECK without 0 | killed | 4, 5, 7, 11, 12, 13 |
+| S409 | check-value-drop | asset_variants: signed CHECK without 1 | killed | 7, 10 |
+| S410 | check-value-add | asset_variants: signed CHECK plus 2 | killed | 7 |
+| S411 | check-value-add | asset_variants: signed CHECK plus -1 | killed | 7 |
+| S412 | check-loosen | asset_variants: signed CHECK >= 0 | killed | 7 |
+| S413 | check-flip | asset_variants: signed CHECK IN to NOT IN | killed | 4, 5, 7, 10, 11, 12, 13 |
+| S414 | unique-add | asset_variants: signed add UNIQUE | killed | 12 |
+| S415 | type | asset_variants: signed INTEGER to TEXT | killed | 2, 4, 5, 7, 10, 11, 12, 13 |
+| S416 | notnull-drop | asset_variants: store_key drop NOT NULL | killed | 2, 4 |
+| S417 | unique-add | asset_variants: store_key add UNIQUE | killed | 12 |
+| S418 | type | asset_variants: store_key TEXT to BLOB | killed | 2 |
+| S419 | notnull-drop | asset_variants: created_at drop NOT NULL | killed | 2, 4 |
+| S420 | unique-add | asset_variants: created_at add UNIQUE | killed | 12 |
+| S421 | type | asset_variants: created_at TEXT to BLOB | killed | 2 |
+| S422 | notnull-drop | uploads: id drop NOT NULL | killed | 2, 4 |
+| S423 | pk-drop | uploads: id drop PRIMARY KEY | killed | 2, 11 |
+| S424 | type | uploads: id TEXT to BLOB | killed | 2 |
+| S425 | collate | uploads: id COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S426 | notnull-drop | uploads: filename drop NOT NULL | killed | 2, 4 |
+| S427 | unique-add | uploads: filename add UNIQUE | killed | 11 |
+| S428 | type | uploads: filename TEXT to BLOB | killed | 2 |
+| S429 | notnull-drop | uploads: declared_size drop NOT NULL | killed | 2, 4 |
+| S430 | unique-add | uploads: declared_size add UNIQUE | killed | 11 |
+| S431 | type | uploads: declared_size INTEGER to TEXT | killed | 2, 10 |
+| S432 | notnull-drop | uploads: parts_received drop NOT NULL | killed | 2, 4 |
+| S433 | unique-add | uploads: parts_received add UNIQUE | killed | 11 |
+| S434 | default-drop | uploads: parts_received drop DEFAULT | killed | 2, 6 |
+| S435 | default-change | uploads: parts_received change DEFAULT | killed | 2, 6 |
+| S436 | type | uploads: parts_received INTEGER to TEXT | killed | 2, 6, 10 |
+| S437 | notnull-drop | uploads: bytes_received drop NOT NULL | killed | 2, 4 |
+| S438 | unique-add | uploads: bytes_received add UNIQUE | killed | 11 |
+| S439 | default-drop | uploads: bytes_received drop DEFAULT | killed | 2, 6 |
+| S440 | default-change | uploads: bytes_received change DEFAULT | killed | 2, 6 |
+| S441 | type | uploads: bytes_received INTEGER to TEXT | killed | 2, 6, 10 |
+| S442 | notnull-drop | uploads: created_by drop NOT NULL | killed | 2, 4 |
+| S443 | unique-add | uploads: created_by add UNIQUE | killed | 11 |
+| S444 | type | uploads: created_by TEXT to BLOB | killed | 2 |
+| S445 | notnull-drop | uploads: expires_at drop NOT NULL | killed | 2, 4 |
+| S446 | unique-add | uploads: expires_at add UNIQUE | killed | 11 |
+| S447 | type | uploads: expires_at TEXT to BLOB | killed | 2 |
+| S448 | notnull-drop | comments: id drop NOT NULL | killed | 2, 4 |
+| S449 | pk-drop | comments: id drop PRIMARY KEY | killed | 15 tests |
+| S450 | type | comments: id TEXT to BLOB | killed | 2 |
+| S451 | collate | comments: id COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S452 | notnull-drop | comments: document_id drop NOT NULL | killed | 2, 4 |
+| S453 | unique-add | comments: document_id add UNIQUE | killed | 4, 5, 10, 11, 13 |
+| S454 | fk-drop | comments: document_id drop REFERENCES | killed | 13 |
+| S455 | fk-action | comments: document_id ON DELETE CASCADE | killed | 13 |
+| S456 | fk-action | comments: document_id ON DELETE SET NULL | killed | 13 |
+| S457 | fk-action | comments: document_id ON UPDATE CASCADE | killed | 13 |
+| S458 | fk-action | comments: document_id DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S459 | fk-retarget | comments: document_id references audit | killed | 14 tests |
+| S460 | type | comments: document_id TEXT to BLOB | killed | 2 |
+| S461 | notnull-add | comments: release_id add NOT NULL | killed | 15 tests |
+| S462 | unique-add | comments: release_id add UNIQUE | killed | 11 |
+| S463 | fk-drop | comments: release_id drop REFERENCES | killed | 13 |
+| S464 | fk-action | comments: release_id ON DELETE CASCADE | killed | 13 |
+| S465 | fk-action | comments: release_id ON DELETE SET NULL | killed | 13 |
+| S466 | fk-action | comments: release_id ON UPDATE CASCADE | killed | 13 |
+| S467 | fk-action | comments: release_id DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S468 | fk-retarget | comments: release_id references audit | killed | 4, 10, 11, 13 |
+| S469 | type | comments: release_id TEXT to BLOB | killed | 2 |
+| S470 | notnull-add | comments: slice_id add NOT NULL | killed | 15 tests |
+| S471 | unique-add | comments: slice_id add UNIQUE | killed | 11 |
+| S472 | type | comments: slice_id TEXT to BLOB | killed | 2 |
+| S473 | notnull-add | comments: field_path add NOT NULL | killed | 15 tests |
+| S474 | unique-add | comments: field_path add UNIQUE | killed | 11 |
+| S475 | type | comments: field_path TEXT to BLOB | killed | 2 |
+| S476 | notnull-drop | comments: body drop NOT NULL | killed | 2, 4 |
+| S477 | unique-add | comments: body add UNIQUE | killed | 11 |
+| S478 | type | comments: body TEXT to BLOB | killed | 2 |
+| S479 | notnull-drop | comments: author drop NOT NULL | killed | 2, 4 |
+| S480 | unique-add | comments: author add UNIQUE | killed | 4, 5, 10, 11, 13 |
+| S481 | type | comments: author TEXT to BLOB | killed | 2 |
+| S482 | notnull-drop | comments: created_at drop NOT NULL | killed | 2, 4 |
+| S483 | unique-add | comments: created_at add UNIQUE | killed | 4, 5, 10, 11, 13 |
+| S484 | type | comments: created_at TEXT to BLOB | killed | 2 |
+| S485 | notnull-add | comments: resolved_at add NOT NULL | killed | 15 tests |
+| S486 | unique-add | comments: resolved_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S487 | type | comments: resolved_at TEXT to BLOB | killed | 2 |
+| S488 | notnull-add | comments: resolved_by add NOT NULL | killed | 15 tests |
+| S489 | unique-add | comments: resolved_by add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S490 | type | comments: resolved_by TEXT to BLOB | killed | 2 |
+| S491 | notnull-add | comments: parent_id add NOT NULL | killed | 15 tests |
+| S492 | unique-add | comments: parent_id add UNIQUE | killed | 11 |
+| S493 | fk-drop | comments: parent_id drop REFERENCES | killed | 13 |
+| S494 | fk-action | comments: parent_id ON DELETE CASCADE | killed | 13 |
+| S495 | fk-action | comments: parent_id ON DELETE SET NULL | killed | 13 |
+| S496 | fk-action | comments: parent_id ON UPDATE CASCADE | killed | 13 |
+| S497 | fk-action | comments: parent_id DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S498 | fk-retarget | comments: parent_id references audit | killed | 4, 10, 11, 13 |
+| S499 | type | comments: parent_id TEXT to BLOB | killed | 2 |
+| S500 | notnull-drop | locks: document_id drop NOT NULL | killed | 2, 4 |
+| S501 | pk-drop | locks: document_id drop PRIMARY KEY | killed | 2, 11 |
+| S502 | fk-drop | locks: document_id drop REFERENCES | killed | 13 |
+| S503 | fk-action | locks: document_id ON DELETE CASCADE | killed | 13 |
+| S504 | fk-action | locks: document_id ON DELETE SET NULL | killed | 13 |
+| S505 | fk-action | locks: document_id ON UPDATE CASCADE | killed | 13 |
+| S506 | fk-action | locks: document_id DEFERRABLE INITIALLY DEFERRED | killed | 13 |
+| S507 | fk-retarget | locks: document_id references audit | killed | 4, 5, 10, 11, 13 |
+| S508 | type | locks: document_id TEXT to BLOB | killed | 2 |
+| S509 | notnull-drop | locks: holder drop NOT NULL | killed | 2, 4 |
+| S510 | unique-add | locks: holder add UNIQUE | killed | 11 |
+| S511 | type | locks: holder TEXT to BLOB | killed | 2 |
+| S512 | notnull-drop | locks: tab drop NOT NULL | killed | 2, 4 |
+| S513 | unique-add | locks: tab add UNIQUE | killed | 11 |
+| S514 | type | locks: tab TEXT to BLOB | killed | 2 |
+| S515 | notnull-drop | locks: expires_at drop NOT NULL | killed | 2, 4 |
+| S516 | unique-add | locks: expires_at add UNIQUE | killed | 11 |
+| S517 | type | locks: expires_at TEXT to BLOB | killed | 2 |
+| S518 | notnull-drop | tokens: id drop NOT NULL | killed | 2, 4 |
+| S519 | pk-drop | tokens: id drop PRIMARY KEY | killed | 2, 11 |
+| S520 | type | tokens: id TEXT to BLOB | killed | 2 |
+| S521 | collate | tokens: id COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S522 | notnull-drop | tokens: name drop NOT NULL | killed | 2, 4 |
+| S523 | unique-add | tokens: name add UNIQUE | killed | 11, 12 |
+| S524 | type | tokens: name TEXT to BLOB | killed | 2 |
+| S525 | notnull-drop | tokens: hash drop NOT NULL | killed | 2, 4 |
+| S526 | unique-add | tokens: hash add UNIQUE | EQUIVALENT: duplicates the unique index on hash |  |
+| S527 | type | tokens: hash TEXT to BLOB | killed | 2 |
+| S528 | collate | tokens: hash COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S529 | notnull-drop | tokens: prefix drop NOT NULL | killed | 2, 4 |
+| S530 | unique-add | tokens: prefix add UNIQUE | killed | 11, 12 |
+| S531 | type | tokens: prefix TEXT to BLOB | killed | 2 |
+| S532 | notnull-drop | tokens: scope drop NOT NULL | killed | 2, 4 |
+| S533 | check-drop | tokens: scope drop CHECK | killed | 7 |
+| S534 | check-value-drop | tokens: scope CHECK without 'full' | killed | 4, 5, 6, 7, 9, 11, 12 |
+| S535 | check-value-drop | tokens: scope CHECK without 'export' | killed | 7, 10 |
+| S536 | check-value-add | tokens: scope CHECK plus 'extra' | killed | 7 |
+| S537 | check-value-add | tokens: scope CHECK plus '' | killed | 7 |
+| S538 | check-value-add | tokens: scope CHECK plus 'zzz' (value in no test) | SURVIVOR A (safety line) |  |
+| S539 | check-flip | tokens: scope CHECK IN to NOT IN | killed | 4, 5, 6, 7, 9, 10, 11, 12 |
+| S540 | unique-add | tokens: scope add UNIQUE | killed | 11, 12 |
+| S541 | type | tokens: scope TEXT to BLOB | killed | 2 |
+| S542 | notnull-drop | tokens: role drop NOT NULL | killed | 2, 4 |
+| S543 | check-drop | tokens: role drop CHECK | killed | 7 |
+| S544 | check-value-drop | tokens: role CHECK without 'viewer' | killed | 7, 10 |
+| S545 | check-value-drop | tokens: role CHECK without 'editor' | killed | 4, 5, 6, 7, 9, 11, 12 |
+| S546 | check-value-drop | tokens: role CHECK without 'publisher' | killed | 7 |
+| S547 | check-value-drop | tokens: role CHECK without 'admin' | killed | 7 |
+| S548 | check-value-add | tokens: role CHECK plus 'extra' | killed | 7 |
+| S549 | check-value-add | tokens: role CHECK plus '' | killed | 7 |
+| S550 | check-value-add | tokens: role CHECK plus 'zzz' (value in no test) | SURVIVOR A (safety line) |  |
+| S551 | check-flip | tokens: role CHECK IN to NOT IN | killed | 4, 5, 6, 7, 9, 10, 11, 12 |
+| S552 | unique-add | tokens: role add UNIQUE | killed | 11, 12 |
+| S553 | type | tokens: role TEXT to BLOB | killed | 2 |
+| S554 | notnull-drop | tokens: expires_at drop NOT NULL | killed | 2, 4 |
+| S555 | unique-add | tokens: expires_at add UNIQUE | killed | 11, 12 |
+| S556 | type | tokens: expires_at TEXT to BLOB | killed | 2 |
+| S557 | notnull-add | tokens: last_used_at add NOT NULL | killed | 2, 4, 5, 6, 7, 9, 11, 12 |
+| S558 | unique-add | tokens: last_used_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S559 | type | tokens: last_used_at TEXT to BLOB | killed | 2 |
+| S560 | notnull-add | tokens: revoked_at add NOT NULL | killed | 2, 4, 5, 6, 7, 9, 10, 11, 12 |
+| S561 | unique-add | tokens: revoked_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S562 | type | tokens: revoked_at TEXT to BLOB | killed | 2 |
+| S563 | notnull-drop | tokens: held drop NOT NULL | killed | 2, 4 |
+| S564 | check-drop | tokens: held drop CHECK | killed | 7 |
+| S565 | check-value-drop | tokens: held CHECK without 0 | killed | 4, 5, 6, 7, 9, 10, 11, 12 |
+| S566 | check-value-drop | tokens: held CHECK without 1 | killed | 7 |
+| S567 | check-value-add | tokens: held CHECK plus 2 | killed | 7 |
+| S568 | check-value-add | tokens: held CHECK plus -1 | killed | 7 |
+| S569 | check-loosen | tokens: held CHECK >= 0 | killed | 7 |
+| S570 | check-flip | tokens: held CHECK IN to NOT IN | killed | 4, 5, 6, 7, 9, 10, 11, 12 |
+| S571 | unique-add | tokens: held add UNIQUE | killed | 11, 12 |
+| S572 | default-drop | tokens: held drop DEFAULT | killed | 2, 6 |
+| S573 | default-change | tokens: held change DEFAULT | killed | 2, 6 |
+| S574 | type | tokens: held INTEGER to TEXT | killed | 2, 4, 5, 6, 7, 9, 10, 11, 12 |
+| S575 | notnull-drop | tokens: created_by drop NOT NULL | killed | 2, 4 |
+| S576 | unique-add | tokens: created_by add UNIQUE | killed | 11, 12 |
+| S577 | type | tokens: created_by TEXT to BLOB | killed | 2 |
+| S578 | notnull-drop | tokens: created_at drop NOT NULL | killed | 2, 4 |
+| S579 | unique-add | tokens: created_at add UNIQUE | killed | 11, 12 |
+| S580 | type | tokens: created_at TEXT to BLOB | killed | 2 |
+| S581 | notnull-drop | invites: id drop NOT NULL | killed | 2, 4 |
+| S582 | pk-drop | invites: id drop PRIMARY KEY | killed | 2, 11 |
+| S583 | type | invites: id TEXT to BLOB | killed | 2 |
+| S584 | collate | invites: id COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S585 | notnull-drop | invites: hash drop NOT NULL | killed | 2, 4 |
+| S586 | unique-add | invites: hash add UNIQUE | EQUIVALENT: duplicates the unique index on hash |  |
+| S587 | type | invites: hash TEXT to BLOB | killed | 2 |
+| S588 | collate | invites: hash COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S589 | notnull-drop | invites: email drop NOT NULL | killed | 2, 4 |
+| S590 | unique-add | invites: email add UNIQUE | killed | 11 |
+| S591 | type | invites: email TEXT to BLOB | killed | 2 |
+| S592 | collate | invites: email COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S593 | notnull-drop | invites: emailed drop NOT NULL | killed | 2, 4 |
+| S594 | check-drop | invites: emailed drop CHECK | killed | 7 |
+| S595 | check-value-drop | invites: emailed CHECK without 0 | killed | 4, 5, 7, 9, 11 |
+| S596 | check-value-drop | invites: emailed CHECK without 1 | killed | 7, 10 |
+| S597 | check-value-add | invites: emailed CHECK plus 2 | killed | 7 |
+| S598 | check-value-add | invites: emailed CHECK plus -1 | killed | 7 |
+| S599 | check-loosen | invites: emailed CHECK >= 0 | killed | 7 |
+| S600 | check-flip | invites: emailed CHECK IN to NOT IN | killed | 4, 5, 7, 9, 10, 11 |
+| S601 | unique-add | invites: emailed add UNIQUE | killed | 11 |
+| S602 | type | invites: emailed INTEGER to TEXT | killed | 2, 4, 5, 7, 9, 10, 11 |
+| S603 | notnull-add | invites: role add NOT NULL | killed | 2, 5, 9 |
+| S604 | check-drop | invites: role drop CHECK | killed | 7 |
+| S605 | check-value-drop | invites: role CHECK without 'viewer' | killed | 4, 5, 7, 9, 11 |
+| S606 | check-value-drop | invites: role CHECK without 'editor' | killed | 7, 10 |
+| S607 | check-value-drop | invites: role CHECK without 'publisher' | killed | 7 |
+| S608 | check-value-drop | invites: role CHECK without 'admin' | killed | 7 |
+| S609 | check-value-add | invites: role CHECK plus 'extra' | killed | 7 |
+| S610 | check-value-add | invites: role CHECK plus '' | killed | 7 |
+| S611 | check-value-add | invites: role CHECK plus 'zzz' (value in no test) | SURVIVOR A (safety line) |  |
+| S612 | check-flip | invites: role CHECK IN to NOT IN | killed | 4, 5, 7, 9, 10, 11 |
+| S613 | unique-add | invites: role add UNIQUE | killed | 11 |
+| S614 | type | invites: role TEXT to BLOB | killed | 2 |
+| S615 | notnull-add | invites: user_id add NOT NULL | killed | 2, 4, 5, 7, 9, 10, 11 |
+| S616 | unique-add | invites: user_id add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S617 | type | invites: user_id TEXT to BLOB | killed | 2 |
+| S618 | notnull-drop | invites: expires_at drop NOT NULL | killed | 2, 4 |
+| S619 | unique-add | invites: expires_at add UNIQUE | killed | 11 |
+| S620 | type | invites: expires_at TEXT to BLOB | killed | 2 |
+| S621 | notnull-add | invites: used_at add NOT NULL | killed | 2, 4, 5, 7, 9, 10, 11 |
+| S622 | unique-add | invites: used_at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S623 | type | invites: used_at TEXT to BLOB | killed | 2 |
+| S624 | notnull-drop | invites: created_by drop NOT NULL | killed | 2, 4 |
+| S625 | unique-add | invites: created_by add UNIQUE | killed | 11 |
+| S626 | type | invites: created_by TEXT to BLOB | killed | 2 |
+| S627 | notnull-drop | setup_codes: hash drop NOT NULL | killed | 2, 4 |
+| S628 | pk-drop | setup_codes: hash drop PRIMARY KEY | killed | 2, 11 |
+| S629 | type | setup_codes: hash TEXT to BLOB | killed | 2 |
+| S630 | collate | setup_codes: hash COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S631 | notnull-drop | setup_codes: used_at drop NOT NULL | killed | 2, 4 |
+| S632 | unique-add | setup_codes: used_at add UNIQUE | killed | 11 |
+| S633 | type | setup_codes: used_at TEXT to BLOB | killed | 2 |
+| S634 | notnull-add | setup_codes: user_id add NOT NULL | killed | 2, 4, 5, 11 |
+| S635 | unique-add | setup_codes: user_id add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S636 | type | setup_codes: user_id TEXT to BLOB | killed | 2 |
+| S637 | notnull-drop | limits: key drop NOT NULL | killed | 2, 4 |
+| S638 | pk-drop | limits: key drop PRIMARY KEY | killed | 2, 11 |
+| S639 | type | limits: key TEXT to BLOB | killed | 2 |
+| S640 | collate | limits: key COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S641 | notnull-drop | limits: count drop NOT NULL | killed | 2, 4 |
+| S642 | unique-add | limits: count add UNIQUE | killed | 11 |
+| S643 | type | limits: count INTEGER to TEXT | killed | 2, 10 |
+| S644 | notnull-drop | limits: window_ends_at drop NOT NULL | killed | 2, 4 |
+| S645 | unique-add | limits: window_ends_at add UNIQUE | killed | 11 |
+| S646 | type | limits: window_ends_at TEXT to BLOB | killed | 2 |
+| S647 | notnull-drop | audit: id drop NOT NULL | killed | 2, 4 |
+| S648 | pk-drop | audit: id drop PRIMARY KEY | killed | 2 |
+| S649 | type | audit: id TEXT to BLOB | killed | 2 |
+| S650 | collate | audit: id COLLATE NOCASE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S651 | notnull-drop | audit: at drop NOT NULL | killed | 2, 4 |
+| S652 | unique-add | audit: at add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S653 | type | audit: at TEXT to BLOB | killed | 2 |
+| S654 | notnull-drop | audit: actor drop NOT NULL | killed | 2, 4 |
+| S655 | unique-add | audit: actor add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S656 | type | audit: actor TEXT to BLOB | killed | 2 |
+| S657 | notnull-drop | audit: action drop NOT NULL | killed | 2, 4 |
+| S658 | unique-add | audit: action add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S659 | type | audit: action TEXT to BLOB | killed | 2 |
+| S660 | notnull-add | audit: object add NOT NULL | killed | 2, 5, 10 |
+| S661 | unique-add | audit: object add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S662 | type | audit: object TEXT to BLOB | killed | 2 |
+| S663 | notnull-drop | audit: detail drop NOT NULL | killed | 2, 4 |
+| S664 | check-drop | audit: detail drop CHECK | killed | 8 |
+| S665 | check-loosen | audit: detail CHECK json_valid OR '' | killed | 8 |
+| S666 | check-flip | audit: detail CHECK NOT json_valid | killed | 4, 5, 6, 8, 10, 14, 21 |
+| S667 | check-loosen | audit: detail CHECK json_valid(x, 2) (accepts JSON5) | SURVIVOR A (safety line) |  |
+| S668 | unique-add | audit: detail add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S669 | default-drop | audit: detail drop DEFAULT | killed | 2, 6 |
+| S670 | default-change | audit: detail change DEFAULT | killed | 2, 6 |
+| S671 | type | audit: detail TEXT to BLOB | killed | 2 |
+| S672 | notnull-drop | audit: result drop NOT NULL | killed | 2, 4 |
+| S673 | unique-add | audit: result add UNIQUE | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S674 | type | audit: result TEXT to BLOB | killed | 2 |
+| S675 | check-drop | releases: drop standing_is_open | killed | 17 |
+| S676 | check-loosen | releases: standing_is_open also closed | killed | 17 |
+| S677 | check-flip | releases: standing_is_open AND | killed | 20 tests |
+| S678 | check-flip | releases: standing_is_open standing = 1 | killed | 7, 10, 17, 21 |
+| S679 | check-flip | releases: standing_is_open status <> open | killed | 20 tests |
+| S680 | check-drop | tokens: drop expires_after_created | killed | 9 |
+| S681 | check-flip | tokens: expires_after_created >= | killed | 9 |
+| S682 | check-flip | tokens: expires_after_created < | killed | 4, 5, 6, 7, 9, 10, 11, 12 |
+| S683 | check-flip | tokens: expires_after_created <> | killed | 9 |
+| S684 | check-flip | tokens: expires_after_created = | killed | 4, 5, 6, 7, 9, 10, 11, 12 |
+| S685 | check-drop | invites: drop role_or_user | killed | 9 |
+| S686 | check-flip | invites: role_or_user = | killed | 4, 5, 7, 9, 10, 11 |
+| S687 | check-loosen | invites: role_or_user OR not null | killed | 9 |
+| S688 | check-loosen | invites: role_or_user OR null | killed | 9 |
+| S689 | pk-drop | asset_variants: drop PRIMARY KEY | killed | 2, 11 |
+| S690 | pk-change | asset_variants: PRIMARY KEY (asset_id) | killed | 2, 11, 12 |
+| S691 | pk-change | asset_variants: PRIMARY KEY (variant) | killed | 2, 11, 12 |
+| S692 | pk-change | asset_variants: PRIMARY KEY (variant, asset_id) | killed | 2, 11 |
+| S693 | check-extra | assets: CHECK (size > 0) | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S694 | check-extra | revisions: data must be an object | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S695 | check-extra | documents: uid needed once published | killed | 12, 21 |
+| S696 | index-drop | documents_address drop | killed | 3, 11 |
+| S697 | index-col-drop | documents_address without type | killed | 3, 11, 12 |
+| S698 | index-col-drop | documents_address without uid | killed | 3, 11 |
+| S699 | index-col-drop | documents_address without lang | killed | 3, 11, 12 |
+| S700 | index-col-order | documents_address reversed | killed | 3, 11 |
+| S701 | index-unique-drop | documents_address not unique | killed | 3, 11 |
+| S702 | index-where-drop | documents_address drop WHERE | killed | 3 |
+| S703 | index-drop | documents_by_type drop | killed | 3 |
+| S704 | index-col-drop | documents_by_type without type | killed | 3 |
+| S705 | index-col-drop | documents_by_type without lang | killed | 3 |
+| S706 | index-col-order | documents_by_type reversed | killed | 3 |
+| S707 | index-unique-add | documents_by_type unique | killed | 3, 4, 5, 6, 11, 12, 13 |
+| S708 | index-drop | documents_by_locale_group drop | killed | 3 |
+| S709 | index-unique-add | documents_by_locale_group unique | killed | 3, 11, 12 |
+| S710 | index-drop | revisions_by_document drop | killed | 3 |
+| S711 | index-col-drop | revisions_by_document without document_id | killed | 3 |
+| S712 | index-col-drop | revisions_by_document without id | killed | 3 |
+| S713 | index-col-order | revisions_by_document reversed | killed | 3 |
+| S714 | index-unique-add | revisions_by_document unique | killed | 3 |
+| S715 | index-drop | revisions_by_release drop | killed | 3 |
+| S716 | index-unique-add | revisions_by_release unique | killed | 3, 14 |
+| S717 | index-drop | drafts_by_release drop | killed | 3 |
+| S718 | index-unique-add | drafts_by_release unique | killed | 3, 11 |
+| S719 | index-drop | releases_one_standing drop | killed | 3, 17 |
+| S720 | index-unique-drop | releases_one_standing not unique | killed | 3, 17 |
+| S721 | index-where-drop | releases_one_standing drop WHERE | killed | 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 17, 21 |
+| S722 | index-drop | releases_by_status drop | killed | 3 |
+| S723 | index-col-drop | releases_by_status without status | killed | 3 |
+| S724 | index-col-drop | releases_by_status without scheduled_for | killed | 3 |
+| S725 | index-col-order | releases_by_status reversed | killed | 3 |
+| S726 | index-unique-add | releases_by_status unique | killed | 3 |
+| S727 | index-drop | deploys_by_release drop | killed | 3 |
+| S728 | index-unique-add | deploys_by_release unique | killed | 3, 11, 12 |
+| S729 | index-drop | comments_by_document drop | killed | 3 |
+| S730 | index-unique-add | comments_by_document unique | killed | 3, 4, 5, 10, 11, 13 |
+| S731 | index-drop | comments_by_release drop | killed | 3 |
+| S732 | index-unique-add | comments_by_release unique | killed | 3, 11 |
+| S733 | index-drop | tokens_hash drop | killed | 3, 11 |
+| S734 | index-unique-drop | tokens_hash not unique | killed | 3, 11 |
+| S735 | index-drop | tokens_by_prefix drop | killed | 3 |
+| S736 | index-unique-add | tokens_by_prefix unique | killed | 3, 11, 12 |
+| S737 | index-drop | invites_hash drop | killed | 3, 11 |
+| S738 | index-unique-drop | invites_hash not unique | killed | 3, 11 |
+| S739 | index-drop | invites_by_email drop | killed | 3 |
+| S740 | index-unique-add | invites_by_email unique | killed | 3, 11 |
+| S741 | index-drop | audit_by_time drop | killed | 3 |
+| S742 | index-unique-add | audit_by_time unique | killed | 3 |
+| S743 | index-drop | audit_by_actor drop | killed | 3 |
+| S744 | index-col-drop | audit_by_actor without actor | killed | 3 |
+| S745 | index-col-drop | audit_by_actor without at | killed | 3 |
+| S746 | index-col-order | audit_by_actor reversed | killed | 3 |
+| S747 | index-unique-add | audit_by_actor unique | killed | 3 |
+| S748 | index-drop | audit_by_action drop | killed | 3 |
+| S749 | index-col-drop | audit_by_action without action | killed | 3 |
+| S750 | index-col-drop | audit_by_action without at | killed | 3 |
+| S751 | index-col-order | audit_by_action reversed | killed | 3 |
+| S752 | index-unique-add | audit_by_action unique | killed | 3 |
+| S753 | index-where-change | releases_one_standing WHERE standing = 0 | killed | 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 17, 21 |
+| S754 | index-where-change | documents_address WHERE uid IS NULL | killed | 3, 11 |
+| S755 | trigger-drop | revisions_no_update drop | killed | 14 |
+| S756 | trigger-event | revisions_no_update UPDATE to DELETE | killed | 14 |
+| S757 | trigger-timing | revisions_no_update BEFORE to AFTER | EQUIVALENT: ABORT undoes the whole statement, before or after the row changes |  |
+| S758 | trigger-when-false | revisions_no_update WHEN 0 | killed | 14 |
+| S759 | trigger-raise-ignore | revisions_no_update RAISE(IGNORE) | killed | 14 |
+| S760 | trigger-raise-fail | revisions_no_update RAISE(FAIL) | EQUIVALENT: no WHEN, so the first row already fails and nothing precedes it |  |
+| S761 | trigger-raise-rollback | revisions_no_update RAISE(ROLLBACK) | killed | 14 |
+| S762 | trigger-message | revisions_no_update message changed | killed | 14 |
+| S763 | trigger-update-of | revisions_no_update only UPDATE OF id | killed | 14 |
+| S764 | trigger-update-of | revisions_no_update only UPDATE OF document_id | killed | 14 |
+| S765 | trigger-update-of | revisions_no_update only UPDATE OF data | killed | 14 |
+| S766 | trigger-update-of | revisions_no_update only UPDATE OF meta | killed | 14 |
+| S767 | trigger-update-of | revisions_no_update only UPDATE OF uid | killed | 14 |
+| S768 | trigger-update-of | revisions_no_update only UPDATE OF tags | killed | 14 |
+| S769 | trigger-update-of | revisions_no_update only UPDATE OF reason | killed | 14 |
+| S770 | trigger-update-of | revisions_no_update only UPDATE OF release_id | killed | 14 |
+| S771 | trigger-update-of | revisions_no_update only UPDATE OF author | SURVIVOR A (safety line) |  |
+| S772 | trigger-update-of | revisions_no_update only UPDATE OF created_at | killed | 14 |
+| S773 | trigger-drop | revisions_no_delete drop | killed | 14 |
+| S774 | trigger-event | revisions_no_delete DELETE to UPDATE | killed | 14 |
+| S775 | trigger-timing | revisions_no_delete BEFORE to AFTER | EQUIVALENT: ABORT undoes the whole statement, before or after the row changes |  |
+| S776 | trigger-when-false | revisions_no_delete WHEN 0 | killed | 14 |
+| S777 | trigger-raise-ignore | revisions_no_delete RAISE(IGNORE) | killed | 14 |
+| S778 | trigger-raise-fail | revisions_no_delete RAISE(FAIL) | EQUIVALENT: no WHEN, so the first row already fails and nothing precedes it |  |
+| S779 | trigger-raise-rollback | revisions_no_delete RAISE(ROLLBACK) | killed | 14 |
+| S780 | trigger-message | revisions_no_delete message changed | killed | 14 |
+| S781 | trigger-when-narrow | revisions_no_delete only WHEN OLD.reason = edit (the seeded value) | SURVIVOR A (safety line) |  |
+| S782 | trigger-drop | revisions_no_replace drop | killed | 14 |
+| S783 | trigger-event | revisions_no_replace INSERT to DELETE | killed | 14 |
+| S784 | trigger-timing | revisions_no_replace BEFORE to AFTER | killed | 15 tests |
+| S785 | trigger-when-false | revisions_no_replace WHEN 0 | killed | 14 |
+| S786 | trigger-when-drop | revisions_no_replace drop WHEN | killed | 15 tests |
+| S787 | trigger-raise-ignore | revisions_no_replace RAISE(IGNORE) | killed | 14 |
+| S788 | trigger-raise-fail | revisions_no_replace RAISE(FAIL) | SURVIVOR A (safety line) |  |
+| S789 | trigger-raise-rollback | revisions_no_replace RAISE(ROLLBACK) | killed | 14 |
+| S790 | trigger-message | revisions_no_replace message changed | killed | 14 |
+| S791 | trigger-drop | audit_no_update drop | killed | 14 |
+| S792 | trigger-event | audit_no_update UPDATE to DELETE | killed | 14 |
+| S793 | trigger-timing | audit_no_update BEFORE to AFTER | EQUIVALENT: ABORT undoes the whole statement, before or after the row changes |  |
+| S794 | trigger-when-false | audit_no_update WHEN 0 | killed | 14 |
+| S795 | trigger-raise-ignore | audit_no_update RAISE(IGNORE) | killed | 14 |
+| S796 | trigger-raise-fail | audit_no_update RAISE(FAIL) | EQUIVALENT: no WHEN, so the first row already fails and nothing precedes it |  |
+| S797 | trigger-raise-rollback | audit_no_update RAISE(ROLLBACK) | killed | 14 |
+| S798 | trigger-message | audit_no_update message changed | killed | 14 |
+| S799 | trigger-update-of | audit_no_update only UPDATE OF id | killed | 14 |
+| S800 | trigger-update-of | audit_no_update only UPDATE OF at | killed | 14 |
+| S801 | trigger-update-of | audit_no_update only UPDATE OF actor | SURVIVOR A (safety line) |  |
+| S802 | trigger-update-of | audit_no_update only UPDATE OF action | killed | 14 |
+| S803 | trigger-update-of | audit_no_update only UPDATE OF object | killed | 14 |
+| S804 | trigger-update-of | audit_no_update only UPDATE OF detail | killed | 14 |
+| S805 | trigger-update-of | audit_no_update only UPDATE OF result | killed | 14 |
+| S806 | trigger-drop | audit_no_delete drop | killed | 14 |
+| S807 | trigger-event | audit_no_delete DELETE to UPDATE | killed | 14 |
+| S808 | trigger-timing | audit_no_delete BEFORE to AFTER | EQUIVALENT: ABORT undoes the whole statement, before or after the row changes |  |
+| S809 | trigger-when-false | audit_no_delete WHEN 0 | killed | 14 |
+| S810 | trigger-raise-ignore | audit_no_delete RAISE(IGNORE) | killed | 14 |
+| S811 | trigger-raise-fail | audit_no_delete RAISE(FAIL) | EQUIVALENT: no WHEN, so the first row already fails and nothing precedes it |  |
+| S812 | trigger-raise-rollback | audit_no_delete RAISE(ROLLBACK) | killed | 14 |
+| S813 | trigger-message | audit_no_delete message changed | killed | 14 |
+| S814 | trigger-when-narrow | audit_no_delete only WHEN OLD.result = ok (the seeded value) | SURVIVOR A (safety line) |  |
+| S815 | trigger-drop | audit_no_replace drop | killed | 14 |
+| S816 | trigger-event | audit_no_replace INSERT to DELETE | killed | 14 |
+| S817 | trigger-timing | audit_no_replace BEFORE to AFTER | killed | 4, 5, 6, 8, 10, 14, 21 |
+| S818 | trigger-when-false | audit_no_replace WHEN 0 | killed | 14 |
+| S819 | trigger-when-drop | audit_no_replace drop WHEN | killed | 4, 5, 6, 8, 10, 14, 21 |
+| S820 | trigger-raise-ignore | audit_no_replace RAISE(IGNORE) | killed | 14 |
+| S821 | trigger-raise-fail | audit_no_replace RAISE(FAIL) | SURVIVOR A (safety line) |  |
+| S822 | trigger-raise-rollback | audit_no_replace RAISE(ROLLBACK) | killed | 14 |
+| S823 | trigger-message | audit_no_replace message changed | killed | 14 |
+| S824 | trigger-drop | assets_no_delete drop | killed | 16 |
+| S825 | trigger-event | assets_no_delete DELETE to UPDATE | killed | 16 |
+| S826 | trigger-timing | assets_no_delete BEFORE to AFTER | EQUIVALENT: ABORT undoes the whole statement, before or after the row changes |  |
+| S827 | trigger-when-false | assets_no_delete WHEN 0 | killed | 16 |
+| S828 | trigger-raise-ignore | assets_no_delete RAISE(IGNORE) | killed | 16 |
+| S829 | trigger-raise-fail | assets_no_delete RAISE(FAIL) | EQUIVALENT: no WHEN, so the first row already fails and nothing precedes it |  |
+| S830 | trigger-raise-rollback | assets_no_delete RAISE(ROLLBACK) | killed | 16 |
+| S831 | trigger-message | assets_no_delete message changed | killed | 16 |
+| S832 | trigger-when-narrow | assets_no_delete only WHEN OLD.decorative = 0 (the seeded value) | killed | 16 |
+| S833 | trigger-drop | releases_standing_stays drop | killed | 17 |
+| S834 | trigger-event | releases_standing_stays UPDATE to DELETE | killed | 13, 17 |
+| S835 | trigger-timing | releases_standing_stays BEFORE to AFTER | EQUIVALENT: ABORT undoes the whole statement, before or after the row changes |  |
+| S836 | trigger-when-false | releases_standing_stays WHEN 0 | killed | 17 |
+| S837 | trigger-when-drop | releases_standing_stays drop WHEN | killed | 17, 21 |
+| S838 | trigger-raise-ignore | releases_standing_stays RAISE(IGNORE) | killed | 17 |
+| S839 | trigger-raise-fail | releases_standing_stays RAISE(FAIL) | SURVIVOR A (safety line) |  |
+| S840 | trigger-raise-rollback | releases_standing_stays RAISE(ROLLBACK) | killed | 17 |
+| S841 | trigger-message | releases_standing_stays message changed | killed | 17 |
+| S842 | trigger-drop | releases_standing_no_delete drop | killed | 17 |
+| S843 | trigger-event | releases_standing_no_delete DELETE to UPDATE | killed | 17 |
+| S844 | trigger-timing | releases_standing_no_delete BEFORE to AFTER | EQUIVALENT: ABORT undoes the whole statement, before or after the row changes |  |
+| S845 | trigger-when-false | releases_standing_no_delete WHEN 0 | killed | 17 |
+| S846 | trigger-when-drop | releases_standing_no_delete drop WHEN | killed | 13, 17 |
+| S847 | trigger-raise-ignore | releases_standing_no_delete RAISE(IGNORE) | killed | 17 |
+| S848 | trigger-raise-fail | releases_standing_no_delete RAISE(FAIL) | SURVIVOR A (safety line) |  |
+| S849 | trigger-raise-rollback | releases_standing_no_delete RAISE(ROLLBACK) | killed | 17 |
+| S850 | trigger-message | releases_standing_no_delete message changed | killed | 17 |
+| S851 | trigger-when-narrow | releases_standing_stays also needs NEW.name = OLD.name | SURVIVOR A (safety line) |  |
+| S852 | trigger-when-change | releases_standing_stays OLD.standing = 0 | killed | 17, 21 |
+| S853 | trigger-when-change | releases_standing_no_delete OLD.standing = 0 | killed | 13, 17 |
+| S854 | extra-object | an extra table | killed | 1 |
+| S855 | extra-object | an extra trigger that refuses UPDATE OF filename ON assets | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S856 | extra-object | a second release row, standing 0 | killed | 12 |
+| S857 | extra-object | a view | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S858 | standing-row | drop | killed | 7, 17, 18, 21 |
+| S859 | standing-row | id standing | killed | 7, 17, 21 |
+| S860 | standing-row | name | killed | 17 |
+| S861 | standing-row | standing 0 | killed | 7, 12, 17, 18 |
+| S862 | standing-row | status in_review | killed | 20 tests |
+| S863 | standing-row | created_at | killed | 17 |
+| S864 | standing-row | created_by value | killed | 17 |
+| S865 | standing-row | created_by left out | killed | 17 |
+| S866 | standing-row | INSERT OR IGNORE | EQUIVALENT: a fresh table has nothing to conflict with |  |
+| S867 | order | documents after revisions | EQUIVALENT: same schema and row, only the order differs |  |
+| S868 | order | tables reversed | EQUIVALENT: same schema and row, only the order differs |  |
+| S869 | order | standing row before the triggers | EQUIVALENT: same schema and row, only the order differs |  |
+| S870 | order | standing row first | killed | 21 tests |
+| S871 | order | indexes before tables | killed | 21 tests |
+| S872 | order | triggers before indexes | EQUIVALENT: same schema and row, only the order differs |  |
+| S873 | if-not-exists | documents CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S874 | if-not-exists | revisions CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S875 | if-not-exists | drafts CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S876 | if-not-exists | releases CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S877 | if-not-exists | deploys CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S878 | if-not-exists | assets CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S879 | if-not-exists | asset_variants CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S880 | if-not-exists | uploads CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S881 | if-not-exists | comments CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S882 | if-not-exists | locks CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S883 | if-not-exists | tokens CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S884 | if-not-exists | invites CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S885 | if-not-exists | setup_codes CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S886 | if-not-exists | limits CREATE TABLE IF NOT EXISTS | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S887 | if-not-exists | audit CREATE TABLE IF NOT EXISTS | killed | 20 |
+| S888 | strict | settings limits STRICT | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S889 | strict | limits WITHOUT ROWID | SURVIVOR B (over-tight, extra or IF NOT EXISTS) |  |
+| S890 | migration-id | 0002_table | killed | 18, 19 |
+| S891 | table-drop | documents not created | killed | 20 tests |
+| S892 | table-drop | revisions not created | killed | 20 tests |
+| S893 | table-drop | drafts not created | killed | 20 tests |
+| S894 | table-drop | releases not created | killed | 20 tests |
+| S895 | table-drop | deploys not created | killed | 20 tests |
+| S896 | table-drop | assets not created | killed | 20 tests |
+| S897 | table-drop | asset_variants not created | killed | 1, 2, 4, 5, 7, 10, 11, 12, 13 |
+| S898 | table-drop | uploads not created | killed | 1, 2, 4, 5, 6, 10, 11 |
+| S899 | table-drop | comments not created | killed | 20 tests |
+| S900 | table-drop | locks not created | killed | 1, 2, 4, 5, 10, 11, 13 |
+| S901 | table-drop | tokens not created | killed | 20 tests |
+| S902 | table-drop | invites not created | killed | 20 tests |
+| S903 | table-drop | setup_codes not created | killed | 1, 2, 4, 5, 10, 11 |
+| S904 | table-drop | limits not created | killed | 1, 2, 4, 5, 10, 11 |
+| S905 | table-drop | audit not created | killed | 21 tests |
+| S906 | typo-mirrored | uploads.declared_size typo in both files | killed | 2, 4, 5, 6, 10, 11 + tsc |
+| S907 | typo-mirrored | documents.archived_at typo in both files | killed | 16 tests + tsc |
+| S908 | typo-mirrored | comments.slice_id typo in both files | killed | 15 tests + tsc |
+| K909 | field-drop | DocumentsTable.id removed | killed | tsc |
+| K910 | null-add | DocumentsTable.id may be null | SURVIVOR C (types) |  |
+| K911 | generated-add | DocumentsTable.id Generated | SURVIVOR C (types) |  |
+| K912 | ts-type | DocumentsTable.id string to number | killed | tsc |
+| K913 | field-drop | DocumentsTable.type removed | killed | tsc |
+| K914 | null-add | DocumentsTable.type may be null | SURVIVOR C (types) |  |
+| K915 | generated-add | DocumentsTable.type Generated | SURVIVOR C (types) |  |
+| K916 | ts-type | DocumentsTable.type string to number | killed | tsc |
+| K917 | field-drop | DocumentsTable.uid removed | killed | tsc |
+| K918 | null-drop | DocumentsTable.uid never null | SURVIVOR C (types) |  |
+| K919 | generated-add | DocumentsTable.uid Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K920 | ts-type | DocumentsTable.uid string to number | killed | tsc |
+| K921 | field-drop | DocumentsTable.lang removed | killed | tsc |
+| K922 | null-add | DocumentsTable.lang may be null | SURVIVOR C (types) |  |
+| K923 | generated-add | DocumentsTable.lang Generated | SURVIVOR C (types) |  |
+| K924 | ts-type | DocumentsTable.lang string to number | killed | tsc |
+| K925 | field-drop | DocumentsTable.locale_group removed | killed | tsc |
+| K926 | null-add | DocumentsTable.locale_group may be null | SURVIVOR C (types) |  |
+| K927 | generated-add | DocumentsTable.locale_group Generated | SURVIVOR C (types) |  |
+| K928 | ts-type | DocumentsTable.locale_group string to number | killed | tsc |
+| K929 | field-drop | DocumentsTable.published_revision removed | killed | tsc |
+| K930 | null-drop | DocumentsTable.published_revision never null | SURVIVOR C (types) |  |
+| K931 | generated-add | DocumentsTable.published_revision Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K932 | ts-type | DocumentsTable.published_revision number to string | killed | tsc |
+| K933 | field-drop | DocumentsTable.last_draft_version removed | killed | tsc |
+| K934 | generated-drop | DocumentsTable.last_draft_version not Generated | SURVIVOR C (types) |  |
+| K935 | null-add | DocumentsTable.last_draft_version may be null | SURVIVOR C (types) |  |
+| K936 | ts-type | DocumentsTable.last_draft_version number to string | killed | tsc |
+| K937 | field-drop | DocumentsTable.first_published_at removed | killed | tsc |
+| K938 | null-drop | DocumentsTable.first_published_at never null | SURVIVOR C (types) |  |
+| K939 | generated-add | DocumentsTable.first_published_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K940 | ts-type | DocumentsTable.first_published_at string to number | killed | tsc |
+| K941 | field-drop | DocumentsTable.last_published_at removed | killed | tsc |
+| K942 | null-drop | DocumentsTable.last_published_at never null | SURVIVOR C (types) |  |
+| K943 | generated-add | DocumentsTable.last_published_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K944 | ts-type | DocumentsTable.last_published_at string to number | killed | tsc |
+| K945 | field-drop | DocumentsTable.archived_at removed | killed | tsc |
+| K946 | null-drop | DocumentsTable.archived_at never null | killed | tsc |
+| K947 | generated-add | DocumentsTable.archived_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K948 | ts-type | DocumentsTable.archived_at string to number | SURVIVOR C (types) |  |
+| K949 | field-drop | DocumentsTable.created_at removed | killed | tsc |
+| K950 | null-add | DocumentsTable.created_at may be null | SURVIVOR C (types) |  |
+| K951 | generated-add | DocumentsTable.created_at Generated | SURVIVOR C (types) |  |
+| K952 | ts-type | DocumentsTable.created_at string to number | killed | tsc |
+| K953 | field-drop | DocumentsTable.created_by removed | killed | tsc |
+| K954 | null-add | DocumentsTable.created_by may be null | SURVIVOR C (types) |  |
+| K955 | generated-add | DocumentsTable.created_by Generated | SURVIVOR C (types) |  |
+| K956 | ts-type | DocumentsTable.created_by string to number | killed | tsc |
+| K957 | field-add | DocumentsTable extra field | killed | tsc |
+| K958 | field-drop | RevisionsTable.id removed | killed | tsc |
+| K959 | generated-drop | RevisionsTable.id not Generated | SURVIVOR C (types) |  |
+| K960 | null-add | RevisionsTable.id may be null | SURVIVOR C (types) |  |
+| K961 | ts-type | RevisionsTable.id number to string | killed | tsc |
+| K962 | field-drop | RevisionsTable.document_id removed | killed | tsc |
+| K963 | null-add | RevisionsTable.document_id may be null | SURVIVOR C (types) |  |
+| K964 | generated-add | RevisionsTable.document_id Generated | SURVIVOR C (types) |  |
+| K965 | ts-type | RevisionsTable.document_id string to number | killed | tsc |
+| K966 | field-drop | RevisionsTable.data removed | killed | tsc |
+| K967 | null-add | RevisionsTable.data may be null | SURVIVOR C (types) |  |
+| K968 | generated-add | RevisionsTable.data Generated | SURVIVOR C (types) |  |
+| K969 | ts-type | RevisionsTable.data string to number | killed | tsc |
+| K970 | field-drop | RevisionsTable.meta removed | killed | tsc |
+| K971 | generated-drop | RevisionsTable.meta not Generated | SURVIVOR C (types) |  |
+| K972 | null-add | RevisionsTable.meta may be null | SURVIVOR C (types) |  |
+| K973 | ts-type | RevisionsTable.meta string to number | killed | tsc |
+| K974 | field-drop | RevisionsTable.uid removed | killed | tsc |
+| K975 | null-drop | RevisionsTable.uid never null | SURVIVOR C (types) |  |
+| K976 | generated-add | RevisionsTable.uid Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K977 | ts-type | RevisionsTable.uid string to number | killed | tsc |
+| K978 | field-drop | RevisionsTable.tags removed | killed | tsc |
+| K979 | generated-drop | RevisionsTable.tags not Generated | SURVIVOR C (types) |  |
+| K980 | null-add | RevisionsTable.tags may be null | SURVIVOR C (types) |  |
+| K981 | ts-type | RevisionsTable.tags string to number | killed | tsc |
+| K982 | field-drop | RevisionsTable.reason removed | killed | tsc |
+| K983 | null-add | RevisionsTable.reason may be null | SURVIVOR C (types) |  |
+| K984 | generated-add | RevisionsTable.reason Generated | SURVIVOR C (types) |  |
+| K985 | ts-type-widen | RevisionsTable.reason RevisionReason widened | SURVIVOR C (types) |  |
+| K986 | field-drop | RevisionsTable.release_id removed | killed | tsc |
+| K987 | null-drop | RevisionsTable.release_id never null | SURVIVOR C (types) |  |
+| K988 | generated-add | RevisionsTable.release_id Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K989 | ts-type | RevisionsTable.release_id string to number | killed | tsc |
+| K990 | field-drop | RevisionsTable.author removed | killed | tsc |
+| K991 | null-add | RevisionsTable.author may be null | SURVIVOR C (types) |  |
+| K992 | generated-add | RevisionsTable.author Generated | SURVIVOR C (types) |  |
+| K993 | ts-type | RevisionsTable.author string to number | killed | tsc |
+| K994 | field-drop | RevisionsTable.created_at removed | killed | tsc |
+| K995 | null-add | RevisionsTable.created_at may be null | SURVIVOR C (types) |  |
+| K996 | generated-add | RevisionsTable.created_at Generated | SURVIVOR C (types) |  |
+| K997 | ts-type | RevisionsTable.created_at string to number | killed | tsc |
+| K998 | field-add | RevisionsTable extra field | killed | tsc |
+| K999 | field-drop | DraftsTable.document_id removed | killed | tsc |
+| K1000 | null-add | DraftsTable.document_id may be null | SURVIVOR C (types) |  |
+| K1001 | generated-add | DraftsTable.document_id Generated | SURVIVOR C (types) |  |
+| K1002 | ts-type | DraftsTable.document_id string to number | killed | tsc |
+| K1003 | field-drop | DraftsTable.release_id removed | killed | tsc |
+| K1004 | null-add | DraftsTable.release_id may be null | SURVIVOR C (types) |  |
+| K1005 | generated-add | DraftsTable.release_id Generated | SURVIVOR C (types) |  |
+| K1006 | ts-type | DraftsTable.release_id string to number | killed | tsc |
+| K1007 | field-drop | DraftsTable.base_revision removed | killed | tsc |
+| K1008 | null-drop | DraftsTable.base_revision never null | SURVIVOR C (types) |  |
+| K1009 | generated-add | DraftsTable.base_revision Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1010 | ts-type | DraftsTable.base_revision number to string | killed | tsc |
+| K1011 | field-drop | DraftsTable.data removed | killed | tsc |
+| K1012 | null-add | DraftsTable.data may be null | SURVIVOR C (types) |  |
+| K1013 | generated-add | DraftsTable.data Generated | SURVIVOR C (types) |  |
+| K1014 | ts-type | DraftsTable.data string to number | killed | tsc |
+| K1015 | field-drop | DraftsTable.uid removed | killed | tsc |
+| K1016 | null-drop | DraftsTable.uid never null | killed | tsc |
+| K1017 | generated-add | DraftsTable.uid Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1018 | ts-type | DraftsTable.uid string to number | SURVIVOR C (types) |  |
+| K1019 | field-drop | DraftsTable.version removed | killed | tsc |
+| K1020 | null-add | DraftsTable.version may be null | SURVIVOR C (types) |  |
+| K1021 | generated-add | DraftsTable.version Generated | SURVIVOR C (types) |  |
+| K1022 | ts-type | DraftsTable.version number to string | killed | tsc |
+| K1023 | field-drop | DraftsTable.meta removed | killed | tsc |
+| K1024 | generated-drop | DraftsTable.meta not Generated | SURVIVOR C (types) |  |
+| K1025 | null-add | DraftsTable.meta may be null | SURVIVOR C (types) |  |
+| K1026 | ts-type | DraftsTable.meta string to number | killed | tsc |
+| K1027 | field-drop | DraftsTable.unpublish removed | killed | tsc |
+| K1028 | generated-drop | DraftsTable.unpublish not Generated | SURVIVOR C (types) |  |
+| K1029 | null-add | DraftsTable.unpublish may be null | SURVIVOR C (types) |  |
+| K1030 | ts-type-widen | DraftsTable.unpublish Generated<Flag> widened | SURVIVOR C (types) |  |
+| K1031 | field-drop | DraftsTable.updated_by removed | killed | tsc |
+| K1032 | null-add | DraftsTable.updated_by may be null | SURVIVOR C (types) |  |
+| K1033 | generated-add | DraftsTable.updated_by Generated | SURVIVOR C (types) |  |
+| K1034 | ts-type | DraftsTable.updated_by string to number | killed | tsc |
+| K1035 | field-drop | DraftsTable.updated_at removed | killed | tsc |
+| K1036 | null-add | DraftsTable.updated_at may be null | SURVIVOR C (types) |  |
+| K1037 | generated-add | DraftsTable.updated_at Generated | SURVIVOR C (types) |  |
+| K1038 | ts-type | DraftsTable.updated_at string to number | killed | tsc |
+| K1039 | field-add | DraftsTable extra field | killed | tsc |
+| K1040 | field-drop | ReleasesTable.id removed | killed | tsc |
+| K1041 | null-add | ReleasesTable.id may be null | SURVIVOR C (types) |  |
+| K1042 | generated-add | ReleasesTable.id Generated | SURVIVOR C (types) |  |
+| K1043 | ts-type | ReleasesTable.id string to number | killed | tsc |
+| K1044 | field-drop | ReleasesTable.name removed | killed | tsc |
+| K1045 | null-add | ReleasesTable.name may be null | SURVIVOR C (types) |  |
+| K1046 | generated-add | ReleasesTable.name Generated | SURVIVOR C (types) |  |
+| K1047 | ts-type | ReleasesTable.name string to number | killed | tsc |
+| K1048 | field-drop | ReleasesTable.standing removed | killed | tsc |
+| K1049 | generated-drop | ReleasesTable.standing not Generated | SURVIVOR C (types) |  |
+| K1050 | null-add | ReleasesTable.standing may be null | SURVIVOR C (types) |  |
+| K1051 | ts-type-widen | ReleasesTable.standing Generated<Flag> widened | SURVIVOR C (types) |  |
+| K1052 | field-drop | ReleasesTable.made_from removed | killed | tsc |
+| K1053 | null-drop | ReleasesTable.made_from never null | SURVIVOR C (types) |  |
+| K1054 | generated-add | ReleasesTable.made_from Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1055 | ts-type | ReleasesTable.made_from string to number | killed | tsc |
+| K1056 | field-drop | ReleasesTable.status removed | killed | tsc |
+| K1057 | null-add | ReleasesTable.status may be null | SURVIVOR C (types) |  |
+| K1058 | generated-add | ReleasesTable.status Generated | SURVIVOR C (types) |  |
+| K1059 | ts-type-widen | ReleasesTable.status ReleaseStatus widened | SURVIVOR C (types) |  |
+| K1060 | field-drop | ReleasesTable.review_asked_by removed | killed | tsc |
+| K1061 | null-drop | ReleasesTable.review_asked_by never null | SURVIVOR C (types) |  |
+| K1062 | generated-add | ReleasesTable.review_asked_by Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1063 | ts-type | ReleasesTable.review_asked_by string to number | killed | tsc |
+| K1064 | field-drop | ReleasesTable.reviewer removed | killed | tsc |
+| K1065 | null-drop | ReleasesTable.reviewer never null | SURVIVOR C (types) |  |
+| K1066 | generated-add | ReleasesTable.reviewer Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1067 | ts-type | ReleasesTable.reviewer string to number | killed | tsc |
+| K1068 | field-drop | ReleasesTable.review_outcome removed | killed | tsc |
+| K1069 | null-drop | ReleasesTable.review_outcome never null | SURVIVOR C (types) |  |
+| K1070 | generated-add | ReleasesTable.review_outcome Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1071 | ts-type-widen | ReleasesTable.review_outcome ReviewOutcome \| null widened | SURVIVOR C (types) |  |
+| K1072 | field-drop | ReleasesTable.review_note removed | killed | tsc |
+| K1073 | null-drop | ReleasesTable.review_note never null | SURVIVOR C (types) |  |
+| K1074 | generated-add | ReleasesTable.review_note Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1075 | ts-type | ReleasesTable.review_note string to number | killed | tsc |
+| K1076 | field-drop | ReleasesTable.reviewed_by removed | killed | tsc |
+| K1077 | null-drop | ReleasesTable.reviewed_by never null | SURVIVOR C (types) |  |
+| K1078 | generated-add | ReleasesTable.reviewed_by Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1079 | ts-type | ReleasesTable.reviewed_by string to number | killed | tsc |
+| K1080 | field-drop | ReleasesTable.reviewed_at removed | killed | tsc |
+| K1081 | null-drop | ReleasesTable.reviewed_at never null | SURVIVOR C (types) |  |
+| K1082 | generated-add | ReleasesTable.reviewed_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1083 | ts-type | ReleasesTable.reviewed_at string to number | killed | tsc |
+| K1084 | field-drop | ReleasesTable.recorded_versions removed | killed | tsc |
+| K1085 | null-drop | ReleasesTable.recorded_versions never null | SURVIVOR C (types) |  |
+| K1086 | generated-add | ReleasesTable.recorded_versions Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1087 | ts-type | ReleasesTable.recorded_versions string to number | killed | tsc |
+| K1088 | field-drop | ReleasesTable.scheduled_for removed | killed | tsc |
+| K1089 | null-drop | ReleasesTable.scheduled_for never null | SURVIVOR C (types) |  |
+| K1090 | generated-add | ReleasesTable.scheduled_for Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1091 | ts-type | ReleasesTable.scheduled_for string to number | killed | tsc |
+| K1092 | field-drop | ReleasesTable.scheduled_by removed | killed | tsc |
+| K1093 | null-drop | ReleasesTable.scheduled_by never null | SURVIVOR C (types) |  |
+| K1094 | generated-add | ReleasesTable.scheduled_by Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1095 | ts-type | ReleasesTable.scheduled_by string to number | killed | tsc |
+| K1096 | field-drop | ReleasesTable.claimed_at removed | killed | tsc |
+| K1097 | null-drop | ReleasesTable.claimed_at never null | SURVIVOR C (types) |  |
+| K1098 | generated-add | ReleasesTable.claimed_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1099 | ts-type | ReleasesTable.claimed_at string to number | killed | tsc |
+| K1100 | field-drop | ReleasesTable.published_by removed | killed | tsc |
+| K1101 | null-drop | ReleasesTable.published_by never null | SURVIVOR C (types) |  |
+| K1102 | generated-add | ReleasesTable.published_by Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1103 | ts-type | ReleasesTable.published_by string to number | killed | tsc |
+| K1104 | field-drop | ReleasesTable.published_at removed | killed | tsc |
+| K1105 | null-drop | ReleasesTable.published_at never null | SURVIVOR C (types) |  |
+| K1106 | generated-add | ReleasesTable.published_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1107 | ts-type | ReleasesTable.published_at string to number | killed | tsc |
+| K1108 | field-drop | ReleasesTable.created_at removed | killed | tsc |
+| K1109 | null-add | ReleasesTable.created_at may be null | SURVIVOR C (types) |  |
+| K1110 | generated-add | ReleasesTable.created_at Generated | SURVIVOR C (types) |  |
+| K1111 | ts-type | ReleasesTable.created_at string to number | killed | tsc |
+| K1112 | field-drop | ReleasesTable.created_by removed | killed | tsc |
+| K1113 | null-drop | ReleasesTable.created_by never null | SURVIVOR C (types) |  |
+| K1114 | generated-add | ReleasesTable.created_by Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1115 | ts-type | ReleasesTable.created_by string to number | killed | tsc |
+| K1116 | field-add | ReleasesTable extra field | killed | tsc |
+| K1117 | field-drop | DeploysTable.id removed | killed | tsc |
+| K1118 | null-add | DeploysTable.id may be null | SURVIVOR C (types) |  |
+| K1119 | generated-add | DeploysTable.id Generated | SURVIVOR C (types) |  |
+| K1120 | ts-type | DeploysTable.id string to number | killed | tsc |
+| K1121 | field-drop | DeploysTable.release_id removed | killed | tsc |
+| K1122 | null-add | DeploysTable.release_id may be null | SURVIVOR C (types) |  |
+| K1123 | generated-add | DeploysTable.release_id Generated | SURVIVOR C (types) |  |
+| K1124 | ts-type | DeploysTable.release_id string to number | killed | tsc |
+| K1125 | field-drop | DeploysTable.target_revision removed | killed | tsc |
+| K1126 | null-add | DeploysTable.target_revision may be null | SURVIVOR C (types) |  |
+| K1127 | generated-add | DeploysTable.target_revision Generated | SURVIVOR C (types) |  |
+| K1128 | ts-type | DeploysTable.target_revision number to string | killed | tsc |
+| K1129 | field-drop | DeploysTable.requested_at removed | killed | tsc |
+| K1130 | null-add | DeploysTable.requested_at may be null | SURVIVOR C (types) |  |
+| K1131 | generated-add | DeploysTable.requested_at Generated | SURVIVOR C (types) |  |
+| K1132 | ts-type | DeploysTable.requested_at string to number | killed | tsc |
+| K1133 | field-drop | DeploysTable.hook_sent_at removed | killed | tsc |
+| K1134 | null-drop | DeploysTable.hook_sent_at never null | SURVIVOR C (types) |  |
+| K1135 | generated-add | DeploysTable.hook_sent_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1136 | ts-type | DeploysTable.hook_sent_at string to number | killed | tsc |
+| K1137 | field-drop | DeploysTable.hook_status removed | killed | tsc |
+| K1138 | null-drop | DeploysTable.hook_status never null | SURVIVOR C (types) |  |
+| K1139 | generated-add | DeploysTable.hook_status Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1140 | ts-type | DeploysTable.hook_status number to string | killed | tsc |
+| K1141 | field-drop | DeploysTable.attempts removed | killed | tsc |
+| K1142 | generated-drop | DeploysTable.attempts not Generated | SURVIVOR C (types) |  |
+| K1143 | null-add | DeploysTable.attempts may be null | SURVIVOR C (types) |  |
+| K1144 | ts-type | DeploysTable.attempts number to string | killed | tsc |
+| K1145 | field-drop | DeploysTable.live_at removed | killed | tsc |
+| K1146 | null-drop | DeploysTable.live_at never null | SURVIVOR C (types) |  |
+| K1147 | generated-add | DeploysTable.live_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1148 | ts-type | DeploysTable.live_at string to number | killed | tsc |
+| K1149 | field-add | DeploysTable extra field | killed | tsc |
+| K1150 | field-drop | AssetsTable.id removed | killed | tsc |
+| K1151 | null-add | AssetsTable.id may be null | SURVIVOR C (types) |  |
+| K1152 | generated-add | AssetsTable.id Generated | SURVIVOR C (types) |  |
+| K1153 | ts-type | AssetsTable.id string to number | killed | tsc |
+| K1154 | field-drop | AssetsTable.filename removed | killed | tsc |
+| K1155 | null-add | AssetsTable.filename may be null | SURVIVOR C (types) |  |
+| K1156 | generated-add | AssetsTable.filename Generated | SURVIVOR C (types) |  |
+| K1157 | ts-type | AssetsTable.filename string to number | killed | tsc |
+| K1158 | field-drop | AssetsTable.mime removed | killed | tsc |
+| K1159 | null-add | AssetsTable.mime may be null | SURVIVOR C (types) |  |
+| K1160 | generated-add | AssetsTable.mime Generated | SURVIVOR C (types) |  |
+| K1161 | ts-type | AssetsTable.mime string to number | killed | tsc |
+| K1162 | field-drop | AssetsTable.size removed | killed | tsc |
+| K1163 | null-add | AssetsTable.size may be null | SURVIVOR C (types) |  |
+| K1164 | generated-add | AssetsTable.size Generated | SURVIVOR C (types) |  |
+| K1165 | ts-type | AssetsTable.size number to string | killed | tsc |
+| K1166 | field-drop | AssetsTable.width removed | killed | tsc |
+| K1167 | null-drop | AssetsTable.width never null | SURVIVOR C (types) |  |
+| K1168 | generated-add | AssetsTable.width Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1169 | ts-type | AssetsTable.width number to string | killed | tsc |
+| K1170 | field-drop | AssetsTable.height removed | killed | tsc |
+| K1171 | null-drop | AssetsTable.height never null | SURVIVOR C (types) |  |
+| K1172 | generated-add | AssetsTable.height Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1173 | ts-type | AssetsTable.height number to string | killed | tsc |
+| K1174 | field-drop | AssetsTable.sha256 removed | killed | tsc |
+| K1175 | null-add | AssetsTable.sha256 may be null | SURVIVOR C (types) |  |
+| K1176 | generated-add | AssetsTable.sha256 Generated | SURVIVOR C (types) |  |
+| K1177 | ts-type | AssetsTable.sha256 string to number | killed | tsc |
+| K1178 | field-drop | AssetsTable.alt removed | killed | tsc |
+| K1179 | null-drop | AssetsTable.alt never null | SURVIVOR C (types) |  |
+| K1180 | generated-add | AssetsTable.alt Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1181 | ts-type | AssetsTable.alt string to number | killed | tsc |
+| K1182 | field-drop | AssetsTable.decorative removed | killed | tsc |
+| K1183 | generated-drop | AssetsTable.decorative not Generated | SURVIVOR C (types) |  |
+| K1184 | null-add | AssetsTable.decorative may be null | SURVIVOR C (types) |  |
+| K1185 | ts-type-widen | AssetsTable.decorative Generated<Flag> widened | SURVIVOR C (types) |  |
+| K1186 | field-drop | AssetsTable.credit removed | killed | tsc |
+| K1187 | null-drop | AssetsTable.credit never null | SURVIVOR C (types) |  |
+| K1188 | generated-add | AssetsTable.credit Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1189 | ts-type | AssetsTable.credit string to number | killed | tsc |
+| K1190 | field-drop | AssetsTable.tags removed | killed | tsc |
+| K1191 | generated-drop | AssetsTable.tags not Generated | SURVIVOR C (types) |  |
+| K1192 | null-add | AssetsTable.tags may be null | SURVIVOR C (types) |  |
+| K1193 | ts-type | AssetsTable.tags string to number | killed | tsc |
+| K1194 | field-drop | AssetsTable.store_key removed | killed | tsc |
+| K1195 | null-add | AssetsTable.store_key may be null | SURVIVOR C (types) |  |
+| K1196 | generated-add | AssetsTable.store_key Generated | SURVIVOR C (types) |  |
+| K1197 | ts-type | AssetsTable.store_key string to number | killed | tsc |
+| K1198 | field-drop | AssetsTable.replaced_by removed | killed | tsc |
+| K1199 | null-drop | AssetsTable.replaced_by never null | SURVIVOR C (types) |  |
+| K1200 | generated-add | AssetsTable.replaced_by Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1201 | ts-type | AssetsTable.replaced_by string to number | killed | tsc |
+| K1202 | field-drop | AssetsTable.created_by removed | killed | tsc |
+| K1203 | null-add | AssetsTable.created_by may be null | SURVIVOR C (types) |  |
+| K1204 | generated-add | AssetsTable.created_by Generated | SURVIVOR C (types) |  |
+| K1205 | ts-type | AssetsTable.created_by string to number | killed | tsc |
+| K1206 | field-drop | AssetsTable.created_at removed | killed | tsc |
+| K1207 | null-add | AssetsTable.created_at may be null | SURVIVOR C (types) |  |
+| K1208 | generated-add | AssetsTable.created_at Generated | SURVIVOR C (types) |  |
+| K1209 | ts-type | AssetsTable.created_at string to number | killed | tsc |
+| K1210 | field-drop | AssetsTable.hidden_at removed | killed | tsc |
+| K1211 | null-drop | AssetsTable.hidden_at never null | SURVIVOR C (types) |  |
+| K1212 | generated-add | AssetsTable.hidden_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1213 | ts-type | AssetsTable.hidden_at string to number | killed | tsc |
+| K1214 | field-add | AssetsTable extra field | killed | tsc |
+| K1215 | field-drop | AssetVariantsTable.asset_id removed | killed | tsc |
+| K1216 | null-add | AssetVariantsTable.asset_id may be null | SURVIVOR C (types) |  |
+| K1217 | generated-add | AssetVariantsTable.asset_id Generated | SURVIVOR C (types) |  |
+| K1218 | ts-type | AssetVariantsTable.asset_id string to number | killed | tsc |
+| K1219 | field-drop | AssetVariantsTable.variant removed | killed | tsc |
+| K1220 | null-add | AssetVariantsTable.variant may be null | SURVIVOR C (types) |  |
+| K1221 | generated-add | AssetVariantsTable.variant Generated | SURVIVOR C (types) |  |
+| K1222 | ts-type | AssetVariantsTable.variant string to number | killed | tsc |
+| K1223 | field-drop | AssetVariantsTable.signed removed | killed | tsc |
+| K1224 | null-add | AssetVariantsTable.signed may be null | SURVIVOR C (types) |  |
+| K1225 | generated-add | AssetVariantsTable.signed Generated | SURVIVOR C (types) |  |
+| K1226 | ts-type-widen | AssetVariantsTable.signed Flag widened | SURVIVOR C (types) |  |
+| K1227 | field-drop | AssetVariantsTable.store_key removed | killed | tsc |
+| K1228 | null-add | AssetVariantsTable.store_key may be null | SURVIVOR C (types) |  |
+| K1229 | generated-add | AssetVariantsTable.store_key Generated | SURVIVOR C (types) |  |
+| K1230 | ts-type | AssetVariantsTable.store_key string to number | killed | tsc |
+| K1231 | field-drop | AssetVariantsTable.created_at removed | killed | tsc |
+| K1232 | null-add | AssetVariantsTable.created_at may be null | SURVIVOR C (types) |  |
+| K1233 | generated-add | AssetVariantsTable.created_at Generated | SURVIVOR C (types) |  |
+| K1234 | ts-type | AssetVariantsTable.created_at string to number | killed | tsc |
+| K1235 | field-add | AssetVariantsTable extra field | killed | tsc |
+| K1236 | field-drop | UploadsTable.id removed | killed | tsc |
+| K1237 | null-add | UploadsTable.id may be null | SURVIVOR C (types) |  |
+| K1238 | generated-add | UploadsTable.id Generated | SURVIVOR C (types) |  |
+| K1239 | ts-type | UploadsTable.id string to number | killed | tsc |
+| K1240 | field-drop | UploadsTable.filename removed | killed | tsc |
+| K1241 | null-add | UploadsTable.filename may be null | SURVIVOR C (types) |  |
+| K1242 | generated-add | UploadsTable.filename Generated | SURVIVOR C (types) |  |
+| K1243 | ts-type | UploadsTable.filename string to number | killed | tsc |
+| K1244 | field-drop | UploadsTable.declared_size removed | killed | tsc |
+| K1245 | null-add | UploadsTable.declared_size may be null | SURVIVOR C (types) |  |
+| K1246 | generated-add | UploadsTable.declared_size Generated | SURVIVOR C (types) |  |
+| K1247 | ts-type | UploadsTable.declared_size number to string | killed | tsc |
+| K1248 | field-drop | UploadsTable.parts_received removed | killed | tsc |
+| K1249 | generated-drop | UploadsTable.parts_received not Generated | SURVIVOR C (types) |  |
+| K1250 | null-add | UploadsTable.parts_received may be null | SURVIVOR C (types) |  |
+| K1251 | ts-type | UploadsTable.parts_received number to string | killed | tsc |
+| K1252 | field-drop | UploadsTable.bytes_received removed | killed | tsc |
+| K1253 | generated-drop | UploadsTable.bytes_received not Generated | SURVIVOR C (types) |  |
+| K1254 | null-add | UploadsTable.bytes_received may be null | SURVIVOR C (types) |  |
+| K1255 | ts-type | UploadsTable.bytes_received number to string | killed | tsc |
+| K1256 | field-drop | UploadsTable.created_by removed | killed | tsc |
+| K1257 | null-add | UploadsTable.created_by may be null | SURVIVOR C (types) |  |
+| K1258 | generated-add | UploadsTable.created_by Generated | SURVIVOR C (types) |  |
+| K1259 | ts-type | UploadsTable.created_by string to number | killed | tsc |
+| K1260 | field-drop | UploadsTable.expires_at removed | killed | tsc |
+| K1261 | null-add | UploadsTable.expires_at may be null | SURVIVOR C (types) |  |
+| K1262 | generated-add | UploadsTable.expires_at Generated | SURVIVOR C (types) |  |
+| K1263 | ts-type | UploadsTable.expires_at string to number | killed | tsc |
+| K1264 | field-add | UploadsTable extra field | killed | tsc |
+| K1265 | field-drop | CommentsTable.id removed | killed | tsc |
+| K1266 | null-add | CommentsTable.id may be null | SURVIVOR C (types) |  |
+| K1267 | generated-add | CommentsTable.id Generated | SURVIVOR C (types) |  |
+| K1268 | ts-type | CommentsTable.id string to number | killed | tsc |
+| K1269 | field-drop | CommentsTable.document_id removed | killed | tsc |
+| K1270 | null-add | CommentsTable.document_id may be null | SURVIVOR C (types) |  |
+| K1271 | generated-add | CommentsTable.document_id Generated | SURVIVOR C (types) |  |
+| K1272 | ts-type | CommentsTable.document_id string to number | killed | tsc |
+| K1273 | field-drop | CommentsTable.release_id removed | killed | tsc |
+| K1274 | null-drop | CommentsTable.release_id never null | SURVIVOR C (types) |  |
+| K1275 | generated-add | CommentsTable.release_id Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1276 | ts-type | CommentsTable.release_id string to number | killed | tsc |
+| K1277 | field-drop | CommentsTable.slice_id removed | killed | tsc |
+| K1278 | null-drop | CommentsTable.slice_id never null | SURVIVOR C (types) |  |
+| K1279 | generated-add | CommentsTable.slice_id Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1280 | ts-type | CommentsTable.slice_id string to number | killed | tsc |
+| K1281 | field-drop | CommentsTable.field_path removed | killed | tsc |
+| K1282 | null-drop | CommentsTable.field_path never null | SURVIVOR C (types) |  |
+| K1283 | generated-add | CommentsTable.field_path Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1284 | ts-type | CommentsTable.field_path string to number | killed | tsc |
+| K1285 | field-drop | CommentsTable.body removed | killed | tsc |
+| K1286 | null-add | CommentsTable.body may be null | SURVIVOR C (types) |  |
+| K1287 | generated-add | CommentsTable.body Generated | SURVIVOR C (types) |  |
+| K1288 | ts-type | CommentsTable.body string to number | killed | tsc |
+| K1289 | field-drop | CommentsTable.author removed | killed | tsc |
+| K1290 | null-add | CommentsTable.author may be null | SURVIVOR C (types) |  |
+| K1291 | generated-add | CommentsTable.author Generated | SURVIVOR C (types) |  |
+| K1292 | ts-type | CommentsTable.author string to number | killed | tsc |
+| K1293 | field-drop | CommentsTable.created_at removed | killed | tsc |
+| K1294 | null-add | CommentsTable.created_at may be null | SURVIVOR C (types) |  |
+| K1295 | generated-add | CommentsTable.created_at Generated | SURVIVOR C (types) |  |
+| K1296 | ts-type | CommentsTable.created_at string to number | killed | tsc |
+| K1297 | field-drop | CommentsTable.resolved_at removed | killed | tsc |
+| K1298 | null-drop | CommentsTable.resolved_at never null | SURVIVOR C (types) |  |
+| K1299 | generated-add | CommentsTable.resolved_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1300 | ts-type | CommentsTable.resolved_at string to number | killed | tsc |
+| K1301 | field-drop | CommentsTable.resolved_by removed | killed | tsc |
+| K1302 | null-drop | CommentsTable.resolved_by never null | SURVIVOR C (types) |  |
+| K1303 | generated-add | CommentsTable.resolved_by Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1304 | ts-type | CommentsTable.resolved_by string to number | killed | tsc |
+| K1305 | field-drop | CommentsTable.parent_id removed | killed | tsc |
+| K1306 | null-drop | CommentsTable.parent_id never null | SURVIVOR C (types) |  |
+| K1307 | generated-add | CommentsTable.parent_id Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1308 | ts-type | CommentsTable.parent_id string to number | killed | tsc |
+| K1309 | field-add | CommentsTable extra field | killed | tsc |
+| K1310 | field-drop | LocksTable.document_id removed | killed | tsc |
+| K1311 | null-add | LocksTable.document_id may be null | SURVIVOR C (types) |  |
+| K1312 | generated-add | LocksTable.document_id Generated | SURVIVOR C (types) |  |
+| K1313 | ts-type | LocksTable.document_id string to number | killed | tsc |
+| K1314 | field-drop | LocksTable.holder removed | killed | tsc |
+| K1315 | null-add | LocksTable.holder may be null | SURVIVOR C (types) |  |
+| K1316 | generated-add | LocksTable.holder Generated | SURVIVOR C (types) |  |
+| K1317 | ts-type | LocksTable.holder string to number | killed | tsc |
+| K1318 | field-drop | LocksTable.tab removed | killed | tsc |
+| K1319 | null-add | LocksTable.tab may be null | SURVIVOR C (types) |  |
+| K1320 | generated-add | LocksTable.tab Generated | SURVIVOR C (types) |  |
+| K1321 | ts-type | LocksTable.tab string to number | killed | tsc |
+| K1322 | field-drop | LocksTable.expires_at removed | killed | tsc |
+| K1323 | null-add | LocksTable.expires_at may be null | SURVIVOR C (types) |  |
+| K1324 | generated-add | LocksTable.expires_at Generated | SURVIVOR C (types) |  |
+| K1325 | ts-type | LocksTable.expires_at string to number | killed | tsc |
+| K1326 | field-add | LocksTable extra field | killed | tsc |
+| K1327 | field-drop | TokensTable.id removed | killed | tsc |
+| K1328 | null-add | TokensTable.id may be null | SURVIVOR C (types) |  |
+| K1329 | generated-add | TokensTable.id Generated | SURVIVOR C (types) |  |
+| K1330 | ts-type | TokensTable.id string to number | killed | tsc |
+| K1331 | field-drop | TokensTable.name removed | killed | tsc |
+| K1332 | null-add | TokensTable.name may be null | SURVIVOR C (types) |  |
+| K1333 | generated-add | TokensTable.name Generated | SURVIVOR C (types) |  |
+| K1334 | ts-type | TokensTable.name string to number | killed | tsc |
+| K1335 | field-drop | TokensTable.hash removed | killed | tsc |
+| K1336 | null-add | TokensTable.hash may be null | SURVIVOR C (types) |  |
+| K1337 | generated-add | TokensTable.hash Generated | SURVIVOR C (types) |  |
+| K1338 | ts-type | TokensTable.hash string to number | killed | tsc |
+| K1339 | field-drop | TokensTable.prefix removed | killed | tsc |
+| K1340 | null-add | TokensTable.prefix may be null | SURVIVOR C (types) |  |
+| K1341 | generated-add | TokensTable.prefix Generated | SURVIVOR C (types) |  |
+| K1342 | ts-type | TokensTable.prefix string to number | killed | tsc |
+| K1343 | field-drop | TokensTable.scope removed | killed | tsc |
+| K1344 | null-add | TokensTable.scope may be null | SURVIVOR C (types) |  |
+| K1345 | generated-add | TokensTable.scope Generated | SURVIVOR C (types) |  |
+| K1346 | ts-type-widen | TokensTable.scope TokenScope widened | SURVIVOR C (types) |  |
+| K1347 | field-drop | TokensTable.role removed | killed | tsc |
+| K1348 | null-add | TokensTable.role may be null | SURVIVOR C (types) |  |
+| K1349 | generated-add | TokensTable.role Generated | SURVIVOR C (types) |  |
+| K1350 | ts-type-widen | TokensTable.role Role widened | SURVIVOR C (types) |  |
+| K1351 | field-drop | TokensTable.expires_at removed | killed | tsc |
+| K1352 | null-add | TokensTable.expires_at may be null | SURVIVOR C (types) |  |
+| K1353 | generated-add | TokensTable.expires_at Generated | SURVIVOR C (types) |  |
+| K1354 | ts-type | TokensTable.expires_at string to number | killed | tsc |
+| K1355 | field-drop | TokensTable.last_used_at removed | killed | tsc |
+| K1356 | null-drop | TokensTable.last_used_at never null | SURVIVOR C (types) |  |
+| K1357 | generated-add | TokensTable.last_used_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1358 | ts-type | TokensTable.last_used_at string to number | killed | tsc |
+| K1359 | field-drop | TokensTable.revoked_at removed | killed | tsc |
+| K1360 | null-drop | TokensTable.revoked_at never null | killed | tsc |
+| K1361 | generated-add | TokensTable.revoked_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1362 | ts-type | TokensTable.revoked_at string to number | SURVIVOR C (types) |  |
+| K1363 | field-drop | TokensTable.held removed | killed | tsc |
+| K1364 | generated-drop | TokensTable.held not Generated | SURVIVOR C (types) |  |
+| K1365 | null-add | TokensTable.held may be null | SURVIVOR C (types) |  |
+| K1366 | ts-type-widen | TokensTable.held Generated<Flag> widened | SURVIVOR C (types) |  |
+| K1367 | field-drop | TokensTable.created_by removed | killed | tsc |
+| K1368 | null-add | TokensTable.created_by may be null | SURVIVOR C (types) |  |
+| K1369 | generated-add | TokensTable.created_by Generated | SURVIVOR C (types) |  |
+| K1370 | ts-type | TokensTable.created_by string to number | killed | tsc |
+| K1371 | field-drop | TokensTable.created_at removed | killed | tsc |
+| K1372 | null-add | TokensTable.created_at may be null | SURVIVOR C (types) |  |
+| K1373 | generated-add | TokensTable.created_at Generated | SURVIVOR C (types) |  |
+| K1374 | ts-type | TokensTable.created_at string to number | killed | tsc |
+| K1375 | field-add | TokensTable extra field | killed | tsc |
+| K1376 | field-drop | InvitesTable.id removed | killed | tsc |
+| K1377 | null-add | InvitesTable.id may be null | SURVIVOR C (types) |  |
+| K1378 | generated-add | InvitesTable.id Generated | SURVIVOR C (types) |  |
+| K1379 | ts-type | InvitesTable.id string to number | killed | tsc |
+| K1380 | field-drop | InvitesTable.hash removed | killed | tsc |
+| K1381 | null-add | InvitesTable.hash may be null | SURVIVOR C (types) |  |
+| K1382 | generated-add | InvitesTable.hash Generated | SURVIVOR C (types) |  |
+| K1383 | ts-type | InvitesTable.hash string to number | killed | tsc |
+| K1384 | field-drop | InvitesTable.email removed | killed | tsc |
+| K1385 | null-add | InvitesTable.email may be null | SURVIVOR C (types) |  |
+| K1386 | generated-add | InvitesTable.email Generated | SURVIVOR C (types) |  |
+| K1387 | ts-type | InvitesTable.email string to number | killed | tsc |
+| K1388 | field-drop | InvitesTable.emailed removed | killed | tsc |
+| K1389 | null-add | InvitesTable.emailed may be null | SURVIVOR C (types) |  |
+| K1390 | generated-add | InvitesTable.emailed Generated | SURVIVOR C (types) |  |
+| K1391 | ts-type-widen | InvitesTable.emailed Flag widened | SURVIVOR C (types) |  |
+| K1392 | field-drop | InvitesTable.role removed | killed | tsc |
+| K1393 | null-drop | InvitesTable.role never null | SURVIVOR C (types) |  |
+| K1394 | generated-add | InvitesTable.role Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1395 | ts-type-widen | InvitesTable.role Role \| null widened | SURVIVOR C (types) |  |
+| K1396 | field-drop | InvitesTable.user_id removed | killed | tsc |
+| K1397 | null-drop | InvitesTable.user_id never null | killed | tsc |
+| K1398 | generated-add | InvitesTable.user_id Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1399 | ts-type | InvitesTable.user_id string to number | SURVIVOR C (types) |  |
+| K1400 | field-drop | InvitesTable.expires_at removed | killed | tsc |
+| K1401 | null-add | InvitesTable.expires_at may be null | SURVIVOR C (types) |  |
+| K1402 | generated-add | InvitesTable.expires_at Generated | SURVIVOR C (types) |  |
+| K1403 | ts-type | InvitesTable.expires_at string to number | killed | tsc |
+| K1404 | field-drop | InvitesTable.used_at removed | killed | tsc |
+| K1405 | null-drop | InvitesTable.used_at never null | killed | tsc |
+| K1406 | generated-add | InvitesTable.used_at Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1407 | ts-type | InvitesTable.used_at string to number | SURVIVOR C (types) |  |
+| K1408 | field-drop | InvitesTable.created_by removed | killed | tsc |
+| K1409 | null-add | InvitesTable.created_by may be null | SURVIVOR C (types) |  |
+| K1410 | generated-add | InvitesTable.created_by Generated | SURVIVOR C (types) |  |
+| K1411 | ts-type | InvitesTable.created_by string to number | killed | tsc |
+| K1412 | field-add | InvitesTable extra field | killed | tsc |
+| K1413 | field-drop | SetupCodesTable.hash removed | killed | tsc |
+| K1414 | null-add | SetupCodesTable.hash may be null | SURVIVOR C (types) |  |
+| K1415 | generated-add | SetupCodesTable.hash Generated | SURVIVOR C (types) |  |
+| K1416 | ts-type | SetupCodesTable.hash string to number | killed | tsc |
+| K1417 | field-drop | SetupCodesTable.used_at removed | killed | tsc |
+| K1418 | null-add | SetupCodesTable.used_at may be null | SURVIVOR C (types) |  |
+| K1419 | generated-add | SetupCodesTable.used_at Generated | SURVIVOR C (types) |  |
+| K1420 | ts-type | SetupCodesTable.used_at string to number | killed | tsc |
+| K1421 | field-drop | SetupCodesTable.user_id removed | killed | tsc |
+| K1422 | null-drop | SetupCodesTable.user_id never null | SURVIVOR C (types) |  |
+| K1423 | generated-add | SetupCodesTable.user_id Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1424 | ts-type | SetupCodesTable.user_id string to number | killed | tsc |
+| K1425 | field-add | SetupCodesTable extra field | killed | tsc |
+| K1426 | field-drop | LimitsTable.key removed | killed | tsc |
+| K1427 | null-add | LimitsTable.key may be null | SURVIVOR C (types) |  |
+| K1428 | generated-add | LimitsTable.key Generated | SURVIVOR C (types) |  |
+| K1429 | ts-type | LimitsTable.key string to number | killed | tsc |
+| K1430 | field-drop | LimitsTable.count removed | killed | tsc |
+| K1431 | null-add | LimitsTable.count may be null | SURVIVOR C (types) |  |
+| K1432 | generated-add | LimitsTable.count Generated | SURVIVOR C (types) |  |
+| K1433 | ts-type | LimitsTable.count number to string | killed | tsc |
+| K1434 | field-drop | LimitsTable.window_ends_at removed | killed | tsc |
+| K1435 | null-add | LimitsTable.window_ends_at may be null | SURVIVOR C (types) |  |
+| K1436 | generated-add | LimitsTable.window_ends_at Generated | SURVIVOR C (types) |  |
+| K1437 | ts-type | LimitsTable.window_ends_at string to number | killed | tsc |
+| K1438 | field-add | LimitsTable extra field | killed | tsc |
+| K1439 | field-drop | AuditTable.id removed | killed | tsc |
+| K1440 | null-add | AuditTable.id may be null | SURVIVOR C (types) |  |
+| K1441 | generated-add | AuditTable.id Generated | SURVIVOR C (types) |  |
+| K1442 | ts-type | AuditTable.id string to number | killed | tsc |
+| K1443 | field-drop | AuditTable.at removed | killed | tsc |
+| K1444 | null-add | AuditTable.at may be null | SURVIVOR C (types) |  |
+| K1445 | generated-add | AuditTable.at Generated | SURVIVOR C (types) |  |
+| K1446 | ts-type | AuditTable.at string to number | killed | tsc |
+| K1447 | field-drop | AuditTable.actor removed | killed | tsc |
+| K1448 | null-add | AuditTable.actor may be null | SURVIVOR C (types) |  |
+| K1449 | generated-add | AuditTable.actor Generated | SURVIVOR C (types) |  |
+| K1450 | ts-type | AuditTable.actor string to number | killed | tsc |
+| K1451 | field-drop | AuditTable.action removed | killed | tsc |
+| K1452 | null-add | AuditTable.action may be null | SURVIVOR C (types) |  |
+| K1453 | generated-add | AuditTable.action Generated | SURVIVOR C (types) |  |
+| K1454 | ts-type | AuditTable.action string to number | killed | tsc |
+| K1455 | field-drop | AuditTable.object removed | killed | tsc |
+| K1456 | null-drop | AuditTable.object never null | killed | tsc |
+| K1457 | generated-add | AuditTable.object Generated | EQUIVALENT: a nullable column is already optional on insert |  |
+| K1458 | ts-type | AuditTable.object string to number | SURVIVOR C (types) |  |
+| K1459 | field-drop | AuditTable.detail removed | killed | tsc |
+| K1460 | generated-drop | AuditTable.detail not Generated | SURVIVOR C (types) |  |
+| K1461 | null-add | AuditTable.detail may be null | SURVIVOR C (types) |  |
+| K1462 | ts-type | AuditTable.detail string to number | killed | tsc |
+| K1463 | field-drop | AuditTable.result removed | killed | tsc |
+| K1464 | null-add | AuditTable.result may be null | SURVIVOR C (types) |  |
+| K1465 | generated-add | AuditTable.result Generated | SURVIVOR C (types) |  |
+| K1466 | ts-type | AuditTable.result string to number | killed | tsc |
+| K1467 | field-add | AuditTable extra field | killed | tsc |
+| K1468 | db-key | Database.settings removed | killed | tsc |
+| K1469 | db-key | Database.cms_migrations removed | killed | tsc |
+| K1470 | db-key | Database.cms_migration_claim removed | killed | tsc |
+| K1471 | db-key | Database.documents removed | killed | tsc |
+| K1472 | db-key | Database.documents points at LocksTable | killed | tsc |
+| K1473 | db-key | Database.revisions removed | killed | tsc |
+| K1474 | db-key | Database.revisions points at LocksTable | killed | tsc |
+| K1475 | db-key | Database.drafts removed | killed | tsc |
+| K1476 | db-key | Database.drafts points at LocksTable | killed | tsc |
+| K1477 | db-key | Database.releases removed | killed | tsc |
+| K1478 | db-key | Database.releases points at LocksTable | killed | tsc |
+| K1479 | db-key | Database.deploys removed | killed | tsc |
+| K1480 | db-key | Database.deploys points at LocksTable | killed | tsc |
+| K1481 | db-key | Database.assets removed | killed | tsc |
+| K1482 | db-key | Database.assets points at LocksTable | killed | tsc |
+| K1483 | db-key | Database.asset_variants removed | killed | tsc |
+| K1484 | db-key | Database.asset_variants points at LocksTable | killed | tsc |
+| K1485 | db-key | Database.uploads removed | killed | tsc |
+| K1486 | db-key | Database.uploads points at LocksTable | killed | tsc |
+| K1487 | db-key | Database.comments removed | killed | tsc |
+| K1488 | db-key | Database.comments points at LocksTable | killed | tsc |
+| K1489 | db-key | Database.locks removed | killed | tsc |
+| K1490 | db-key | Database.locks points at LocksTable | killed | tsc |
+| K1491 | db-key | Database.tokens removed | killed | tsc |
+| K1492 | db-key | Database.tokens points at LocksTable | killed | tsc |
+| K1493 | db-key | Database.invites removed | killed | tsc |
+| K1494 | db-key | Database.invites points at LocksTable | killed | tsc |
+| K1495 | db-key | Database.setup_codes removed | killed | tsc |
+| K1496 | db-key | Database.setup_codes points at LocksTable | killed | tsc |
+| K1497 | db-key | Database.limits removed | killed | tsc |
+| K1498 | db-key | Database.limits points at LocksTable | killed | tsc |
+| K1499 | db-key | Database.audit removed | killed | tsc |
+| K1500 | db-key | Database.audit points at LocksTable | killed | tsc |
+| K1501 | union-drop | Flag without 0 | killed | tsc |
+| K1502 | union-drop | Flag without 1 | killed | tsc |
+| K1503 | union-add | Flag plus one | SURVIVOR C (types) |  |
+| K1504 | union-drop | Role without "viewer" | killed | tsc |
+| K1505 | union-drop | Role without "editor" | killed | tsc |
+| K1506 | union-drop | Role without "publisher" | killed | tsc |
+| K1507 | union-drop | Role without "admin" | killed | tsc |
+| K1508 | union-add | Role plus one | killed | tsc |
+| K1509 | union-drop | TokenScope without "full" | killed | tsc |
+| K1510 | union-drop | TokenScope without "export" | killed | tsc |
+| K1511 | union-add | TokenScope plus one | killed | tsc |
+| K1512 | union-drop | RevisionReason without "import" | killed | tsc |
+| K1513 | union-drop | RevisionReason without "edit" | killed | tsc |
+| K1514 | union-drop | RevisionReason without "review" | killed | tsc |
+| K1515 | union-drop | RevisionReason without "approve" | killed | tsc |
+| K1516 | union-drop | RevisionReason without "schedule" | killed | tsc |
+| K1517 | union-drop | RevisionReason without "publish" | killed | tsc |
+| K1518 | union-drop | RevisionReason without "unpublish" | killed | tsc |
+| K1519 | union-drop | RevisionReason without "restore" | killed | tsc |
+| K1520 | union-drop | RevisionReason without "conflict" | killed | tsc |
+| K1521 | union-add | RevisionReason plus one | killed | tsc |
+| K1522 | union-drop | ReleaseStatus without "open" | killed | tsc |
+| K1523 | union-drop | ReleaseStatus without "in_review" | killed | tsc |
+| K1524 | union-drop | ReleaseStatus without "approved" | killed | tsc |
+| K1525 | union-drop | ReleaseStatus without "scheduled" | killed | tsc |
+| K1526 | union-drop | ReleaseStatus without "publishing" | killed | tsc |
+| K1527 | union-drop | ReleaseStatus without "published" | killed | tsc |
+| K1528 | union-drop | ReleaseStatus without "failed" | killed | tsc |
+| K1529 | union-drop | ReleaseStatus without "closed" | killed | tsc |
+| K1530 | union-add | ReleaseStatus plus one | killed | tsc |
+| K1531 | union-drop | ReviewOutcome without "approved" | killed | tsc |
+| K1532 | union-drop | ReviewOutcome without "changes_asked" | killed | tsc |
+| K1533 | union-add | ReviewOutcome plus one | killed | tsc |

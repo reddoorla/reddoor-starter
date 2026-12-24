@@ -1,0 +1,33 @@
+import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { sql } from "../packages/core/node_modules/kysely/dist/index.js";
+import { openDb } from "../packages/core/src/db/open.ts";
+import { migrate } from "../packages/core/src/db/migrate.ts";
+import { migrations } from "../packages/core/src/db/migrations.ts";
+const base=process.argv[2]; const fresh=()=>`file:${join(mkdtempSync(join(tmpdir(),"q-")),"a.db")}`;
+const T="2026-01-01T00:00:00.000Z";
+// A: fail-closed (each object pre-existing); file only, or one on the server
+for (const pre of base?["audit"]:["documents","revisions","drafts","releases","deploys","assets","asset_variants","uploads","comments","locks","tokens","invites","setup_codes","limits","audit","audit_by_action"]) {
+  const db=openDb({url:base??fresh()}); await migrate(db,[migrations[0]!]);
+  await db.client.execute(`CREATE TABLE ${pre} (x)`);
+  let m="NO ERROR"; try{await migrate(db,migrations)}catch(e:any){m=e.message}
+  const n=(await db.client.execute("SELECT group_concat(name) n FROM sqlite_master WHERE sql NOT NULL AND name NOT LIKE 'sqlite_%'")).rows[0]!.n;
+  const ids=(await db.client.execute("SELECT group_concat(id) n FROM cms_migrations")).rows[0]!.n;
+  console.log("pre",pre,"=>",m,"| left:",n,"| ids:",ids);
+  await db.client.execute(`DROP TABLE ${pre}`); console.log("  retry", JSON.stringify(await migrate(db,migrations))); await db.close();
+}
+// B: committed (not in tx) attacks with a draft in next-publish
+const db=openDb({url:base??fresh()}); await migrate(db,migrations); const k=db.kysely;
+await sql.raw(`INSERT INTO documents(id,type,lang,locale_group,created_at,created_by) VALUES('d1','page','en','g','${T}','u')`).execute(k);
+await sql.raw(`INSERT INTO drafts(document_id,release_id,data,version,updated_by,updated_at) VALUES('d1','next-publish','{}',1,'u','t')`).execute(k);
+await sql.raw(`INSERT INTO audit(id,at,actor,action,result) VALUES('au1','t','u','login','ok')`).execute(k);
+await k.replaceInto("releases").values({id:"next-publish",name:"Next publish",status:"published",created_at:T} as any).execute();
+console.log("typed replaceInto releases:",JSON.stringify((await sql`select id,standing,status from releases`.execute(k)).rows));
+await db.client.execute(`REPLACE INTO audit(rowid,id,at,actor,action,result) VALUES(1,'x','t','EVIL','y','ok')`);
+console.log("audit after rowid replace:",JSON.stringify((await db.client.execute("select id,actor from audit")).rows));
+// C: candidate fix
+await db.client.execute("DROP TRIGGER audit_no_replace");
+await db.client.execute(`CREATE TRIGGER audit_no_replace BEFORE INSERT ON audit WHEN EXISTS (SELECT 1 FROM audit WHERE id = NEW.id OR rowid = NEW.rowid) BEGIN SELECT RAISE(ABORT, 'append-only'); END`);
+for (const s of [`REPLACE INTO audit(rowid,id,at,actor,action,result) VALUES(1,'z','t','EVIL','y','ok')`,`INSERT INTO audit(id,at,actor,action,result) VALUES('n1','t','u','y','ok')`,`INSERT INTO audit(id,at,actor,action,result) VALUES('n2','t','u','y','ok')`]) try{await db.client.execute(s);console.log("fix: accepted",s.slice(0,60))}catch(e:any){console.log("fix: refused",e.message)}
+const rv="INSERT INTO revisions(id,document_id,data,reason,author,created_at) VALUES(";
+for (const i of ["-1","NULL"]) try{await db.client.execute(rv+i+",'d1','{}','edit','u','t')");console.log("rev",i,"accepted")}catch(e:any){console.log("rev",i,"refused",e.message)}
+await db.close();

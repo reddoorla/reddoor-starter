@@ -1,0 +1,7 @@
+#!/bin/bash
+cd "$(dirname "$0")/.."
+export PATH=/opt/nvm/versions/node/v24.24.0/bin:$PATH
+export SQLD_BIN=/tmp/claude-0/s/659575371345/scratchpad/sqld/libsql-server-x86_64-unknown-linux-gnu/sqld
+node -v
+for w in 0 1 2 3; do node review/run.mjs $w 4 "$PWD/review/${1:-out}" $2 > review/w$w.log 2>&1 & done; wait
+cat review/w*.log

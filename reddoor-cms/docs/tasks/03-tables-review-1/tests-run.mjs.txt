@@ -1,0 +1,27 @@
+// node run.mjs <worker> <workers> <outdir> [test file]
+import { cpSync, existsSync, mkdirSync, writeFileSync, readFileSync, copyFileSync, appendFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { M } from "./gen.mjs";
+const [w, n, out] = [Number(process.argv[2]), Number(process.argv[3]), process.argv[4]];
+const only = process.argv[5] ? new Set(readFileSync(process.argv[5], "utf8").trim().split("\n")) : null;
+const R = new URL(".", import.meta.url).pathname; const root = `${R}w${w}`;
+const db = `${root}/packages/core/src/db/`;
+mkdirSync(out, { recursive: true });
+const restore = () => { copyFileSync(R + "0002-tables.ts.orig", db + "0002-tables.ts"); copyFileSync(R + "schema.ts.orig", db + "schema.ts"); };
+const testFile = only ? "packages/core/src/db/extra.test.ts" : "packages/core/src/db/tables.test.ts";
+const vt = () => { const j = `${root}/res.json`; writeFileSync(j, ""); const r = spawnSync("pnpm", ["exec","vitest","run",testFile,"--reporter=json","--outputFile="+j], { cwd: root, encoding: "utf8" });
+  let failed = [], first = ""; try { const d = JSON.parse(readFileSync(j, "utf8")); for (const f of d.testResults) { if (f.message) first ||= f.message; for (const a of f.assertionResults) if (a.status !== "passed") { failed.push(a.title.split(".")[0]); first ||= a.failureMessages[0]; } } } catch { first = "no json " + r.stdout + r.stderr; }
+  return { red: r.status !== 0, failed, first: (first ?? "").split("\n")[0].slice(0, 160) }; };
+const ts = () => { const r = spawnSync("pnpm", ["exec","tsc","-p","packages/core","--noEmit"], { cwd: root, encoding: "utf8" }); return { red: r.status !== 0, first: r.stdout.split("\n")[0].slice(0, 160) }; };
+restore();
+const base = [vt(), ts()]; if (base[0].red || base[1].red) { console.log("BASE RED", JSON.stringify(base)); process.exit(1); }
+for (const [i, m] of M.entries()) {
+  if (only ? !only.has(m.id) : false) continue;
+  if (i % n !== w) continue;
+  if (m.file === "sql") { writeFileSync(db + "0002-tables.ts", m.src); if (m.extra) writeFileSync(db + "schema.ts", m.extra.schema); } else writeFileSync(db + "schema.ts", m.src);
+  const v = m.file === "sql" ? vt() : { red: false, failed: [], first: "" };
+  const t = m.file === "schema" || m.extra ? ts() : { red: false, first: "" };
+  appendFileSync(`${out}/w${w}.jsonl`, JSON.stringify({ id: m.id, file: m.file, kind: m.kind, desc: m.desc, tests: v.failed, red: v.red, tsc: t.red, first: v.first || t.first }) + "\n");
+  restore();
+}
+const end = [vt(), ts()]; console.log("done", w, "base after:", end.map((x) => (x.red ? "RED" : "green")).join(" "));

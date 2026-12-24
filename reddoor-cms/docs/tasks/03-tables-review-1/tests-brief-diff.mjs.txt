@@ -1,0 +1,8 @@
+import { readFileSync } from "node:fs";
+const b=readFileSync("docs/tasks/03-tables.md","utf8"), f=(p)=>readFileSync("packages/core/src/db/"+p,"utf8");
+const ts=[...b.matchAll(/```ts\n([\s\S]*?)```/g)].map(m=>m[1]), sq=[...b.matchAll(/```sql\n([\s\S]*?)```/g)].map(m=>m[1]);
+const src=f("0002-tables.ts"); const have=[...src.matchAll(/^  `([^`]*)`,$/gm)].map(m=>m[1]);
+const want=sq.join("\n").trim().split(/;\n+(?=CREATE|INSERT)/).map(s=>s.trim().replace(/;$/,""));
+console.log("sql",have.length,want.length,have.every((h,i)=>h===want[i]));
+const sch=f("schema.ts"); for(const t of ts) for(const m of t.matchAll(/export (?:interface|type)[\s\S]*?(?:\n\}|;)(?=\n\n|\nexport|\n$)/g)) if(!sch.includes(m[0])) console.log("schema lacks",m[0].slice(0,60));
+const e=ts.find(t=>t.includes("const EXPECTED")); const t=f("tables.test.ts"); const body=e.slice(e.indexOf("{\n")); console.log("expected same", t.includes(body.trim().replace(/;$/,"")));

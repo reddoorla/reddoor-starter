@@ -1,0 +1,159 @@
+foreign_keys [{"foreign_keys":1}]
+recursive_triggers [{"recursive_triggers":0}]
+writable_schema [{"writable_schema":0}]
+INSERT OR REPLACE INTO audit(rowid,id,at,actor,action,result) VALUES(1,'new','2026-01-01T00:00:00.000Z','EVIL','x','ok') 
+   => ACCEPTED [[1,"new","EVIL"],[2,"au2","u"]]
+REPLACE INTO audit(rowid,id,at,actor,action,result) VALUES(1,'new','2026-01-01T00:00:00.000Z','EVIL','x','ok') 
+   => ACCEPTED [[1,"new","EVIL"],[2,"au2","u"]]
+INSERT OR REPLACE INTO audit(id,at,actor,action,result) VALUES('au1','2026-01-01T00:00:00.000Z','EVIL','x','ok') 
+   => refused SQLITE_CONSTRAINT: append-only
+INSERT INTO audit(id,at,actor,action,result) VALUES('au1','2026-01-01T00:00:00.000Z','EVIL','x','ok') ON CONFLICT(id) DO UPDATE SET actor='EVIL' 
+   => refused SQLITE_CONSTRAINT: append-only
+UPDATE OR REPLACE audit SET id='au1' WHERE id='au2' 
+   => refused SQLITE_CONSTRAINT: append-only
+UPDATE OR IGNORE audit SET actor='z' 
+   => refused SQLITE_CONSTRAINT: append-only
+DELETE FROM audit 
+   => refused SQLITE_CONSTRAINT: append-only
+INSERT OR REPLACE INTO revisions(id,document_id,data,reason,author,created_at) VALUES(1,'d1','{"x":1}','edit','E','2026-01-01T00:00:00.000Z') 
+   => refused SQLITE_CONSTRAINT: append-only
+INSERT OR REPLACE INTO revisions(id,document_id,data,reason,author,created_at) VALUES('1','d1','{"x":1}','edit','E','2026-01-01T00:00:00.000Z') 
+   => refused SQLITE_CONSTRAINT: append-only
+INSERT OR REPLACE INTO revisions(id,document_id,data,reason,author,created_at) VALUES(1.0,'d1','{"x":1}','edit','E','2026-01-01T00:00:00.000Z') 
+   => refused SQLITE_CONSTRAINT: append-only
+INSERT OR REPLACE INTO revisions(rowid,document_id,data,reason,author,created_at) VALUES(1,'d1','{"x":1}','edit','E','2026-01-01T00:00:00.000Z') 
+   => refused SQLITE_CONSTRAINT: append-only
+INSERT OR REPLACE INTO revisions(id,rowid,document_id,data,reason,author,created_at) VALUES(7,1,'d1','{"x":1}','edit','E','2026-01-01T00:00:00.000Z') 
+   => refused SQLITE_CONSTRAINT: append-only
+INSERT INTO revisions(id,document_id,data,reason,author,created_at) VALUES(1,'d1','{}','edit','E','2026-01-01T00:00:00.000Z') ON CONFLICT(id) DO UPDATE SET data='{"x":1}' 
+   => refused SQLITE_CONSTRAINT: append-only
+INSERT INTO revisions(id,document_id,data,reason,author,created_at) VALUES(-5,'d1','{}','edit','E','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [[-5],[2],[1]]
+INSERT INTO revisions(id,document_id,data,reason,author,created_at) VALUES(9223372036854775807,'d1','{}','edit','E','2026-01-01T00:00:00.000Z')|INSERT INTO revisions(document_id,data,reason, 
+   => refused SQLITE_FULL: database or disk is full
+DELETE FROM sqlite_sequence 
+   => ACCEPTED []
+DELETE FROM documents WHERE id='d1' 
+   => refused SQLITE_CONSTRAINT: FOREIGN KEY constraint failed
+INSERT OR REPLACE INTO documents(id,type,lang,locale_group,created_at,created_by) VALUES('d1','page','en','g','2026-01-01T00:00:00.000Z','EVIL') 
+   => ACCEPTED [["d2",null,"u"],["d1",null,"EVIL"]]
+UPDATE documents SET id='dX' WHERE id='d1' 
+   => refused SQLITE_CONSTRAINT: FOREIGN KEY constraint failed
+UPDATE documents SET published_revision=2 WHERE id='d1' 
+   => ACCEPTED [["d1",2],["d2",null]]
+UPDATE documents SET uid='a' WHERE id='d1'|INSERT INTO documents(id,type,uid,lang,locale_group,created_at,created_by) VALUES('d3','page','z','en','g','2026-01-01T00:00:00.000Z','u')|UPDATE O 
+   => ACCEPTED [["d1","z"],["d2",null]]
+UPDATE documents SET uid='' WHERE id='d1' 
+   => ACCEPTED [["d1",""],["d2",null]]
+UPDATE documents SET last_draft_version=0 
+   => ACCEPTED [[0],[0]]
+DELETE FROM assets WHERE id='a1' 
+   => refused SQLITE_CONSTRAINT: assets are never removed
+INSERT OR REPLACE INTO assets(id,filename,mime,size,sha256,store_key,created_by,created_at) VALUES('a1','EVIL','m',1,'s','k','u','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [["a2","f2"],["a1","EVIL"]]
+INSERT OR REPLACE INTO assets(rowid,id,filename,mime,size,sha256,store_key,created_by,created_at) VALUES(2,'aNew','EVIL','m',1,'s','k','u','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [[1,"a1","f"],[2,"aNew","EVIL"]]
+UPDATE OR REPLACE assets SET id='a2' WHERE id='a1' 
+   => refused SQLITE_CONSTRAINT: FOREIGN KEY constraint failed
+DELETE FROM asset_variants|UPDATE OR REPLACE assets SET id='a2' WHERE id='a1' 
+   => ACCEPTED [["a2","f"]]
+INSERT OR REPLACE INTO releases(id,name,standing,status,created_at) VALUES('next-publish','x',0,'closed','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [["r1",0,"open"],["next-publish",0,"closed"]]
+INSERT OR REPLACE INTO releases(id,name,standing,status,created_at) VALUES('other','x',1,'open','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [["r1",0,"open"],["other",1,"open"]]
+UPDATE OR REPLACE releases SET standing=1 WHERE id='r1' 
+   => ACCEPTED [["r1",1]]
+UPDATE OR REPLACE releases SET id='next-publish' WHERE id='r1' 
+   => refused SQLITE_CONSTRAINT: FOREIGN KEY constraint failed
+UPDATE releases SET id='zzz' WHERE standing=1 
+   => ACCEPTED [["zzz",1],["r1",0]]
+UPDATE releases SET scheduled_for='2026-01-01T00:00:00.000Z',review_outcome='approved',published_at='2026-01-01T00:00:00.000Z' WHERE standing=1 
+   => ACCEPTED [["next-publish","2026-01-01T00:00:00.000Z","2026-01-01T00:00:00.000Z"]]
+DELETE FROM releases WHERE id='r1' 
+   => refused SQLITE_CONSTRAINT: FOREIGN KEY constraint failed
+UPDATE releases SET status='published' WHERE id='r1'|UPDATE releases SET status='open' WHERE id='r1' 
+   => ACCEPTED [["next-publish","open"],["r1","open"]]
+UPDATE releases SET status='Open' WHERE id='r1' 
+   => refused SQLITE_CONSTRAINT: CHECK constraint failed: status IN ('open', 'in_review', 'approved', 'scheduled', 'publishing', 'published', 'failed', 'closed')
+INSERT INTO releases(id,name,status,created_at) VALUES('','n','scheduled','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [["next-publish","open",null],["r1","open",null],["","scheduled",null]]
+INSERT INTO tokens(id,name,hash,prefix,scope,role,expires_at,created_by,created_at) VALUES('t2','n','h1','p','full','admin','2026-02-01T00:00:00.000Z','u','2026-01-01T00:00:00.000Z') 
+   => refused SQLITE_CONSTRAINT: UNIQUE constraint failed: tokens.hash
+INSERT INTO tokens(id,name,hash,prefix,scope,role,expires_at,created_by,created_at) VALUES('t2','n','H1','p','full','admin','2026-02-01T00:00:00.000Z','u','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [["t1"],["t2"]]
+INSERT INTO tokens(id,name,hash,prefix,scope,role,expires_at,created_by,created_at) VALUES('t2','n','','p','full','admin','2026-02-01T00:00:00.000Z','u','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [["t1","h1"],["t2",""]]
+INSERT INTO tokens(id,name,hash,prefix,scope,role,expires_at,created_by,created_at) VALUES('t2','n',X'6831','p','full','admin','2026-02-01T00:00:00.000Z','u','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [["t1","h1","text"],["t2","<blob>","blob"]]
+INSERT INTO tokens(id,name,hash,prefix,scope,role,expires_at,created_by,created_at) VALUES('t2','n','h2','p','full','admin','never','u','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [["t1","2026-02-01T00:00:00.000Z"],["t2","never"]]
+INSERT INTO tokens(id,name,hash,prefix,scope,role,expires_at,created_by,created_at) VALUES('t2','n','h2','p','full','admin',X'00','u','2026-01-01T00:00:00.000Z') 
+   => ACCEPTED [["t1","text"],["t2","blob"]]
+INSERT INTO tokens(id,name,hash,prefix,scope,role,expires_at,created_by,created_at) VALUES('t2','n','h2','p','full','admin','2026-02-01T00:00:00.000Z','u','') 
+   => ACCEPTED [["t1","2026-01-01T00:00:00.000Z"],["t2",""]]
+INSERT OR REPLACE INTO tokens(id,name,hash,prefix,scope,role,expires_at,created_by,created_at) VALUES('t9','n','h1','p','full','admin','2026-02-01T00:00:00.000Z','u','2026-01-01T00:00:00.000 
+   => ACCEPTED [["t9",null]]
+INSERT INTO invites(id,hash,email,emailed,role,expires_at,created_by) VALUES('i2','ih','e',1,'admin','2026-02-01T00:00:00.000Z','u') 
+   => refused SQLITE_CONSTRAINT: UNIQUE constraint failed: invites.hash
+INSERT INTO invites(id,hash,email,emailed,role,user_id,expires_at,created_by) VALUES('i2','ih2','e',1,NULL,'','x','u') 
+   => ACCEPTED [["i1",null],["i2",""]]
+INSERT INTO setup_codes VALUES('sh','2026-01-01T00:00:00.000Z','u') 
+   => refused SQLITE_CONSTRAINT: UNIQUE constraint failed: setup_codes.hash
+INSERT INTO setup_codes VALUES('','',NULL) 
+   => ACCEPTED [["sh","2026-01-01T00:00:00.000Z","u"],["","",null]]
+INSERT INTO setup_codes VALUES(X'7368','2026-01-01T00:00:00.000Z','u') 
+   => ACCEPTED [["sh","text"],["<blob>","blob"]]
+DELETE FROM setup_codes 
+   => ACCEPTED [[0]]
+INSERT INTO drafts(document_id,release_id,data,version,updated_by,updated_at) VALUES('d1','r1','{}',1,'u','t')|INSERT INTO drafts(document_id,release_id,data,version,updated_by,updated_at) V 
+   => refused SQLITE_CONSTRAINT: UNIQUE constraint failed: drafts.document_id
+INSERT INTO drafts(document_id,release_id,base_revision,data,version,updated_by,updated_at) VALUES('d1','r1',2,'5','abc','u','t') 
+   => ACCEPTED [["d1",2,"5","abc"]]
+INSERT INTO drafts(document_id,release_id,data,meta,version,updated_by,updated_at) VALUES('d1','r1','null','null',1,'u','t') 
+   => ACCEPTED [["null","null"]]
+INSERT INTO drafts(document_id,release_id,data,meta,version,updated_by,updated_at) VALUES('d1','r1','5','5',1,'u','t') 
+   => ACCEPTED [["5","5"]]
+INSERT INTO drafts(document_id,release_id,data,meta,version,updated_by,updated_at) VALUES('d1','r1','[]','[]',1,'u','t') 
+   => ACCEPTED [["[]","[]"]]
+INSERT INTO drafts(document_id,release_id,data,meta,version,updated_by,updated_at) VALUES('d1','r1','"s"','"s"',1,'u','t') 
+   => ACCEPTED [["\"s\"","\"s\""]]
+INSERT INTO drafts(document_id,release_id,data,meta,version,updated_by,updated_at) VALUES('d1','r1','{"a":1,"a":2}','{"a":1,"a":2}',1,'u','t') 
+   => ACCEPTED [["{\"a\":1,\"a\":2}","{\"a\":1,\"a\":2}"]]
+INSERT INTO drafts(document_id,release_id,data,meta,version,updated_by,updated_at) VALUES('d1','r1','{a:1}','{a:1}',1,'u','t') 
+   => refused SQLITE_CONSTRAINT: CHECK constraint failed: json_valid(data)
+INSERT INTO drafts(document_id,release_id,data,version,updated_by,updated_at) VALUES('d1','r1',X'7b7d',1,'u','t') 
+   => ACCEPTED [["<blob>","blob"]]
+INSERT INTO drafts(document_id,release_id,data,version,updated_by,updated_at) VALUES('d1','r1',jsonb('{"a":1}'),1,'u','t') 
+   => refused SQLITE_CONSTRAINT: CHECK constraint failed: json_valid(data)
+INSERT INTO drafts(document_id,release_id,data,version,updated_by,updated_at) VALUES('d1','r1',5,1,'u','t') 
+   => ACCEPTED [["5","text"]]
+INSERT INTO revisions(document_id,data,tags,reason,author,created_at) VALUES('d1','{}','{"a":1}','edit','u','t') 
+   => ACCEPTED [["[]"],["[]"],["{\"a\":1}"]]
+UPDATE assets SET tags='7',decorative='1' WHERE id='a1' 
+   => ACCEPTED [["7",1,"integer"],["[]",0,"integer"]]
+UPDATE assets SET decorative=0.5 WHERE id='a1' 
+   => refused SQLITE_CONSTRAINT: CHECK constraint failed: decorative IN (0, 1)
+UPDATE assets SET size='big',replaced_by='a1' WHERE id='a1' 
+   => ACCEPTED [["big","text","a1"],[1,"integer",null]]
+UPDATE limits SET count='many'|UPDATE limits SET count=count+1 
+   => ACCEPTED [["k",1,"2026-02-01T00:00:00.000Z"]]
+INSERT INTO limits VALUES('k',1,'2026-02-01T00:00:00.000Z') 
+   => refused SQLITE_CONSTRAINT: UNIQUE constraint failed: limits.key
+INSERT INTO limits VALUES('K',1,'2026-02-01T00:00:00.000Z') 
+   => ACCEPTED [["k",5,"2026-02-01T00:00:00.000Z"],["K",1,"2026-02-01T00:00:00.000Z"]]
+INSERT INTO locks VALUES('d1','u2','t','2026-02-01T00:00:00.000Z') 
+   => refused SQLITE_CONSTRAINT: UNIQUE constraint failed: locks.document_id
+INSERT INTO comments(id,document_id,parent_id,body,author,created_at) VALUES('c2','d2','c1','','u','t') 
+   => ACCEPTED [["c1","d1",null],["c2","d2","c1"]]
+UPDATE comments SET parent_id='c1' WHERE id='c1' 
+   => ACCEPTED [["c1","c1"]]
+INSERT INTO asset_variants VALUES('a1','w1',1,'k9','2026-01-01T00:00:00.000Z') 
+   => refused SQLITE_CONSTRAINT: UNIQUE constraint failed: asset_variants.asset_id, asset_variants.variant
+INSERT INTO deploys(id,release_id,target_revision,requested_at) VALUES('x','next-publish',2,'t') 
+   => ACCEPTED [["x","next-publish",2,"t",null,null,0,null]]
+DROP TRIGGER audit_no_update|UPDATE audit SET actor='z' 
+   => ACCEPTED [["z"],["z"]]
+PRAGMA writable_schema=1 
+   => ACCEPTED [[1]]
+DROP TABLE audit 
+   => ACCEPTED [[0]]
