@@ -7,6 +7,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "kysely": "^0.29.10",
     "sharp": "^0.35.6"
   }
 }
