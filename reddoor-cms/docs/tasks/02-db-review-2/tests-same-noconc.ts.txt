@@ -1,8 +1,0 @@
-import {openDb,migrate} from "../w1/packages/core/src/index.ts";
-import {sql} from "../w1/packages/core/node_modules/kysely/dist/index.js";
-import {mkdtempSync} from "node:fs"; import {join} from "node:path"; import {tmpdir} from "node:os";
-const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
-const a=openDb({url:`file:${join(mkdtempSync(join(tmpdir(),"probe268c-")),"x.db")}`});
-const m=["1","2"].map(id=>({id,up:async(tx:any)=>{await sleep(200);await sql.raw(`create table t${id}(x)`).execute(tx)}}));
-console.log(JSON.stringify((await Promise.allSettled([migrate(a,m),migrate(a,m)])).map((r:any)=>r.value??`${r.reason.code} ${r.reason.message}`)));
-await a.close();

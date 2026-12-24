@@ -501,29 +501,373 @@ describe("migrate", () => {
   it("a failed release does not replace the outcome of the run", async () => {
     const db = open(filePath());
     await migrate(db, []);
-    // The up drops the claim table, so the release DELETE fails after the
-    // migration has committed; the run still reports success.
-    const dropClaim: Migration = {
-      id: "0001_drop_claim",
-      up: async (tx) => {
-        await sql`DROP TABLE cms_migration_claim`.execute(tx);
-      },
-    };
-    expect(await migrate(db, [dropClaim])).toEqual({
-      applied: ["0001_drop_claim"],
+    // Every release DELETE rejects, so the claim row is left behind; the run
+    // still reports its result, and a failing up still reports its own error.
+    const real = db.client.execute.bind(db.client) as (s: unknown) => Promise<unknown>;
+    db.client.execute = ((s: string | { sql: string }) => {
+      const text = typeof s === "string" ? s : s.sql;
+      if (text.startsWith("DELETE FROM cms_migration_claim")) {
+        return Promise.reject(new Error("release failed"));
+      }
+      return real(s);
+    }) as typeof db.client.execute;
+
+    expect(await migrate(db, [{ id: "0001_ok", up: noop }], { claimMs: 300 })).toEqual({
+      applied: ["0001_ok"],
       skipped: [],
     });
 
-    // And a failing up still reports its own error, not the release's.
     await expect(
-      migrate(db, [
+      migrate(
+        db,
+        [
+          {
+            id: "0002_boom",
+            up: async () => {
+              throw new Error("boom");
+            },
+          },
+        ],
+        { claimMs: 300 },
+      ),
+    ).rejects.toThrow(/boom/);
+  });
+});
+
+const busy = () => Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" });
+
+/** Runs `hook` in place of client.execute; `real` is the original. */
+function intercept(
+  db: Db,
+  hook: (text: string, real: () => Promise<unknown>) => Promise<unknown>,
+): void {
+  const real = db.client.execute.bind(db.client) as (s: unknown) => Promise<unknown>;
+  db.client.execute = ((s: string | { sql: string }) =>
+    hook(typeof s === "string" ? s : s.sql, () => real(s))) as typeof db.client.execute;
+}
+
+const putClaim = (db: Db, holder: string, expires: string) =>
+  db.client.execute({
+    sql: "INSERT INTO cms_migration_claim (lock, holder, expires_at) VALUES (1, ?, ?)",
+    args: [holder, expires],
+  });
+
+/** A migration that takes `ms` and creates its own table. */
+const step = (id: string, ms: number): Migration => ({
+  id,
+  up: async (tx) => {
+    await sleep(ms);
+    await sql.raw(`CREATE TABLE m${id} (x)`).execute(tx);
+  },
+});
+
+describe("migrate, review round 2", () => {
+  it("Y1 a busy release heals the connection: a later write is not lost", async () => {
+    const u = `file:${filePath("y1.db")}`;
+    const [a, b, c] = [openDb({ url: u }), openDb({ url: u }), openDb({ url: u })];
+    opened.push(a, b, c);
+    await migrate(b, migrations);
+    const real = a.client.execute.bind(a.client) as (s: unknown) => Promise<unknown>;
+    let hold: Awaited<ReturnType<typeof b.client.transaction>> | undefined;
+    a.client.execute = (async (s: { sql: string }) => {
+      if (s.sql.startsWith("DELETE")) hold = await b.client.transaction("write");
+      return real(s);
+    }) as typeof a.client.execute;
+    await migrate(a, migrations);
+    await hold?.commit();
+    await a.kysely.insertInto("settings").values({ key: "later", value: "" }).execute();
+    const rows = await c.kysely.selectFrom("settings").select("key").execute();
+    expect(rows).toEqual([{ key: "later" }]);
+  });
+
+  it("Y2 two migrate() calls on one Db both resolve", async () => {
+    const db = open(filePath("y2.db"));
+    const list = ["1", "2"].map((id): Migration => ({
+      id,
+      up: async (tx) => {
+        await sleep(200);
+        await sql.raw(`CREATE TABLE t${id} (x)`).execute(tx);
+      },
+    }));
+    const r = await Promise.allSettled([migrate(db, list), migrate(db, list)]);
+    expect(r.map((x) => x.status)).toEqual(["fulfilled", "fulfilled"]);
+  });
+
+  it("E1 a waiter that skips while the holder is still migrating keeps a durable handle", async () => {
+    const u = filePath("e1.db");
+    const [a, b, c] = [open(u), open(u), open(u)];
+    await a.client.execute("CREATE TABLE t (x)");
+    const running = migrate(a, [step("1", 300), step("2", 600)]);
+    await sleep(50);
+    expect(await migrate(b, [step("1", 0)])).toEqual({ applied: [], skipped: ["1"] });
+    await running;
+    await sql`INSERT INTO t VALUES (1)`.execute(b.kysely);
+    expect((await c.client.execute("SELECT x FROM t")).rows).toHaveLength(1);
+  });
+
+  it("E2 a frozen now() still ends in MigrationClaimError, within half a second of real time", async () => {
+    const db = open(filePath());
+    await migrate(db, []);
+    await db.client.execute(
+      "INSERT INTO cms_migration_claim VALUES (1, 'o', '1970-01-01T00:00:05.000Z')",
+    );
+    const start = Date.now();
+    await expect(
+      migrate(db, [step("1", 0)], { now: () => new Date(0), claimMs: 300 }),
+    ).rejects.toBeInstanceOf(MigrationClaimError);
+    expect(Date.now() - start).toBeLessThan(500);
+  }, 3000);
+
+  it("E3 a clock running backwards with a live claim still ends in MigrationClaimError inside 3 s", async () => {
+    const db = open(filePath());
+    await migrate(db, []);
+    await putClaim(db, "other", "1970-01-01T00:01:00.000Z");
+    let t = 10_000;
+    const now = () => new Date(t--);
+    const start = Date.now();
+    await expect(migrate(db, [step("1", 0)], { now, claimMs: 300 })).rejects.toBeInstanceOf(
+      MigrationClaimError,
+    );
+    expect(Date.now() - start).toBeLessThan(3000);
+  });
+
+  it("E4 two migrate() calls on one Db with three migrations both resolve", async () => {
+    const db = open(filePath());
+    const list = ["1", "2", "3"].map((id) => step(id, 250));
+    const results = await Promise.all([migrate(db, list), migrate(db, list)]);
+    expect(results.flatMap((r) => r.applied)).toEqual(["1", "2", "3"]);
+  });
+
+  it("F a migrate waiting while the app runs Kysely transactions on the same Db takes the expired claim", async () => {
+    const db = open(filePath());
+    await migrate(db, []);
+    await putClaim(db, "dead", new Date(Date.now() + 1000).toISOString());
+    let go = true;
+    const app = (async () => {
+      while (go) {
+        await db.kysely.transaction().execute(async () => {
+          await sleep(30);
+        });
+      }
+    })();
+    const result = await migrate(db, [{ id: "1", up: noop }], { claimMs: 3000 }).finally(() => {
+      go = false;
+    });
+    await app;
+    expect(result).toEqual({ applied: ["1"], skipped: [] });
+  });
+
+  it("X15 accepts the boundary claimMs values 1 and 600000", async () => {
+    for (const claimMs of [1, 600_000]) {
+      expect(
+        (await migrate(open(filePath(`x15-${claimMs}.db`)), migrations, { claimMs })).applied,
+      ).toEqual(["0001_settings"]);
+    }
+  });
+
+  it("X16 the RangeError names the range", async () => {
+    await expect(migrate(open(filePath()), migrations, { claimMs: 0 })).rejects.toThrow(
+      /from 1 to 600000/,
+    );
+  });
+
+  it("X17 a claim released after 150 ms is picked up within 700 ms", async () => {
+    const db = open(filePath());
+    await migrate(db, []);
+    await putClaim(db, "other", new Date(Date.now() + 60_000).toISOString());
+    const start = Date.now();
+    const waiting = migrate(db, migrations);
+    await sleep(150);
+    await db.client.execute("DELETE FROM cms_migration_claim");
+    await waiting;
+    expect(Date.now() - start).toBeLessThan(700);
+  });
+
+  it("X18 expiry is judged by the caller's clock", async () => {
+    const db = open(filePath());
+    await migrate(db, []);
+    await putClaim(db, "ghost", new Date(Date.now() + 60_000).toISOString());
+    const now = () => new Date(Date.now() + 120_000);
+    expect((await migrate(db, migrations, { now, claimMs: 300 })).applied).toHaveLength(1);
+  });
+
+  it("X19 the claim statement itself writes holder and now + claimMs over an expired row", async () => {
+    const db = open(filePath());
+    await migrate(db, []);
+    await putClaim(db, "ghost", "2029-01-01T00:00:00.000Z");
+    const seen: unknown[] = [];
+    const client = open(filePath()).client;
+    intercept(db, async (text, real) => {
+      const result = await real();
+      if (text.startsWith("INSERT INTO cms_migration_claim"))
+        seen.push(
+          (await client.execute("SELECT expires_at FROM cms_migration_claim")).rows[0]?.[0],
+        );
+      return result;
+    });
+    await migrate(db, migrations, { now: () => new Date("2030-01-01T00:00:00Z"), claimMs: 5000 });
+    expect(seen).toEqual(["2030-01-01T00:00:05.000Z"]);
+  });
+
+  it("X20 a claim exactly 600 s ahead is live", async () => {
+    const db = open(filePath());
+    await migrate(db, []);
+    const start = Date.parse("2030-01-01T00:00:00Z");
+    await putClaim(db, "other", new Date(start + 600_000).toISOString());
+    let calls = 0;
+    const now = () => new Date(calls++ < 2 ? start : start + 300);
+    await expect(migrate(db, migrations, { now, claimMs: 300 })).rejects.toBeInstanceOf(
+      MigrationClaimError,
+    );
+  });
+
+  it.each([23, 25])(
+    "X21 a live-looking expires_at of %i characters is taken over",
+    async (length) => {
+      const db = open(filePath());
+      await migrate(db, []);
+      const soon = new Date(Date.now() + 60_000).toISOString();
+      await putClaim(db, "ghost", `${soon}Z`.slice(0, length));
+      expect((await migrate(db, migrations, { claimMs: 300 })).applied).toHaveLength(1);
+    },
+  );
+
+  it("X22 a claim statement that fails for another reason is thrown, not waited on", async () => {
+    const db = open(filePath());
+    intercept(db, async (text, real) => {
+      if (text.startsWith("INSERT INTO cms_migration_claim")) throw new Error("disk gone");
+      return real();
+    });
+    await expect(migrate(db, migrations, { claimMs: 300 })).rejects.toThrow(/disk gone/);
+  });
+
+  it("X23 a failed read of the applied ids is thrown when it is not busy", async () => {
+    const db = open(filePath());
+    await migrate(db, []);
+    await putClaim(db, "other", new Date(Date.now() + 60_000).toISOString());
+    intercept(db, async (text, real) => {
+      if (text.startsWith("select")) throw new Error("disk gone");
+      return real();
+    });
+    await expect(migrate(db, migrations, { claimMs: 300 })).rejects.toThrow(/disk gone/);
+  });
+
+  it("X24 a busy read of the applied ids means keep waiting", async () => {
+    const db = open(filePath());
+    await migrate(db, []);
+    await putClaim(db, "other", new Date(Date.now() + 60_000).toISOString());
+    intercept(db, async (text, real) => {
+      if (text.startsWith("select")) throw busy();
+      return real();
+    });
+    await expect(migrate(db, migrations, { claimMs: 300 })).rejects.toBeInstanceOf(
+      MigrationClaimError,
+    );
+  });
+
+  it("X25 the release has finished when migrate resolves", async () => {
+    const db = open(filePath());
+    let released = false;
+    intercept(db, async (text, real) => {
+      if (!text.startsWith("DELETE")) return real();
+      await sleep(30);
+      const result = await real();
+      released = true;
+      return result;
+    });
+    await migrate(db, migrations);
+    expect(released).toBe(true);
+  });
+
+  it("X26 each migration extends the claim from the time it starts", async () => {
+    const db = open(filePath());
+    let at = Date.parse("2030-01-01T00:00:00Z");
+    let row: { expires_at: string } | undefined;
+    await migrate(
+      db,
+      [
         {
-          id: "0002_boom",
+          id: "1",
           up: async () => {
-            throw new Error("boom");
+            at += 4000;
           },
         },
-      ]),
-    ).rejects.toThrow(/boom/);
+        {
+          id: "2",
+          up: async (tx) => {
+            row = await tx
+              .selectFrom("cms_migration_claim")
+              .select("expires_at")
+              .executeTakeFirst();
+          },
+        },
+      ],
+      { now: () => new Date(at), claimMs: 5000 },
+    );
+    expect(row?.expires_at).toBe("2030-01-01T00:00:09.000Z");
+  });
+
+  it("X27 two runs with no holder option never share a holder", async () => {
+    const db = open(filePath());
+    const holders: string[] = [];
+    const probe = (id: string): Migration => ({
+      id,
+      up: async (tx) => {
+        const row = await tx.selectFrom("cms_migration_claim").select("holder").executeTakeFirst();
+        holders.push(row?.holder ?? "");
+      },
+    });
+    await migrate(db, [probe("1")]);
+    await migrate(db, [probe("1"), probe("2")]);
+    expect(holders).toHaveLength(2);
+    expect(holders[0]).not.toBe(holders[1]);
+  });
+
+  it("X28 gives up at claimMs, not later", async () => {
+    const db = open(filePath());
+    await migrate(db, []);
+    await putClaim(db, "other", new Date(Date.now() + 60_000).toISOString());
+    const start = Date.now();
+    await expect(migrate(db, migrations, { claimMs: 1000 })).rejects.toThrow(/claim/);
+    expect(Date.now() - start).toBeLessThan(1600);
+  });
+
+  it("X29 a lost claim does not restart the deadline", async () => {
+    const db = open(filePath());
+    let ahead = 0;
+    const now = () => new Date(Date.now() + ahead);
+    const lose: Migration = {
+      id: "1",
+      up: async (tx) => {
+        ahead = 3000;
+        await tx
+          .updateTable("cms_migration_claim")
+          .set({ holder: "other", expires_at: new Date(Date.now() + 60_000).toISOString() })
+          .execute();
+      },
+    };
+    const start = Date.now();
+    await expect(
+      migrate(db, [lose, { id: "2", up: noop }], { now, claimMs: 3000 }),
+    ).rejects.toBeInstanceOf(MigrationClaimError);
+    expect(Date.now() - start).toBeLessThan(1500);
+  });
+
+  it("X30 after a lost claim whose taker finished the list, reports what this run applied", async () => {
+    const db = open(filePath());
+    const lose: Migration = {
+      id: "1",
+      up: async (tx) => {
+        await tx
+          .updateTable("cms_migration_claim")
+          .set({ holder: "other", expires_at: new Date(Date.now() + 60_000).toISOString() })
+          .execute();
+        await tx.insertInto("cms_migrations").values({ id: "2", applied_at: "x" }).execute();
+      },
+    };
+    expect(await migrate(db, [lose, { id: "2", up: noop }])).toEqual({
+      applied: ["1"],
+      skipped: ["2"],
+    });
   });
 });

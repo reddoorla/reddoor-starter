@@ -19,9 +19,10 @@ import {
 // @libsql/client 0.8 and ships a second native build beside the current 0.18.
 //
 // One connection per Db: open.ts sets `concurrency: 1`, so every query runs on
-// the client's one SQLite connection. A second call on the same Db waits for an
-// open transaction (92 ms behind a 100 ms transaction, measured); it does not
-// run beside it.
+// the client's one SQLite connection. A second Kysely call on the same Db waits
+// for an open Kysely transaction (92 ms behind a 100 ms transaction, measured);
+// it does not run beside it. A raw db.client call made while a transaction is
+// open on a file: Db does not wait: the client refuses it (TRANSACTION_ACTIVE).
 //
 // Foreign keys: we set no pragma. A local file: connection enforces them by the
 // client's default, and reconnect() keeps that. The remote server's default is
@@ -33,8 +34,11 @@ import {
 // A busy error is retried here instead, asynchronously.
 //
 // After one SQLITE_BUSY the connection is poisoned: later writes on it report
-// success and are lost. reconnect() heals it, so every busy error is followed by
-// healAfterBusy() before the retry or the final throw.
+// success and are lost. reconnect() heals it, so a busy error from a statement
+// run outside a transaction, or from beginning one, is followed by
+// healAfterBusy() before the retry or the final throw; migrate.ts does the same
+// for its claim and its release. A busy error inside an open transaction is
+// neither retried nor healed here: the transaction ends and the caller sees it.
 //
 // reconnect() closes anything open on db.client. A caller that uses
 // db.client.transaction() directly must not run Kysely queries on the same Db
@@ -144,9 +148,9 @@ class LibsqlDriver implements Driver {
     const conn = connection as LibsqlConnection;
     const transaction = conn.transaction;
     conn.transaction = undefined;
-    if (transaction === undefined || transaction.closed) return;
+    if (transaction === undefined) return;
     try {
-      await transaction.rollback();
+      if (!transaction.closed) await transaction.rollback();
     } catch {
       // A rollback error must not replace the error that caused the rollback.
     }

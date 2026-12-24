@@ -48,21 +48,39 @@ function freePort(): Promise<number> {
   });
 }
 
-/** Starts sqld on a free 127.0.0.1 port with a fresh data directory, runs `run`, then stops it. */
-async function withSqld(run: (url: string) => Promise<void>): Promise<void> {
+/**
+ * Starts sqld on a free 127.0.0.1 port with a fresh data directory, runs `run`,
+ * then stops it. `sqldPath` defaults to the binary found above.
+ */
+async function withSqld(
+  run: (url: string) => Promise<void>,
+  sqldPath: string = binary as string,
+): Promise<void> {
   const dataDir = mkdtempSync(join(tmpdir(), "cms-sqld-"));
   const port = await freePort();
-  const child = spawn(binary as string, [
-    "--db-path",
-    dataDir,
-    "--http-listen-addr",
-    `127.0.0.1:${port}`,
-  ]);
-  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  // Only PATH is passed on, so no variable of the test process reaches sqld.
+  const child = spawn(sqldPath, ["--db-path", dataDir, "--http-listen-addr", `127.0.0.1:${port}`], {
+    env: { PATH: process.env.PATH ?? "" },
+  });
+  // A failed spawn emits 'error' and may never emit 'exit', so both end the wait.
+  const exited = new Promise<void>((resolve) => {
+    child.once("exit", () => resolve());
+    child.once("error", () => resolve());
+  });
+  let spawnError: Error | undefined;
+  child.once("error", (error) => {
+    spawnError = new Error("sqld could not be started", { cause: error });
+  });
+  // If the test process exits first, sqld must not outlive it.
+  const kill = () => {
+    child.kill("SIGTERM");
+  };
+  process.once("exit", kill);
   const url = `http://127.0.0.1:${port}`;
   try {
     const deadline = Date.now() + 15_000;
     for (;;) {
+      if (spawnError) throw spawnError;
       if (child.exitCode !== null) throw new Error("sqld exited before it was ready");
       try {
         if ((await fetch(`${url}/health`)).ok) break;
@@ -74,7 +92,8 @@ async function withSqld(run: (url: string) => Promise<void>): Promise<void> {
     }
     await run(url);
   } finally {
-    child.kill("SIGTERM");
+    process.off("exit", kill);
+    kill();
     await exited;
     await rm(dataDir, { recursive: true, force: true });
   }
@@ -88,6 +107,14 @@ async function withDb(url: string, run: (db: Db) => Promise<void>): Promise<void
     await db.close();
   }
 }
+
+it("a binary that cannot be started is refused at once, whether or not sqld is installed", async () => {
+  const started = Date.now();
+  await expect(withSqld(async () => {}, "/nonexistent/cms-no-sqld")).rejects.toThrow(
+    "sqld could not be started",
+  );
+  expect(Date.now() - started).toBeLessThan(2000);
+});
 
 describe.skipIf(binary === undefined)("remote sqld on 127.0.0.1", () => {
   it("migrates the real list and round-trips a typed row through Kysely", async () => {

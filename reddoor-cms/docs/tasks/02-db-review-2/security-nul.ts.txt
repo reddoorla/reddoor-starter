@@ -1,2 +1,0 @@
-import {openDb} from "../reddoor-cms/packages/core/src/db/open.ts";
-try{openDb({url:"file:x3%00.db"})}catch(e){console.log("caught",String(e))}console.log("still alive");

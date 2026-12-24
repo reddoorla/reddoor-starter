@@ -22,48 +22,80 @@ export interface OpenDbOptions {
 
 const IN_MEMORY =
   "In-memory databases are not supported: two connections to one in-memory database do not share data. Use a file: URL.";
-const TOKEN_IN_URL = "Pass the token as authToken, not in the URL.";
-const LOCAL_SERVER_PREFIXES = ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"];
+const BAD_FILE =
+  "Unsupported file: database URL. Use file: followed by a plain path to the database file, with no host, query or fragment.";
+const BAD_URL =
+  "Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a local server. Pass the token as authToken, not in the URL; the only query allowed is tls=1, or tls=0 on a local host.";
+const NOT_A_STRING = "The database URL must be a string.";
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-// The scheme is the text before the first ':' (at most 16 characters). The
-// message never includes the rest of the URL, which may hold a token.
-function refuseScheme(url: unknown): never {
-  const text = typeof url === "string" ? url : typeof url;
-  const colon = text.indexOf(":");
-  const scheme = (colon === -1 ? text : text.slice(0, colon)).slice(0, 16);
-  throw new Error(
-    `Unsupported database URL scheme ${JSON.stringify(scheme)}: use file: or libsql:`,
-  );
+// Every refusal is one of the fixed messages above. None echoes any part of
+// the URL, which may hold a token.
+function hasControl(text: string): boolean {
+  for (const character of text) {
+    const code = character.codePointAt(0) ?? 0;
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
 }
 
-function checkUrl(url: string): void {
-  const accepted =
-    url.startsWith("file:") ||
-    url.startsWith("libsql:") ||
-    LOCAL_SERVER_PREFIXES.some((prefix) => url.startsWith(prefix));
-  if (!accepted) refuseScheme(url);
-
-  if (url.startsWith("file:")) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(url);
-    } catch {
-      throw new Error(IN_MEMORY);
-    }
-    const rest = decoded.slice("file:".length);
-    const queryAt = rest.indexOf("?");
-    const path = queryAt === -1 ? rest : rest.slice(0, queryAt);
-    const query = queryAt === -1 ? "" : rest.slice(queryAt + 1);
-    if (path === "" || path.includes(":memory:") || query.includes("mode=memory")) {
-      throw new Error(IN_MEMORY);
-    }
-    return;
+// Returns the path the client is given, as file:<path>.
+function checkFileUrl(url: string): string {
+  let rest = url.slice("file:".length);
+  if (rest.startsWith("//")) {
+    const slash = rest.indexOf("/", 2);
+    const authority = slash === -1 ? rest.slice(2) : rest.slice(2, slash);
+    if (authority !== "" && authority !== "localhost") throw new Error(BAD_FILE);
+    rest = slash === -1 ? "" : rest.slice(slash);
+    if (rest.startsWith("//")) throw new Error(BAD_FILE);
   }
-
-  const queryAt = url.indexOf("?");
-  if (queryAt !== -1 && /authtoken/i.test(url.slice(queryAt + 1))) {
-    throw new Error(TOKEN_IN_URL);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rest);
+  } catch {
+    throw new Error(BAD_FILE);
   }
+  if (decoded.trim() === "" || /:memory:/i.test(decoded) || /mode=memory/i.test(decoded)) {
+    throw new Error(IN_MEMORY);
+  }
+  if (/[?#]/.test(rest) || hasControl(decoded) || /^file:/i.test(decoded)) {
+    throw new Error(BAD_FILE);
+  }
+  return `file:${rest}`;
+}
+
+// Returns the URL the client is given, rebuilt from the parsed parts, so the
+// client never parses text this function did not.
+function checkServerUrl(url: string): string {
+  if (!url.startsWith("libsql://") && !url.startsWith("http://")) throw new Error(BAD_URL);
+  if (url.includes("@") || url.includes("\\")) throw new Error(BAD_URL);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(BAD_URL);
+  }
+  const loopback = LOOPBACK_HOSTS.has(parsed.hostname);
+  const ok =
+    parsed.hostname !== "" &&
+    !url.includes("#") &&
+    (parsed.pathname === "" || parsed.pathname === "/") &&
+    (parsed.search === "" ||
+      parsed.search === "?tls=1" ||
+      (parsed.search === "?tls=0" && loopback)) &&
+    (parsed.protocol === "libsql:" || loopback);
+  if (!ok) throw new Error(BAD_URL);
+  return `${parsed.protocol}//${parsed.host}${parsed.search}`;
+}
+
+/**
+ * Checks a database URL and returns the one the client is given. Exported for
+ * the tests; openDb is the only caller.
+ */
+export function canonicalDbUrl(url: unknown): string {
+  if (typeof url !== "string") throw new TypeError(NOT_A_STRING);
+  if (url === ":memory:") throw new Error(IN_MEMORY);
+  return url.startsWith("file:") ? checkFileUrl(url) : checkServerUrl(url);
 }
 
 // Whitespace, or a control character (U+0000 to U+001F, U+007F). The value
@@ -76,7 +108,8 @@ function hasWhitespaceOrControl(text: string): boolean {
   return false;
 }
 
-function checkToken(token: string): string {
+function checkToken(token: unknown): string {
+  if (typeof token !== "string") throw new TypeError("authToken must be a string.");
   const trimmed = token.trim();
   if (trimmed === "" || hasWhitespaceOrControl(trimmed)) {
     throw new Error("authToken contains whitespace or control characters.");
@@ -85,8 +118,7 @@ function checkToken(token: string): string {
 }
 
 export function openDb(options: OpenDbOptions): Db {
-  const { url } = options;
-  checkUrl(url);
+  const url = canonicalDbUrl(options.url);
   const authToken = options.authToken === undefined ? undefined : checkToken(options.authToken);
 
   // concurrency: 1 keeps every query on one SQLite connection (see dialect.ts).

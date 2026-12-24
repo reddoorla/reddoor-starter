@@ -1,5 +1,0 @@
-// a second process that spins for the write lock and holds it briefly, as a busy neighbour does
-import Database from "../reddoor-cms/node_modules/.pnpm/node_modules/libsql/index.js";
-const c=new Database(process.argv[2]!);const end=Date.now()+Number(process.argv[3]);
-const nap=new Int32Array(new SharedArrayBuffer(4));
-let d=c;while(Date.now()<end){try{d.exec("BEGIN IMMEDIATE");Atomics.wait(nap,0,0,0.3);d.exec("COMMIT");Atomics.wait(nap,0,0,Math.random()*1.5)}catch{}}

@@ -100,6 +100,9 @@ async function tryClaim(
     });
     return result.rowsAffected > 0;
   } catch (error) {
+    // This Db's one connection is inside a transaction (another migrate() on
+    // this Db, or the app's own): not granted, ask again at the next poll.
+    if ((error as { code?: unknown }).code === "TRANSACTION_ACTIVE") return false;
     if (!isBusy(error)) throw error;
     await healAfterBusy(db.client);
     return false;
@@ -112,7 +115,9 @@ async function releaseClaim(db: Db, holder: string): Promise<void> {
       sql: "DELETE FROM cms_migration_claim WHERE holder = ?",
       args: [holder],
     });
-  } catch {
+  } catch (error) {
+    // Without the heal, this handle's later writes report success and are lost.
+    if (isBusy(error)) await healAfterBusy(db.client);
     // The claim expires on its own. A failed release must not change the outcome.
   }
 }
@@ -138,11 +143,12 @@ async function acquire(
   now: () => Date,
   claimMs: number,
   deadline: number,
+  started: number,
 ): Promise<boolean> {
   for (;;) {
     if (await tryClaim(db, holder, now, claimMs)) return true;
     if (await allApplied(db, ids)) return false;
-    if (now().getTime() >= deadline) {
+    if (now().getTime() >= deadline || performance.now() - started >= claimMs) {
       if (await tryClaim(db, holder, now, claimMs)) return true;
       throw new MigrationClaimError(claimMs);
     }
@@ -205,13 +211,15 @@ export async function migrate(
   await ensureBookkeeping(db);
 
   // One deadline for the whole run, shared by every wait, including a wait
-  // after a lost claim.
+  // after a lost claim. It ends on the injected clock or on real elapsed time,
+  // whichever comes first, so a stopped or backwards clock cannot wait forever.
   const deadline = now().getTime() + claimMs;
+  const started = performance.now();
   const appliedHere: string[] = [];
   let next = 0;
   try {
     for (;;) {
-      if (!(await acquire(db, holder, ids, now, claimMs, deadline))) break;
+      if (!(await acquire(db, holder, ids, now, claimMs, deadline, started))) break;
       try {
         while (next < migrations.length) {
           const migration = migrations[next];
