@@ -337,8 +337,16 @@ describe("making a picture (G3)", () => {
   }, 60_000);
 
   test("a clear 20 by 20 PNG stays clear in AVIF, WebP and PNG", async () => {
+    // Clear is transparent: these three formats carry an alpha channel, and JPEG does not.
     const source = new Uint8Array(
-      await sharp({ create: { width: 20, height: 20, channels: 3, background: "#ffffff" } })
+      await sharp({
+        create: {
+          width: 20,
+          height: 20,
+          channels: 4,
+          background: { r: 255, g: 0, b: 0, alpha: 0 },
+        },
+      })
         .png()
         .toBuffer(),
     );
@@ -347,10 +355,11 @@ describe("making a picture (G3)", () => {
         source,
         planPicture({ width: 20, height: 20 }, request({ width: 20 }), format),
       );
-      const { data } = await sharp(made as Uint8Array)
+      const { data, info } = await sharp(made as Uint8Array)
         .raw()
         .toBuffer({ resolveWithObject: true });
-      for (const value of data) expect(value).toBeGreaterThanOrEqual(247);
+      expect(info.channels).toBe(4);
+      for (let index = 3; index < data.length; index += 4) expect(data[index]).toBe(0);
     }
   });
 
