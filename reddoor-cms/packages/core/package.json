@@ -5,5 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "kysely": "^0.29.10"
   }
 }
