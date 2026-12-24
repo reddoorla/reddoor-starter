@@ -1,0 +1,14 @@
+import fs from 'fs';import {join} from 'path';
+import {directoryStore} from '../reddoor-cms/packages/core/src/media/store.ts';
+const base=process.argv[2],mode=process.argv[3];const enc=s=>new TextEncoder().encode(s);
+const show=async(l,p)=>{try{const v=await p;console.log(l,'OK',v===undefined?'undefined':v.length)}catch(e){console.log(l,e instanceof Error,JSON.stringify(e.message),'cause',e.cause?.code,e.message.includes(base)?'LEAK':'')}};
+const st=directoryStore(base);
+if(mode==='err'){fs.symlinkSync('loop',join(base,'loop'));for(const k of ['loop','loop/a']){await show('put '+k,st.put(k,enc('x')));await show('get '+k,st.get(k))}
+await st.put('a',enc('1'));await show('same',st.put('a',enc('1')));await show('diff',st.put('a',enc('2')));await show('put a/b',st.put('a/b',enc('2')));await show('get a/b',st.get('a/b'));await st.put('d/e',enc('1'));await show('put d',st.put('d',enc('1')));await show('get d',st.get('d'));await show('absent',st.get('zz'));await show('badkey',st.get('../x'));
+fs.symlinkSync('/proc/self/mem',join(base,'mem'));await show('EIO get',st.get('mem'));await show('EIO put',st.put('mem',enc('1')));
+const z=directoryStore(base+'/a\0b');await show('nul put',z.put('k',enc('1')));await show('nul get',z.get('k'));
+let bad=0;for(let i=0;i<300;i++){const r=await Promise.allSettled([1,2,3,4,5,6].map(n=>st.put('race/'+i,enc('v'+n))));const w=r.filter(x=>x.status==='fulfilled').length;const g=new TextDecoder().decode(await st.get('race/'+i));const wi=r.findIndex(x=>x.status==='fulfilled');if(w!==1||g!=='v'+(wi+1)||r.some(x=>x.reason&&x.reason.message!==`race/${i} already holds other bytes.`))bad++}console.log('race bad',bad,'files',fs.readdirSync(join(base,'race')).length);}
+if(mode==='rw'){await show('put new',st.put('n/k',enc('x'.repeat(200000))));await show('put top',st.put('top',enc('x'.repeat(200000))));await show('get held',st.get('held'));await show('put held',st.put('held',enc('q')));console.log(fs.readdirSync(base,{recursive:true}).filter(f=>f.endsWith('.tmp')))}
+if(mode==='fd'){await st.put('held',enc('x'));const h=[];try{for(;;)h.push(fs.openSync('/dev/null'))}catch{}await show('put',st.put('q',enc('x')));await show('get',st.get('held'));
+for(let k=1;k<4;k++){fs.closeSync(h.pop());await show('put free'+k,st.put('q'+k,enc('x')))}
+for(const x of h)fs.closeSync(x);const r=await Promise.allSettled(Array.from({length:500},(_,i)=>st.put('m/'+i,enc('x'))));console.log([...new Set(r.map(x=>x.status+(x.reason?.message??'').replace(/\d+/,'N')+(x.reason?.cause?.code??'')))])}

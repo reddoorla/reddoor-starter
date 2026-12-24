@@ -1,0 +1,28 @@
+import json,base64,sys,collections
+import xml.parsers.expat as X
+try:
+  from lxml import etree
+except Exception as e: etree=None;print('no lxml',e)
+C=collections.Counter();shown=0
+for l in open(sys.argv[1]):
+  r,s=json.loads(l);s=base64.b64decode(s);ok=r.startswith('image');st=[]
+  p=X.ParserCreate();sub=[];enc=[]
+  p.StartDoctypeDeclHandler=lambda n,a,b,h:sub.append(h);p.EntityDeclHandler=lambda *a:sub.append(1);p.XmlDeclHandler=lambda v,e,s:enc.append(e)
+  try:p.Parse(s,True);wf=1
+  except X.ExpatError: wf=0
+  except ValueError: wf=0;enc.append("multibyte")
+  bad=any(sub) or any(e and e.lower()!='utf-8' for e in enc)
+  C['expat',ok,wf,bad]+=1
+  if (ok and bad) or (not ok and wf and not bad):
+    shown+=1
+    if shown<12:print('expat',ok,s)
+  if etree:
+    try:
+      t=etree.fromstring(s,etree.XMLParser(resolve_entities=False,no_network=True)).getroottree();d=t.docinfo
+      bad=bool(d.internalDTD is not None and list(d.internalDTD.iterentities())) or (d.encoding or 'utf-8').lower()!='utf-8';wf=1
+    except Exception: wf=0;bad=False
+    C['libxml2',ok,wf,bad]+=1
+    if ok and bad:
+      shown+=1
+      if shown<25:print('libxml2',s)
+for k,v in sorted(C.items()):print(k,v)

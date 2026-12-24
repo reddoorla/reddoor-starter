@@ -1,0 +1,10 @@
+import m from "../../../r269/tests/review/mutants.mjs"; import {readFileSync,writeFileSync,copyFileSync} from "node:fs"; import {spawnSync} from "node:child_process";
+const R=import.meta.dirname,W=R+"/../reddoor-cms",M=W+"/packages/core/src/media/";
+const names=JSON.parse(readFileSync(R+"/../../../fix269/m-results.json")).filter(x=>x.r==="survived").map(x=>x.n);
+const eq=new Set(JSON.parse(readFileSync(R+"/../../../r269/tests/review/extra.json")).filter(x=>x.r==="survived").map(x=>x.n));
+console.log("reviewer equivalents",eq.size,"fixer survivors",names.length);
+for(const [f,n,a0,b0] of m){ if(!names.includes(n))continue; let a=a0,b=b0; if(n==="reread uncaught"){a='readOrUndefined(file, key, "stored").catch(() => undefined)';b='readOrUndefined(file, key, "stored")'}
+ const s=readFileSync(R+"/clean/"+f+".ts","utf8"); if(s.split(a).length!==2){console.log("noapply",n);continue}
+ writeFileSync(M+f+".ts",s.split(a).join(b)); const go=t=>spawnSync("node",["node_modules/vitest/vitest.mjs","run","--bail=1","packages/core/src/media/"+t],{cwd:W,timeout:120000,encoding:"utf8",env:{...process.env,NO_COLOR:"1"}});
+ const x=go("media.test.ts"),y=go("extra3.test.ts"); copyFileSync(R+"/clean/"+f+".ts",M+f+".ts");
+ console.log(n,"| in reviewer 18:",eq.has(n),"| media:",x.status===0?"survived":"killed","| extra3:",y.status===0?"survived":"killed",(x.stdout.match(/FAIL .*/)||[""])[0].slice(-90));}
