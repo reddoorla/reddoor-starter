@@ -1,0 +1,39 @@
+import { start, ids } from "./lib.ts";
+for(const kind of ["file","sqld"]){
+  const s=await start(kind); console.log("==",kind);
+  // collision
+  await s.put("a",'{"first":"z","last":"z","name":"x"}',"document"); await s.put("b",'{"first":"y","last":"y","name":"x"}',"document");
+  for(const o of [["document.first_publication_date","my.document.first"],["my.document.last","document.last_publication_date desc"],["document.last_publication_date","my.document.last"]])
+    console.log(JSON.stringify(o),"old",ids(await s.O.getAllByType("document",{orderings:o})),"| new",ids(await s.N.getAllByType("document",{orderings:o})));
+  await s.put("c",'{"first":"a"}',"document","2020-01-01T00:00:00.000Z");
+  const o2=["my.document.first","document.first_publication_date desc"];
+  // differential fuzz
+  const vals=["1e999","-1e999","0","-0","5e-324","1.7976931348623157e308","-1.7976931348623157e308","9007199254740993","1","null",'"7"',"true"];
+  let r=7; const rnd=(n:number)=>{r=(r+0x6D2B79F5)|0;let t=Math.imul(r^(r>>>15),1|r);t=(t+Math.imul(t^(t>>>7),61|t))^t;return ((t^(t>>>14))>>>0)%n;};
+  for(let i=0;i<60;i++){const p:string[]=[];if(rnd(5))p.push(`"size":${vals[rnd(vals.length)]}`);if(rnd(4))p.push(`"name":"${"aAbé"[rnd(4)]}"`);if(rnd(3))p.push(`"flag":${rnd(2)?"true":"false"}`);
+    await s.put("d"+i,`{${p.join(",")}}`,rnd(4)?"page":"note",rnd(6)?`2026-01-0${1+rnd(3)}T00:00:00.000Z`:null,rnd(6)?`2026-02-0${1+rnd(3)}T00:00:00.000Z`:null);}
+  const all=await s.N.dangerouslyGetAll(); const base=new Map(all.map((d:any,i:number)=>[d.id,i])); const D=new Map(all.map((d:any)=>[d.id,d]));
+  const fs=["my.page.size","my.note.size","my.page.name","my.note.name","my.page.flag","document.first_publication_date","document.last_publication_date","my.page.uid"];
+  const col=new Intl.Collator("en");
+  const key=(d:any,f:string)=>{if(f.startsWith("document"))return f.includes("first")?d.first_publication_date:d.last_publication_date;const[,t,k]=f.split(".");if(d.type!==t)return null;if(k==="uid")return d.uid;const v=d.data[k!];const w=k==="size"?"number":k==="flag"?"boolean":"string";return typeof v===w?(w==="boolean"?Number(v):v):null;};
+  const cmp=(a:any,b:any)=>a===b?0:a===null?-1:b===null?1:typeof a==="number"?(a<b?-1:a>b?1:0):col.compare(a,b);
+  let bad=0,n=0,diffOld=0;
+  for(let t=0;t<(kind==="file"?1500:200);t++){
+    const os=Array.from({length:1+rnd(6)},()=>{const f=fs[rnd(fs.length)]!;const dir=["asc","desc",undefined][rnd(3)];return rnd(2)?{field:f,...(dir?{direction:dir}:{})}:dir?`${f} ${dir}`:f;});
+    const want=[...all].sort((x:any,y:any)=>{for(const o of os){const f=typeof o==="string"?o.split(" ")[0]!:o.field;const desc=typeof o==="string"?o.endsWith(" desc"):o.direction==="desc";const c=cmp(key(x,f),key(y,f));if(c)return desc?-c:c;}return (base.get(x.id) as number)-(base.get(y.id) as number);});
+    const got=ids(await s.N.dangerouslyGetAll({orderings:os}));n++; if(got!==ids(want)){bad++;if(bad<4)console.log("BAD",JSON.stringify(os));}
+    if(ids(await s.O.dangerouslyGetAll({orderings:os}))!==got)diffOld++;
+  }
+  console.log({n,bad,diffOld,infinite:all.filter((d:any)=>Math.abs(d.data.size)===Infinity).length});
+  // odd inputs
+  const nul=Object.create(null); const thr={toString(){throw new Error("ts")}}; const prim={[Symbol.toPrimitive](){throw new Error("tp")}};
+  const fthr=Object.assign(()=>{}, {toString(){throw new Error("fn")}}); const fnul=Object.setPrototypeOf(function(){},null); const fsay=Object.assign(()=>{}, {toString:()=>"my.page.name desc"});
+  const odd:[string,unknown][]=[["null",null],["nullproto",nul],["throwing toString",thr],["throwing toPrimitive",prim],["proxy",new Proxy({}, {})],["callable proxy",new Proxy(()=>{},{})],["symbol",Symbol("x")],["bigint",1n],["number",7],["NaN",NaN],["true",true],["[]",[]],["['my.page.name']",["my.page.name"]],["String obj",new String("my.page.name")],["fn",()=>{}],["fn throwing",fthr],["fn null proto",fnul],["fn saying a field",fsay],["__proto__","__proto__"],["empty",""]];
+  let hits=0; const ex=s.db.client.execute.bind(s.db.client); (s.db.client as any).execute=(...a:any[])=>{hits++;return (ex as any)(...a);};
+  for(const [nm,v] of odd) for(const [where,orderings] of [["field",{field:v}],["direction",{field:"my.page.name",direction:v}],["entry",[v]],["later entry",["my.page.name","my.page.name",v]],["alone",v]] as [string,unknown][]){
+    hits=0; let out="accepted"; try{await s.N.getAllByType("page",{orderings});}catch(e:any){out=e instanceof s.QueryError?"QueryError":e.constructor.name+": "+e.message;}
+    if(out!=="QueryError"||hits) console.log(nm,"@",where,"->",out,"stmts",hits);
+  }
+  for(const [nm,o] of [["holes",new Array(3)],["hole+",[,"my.page.name"]],["empty list",[]]] as any) for(const w of ["O","N"]){let out="ok";try{await (s as any)[w].getAllByType("page",{orderings:o});}catch(e:any){out=e.constructor.name;}console.log(nm,w,out);}
+  await s.stop();
+}

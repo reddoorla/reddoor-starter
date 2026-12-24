@@ -1,0 +1,82 @@
+nul "null"
+five "5"
+num "5"
+str "\"x\""
+arr "[1]"
+tru "true"
+bytes "{\"name\":\"é😀\"}"
+bom not storable
+bomt not storable
+ws "{}"
+empty not storable
+tab not storable
+inf "{\"size\":null}"
+dup "{\"name\":\"b\"}"
+esc "{\"name\":\"\\ud800\"}"
+nulesc "{\"name\":\"a\\u0000b\"}"
+jsonb not storable
+big "{\"size\":12345678901234567000}"
+proto "{\"__proto__\":{\"a\":1}}"
+deep "{\"a\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["
+fetch over odd {"a":[{"link_type":"Document","id":"o-nul","type":"odd","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false},{"link_type":"Document","id":"o-five","type":"odd","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false},{"link_type":"Document","id":"o-arr","type":"odd","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false},{"link_type":"Document","id":"o-inf","type":"odd","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"data":{"size":null}}]}
+src undefined {"l":{"link_type":"Document","id":"t1","text":"k","type":"note","tags":["ü","b"],"lang":"fr-FR","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"né/é","url":"/fr-FR/n/n%C3%A9%2F%C3%A9/"},"g":[{"link":{"link_type":"Document","id":"t2","type":"note","tags":[],"lang":"zh-Hant-TW","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"url":"/zh-Hant-TW/n/"}}],"self":{"link_type":"Document","id":"src","type":"page","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"src","url":"/src"},"gone":{"link_type":"Document","id":"zz","type":"broken_type","tags":[],"lang":null,"isBroken":true}}
+src note.name {"l":{"link_type":"Document","id":"t1","text":"k","type":"note","tags":["ü","b"],"lang":"fr-FR","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"né/é","url":"/fr-FR/n/n%C3%A9%2F%C3%A9/","data":{"name":"N"}},"g":[{"link":{"link_type":"Document","id":"t2","type":"note","tags":[],"lang":"zh-Hant-TW","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"url":"/zh-Hant-TW/n/"}}],"self":{"link_type":"Document","id":"src","type":"page","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"src","url":"/src"},"gone":{"link_type":"Document","id":"zz","type":"broken_type","tags":[],"lang":null,"isBroken":true}}
+src note.uid {"l":{"link_type":"Document","id":"t1","text":"k","type":"note","tags":["ü","b"],"lang":"fr-FR","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"né/é","url":"/fr-FR/n/n%C3%A9%2F%C3%A9/","data":{"uid":"né/é"}},"g":[{"link":{"link_type":"Document","id":"t2","type":"note","tags":[],"lang":"zh-Hant-TW","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"url":"/zh-Hant-TW/n/"}}],"self":{"link_type":"Document","id":"src","type":"page","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"src","url":"/src"},"gone":{"link_type":"Document","id":"zz","type":"broken_type","tags":[],"lang":null,"isBroken":true}}
+src note.link, note.img {"l":{"link_type":"Document","id":"t1","text":"k","type":"note","tags":["ü","b"],"lang":"fr-FR","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"né/é","url":"/fr-FR/n/n%C3%A9%2F%C3%A9/","data":{"link":{"link_type":"Document","id":"t2","type":"note","tags":[],"lang":"zh-Hant-TW","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"url":"/zh-Hant-TW/n/"},"img":{"dimensions":{},"url":"https://www.example.com/cms/media/a1/x.jpg?rect=0,0,1,1&sig=SBwyNftesYDMsRyB4koPRh"}}},"g":[{"link":{"link_type":"Document","id":"t2","type":"note","tags":[],"lang":"zh-Hant-TW","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"url":"/zh-Hant-TW/n/","data":{"link":{"link_type":"Document","id":"t1","type":"note","tags":["ü","b"],"lang":"fr-FR","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"né/é","url":"/fr-FR/n/n%C3%A9%2F%C3%A9/"}}}}],"self":{"link_type":"Document","id":"src","type":"page","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"src","url":"/src"},"gone":{"link_type":"Document","id":"zz","type":"broken_type","tags":[],"lang":null,"isBroken":true}}
+src note.size {"l":{"link_type":"Document","id":"t1","text":"k","type":"note","tags":["ü","b"],"lang":"fr-FR","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"né/é","url":"/fr-FR/n/n%C3%A9%2F%C3%A9/"},"g":[{"link":{"link_type":"Document","id":"t2","type":"note","tags":[],"lang":"zh-Hant-TW","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"url":"/zh-Hant-TW/n/"}}],"self":{"link_type":"Document","id":"src","type":"page","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"src","url":"/src"},"gone":{"link_type":"Document","id":"zz","type":"broken_type","tags":[],"lang":null,"isBroken":true}}
+src page.name {"l":{"link_type":"Document","id":"t1","text":"k","type":"note","tags":["ü","b"],"lang":"fr-FR","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"né/é","url":"/fr-FR/n/n%C3%A9%2F%C3%A9/"},"g":[{"link":{"link_type":"Document","id":"t2","type":"note","tags":[],"lang":"zh-Hant-TW","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"url":"/zh-Hant-TW/n/"}}],"self":{"link_type":"Document","id":"src","type":"page","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"src","url":"/src"},"gone":{"link_type":"Document","id":"zz","type":"broken_type","tags":[],"lang":null,"isBroken":true}}
+src note.link,page.link {"l":{"link_type":"Document","id":"t1","text":"k","type":"note","tags":["ü","b"],"lang":"fr-FR","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"né/é","url":"/fr-FR/n/n%C3%A9%2F%C3%A9/","data":{"link":{"link_type":"Document","id":"t2","type":"note","tags":[],"lang":"zh-Hant-TW","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"url":"/zh-Hant-TW/n/"}}},"g":[{"link":{"link_type":"Document","id":"t2","type":"note","tags":[],"lang":"zh-Hant-TW","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"url":"/zh-Hant-TW/n/","data":{"link":{"link_type":"Document","id":"t1","type":"note","tags":["ü","b"],"lang":"fr-FR","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"né/é","url":"/fr-FR/n/n%C3%A9%2F%C3%A9/"}}}}],"self":{"link_type":"Document","id":"src","type":"page","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"src","url":"/src"},"gone":{"link_type":"Document","id":"zz","type":"broken_type","tags":[],"lang":null,"isBroken":true}}
+src note.body,note.name {"l":{"link_type":"Document","id":"t1","text":"k","type":"note","tags":["ü","b"],"lang":"fr-FR","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"né/é","url":"/fr-FR/n/n%C3%A9%2F%C3%A9/","data":{"name":"N"}},"g":[{"link":{"link_type":"Document","id":"t2","type":"note","tags":[],"lang":"zh-Hant-TW","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"url":"/zh-Hant-TW/n/"}}],"self":{"link_type":"Document","id":"src","type":"page","tags":[],"lang":"en-us","first_publication_date":"2026-01-01T00:00:00+0000","last_publication_date":"2026-01-01T00:00:00+0000","isBroken":false,"uid":"src","url":"/src"},"gone":{"link_type":"Document","id":"zz","type":"broken_type","tags":[],"lang":null,"isBroken":true}}
+alts ["/src",[{"id":"t1","type":"note","lang":"fr-FR","uid":"né/é"},{"id":"t2","type":"note","lang":"zh-Hant-TW"}]]
+t1 ["/fr-FR/n/n%C3%A9%2F%C3%A9/",["ü","b"]]
+t2 "/zh-Hant-TW/n/"
+ord undefined ["d6","d7","d3","d2","d5","d1","d0","d4"]
+ord "document.first_publication_date" ["d6","d7","d2","d5","d1","d3","d0","d4"]
+ord "document.first_publication_date desc" ["d4","d0","d3","d1","d5","d2","d6","d7"]
+ord ["document.first_publication_date","my.note.name"] ["d7","d6","d2","d5","d1","d3","d0","d4"]
+ord ["document.first_publication_date desc","my.note.name desc"] ["d4","d0","d3","d1","d5","d2","d6","d7"]
+ord "my.note.on desc" ["d6","d3","d0","d7","d2","d5","d1","d4"]
+ord ["my.note.size","my.note.name"] ["d6","d4","d2","d0","d7","d5","d3","d1"]
+uid "\ud800" ERR NotFoundError  No documents were returned
+type []
+lang []
+fetch ERR QueryError  fetchLinks: "�" is not a type.field of this site's models.
+ord ERR QueryError  orderings: "�" is not a publication date or a my.type.field of this site's models.
+dir ERR QueryError  orderings: the direction of "my.note.name" must be asc or desc.
+uid "a\udc00" ERR NotFoundError  No documents were returned
+type []
+lang []
+fetch ERR QueryError  fetchLinks: "a�" is not a type.field of this site's models.
+ord ERR QueryError  orderings: "a�" is not a publication date or a my.type.field of this site's models.
+dir ERR QueryError  orderings: the direction of "my.note.name" must be asc or desc.
+uid "\udc00\ud800" ERR NotFoundError  No documents were returned
+type []
+lang []
+fetch ERR QueryError  fetchLinks: "��" is not a type.field of this site's models.
+ord ERR QueryError  orderings: "��" is not a publication date or a my.type.field of this site's models.
+dir ERR QueryError  orderings: the direction of "my.note.name" must be asc or desc.
+uid "a\u0000b" ERR NotFoundError  No documents were returned
+type []
+lang []
+fetch ERR QueryError  fetchLinks: "a b" is not a type.field of this site's models.
+ord ERR QueryError  orderings: "a b" is not a publication date or a my.type.field of this site's models.
+dir ERR QueryError  orderings: the direction of "my.note.name" must be asc or desc.
+uid "😀" ERR NotFoundError  No documents were returned
+type []
+lang []
+fetch ERR QueryError  fetchLinks: "😀" is not a type.field of this site's models.
+ord ERR QueryError  orderings: "😀" is not a publication date or a my.type.field of this site's models.
+dir ERR QueryError  orderings: the direction of "my.note.name" must be asc or desc.
+o {"field":"my.note.name","x":null} ERR QueryError  orderings: the key "x" is not supported.
+o {"field":"my.note.name"} ["d7","d6","d5","d4","d3","d2","d1","d0"]
+o {"Field":"a"} ERR QueryError  orderings: the key "Field" is not supported.
+o [["my.note.name"]] ERR QueryError  orderings: the key "0" is not supported.
+o null ERR QueryError  orderings: "" is not a publication date or a my.type.field of this site's models.
+o {} ERR QueryError  orderings: "" is not a publication date or a my.type.field of this site's models.
+o {"field":null} ERR QueryError  orderings: "" is not a publication date or a my.type.field of this site's models.
+o [] ["d6","d7","d3","d2","d5","d1","d0","d4"]
+o {"field":{}} ERR TypeError  Cannot convert object to primitive value
+o {"field":"my.note.name"} ["d7","d6","d5","d4","d3","d2","d1","d0"]
+en only "b1"
+lang * ERR StoredDataError INVALID_STORED_JSON The published data of document "b2" cannot be read as UTF-8 JSON.
+repo {"languages":[{"id":"en-us","name":"E","is_master":true},{"id":"fr-FR","name":"F","is_master":false},{"id":"zh-Hant-TW","name":"Z","is_master":false}],"types":{"page":"page","note":"note","odd":"odd"}}

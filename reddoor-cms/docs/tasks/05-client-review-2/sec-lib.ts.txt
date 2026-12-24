@@ -1,0 +1,33 @@
+import { spawn } from "node:child_process";
+import { mkdtemp } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { migrate } from "../packages/core/src/db/migrate.ts";
+import { migrations } from "../packages/core/src/db/migrations.ts";
+import { openDb } from "../packages/core/src/db/open.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { createClient } from "../packages/core/src/client/index.ts";
+const model = (id: string) => ({ id, label: id, repeatable: true, status: true, format: "custom",
+  json: { Main: { uid: { type: "UID" }, name: { type: "Text" }, body: { type: "StructuredText" }, link: { type: "Link" } } } });
+export const SCHEMA = loadSchema({ customTypes: [model("page"), model("note")], slices: [] } as any);
+let port = 18000 + Math.floor(Math.random() * 9000);
+export async function open(kind: string) {
+  const dir = await mkdtemp(join(tmpdir(), "sec2-"));
+  let url = `file:${join(dir, "t.db")}`, child: any;
+  if (kind === "sqld") {
+    port++; url = `http://127.0.0.1:${port}`;
+    child = spawn(process.env.SQLD_BIN!, ["--db-path", dir, "--http-listen-addr", `127.0.0.1:${port}`], { stdio: "ignore" });
+    process.once("exit", () => child.kill());
+    for (let i = 0; i < 200; i++) { try { if ((await fetch(url + "/health")).ok) break; } catch {} await new Promise(r => setTimeout(r, 50)); }
+  }
+  const db = openDb({ url }); await migrate(db, migrations);
+  const put = async (id: string, o: any = {}) => {
+    await db.client.execute({ sql: "insert into documents (id,type,uid,lang,locale_group,first_published_at,last_published_at,created_at,created_by) values (?,?,?,?,?,?,?,'','')",
+      args: [id, o.type ?? "page", o.uid === undefined ? id : o.uid, o.lang ?? "en-us", o.group ?? id, o.first ?? "2026-01-01T00:00:00.000Z", null] });
+    await db.client.execute({ sql: "insert into revisions (document_id,data,tags,reason,author,created_at) values (?,?,?,'import','','')", args: [id, o.raw ?? JSON.stringify(o.data ?? {}), o.tags ?? "[]"] });
+    await db.client.execute({ sql: "update documents set published_revision=(select max(id) from revisions where document_id=?) where id=?", args: [id, id] });
+  };
+  const client = (x: any = {}) => createClient({ db, schema: SCHEMA, publicOrigin: "https://www.example.com", imageKey: "k".repeat(40), routes: [{ type: "page", path: "/:uid" }, { type: "note", path: "/n/:uid" }], ...x });
+  return { db, put, client, close: async () => { await db.close(); child?.kill(); } };
+}
+export const show = async (l: string, f: () => any) => { const t = Date.now(); let r; try { r = JSON.stringify(await f()); } catch (e: any) { r = `${e.name} ${e.code ?? ""} ${String(e.message).slice(0, 160)} cause=${e.cause}`; } console.log(l, "=>", String(r).slice(0, 330), `${Date.now() - t}ms`); };

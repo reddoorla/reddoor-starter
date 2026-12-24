@@ -1,0 +1,3 @@
+import {readFileSync} from "node:fs"; const F={c:"client.ts",p:"params.ts",r:"routes.ts",i:"images.ts",e:"errors.ts",s:"../media/sign.ts"};
+for (const s of ["c","d"]) { const {MUTANTS}=await import(`./mutants-${s}.mjs`); let bad=0;
+for (const [id,f,o,n,note] of MUTANTS){const c=readFileSync("packages/core/src/client/"+F[f],"utf8").split(o).length-1; if(c!==1||o===n){bad++;console.log(s,id,c,note);}} console.log(s,MUTANTS.length,"bad",bad);}

@@ -1,0 +1,22 @@
+import { open, show } from "./lib.ts";
+const enc = (s: string) => new TextEncoder().encode(s);
+const cat = (...a: any[]) => Uint8Array.from(a.flatMap(x => typeof x === "string" ? [...enc(x)] : x));
+for (const kind of ["file", "sqld"]) {
+  console.log("==", kind); const h = await open(kind); const c = h.client();
+  const cases: any = {
+    trunc: { raw: cat('{"name":"a', [0xe2, 0x82], '"}') }, nul: { raw: cat('{"a":1}', [0], "xx") }, bom: { raw: cat([0xef, 0xbb, 0xbf], '{"a":1}') },
+    ctl: { raw: cat('{"a":"', [1], '"}') }, nulldata: { raw: "null" }, arr: { raw: "[1]" }, json5: { raw: "{a:1}" }, deep999: { raw: '{"a":' + "[".repeat(998) + "]".repeat(998) + "}" },
+    deep5000: { raw: '{"a":' + "[".repeat(5000) + "]".repeat(5000) + "}" }, deep5000b: { raw: enc('{"a":' + "[".repeat(5000) + "]".repeat(5000) + "}") },
+    jsonb: { raw: Uint8Array.from([0x0c]) }, tagsbad: { tags: cat('["', [0xff], '"]') }, tagsobj: { tags: '[{"__proto__":1},null,3]' }, big: { raw: '{"name":"' + "x".repeat(6e6) + '"}' },
+    proto: { raw: '{"__proto__":{"x":1},"l":{"link_type":"Document","id":"__proto__","__proto__":{"y":2}}}' },
+    surlink: { raw: '{"l":{"link_type":"Document","id":"\\ud800"},"m":{"link_type":"Document","id":"good\\u0000x"},"n":{"link_type":"Document","id":""}}' },
+    good: { data: { name: "é" } }, "q\"\n;--": { raw: cat('{"name":"SECRET', [0xff], '"}') } };
+  for (const [id, o] of Object.entries(cases)) { try { await h.put(id, o); } catch (e: any) { console.log("insert refused", id, e.message.slice(0, 90)); continue; }
+    await show(id, async () => (await c.getByID(id)).data); }
+  await show("after bad, good", async () => (await c.getByID("good")).data);
+  for (const t of ["trunc", "tagsbad", "nul"]) { const id = "L" + t; await h.put(id, { data: { link: { link_type: "Document", id: t } } });
+    await show(`${id}`, async () => (await c.getByUID("page", id)).data); await show(`${id} fetch`, async () => (await c.getByUID("page", id, { fetchLinks: "page.name" })).data); }
+  await h.put("altA", { group: "g", lang: "fr", tags: cat('["', [0xff], '"]') }); await h.put("altB", { group: "g" }); await show("alternate bad", async () => (await c.getByID("altB")).alternate_languages);
+  for (const bad of ["\ud800", "good\ud800", "\udc00x", "good\0", "good\0x", "\0", "good\ufffd"]) for (const [m, f] of Object.entries({ uid: () => c.getByUID("page", bad), type: () => c.getAllByType(bad), id: () => c.getByID(bad), lang: () => c.dangerouslyGetAll({ lang: bad }), single: () => c.getSingle(bad), fl: () => c.getByID("good", { fetchLinks: "page." + bad }), ord: () => c.getAllByType("zz", { orderings: bad }) })) await show(`${JSON.stringify(bad)} ${m}`, f);
+  await h.close();
+}

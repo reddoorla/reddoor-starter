@@ -1,0 +1,33 @@
+import { start, ids } from "./lib.ts"; import { TYPES, FIELDS, S4, mk } from "./lib4.ts";
+import { readOptions } from "../packages/core/src/client/params.ts";
+let r=11; const rnd=(n:number)=>{r=(r+0x6D2B79F5)|0;let t=Math.imul(r^(r>>>15),1|r);t=(t+Math.imul(t^(t>>>7),61|t))^t;return ((t^(t>>>14))>>>0)%n;};
+// all pairs: every accepted ordering, one source each, kept with every other
+const acc:string[]=[]; let refusedDot=0;
+for(const f of ["document.first_publication_date","document.last_publication_date",...TYPES.flatMap(t=>FIELDS.map(f=>`my.${t}.${f}`))]) try{readOptions({orderings:{field:f}},S4,true);acc.push(f);}catch{refusedDot++;}
+const all=readOptions({orderings:[...acc,...acc].map(field=>({field}))},S4,true).orderings;
+console.log({accepted:acc.length,refused:refusedDot,kept:all.length,distinct:new Set(all.map(s=>JSON.stringify(s.source))).size});
+for(const kind of ["file","sqld"]){
+  const s=await start(kind); const c=mk(s.db); console.log("==",kind);
+  for(let i=0;i<70;i++){const t=TYPES[rnd(TYPES.length)]!;const d:any={};for(const f of FIELDS)if(rnd(4))d[f]="ab"[rnd(2)];
+    await s.put("d"+i,JSON.stringify(d),rnd(3)?["my","document"][rnd(2)]:t,rnd(6)?`2026-01-0${1+rnd(2)}T00:00:00.000Z`:null,rnd(6)?`2026-02-0${1+rnd(2)}T00:00:00.000Z`:null);}
+  const base=await c.N.dangerouslyGetAll(); const idx=new Map(base.map((d:any,i:number)=>[d.id,i]));
+  const pool=acc.filter(f=>/^document|^my\.(my|document)\./.test(f));
+  const key=(d:any,f:string)=>{if(f==="document.first_publication_date")return d.first_publication_date;if(f==="document.last_publication_date")return d.last_publication_date;const p=f.split(".");return d.type===p[1]?(Object.hasOwn(d.data,p[2]!)?d.data[p[2]!]:null):null;};
+  let bad=0,n=0,dOld=0,dF2=0; const N=kind==="file"?1500:200;
+  for(let k=0;k<N;k++){
+    const src=rnd(3)?pool:acc; const os=Array.from({length:1+rnd(6)},()=>{const f=rnd(3)?src[rnd(src.length)]!:src[rnd(4)]!;const dir=["asc","desc",undefined][rnd(3)];return /\s/.test(f)||rnd(2)?{field:f,direction:dir}:rnd(2)?` \t${f}  ${dir??""}\n`:dir?`${f} ${dir}`:f;});
+    const want=[...base].sort((x:any,y:any)=>{for(const o of os){const f=typeof o==="string"?o.trim().split(/\s+/)[0]!:o.field;const desc=typeof o==="string"?/desc\s*$/.test(o):o.direction==="desc";const a=key(x,f),b=key(y,f);const v=a===b?0:a===null?-1:b===null?1:a<b?-1:1;if(v)return desc?-v:v;}return (idx.get(x.id) as number)-(idx.get(y.id) as number);});
+    const g=ids(await c.N.dangerouslyGetAll({orderings:os}));n++; if(g!==ids(want)&&++bad<4)console.log("BAD",JSON.stringify(os));
+    if(ids(await c.O.dangerouslyGetAll({orderings:os}))!==g)dOld++; if(ids(await c.F2.dangerouslyGetAll({orderings:os}))!==g)dF2++;
+  }
+  console.log({n,bad,dOld,dF2_expected_nonzero:dF2});
+  // odd entries, bare / in list / after a repeat / in a proxied array
+  const P=(t:any,h:any={})=>new Proxy(t,h);
+  const odd:[string,any][]=[["undefined",undefined],["null",null],["fn",()=>{}],["fn throw",Object.assign(()=>0,{toString(){throw new Error("a")}})],["fn says",Object.assign(()=>0,{toString:()=>"my.my.first"})],["fn toPrimitive",Object.assign(()=>0,{[Symbol.toPrimitive]:()=>"my.my.first"})],["fn field prop",Object.assign(()=>0,{field:"my.my.first"})],["class",class{static toString(){return "my.my.first"}}],["fn null",Object.setPrototypeOf(()=>0,null)],["callable proxy",P(()=>0,{get(){throw new Error("trap")}})],["obj proxy",P({})],["array proxy",P([])],["symbol",Symbol.iterator],["bigint",0n],["0",0],["NaN",NaN],["false",false],["true",true],["Object(sym)",Object(Symbol("x"))],["String",new String("my.my.first")],["String empty",new String("")],["Number",new Number(1)],["Date",new Date()],["Map",new Map()],["[]",[]],["[ordering]",["my.my.first"]],["hole list",new Array(2)],["empty",""],["spaces","  "],["promise",Promise.resolve("x")],["regexp",/x/],
+   ["trap ownKeys",P({},{ownKeys(){throw new Error("trap")}})],["getter field",{get field(){throw new Error("g")}}],["revoked",(()=>{const x=Proxy.revocable({}, {});x.revoke();return x.proxy})()]];
+  let hits=0;const ex=s.db.client.execute.bind(s.db.client),bt=s.db.client.batch.bind(s.db.client);(s.db.client as any).execute=(...a:any[])=>{hits++;return (ex as any)(...a)};(s.db.client as any).batch=(...a:any[])=>{hits++;return (bt as any)(...a)};
+  const run=async(cl:any,o:any,m:string)=>{hits=0;try{const d=m==="getAllByType"?await cl.getAllByType("my",{orderings:o}):await cl.dangerouslyGetAll({orderings:o});return "ok:"+ids(d).length+" stmts"+(hits>0?">0":"0");}catch(e:any){return `${e?.name??e}: ${String(e?.message).slice(0,70)} stmts${hits}`;}};
+  if(kind==="file")for(const [nm,v] of odd)console.log(nm,"|",await run(c.N,[v],"getAllByType"),"| f2:",await run(c.F2,[v],"getAllByType"));
+  for(const [nm,v] of odd)for(const [w,o] of [["bare",v],["later",["my.my.first","my.my.first",v]],["proxylist",P([v])]] as any)for(const m of ["getAllByType","dangerouslyGetAll"]){const x=await run(c.N,o,m);if(!/^QueryError.*stmts0$/.test(x))console.log("  NOT-REFUSED",nm,w,m,x);}
+  await s.stop();
+}

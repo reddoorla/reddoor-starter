@@ -1,1 +1,16 @@
-export {};
+// The client's names, as a site imports them. The code lives in @reddoorla/cms-core.
+export { createClient, NotFoundError, QueryError } from "@reddoorla/cms-core";
+export type {
+  AlternateLanguage,
+  ClientOptions,
+  CmsDocument,
+  ContentClient,
+  DocumentLink,
+  LinkResolver,
+  ListParams,
+  Locale,
+  Ordering,
+  QueryParams,
+  RepositoryInfo,
+  Route,
+} from "@reddoorla/cms-core";

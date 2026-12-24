@@ -1,0 +1,17 @@
+import { open, show } from "./lib.ts";
+const [, , what, a, b] = process.argv; const h = await open(process.argv[5] ?? "file"); const c = h.client();
+const n = Number(a), m = Number(b);
+const mem = () => Math.round(process.memoryUsage().rss / 1e6) + "MB";
+if (what === "ord") { // n docs of 2000 blocks; m orderings
+  for (let i = 0; i < n; i++) await h.put("d" + i, { data: { body: Array.from({ length: 2000 }, (_, k) => ({ type: "paragraph", text: "some words here " + k, spans: [] })) } });
+  await show(`orderings x${m}`, async () => (await c.getAllByType("page", { orderings: Array(m).fill("my.page.body") })).length); }
+if (what === "tags") { await h.put("t", { type: "note", tags: JSON.stringify(Array.from({ length: n }, (_, i) => "t" + (i % 10))) });
+  await h.put("p", { data: { rows: Array.from({ length: m }, () => ({ link_type: "Document", id: "t" })) } });
+  await show(`tags ${n} links ${m}`, async () => ((await c.getSingle("page")).data as any).rows.length); }
+if (what === "group") { await h.db.client.execute({ sql: "insert into documents (id,type,uid,lang,locale_group,created_at,created_by) with recursive s(i) as (select 1 union all select i+1 from s where i<?) select 'd'||i,'page','d'||i,'en-us','g','','' from s", args: [n] });
+  await h.db.client.execute("insert into revisions (document_id,data,tags,reason,author,created_at) select id,'{}','[]','import','','' from documents"); await h.db.client.execute("update documents set published_revision=(select id from revisions where document_id=documents.id)");
+  await show(`group ${n}`, async () => (await c.getAllByType("page")).length); }
+if (what === "size") { for (let i = 0; i < 10; i++) await h.put("s" + i, { data: { name: "x".repeat(n / 10) } });
+  await show(`list ${n} bytes`, async () => (await c.getAllByType("page")).length); }
+if (what === "strs") { await show("lang 5MB", () => c.getAllByType("page", { lang: "x".repeat(5e6) })); await show("ord spaces", () => c.getAllByType("page", { orderings: "a" + " ".repeat(2e6) + "b" })); await show("fl commas", () => c.getAllByType("page", { fetchLinks: "page.uid,".repeat(1e6) + "page.uid" })); await show("fl dots", () => c.getAllByType("page", { fetchLinks: ".".repeat(1e7) })); await show("getter", () => c.getAllByType("page", { orderings: JSON.parse('{"__proto__":{"field":"my.page.uid"}}') })); }
+console.log(mem()); await h.close();

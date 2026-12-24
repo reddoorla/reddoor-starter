@@ -1,0 +1,34 @@
+import subprocess,shutil,sys,re,json
+P='packages/core/src/client/params.ts'; C='packages/core/src/client/client.ts'
+M=[
+('F1',P,'      if (listed.has(name)) continue;\n',''),
+('F2',P,'      listed.add(name);\n',''),
+('F3',P,'`${source.type}.${source.field}`','`${source.field}`'),
+('F4',P,'`${source.type}.${source.field}`','`${source.type}`'),
+('F5',P,'`document.${source.which}`','`document`'),
+('F6',P,'      if (listed.has(name)) continue;\n','      if (listed.has(name)) { out.orderings = out.orderings.filter((o) => JSON.stringify(o.source) !== JSON.stringify(spec.source)); }\n'),
+('F7',P,'    if (typeof named !== "string") throw new QueryError("orderings: field must be a string.");\n',''),
+('F8',P,'const named = object.field ?? "";','const named = object.field;'),
+('F9',P,'direction = object.direction === undefined ? "asc" : object.direction;','direction = object.direction === undefined ? "asc" : String(object.direction);'),
+('F10',P,'if (typeof named !== "string") throw','if (typeof named === "object") throw'),
+('F11',C,'return a < b ? -1 : a > b ? 1 : 0;','return a - b;'),
+('F12',C,'return a < b ? -1 : a > b ? 1 : 0;','return a <= b ? -1 : 1;'),
+('F13',C,'return a < b ? -1 : a > b ? 1 : 0;','return a < b ? -1 : 1;'),
+('F14',C,'return a < b ? -1 : a > b ? 1 : 0;','return a < b ? 1 : a > b ? -1 : 0;'),
+('F15',C,'return a < b ? -1 : a > b ? 1 : 0;','return a > b ? 1 : 0;'),
+('F16',P,'if (typeof named !== "string") throw','if (typeof named === "object" || typeof named === "number") throw'),
+('F17',C,'return a < b ? -1 : a > b ? 1 : 0;','return a < b ? -1 : a >= b ? 1 : 0;'),
+]
+only=sys.argv[1:] 
+for id,f,a,b in M:
+    if only and id not in only: continue
+    src=open(f).read(); assert src.count(a)==1,(id)
+    shutil.copy(f,f+'.orig'); open(f,'w').write(src.replace(a,b))
+    try:
+        r=subprocess.run(['pnpm','exec','vitest','run','packages/core/src/client','--reporter=json'],capture_output=True,text=True)
+        out=r.stdout; j=json.loads(out[out.index('{'):])
+        failed=[ (t['name'].split('/')[-1], a2['title']) for t in j['testResults'] for a2 in t['assertionResults'] if a2['status']=='failed']
+        files=sorted(set(x[0] for x in failed))
+        print(id,'red' if failed else 'GREEN',len(failed),files, flush=True)
+    finally:
+        shutil.move(f+'.orig',f)

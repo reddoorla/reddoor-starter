@@ -1,0 +1,14 @@
+import { checkRoutes, routeUrl } from "../packages/core/src/client/routes.ts";
+import { SCHEMA } from "./lib.ts";
+const vals = ["", ".", "..", "/", "\\", "//evil.x", "/evil.x", "\\evil.x", "%2e%2e", "%2e", ".%2e", "%2f%2fevil.x", "%5cevil.x", "\t", "\n/evil.x", " ", "\0", "a?b#c", "@evil.x", "https://evil.x", "javascript:alert(1)", "a", "．．", "‥", "\u00ad", "..;", "...", "é", "\ufeff", ". ", "en-us"];
+const parts = [":uid", ":uid?", ":lang", ":lang?", "a", ".", "..", "~", "-"];
+let n = 0, bad: any = {}, minted = 0;
+const paths: string[] = ["/"];
+for (const a of parts) { paths.push(`/${a}`, `/${a}/`); for (const b of parts) { paths.push(`/${a}/${b}`, `/${a}/${b}/`); for (const c of parts) paths.push(`/${a}/${b}/${c}`); } }
+for (const path of paths) { checkRoutes([{ type: "page", path }], SCHEMA);
+  const literal = path.split("/").some(p => p === "." || p === "..");
+  for (const uid of [null, ...vals]) for (const lang of vals) { const u = routeUrl([{ type: "page", path }], { type: "page", uid, lang }, "en-us"); if (u === null) continue; n++;
+    for (const full of [new URL(u, "https://www.example.com/p/q"), new URL("https://www.example.com" + u)]) {
+      if (full.host !== "www.example.com" || full.search || full.hash || u.includes("//") || (!literal && full.pathname !== u)) bad[`${path}|${uid}|${lang}|${u}|${full.href}`] = 1; } } }
+console.log("addresses", n, "bad", Object.keys(bad).length, Object.keys(bad).slice(0, 5));
+for (const p of ["//", "//evil.x", "/a//b", "/\\e", "/a\n", "/%2e", "/a?b", "/:uid:lang", "/:uid?/"]) { try { checkRoutes([{ type: "page", path: p }], SCHEMA); console.log("accepted", JSON.stringify(p)); } catch { console.log("refused", JSON.stringify(p)); } }

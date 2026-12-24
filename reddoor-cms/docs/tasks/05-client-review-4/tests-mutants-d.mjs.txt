@@ -1,0 +1,53 @@
+// Round 4: mutants of fix 3's own lines, beyond its record's 24.
+const M = []; let k = 0;
+const m = (o, n, note) => M.push([`d${++k}`, "p", o, n, note]);
+const E = `    const text = entry ?? "";
+    if (typeof text !== "string") {
+      throw new QueryError("orderings: an entry must be a string or an object.");
+    }
+    const words = text.trim().split(/\\s+/);`;
+const e = (a, b, note) => { if (E.split(a).length !== 2) throw new Error(a); m(E, E.replace(a, () => b), note); };
+e(`entry ?? ""`, `entry || ""`, "|| for ??");
+e(`entry ?? ""`, `entry ?? "my.page.name"`, "default names a field");
+e(`entry ?? ""`, `entry ?? "document.first_publication_date"`, "default is a date");
+e(`entry ?? ""`, `entry === undefined ? "" : entry`, "null refused as not text");
+e(`entry ?? ""`, `entry === null ? "" : entry`, "undefined refused as not text");
+e("!==", "===", "=== for !==");
+e(`typeof text !== "string"`, "true", "always refused");
+e(`typeof text !== "string"`, "text !== entry", "tests the default, not the type");
+for (const t of ["function", "symbol", "bigint", "boolean", "number"]) {
+  const s = E.replace(`typeof text !== "string"`, `typeof text !== "string" && typeof text !== "${t}"`).replace("text.trim()", "String(text).trim()");
+  m(E, s, `a ${t} goes through String()`);
+}
+m(E, E.replace(/ {4}if[\s\S]*?\n {4}\}\n/, "").replace("text.trim()", "String(text).trim()"), "fix 2's String() back");
+e("QueryError", "TypeError", "TypeError");
+e("QueryError", "Error", "plain Error");
+e("an entry must be a string or an object.", "", "message cut");
+e(`throw new QueryError("orderings: an entry must be a string or an object.");`, `return readOrdering("", schema);`, "refused as the empty name");
+e("text.trim()", "text", "no trim");
+e("trim()", "trimStart()", "trimStart");
+e("trim()", "trimEnd()", "trimEnd");
+e("trim()", "trim().toLowerCase()", "lower-cased");
+e("/\\s+/", "/\\s/", "one space only");
+e("/\\s+/", `" "`, "split at one space");
+e("/\\s+/", "/ +/", "spaces only, not tabs or lines");
+e("/\\s+/", "/\\s*/", "* for +");
+const L = "source.kind === \"published\"\n          ? `document.${source.which}`\n          : `my.${source.type}.${source.field}`;";
+const l = (a, b, note) => { if (L.split(a).length !== 2) throw new Error(a); m(L, L.replace(a, () => b), note); };
+l(`=== "published"`, `=== "field"`, "=== field");
+l("`document.${source.which}`", "`my.document.${source.which}`", "a date named as a field");
+l("`document.${source.which}`", "`my.${source.which}`", "date prefix my");
+l("document.${source.which}", "document.", "dates share a name");
+l("document.${source.which}", "document.last", "both dates 'last'");
+l("document.${source.which}", "document${source.which}", "no dot in a date's name");
+l("`my.${source.type}", "`document.${source.type}", "field prefix document");
+l("`my.${source.type}", "`my${source.type}", "no dot after my");
+l("`my.${source.type}", "`${source.type}", "no my. (G1)"); M.pop(); k--;
+l("my.${source.type}.${source.field}", "my.", "fields share a name");
+l("my.${source.type}.${source.field}", "my.${source.field}.${source.type}", "type and field swapped");
+l("${source.type}.${source.field}", "${source.type}.${source.type}", "field left out");
+l("${source.type}.${source.field}", "${source.field}.${source.field}", "type left out");
+l("${source.type}.${source.field}", "${source.type}${source.field}", "no dot between type and field"); M.pop(); k--; // c37
+m(L, L.replace("${source.type}.", "${source.type.toLowerCase()}."), "type compared without case");
+m(L, "source.kind === \"published\"\n          ? `document.${source.which}`\n          : `my.${source.type}.${source.field.slice(0, 1)}`;", "first letter of the field only");
+export const MUTANTS = M;

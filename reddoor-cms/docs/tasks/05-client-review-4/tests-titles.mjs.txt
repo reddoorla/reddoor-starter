@@ -1,0 +1,11 @@
+import { readFileSync, writeFileSync } from "node:fs"; import { spawnSync } from "node:child_process";
+const all=[]; for (const s of ["c","d"]) all.push(...(await import(`./mutants-${s}.mjs`)).MUTANTS);
+const [w, ids, only] = process.argv.slice(2);
+for (const [id, f, o, n, note] of all.filter((m) => ids.split(",").includes(m[0]))) {
+  const file = `${w}/packages/core/src/client/${f === "c" ? "client" : "params"}.ts`; const src = readFileSync(file, "utf8");
+  writeFileSync(file, src.replace(o, () => n));
+  const r = spawnSync("node", ["node_modules/vitest/vitest.mjs", "run", "--reporter=json", only || "packages/core/src/client"], { cwd: w, encoding: "utf8", maxBuffer: 1e9 });
+  writeFileSync(file, src);
+  const j = JSON.parse(r.stdout.slice(r.stdout.indexOf("{")));
+  console.log(id, note, j.numPassedTests, "passed; FAILED", j.testResults.flatMap((t) => t.assertionResults.filter((x) => x.status === "failed").map((x) => t.name.split("/").pop() + ": " + x.title)).join(" | "));
+}

@@ -1,0 +1,13 @@
+import { spawn } from "node:child_process"; import { mkdtemp } from "node:fs/promises"; import { join } from "node:path";
+import { migrate } from "../packages/core/src/db/migrate.ts"; import { migrations } from "../packages/core/src/db/migrations.ts"; import { openDb } from "../packages/core/src/db/open.ts";
+const dir = await mkdtemp(join(import.meta.dirname, "db-")); const bin = process.env.SQLD_BIN as string;
+const p = spawn(bin, ["--http-listen-addr", "127.0.0.1:18993", "--db-path", join(dir, "s")], { stdio: "ignore" });
+for (let i = 0; i < 100; i++) { try { if ((await fetch("http://127.0.0.1:18993/health")).ok) break; } catch { /* wait */ } await new Promise((r) => setTimeout(r, 100)); }
+for (const url of [`file:${join(dir, "t.db")}`, "http://127.0.0.1:18993"]) {
+  const db = openDb({ url }); await migrate(db, migrations);
+  await db.client.execute("insert into documents (id,type,uid,lang,locale_group,created_at,created_by) values ('a','page','a','en-us','a','','')");
+  for (const [n, v] of [["good", "{}"], ["empty bytes", new Uint8Array()], ["empty text", ""], ["BOM bytes", new Uint8Array([0xef, 0xbb, 0xbf, 0x7b, 0x7d])], ["BOM text", "\ufeff{}"]] as const)
+    try { await db.client.execute({ sql: "insert into revisions (document_id,data,reason,author,created_at) values ('a',?,'import','','')", args: [v] }); console.log(url.slice(0, 5), n, "stored"); } catch (e) { console.log(url.slice(0, 5), n, "refused", (e as Error).message.slice(0, 60)); }
+  await db.close();
+}
+p.kill();

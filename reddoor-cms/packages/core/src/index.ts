@@ -15,4 +15,6 @@ export {
 export { migrations } from "./db/migrations.ts";
 export * from "./schema/index.ts";
 export * from "./media/store.ts";
+export * from "./client/index.ts";
+export * from "./media/sign.ts";
 export * from "./media/clean.ts";

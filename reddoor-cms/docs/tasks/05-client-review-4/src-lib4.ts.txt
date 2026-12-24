@@ -1,0 +1,9 @@
+import * as F2 from "../packages/core/src/client-f2/index.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import * as N from "../packages/core/src/client/index.ts";
+import * as O from "../packages/core/src/client-old/index.ts";
+const T={type:"Text"};
+export const TYPES=["my","document","my.document","document.first","page","Page","pa ge","é","e\u0301","toString","hasOwnProperty","my\u0000x","0",'q"x'];
+export const FIELDS=["first","last","first_publication_date","last_publication_date","my","document","a.b","my.first","x y","é","e\u0301","toString","0","X","x"," x"];
+export const S4=loadSchema({customTypes:TYPES.map(id=>({id,label:id,repeatable:true,status:true,format:"custom",json:{Main:Object.fromEntries(FIELDS.map(f=>[f,T]))}})),slices:[]} as never);
+export const mk=(db:any)=>{const o={db,schema:S4,publicOrigin:"https://www.example.com",imageKey:"test-image-key-0123456789abcdefghij",routes:[]};return {N:N.createClient(o) as any,F2:F2.createClient(o) as any,O:O.createClient(o) as any,QN:N.QueryError,QO:O.QueryError};};

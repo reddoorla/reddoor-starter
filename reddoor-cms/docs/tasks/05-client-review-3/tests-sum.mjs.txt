@@ -1,0 +1,4 @@
+import {readFileSync,readdirSync} from "node:fs"; const pre=process.argv[2]; const a=readdirSync(".").filter(f=>f.startsWith("out-"+pre+"-")).flatMap(f=>JSON.parse(readFileSync(f,"utf8")));
+a.sort((x,y)=>x.id.localeCompare(y.id,"en",{numeric:true}));
+console.log(a.length,"killed",a.filter(x=>x.status==="killed").length,"SURVIVED",a.filter(x=>x.status==="SURVIVED").length);
+for(const x of a) if(x.status!=="killed"||(x.failed<1)) console.log(x.id,x.status,x.failed,x.suites,x.note);

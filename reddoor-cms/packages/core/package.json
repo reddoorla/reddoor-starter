@@ -10,5 +10,8 @@
     "@libsql/client": "^0.18.0",
     "kysely": "^0.29.10",
     "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@prismicio/client": "7.24.0"
   }
 }
