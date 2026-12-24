@@ -1,0 +1,11 @@
+import {directoryStore} from "../src/media/store.ts";import {mkdtemp,readdir,mkdir} from "node:fs/promises";import {join} from "node:path";
+const b=(s:string)=>new TextEncoder().encode(s);const root=await mkdtemp(join(import.meta.dirname,"st-"));const s=directoryStore(root);
+const t=async(n:string,p:Promise<any>)=>console.log(n,await p.then(v=>v===undefined?"undefined":Buffer.from(v).toString(),e=>"REJECT "+e.message));
+let both=0;for(let i=0;i<50;i++){const x=await Promise.allSettled([s.put("c"+i,b("A")),s.put("c"+i,b("B"))]);if(x.every(y=>y.status=="fulfilled"))both++}console.log("different concurrent both ok",both,"/50");
+let bad=0;for(let i=0;i<50;i++){const x=await Promise.allSettled(Array.from({length:8},()=>s.put("n/d"+i,b("A"))));bad+=x.filter(y=>y.status!="fulfilled").length}console.log("same concurrent rejects",bad);
+await t("put a",s.put("a",b("1")));await t("get a/b (a is file)",s.get("a/b"));await t("put a/b",s.put("a/b",b("1")));
+await t("put d/e",s.put("d/e",b("1")));await t("get d (dir)",s.get("d"));await t("put d",s.put("d",b("1")));
+await t("empty put",s.put("e",b("")));await t("empty again",s.put("e",b("")));await t("empty other",s.put("e",b("x")));await t("get e",s.get("e"));
+await t("missing nested",s.get("q/w/e"));await t("undefined key",s.get(undefined as any));await t("array key",s.get(["a"] as any));
+await t("long seg",s.put("z".repeat(200),b("1")));
+console.log((await readdir(root,{recursive:true})).filter(x=>x.includes(".tmp")));

@@ -1,0 +1,14 @@
+import {directoryStore} from '../src/media/store.ts'; import {mkdtemp,readdir,mkdir,symlink} from 'node:fs/promises'; import {join} from 'node:path'; import {tmpdir} from 'node:os';
+const e=s=>Buffer.from(s);
+let bothOk=0,changed=0,left=0;
+for(let i=0;i<200;i++){const r=await mkdtemp(join(tmpdir(),'sec-'));const s=directoryStore(r);
+ let firstSeen; const p1=s.put('k',e('A'.repeat(1000))).then(async()=>{firstSeen=Buffer.from(await s.get('k')).toString()[0]});const p2=s.put('k',e('B'.repeat(200000)));
+ const o=await Promise.allSettled([p1,p2]); if(o.every(x=>x.status==='fulfilled'))bothOk++;
+ const last=Buffer.from(await s.get('k')).toString(); if(new Set(last).size!==1)console.log('MIXED'); if(firstSeen&&firstSeen!==last[0])changed++; left+=(await readdir(r)).length-1;}
+console.log({bothOk,changed,left});
+const r=await mkdtemp(join(tmpdir(),'sec-'));const s=directoryStore(r);
+await s.put('a',e('x'));await s.put('d/e',e('x'));
+for(const [n,f] of [['get a/b',()=>s.get('a/b')],['put a/b',()=>s.put('a/b',e('y'))],['get d',()=>s.get('d')],['put d',()=>s.put('d',e('y'))]]) await f().then(v=>console.log(n,'ok',v),x=>console.log(n,x.message));
+for(const k of ['a\n','a\r','а','ａ','a\u2028','a\0','ſ','K','a/..','.','-','--','con'])await s.get(k).then(()=>console.log(JSON.stringify(k),'accepted'),x=>console.log(JSON.stringify(k),x.message));
+const o=await mkdtemp(join(tmpdir(),'sec-out-'));await symlink(o,join(r,'link'));await s.put('link/z',e('q'));console.log('symlinked dir followed:',await readdir(o));
+await s.put('x'.repeat(200),e('q'));console.log(await readdir(r))

@@ -1,0 +1,30 @@
+import {cleanOriginal} from '../src/media/clean.ts'; import sharp from 'sharp'; import {crc32,deflateSync} from 'node:zlib';
+const chunk=(t,d)=>{const l=Buffer.alloc(4);l.writeUInt32BE(d.length);const td=Buffer.concat([Buffer.from(t,'latin1'),d]);const c=Buffer.alloc(4);c.writeUInt32BE(crc32(td));return Buffer.concat([l,td,c])};
+const SIG=Buffer.from([0x89,0x50,0x4e,0x47,13,10,26,10]);
+let peak=0;setInterval(()=>{peak=Math.max(peak,process.memoryUsage().rss)},20).unref();
+const T=async(n,b)=>{peak=process.memoryUsage().rss;const m0=peak;const t=performance.now();const r=await cleanOriginal(b);peak=Math.max(peak,process.memoryUsage().rss);console.log(n,'in',b.length,(performance.now()-t).toFixed()+'ms','peak+',((peak-m0)/1e6).toFixed()+'MB',r.ok?[r.original.width,r.original.height,r.original.bytes.length]:r.code)};
+const ihdr=(w,h)=>{const d=Buffer.alloc(13);d.writeUInt32BE(w,0);d.writeUInt32BE(h,4);d[8]=8;d[9]=2;return chunk('IHDR',d)};
+await T('warm',await sharp({create:{width:8,height:8,channels:3,background:'red'}}).png().toBuffer());
+await T('png 1e6x1e6',Buffer.concat([SIG,ihdr(1e6,1e6),chunk('IDAT',deflateSync(Buffer.alloc(1000))),chunk('IEND',Buffer.alloc(0))]));
+const gifhdr=(w,h)=>{const b=Buffer.from('GIF89a\0\0\0\0\x80\0\0\0\0\0\xff\xff\xff','latin1');b.writeUInt16LE(w,6);b.writeUInt16LE(h,8);return b};
+const fr=Buffer.from([0x21,0xf9,4,0,1,0,0,0, 0x2c,0,0,0,0,1,0,1,0,0,2,2,0x44,1,0]);
+const gif=(w,h,n)=>Buffer.concat([gifhdr(w,h),Buffer.concat(Array(n).fill(fr)),Buffer.from([0x3b])]);
+await T('gif 65535^2 1f',gif(65535,65535,1));
+await T('gif 1000x1000x51',gif(1000,1000,51));
+await T('gif 1000x1000x49',gif(1000,1000,49));
+for(const n of [1000,10000,100000,860000]) await T('gif 1x1 x'+n,gif(1,1,n));
+// webp VP8X declared huge
+{const x=Buffer.from('RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\0\0\0\0\xff\xff\xff\xff\xff\0','latin1');await T('webp vp8x huge',x)}
+// text chunk bomb
+{const big=deflateSync(Buffer.alloc(1e9),{level:9});const p=await sharp({create:{width:8,height:8,channels:3,background:'red'}}).png().toBuffer();
+await T('png zTXt 1GB',Buffer.concat([p.subarray(0,33),chunk('zTXt',Buffer.concat([Buffer.from('Z\0\0'),big])),p.subarray(33)]));
+await T('png zTXt 1GB x15',Buffer.concat([p.subarray(0,33),...Array(15).fill(chunk('zTXt',Buffer.concat([Buffer.from('Z\0\0'),big]))),p.subarray(33)]));
+await T('png iCCP 1GB',Buffer.concat([p.subarray(0,33),chunk('iCCP',Buffer.concat([Buffer.from('Z\0\0'),big])),p.subarray(33)]));}
+// 50MP
+const noise=(w,h,f,o)=>sharp({create:{width:w,height:h,channels:3,background:'#888',noise:{type:'gaussian',mean:128,sigma:60}}})[f](o).toBuffer();
+await T('flat png 50MP',await sharp({create:{width:10000,height:5000,channels:3,background:'red'}}).png().toBuffer());
+await T('noise jpeg 50MP q20',await noise(10000,5000,'jpeg',{quality:20}));
+await T('noise webp 50MP q5',await noise(10000,5000,'webp',{quality:5,effort:0}));
+await T('noise png 6MP',await noise(3000,2000,'png'));
+console.log('making avif');
+await T('noise avif 50MP q10',await noise(10000,5000,'avif',{quality:10,effort:0}));

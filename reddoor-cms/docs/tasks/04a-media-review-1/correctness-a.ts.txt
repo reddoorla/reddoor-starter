@@ -1,0 +1,64 @@
+import sharp from "sharp";
+import {createHash} from "node:crypto";
+import {cleanOriginal,sniffMime} from "../src/media/clean.ts";
+const b=(s:string)=>new TextEncoder().encode(s);
+const sha=(x:any)=>createHash("sha256").update(x).digest("hex");
+async function r(n:string,x:any,extra=false){let s;const t=Date.now();try{const q:any=await cleanOriginal(x);
+ if(q.ok){const o=q.original;s=`${o.mime} ${o.width}x${o.height} ${o.bytes.length} shaok=${sha(o.bytes)===o.sha256}`;
+ if(extra){const f=async(y:any)=>{const m:any=await sharp(y,{animated:true}).metadata();return JSON.stringify({f:m.format,w:m.width,h:m.height,ph:m.pageHeight,p:m.pages,d:m.delay,l:m.loop,depth:m.depth,bps:m.bitsPerSample,sp:m.space,ch:m.channels,o:m.orientation,icc:!!m.icc,a:m.hasAlpha})};s+="\n   in "+await f(x)+"\n  out "+await f(o.bytes)}}
+ else s=q.code}catch(e){s="THROW "+e}console.log(n.padEnd(34),s,(Date.now()-t)+"ms")}
+const S=(s:string)=>r(s.slice(0,110),b(s));
+const mk=(w:number,h:number,c:any="#f00",ch:any=3)=>sharp({create:{width:w,height:h,channels:ch,background:c}});
+const anim=async(n:number,w:number,h:number,f:string,opt:any={})=>{const fr=[];for(let i=0;i<n;i++)fr.push(await mk(w,h,{r:(i*40)%256,g:i%256,b:(i*7)%256}).png().toBuffer());return (sharp(fr as any,{join:{animated:true},limitInputPixels:false}) as any)[f](opt).toBuffer()};
+console.log("--svg");
+for(const s of [
+`<svg width='3' height='4'/>`,`<svg width="3.5" height="4.4"/>`,`<svg width="-3" height="4" viewBox="0 0 9 8"/>`,`<svg width="0" height="4" viewBox="0 0 9 8"/>`,`<svg width="0.6" height="4"/>`,`<svg width="1e2" height="1e2" viewBox="0 0 9 8"/>`,`<svg width="1e2" height="50"/>`,`<svg width="+10" height="10"/>`,`<svg width="10pt" height="10"/>`,
+`<svg><rect width="5" height="6"/></svg>`,`<svg viewBox="0 0 9 8"><rect width="5" height="6"/></svg>`,
+`<svg aria-label="a > b" width="5" height="6"/>`,`<svg aria-label="a > b" viewBox="0 0 5 6"/>`,`<svg aria-label="set width='99' height='98' now" width="5" height="6"/>`,`<svg data-a=" viewBox='0 0 1 2'" viewBox="0 0 5 6"/>`,
+`<!-- <svg width="9" height="9"> --><svg width="5" height="6"/>`,`<svg viewBox="0,0,5,6"/>`,`<svg viewBox="0 0 -5 6"/>`,`<svg viewBox="0 0 Infinity Infinity"/>`,`<svg viewBox="0 0 1e400 6"/>`,`<svg viewBox="0 0 0x10 0x10"/>`,`<svg viewBox="30 20"/>`,`<svg viewBox="a b 5 6"/>`,`<svg viewBox="0 0 5 6px"/>`,
+`<svg width="5" height="6"`,`<svg `,`<svg WIDTH="5" height="6"/>`,`<svg width = "5" height= "6"/>`,`<svg width=" 5 " height="6"/>`,`<svg width="5 px" height="6"/>`,`<svg width="0.99" height="0.99" viewBox="0 0 0.5 0.5"/>`,`<svg viewBox="0 0 0.6 0.6"/>`,`<svg width="5" height="6"></svg>junk`,`<!doctype svg><svg/>`,`<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://x/svg11.dtd"><svg width="1" height="1"/>`,`<svg\u00a0width="5" height="6"/>`,`\u00a0<svg/>`,`\ufeff\ufeff<svg/>`,`<svg\n\twidth="5"\r\n\theight="6"/>`])await S(s);
+await r("width 400 digits",b(`<svg width="${"9".repeat(400)}" height="5"/>`));
+await r("20MB ws svg",b(" ".repeat(19_999_990)+"<svg/>"));
+await r("svg many ' width'",b("<svg"+" width".repeat(3_000_000)+"/>"));
+await r("svg ws runs",b("<svg"+" ".repeat(19_000_000)+"/>"));
+await r("svg width+ws",b("<svg width"+" ".repeat(19_000_000)+"/>"));
+await r("svg comments",b("<!---->".repeat(2_800_000)+"<svg/>"));
+await r("svg doctypes",b("<!DOCTYPE>".repeat(1_900_000)+"<svg/>"));
+await r("svg viewBox long",b(`<svg viewBox="${"1 ".repeat(9_000_000)}"/>`));
+console.log("--raster");
+for(let o=1;o<=8;o++)await r("jpeg orient "+o,await mk(40,20).withMetadata({orientation:o}).jpeg().toBuffer());
+for(const f of ["png","webp","avif"])await r(f+" orient 6",await (mk(40,20).withMetadata({orientation:6}) as any)[f]().toBuffer(),true);
+const cm=await mk(9,7).toColourspace("cmyk").jpeg().toBuffer();await r("cmyk",cm,true);
+const r16=new Uint16Array(3*16);for(let i=0;i<48;i++)r16[i]=i*1300+7;
+const p16=await sharp(r16,{raw:{width:4,height:4,channels:3}}).toColourspace("rgb16").png().toBuffer();await r("png16",p16,true);
+{const q:any=await cleanOriginal(p16);const g=(x:any)=>sharp(x).toColourspace("rgb16").raw({depth:"ushort"}).toBuffer();console.log("png16 equal",(await g(p16)).equals(await g(q.original.bytes)))}
+const g16=await sharp(r16.slice(0,16),{raw:{width:4,height:4,channels:1}}).toColourspace("grey16").png().toBuffer();await r("grey16",g16,true);
+await r("grey8",await mk(4,4,"#808080").toColourspace("b-w").png().toBuffer(),true);
+const al=new Uint8Array(4*16).map((_,i)=>(i*37)%256);const pa=await sharp(al,{raw:{width:4,height:4,channels:4}}).png().toBuffer();await r("png alpha",pa,true);
+{const q:any=await cleanOriginal(pa);console.log("alpha equal",(await sharp(pa).raw().toBuffer()).equals(await sharp(q.original.bytes).raw().toBuffer()))}
+await r("png pal",await sharp(pa).png({palette:true}).toBuffer(),true);
+await r("png interlaced",await mk(9,9).png({progressive:true}).toBuffer());
+await r("png p3 icc",await mk(4,4).withIccProfile("p3").png().toBuffer(),true);
+await r("avif 10bit",await mk(16,16).avif({bitdepth:10}).toBuffer().catch(()=>b("x")),true);
+await r("avif alpha",await mk(16,16,{r:1,g:2,b:3,alpha:.5},4).avif().toBuffer(),true);
+await r("gif delays/loop",await anim(3,5,4,"gif",{delay:[100,200,300],loop:3}),true);
+await r("webp delays/loop",await anim(3,5,4,"webp",{delay:[100,200,300],loop:3}),true);
+await r("gif 1 frame",await mk(5,4).gif().toBuffer(),true);
+await r("webp 1 frame",await mk(5,4).webp().toBuffer(),true);
+{const w=await anim(2,8,6,"webp");const w6=await sharp(w,{animated:true}).withMetadata({orientation:6}).webp().toBuffer();await r("anim webp orient6",w6,true);
+for(const o of [2,3,4,5,8])await r("anim webp orient"+o,await sharp(w,{animated:true}).withMetadata({orientation:o}).webp().toBuffer())}
+for(const f of ["gif","webp"])for(const n of [50,51]){await r(`${f} ${n}x1000x1000`,await anim(n,1000,1000,f,f=="webp"?{effort:0}:{}))}
+const srcs:any={jpeg:await mk(60,50).composite([]).jpeg().toBuffer()};
+const noise=(w:number,h:number)=>sharp({create:{width:w,height:h,channels:3,background:"#888",noise:{type:"gaussian",mean:128,sigma:60}}});
+for(const f of ["jpeg","png","webp","avif","gif"]){const x=await (noise(100,100) as any)[f]().toBuffer();const c:any={};for(let i=0;i<=40;i++){const q:any=await cleanOriginal(x.subarray(0,Math.floor(x.length*i/40)));const k=q.ok?"ok"+(i<40?"@"+i:""):q.code;c[k]=(c[k]??0)+1}
+ for(let i=0;i<150;i++){const y=Buffer.from(x);for(let j=0;j<4;j++)y[12+(i*7919+j*104729+i*i*31)%(y.length-12)]=(i*53+j)%256;try{const q:any=await cleanOriginal(y);const k="fuzz "+(q.ok?"ok":q.code);c[k]=(c[k]??0)+1}catch(e){console.log("THROW",f,e)}}
+ console.log(f,JSON.stringify(c));
+ const big=new Uint8Array(x.length+100).fill(7);big.set(x,37);await r(f+" view",big.subarray(37,37+x.length));await r(f+" buf",x);}
+await r("view pdf",new Uint8Array(b("zzz%PDF-1").buffer,3,6) );
+await r("view svg",b("zz<svg width='2' height='3'/>").subarray(2));
+{const h=Buffer.from(await mk(5,5).png().toBuffer());h.writeUInt32BE(0x7fffffff,16);h.writeUInt32BE(0x7fffffff,20);await r("png huge header",h)}
+{const x=await noise(4000,4000).jpeg({quality:60}).toBuffer();console.log("in",x.length);await r("jpeg result>20MB?",x);const y=await noise(5400,5400).webp({quality:40,effort:0}).toBuffer();console.log("in",y.length);await r("webp big",y)}
+{const x=await noise(6500,6500).jpeg({quality:50}).toBuffer();console.log("in",x.length);await r("jpeg result>20MB",x)}
+for(const x of [undefined,null,"abc",{},[]])await r("bad "+String(x),x);
+{const g=await anim(2,4,3,"gif");const q:any=await cleanOriginal(g);console.log("gif same",Buffer.from(q.original.bytes).equals(g));const g3=await anim(3,30,20,"gif",{delay:[10,20,30]});const q3:any=await cleanOriginal(g3);console.log("gif3 same",Buffer.from(q3.original.bytes).equals(g3))
+const c=Buffer.concat([g.subarray(0,g.length-1),Buffer.from([0x21,0xfe,3,65,66,67,0,0x3b])]);const qc:any=await cleanOriginal(c);console.log("gif+comment",qc.ok,qc.ok&&Buffer.from(qc.original.bytes).equals(c), qc.ok&&Buffer.from(qc.original.bytes).includes("ABC"))}

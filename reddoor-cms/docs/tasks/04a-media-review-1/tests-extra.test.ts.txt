@@ -1,0 +1,68 @@
+import { mkdir, mkdtemp, readdir, stat, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+import { expect, test, vi } from "vitest";
+import { cleanOriginal, MAX_ORIGINAL_BYTES, MAX_ORIGINAL_PIXELS, sniffMime } from "../packages/core/src/media/clean.ts";
+import { directoryStore } from "../packages/core/src/media/store.ts";
+const sharp = createRequire(process.cwd() + "/packages/core/package.json")("sharp");
+let failRename = false;
+vi.mock("node:fs/promises", async (orig) => { const m: any = await orig(); return { ...m, rename: (a: string, b: string) => failRename ? Promise.reject(new Error("disk")) : m.rename(a, b) }; });
+const b = (s: string) => new TextEncoder().encode(s);
+const size = async (s: string) => { const r = await cleanOriginal(b(s)); return r.ok ? [r.original.width, r.original.height] : r.code; };
+const code = async (x: Uint8Array) => { const r = await cleanOriginal(x); return r.ok ? "ok" : r.code; };
+
+test("constants", () => { expect(MAX_ORIGINAL_BYTES).toBe(20_000_000); expect(MAX_ORIGINAL_PIXELS).toBe(50_000_000); });
+for (const [n, sig] of Object.entries({ jpeg: [0xff,0xd8,0xff], png: [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a], gif7: [...b("GIF87a")], gif9: [...b("GIF89a")], pdf: [...b("%PDF-")] }))
+  test("wrong byte at each place " + n, () => { expect(sniffMime(new Uint8Array(sig))).toBeDefined(); sig.forEach((_, i) => { const c = [...sig]; c[i] = 0x01; expect(sniffMime(new Uint8Array(c))).toBeUndefined(); }); });
+test("riff, offsets, avis", () => {
+  expect(sniffMime(b("XXXX\0\0\0\0WEBP"))).toBeUndefined();
+  expect(sniffMime(b("\0\0\0\0ftypavis"))).toBe("image/avif");
+  expect(sniffMime(b("ftypavif\0\0\0\0"))).toBeUndefined();
+  expect(sniffMime(b("<b>%PDF-1.7"))).toBeUndefined();
+});
+test.each(["<!DOCTYPE svg []><svg/>", "<!--<svg/>", "<!--><svg/>", "<?><svg/>", "<SVG/>", "abcd/"])("svg refused %s", async (s) => expect(await code(b(s))).toBe("asset_type"));
+test("invalid utf8 inside svg", async () => expect(await code(new Uint8Array([...b("<svg>"), 0xc3, 0x28, ...b("</svg>")]))).toBe("asset_type"));
+test.each([
+  ["<svg></svg>", [null, null]], ['<?x > ?><svg width="1" height="1"/>', [1, 1]], ['<!-- > --><svg width="1" height="1"/>', [1, 1]],
+  ["<!--a--><!--b--><!--c--><!--d--><!--e--><svg/>", [null, null]], ["<!DOCTYPE svg><svg>[</svg>", [null, null]],
+  ['<svg width="-5" height="-6"/>', [null, null]], ['<svg width="1.6" height="2.7"/>', [2, 3]], ['<svg width=" 3 " height=" 4 "/>', [3, 4]],
+  ['<svg stroke-width="3" width="8" height="9"/>', [8, 9]], ["<svg width = '3' height = '4'/>", [3, 4]],
+  ['<svg><rect width="5" height="6"/></svg>', [null, null]], ['<!-- <svg width="9" height="9" --><svg width="4" height="5"/>', [4, 5]],
+  ['<svg width="3" height="4"', [3, 4]], ['<svg height="10"/>', [null, null]],
+  ['<svg width="0" height="5"/>', [null, null]], ['<svg width="5" height="0"/>', [null, null]], ['<svg width="0.7" height="5"/>', [null, null]],
+  ['<svg viewBox="0 0 30.2 20.2"/>', [30, 20]], ['<svg viewBox="0 0 0 5"/>', [null, null]], ['<svg viewBox="0 0 5 0"/>', [null, null]], ['<svg viewBox="0 0 1 1"/>', [1, 1]],
+  ['<svg viewBox="0,0,30,20"/>', [30, 20]], ['<svg viewBox=" 0 0 30 20 "/>', [30, 20]], ['<svg viewBox="0\n0\n30\n20"/>', [30, 20]], ['<svg viewBox="30 20"/>', [30, 20]],
+  ['<svg width="8" height="9" viewBox="0 0 30 20"/>', [8, 9]],
+])("svg size %s", async (s, want) => expect(await size(s)).toEqual(want));
+test("two bytes: .5 numbers", async () => expect(await size('<svg width=".5" height="3" viewBox="0 0 7 8"/>')).toEqual([7, 8]));
+
+const frames = async (w: number, h: number, n: number) => { const fs = []; for (let i = 0; i < n; i++) fs.push(await sharp({ create: { width: w, height: h, channels: 3, background: i % 2 ? "#00f" : "#f00" } }).png().toBuffer()); return new Uint8Array(await sharp(fs, { join: { animated: true } }).gif().toBuffer()); };
+test("animation pixels count every frame", async () => { expect(await code(await frames(5000, 5001, 2))).toBe("asset_pixels"); });
+test("animation under the limit", async () => { expect(await code(await frames(4000, 2600, 4))).toBe("ok"); });
+test("cleaned bigger than limit", async () => {
+  const tile = await sharp({ create: { width: 1000, height: 1000, channels: 3, background: "#888", noise: { type: "gaussian", mean: 128, sigma: 60 } } }).png().toBuffer();
+  const j = new Uint8Array(await sharp({ create: { width: 7000, height: 7000, channels: 3, background: "#888" } }).composite([{ input: tile, tile: true }]).jpeg({ quality: 50 }).toBuffer());
+  expect(j.length).toBeLessThan(MAX_ORIGINAL_BYTES); expect(await code(j)).toBe("asset_size"); });
+test("png with bad last IDAT checksum refused; jpeg warning accepted", async () => {
+  const flat = () => sharp({ create: { width: 50, height: 50, channels: 3, background: "#123456" } });
+  const p = await flat().png().toBuffer(); p[p.length - 13]! ^= 0xff; expect(await code(new Uint8Array(p))).toBe("asset_unreadable");
+  const q = await flat().jpeg().toBuffer(); expect(await code(new Uint8Array(Buffer.concat([q.subarray(0, 2), Buffer.from([0, 0, 0]), q.subarray(2)])))).toBe("asset_type"); });
+test("jpeg with a warning is accepted", async () => { const q = await sharp({ create: { width: 50, height: 50, channels: 3, background: "#123456" } }).jpeg().toBuffer(); const at = 20; const seg = 2 + 2 + q.readUInt16BE(4); expect(at).toBeGreaterThan(0);
+  expect(await code(new Uint8Array(Buffer.concat([q.subarray(0, seg), Buffer.from([0, 0, 0]), q.subarray(seg)])))).toBe("ok"); });
+const noisy = () => sharp({ create: { width: 64, height: 64, channels: 3, background: "#888", noise: { type: "gaussian", mean: 128, sigma: 20 } } });
+test("encoder options", async () => {
+  const opts: any = { jpeg: { quality: 90 }, png: { compressionLevel: 9, adaptiveFiltering: true }, webp: { quality: 90 }, avif: { quality: 80 } };
+  for (const f of ["jpeg", "png", "webp", "avif"]) { const input = await noisy()[f]().toBuffer(); const r: any = await cleanOriginal(new Uint8Array(input));
+    expect(Buffer.from(r.original.bytes).equals(await sharp(input)[f](opts[f]).toBuffer()), f).toBe(true); } });
+test("xmp and icc are dropped", async () => {
+  const input = await noisy().withXmp('<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"/><?xpacket end="w"?>').withIccProfile("p3").jpeg().toBuffer();
+  const im = await sharp(input).metadata(); expect(im.xmp).toBeDefined(); expect(im.icc).toBeDefined();
+  const r: any = await cleanOriginal(new Uint8Array(input)); const m = await sharp(r.original.bytes).metadata(); expect(m.xmp).toBeUndefined(); expect(m.icc).toBeUndefined(); });
+const tmp = () => mkdtemp(join(tmpdir(), "x-"));
+test("same length other bytes", async () => { const s = directoryStore(await tmp()); await s.put("k", b("aaaaa")); await expect(s.put("k", b("bbbbb"))).rejects.toThrow("already holds other bytes"); });
+test("same bytes leaves the file alone", async () => { const d = await tmp(); const s = directoryStore(d); await s.put("k", b("a")); const i = (await stat(join(d, "k"), { bigint: true })).ctimeNs; await s.put("k", b("a")); expect((await stat(join(d, "k"), { bigint: true })).ctimeNs).toBe(i); });
+test("get of a directory rejects", async () => { const s = directoryStore(await tmp()); await s.put("a/b", b("a")); await expect(s.get("a")).rejects.toMatchObject({ code: "EISDIR" }); });
+test("underscore key", async () => { await expect(directoryStore(await tmp()).get("a_b")).rejects.toThrow("Not a store key."); });
+test("failed rename leaves nothing", async () => { const d = await tmp(); failRename = true; try { await expect(directoryStore(d).put("k", b("a"))).rejects.toThrow("disk"); } finally { failRename = false; } expect(await readdir(d)).toEqual([]); });
+test("parallel same key and same bytes", async () => { const d = await tmp(); const s = directoryStore(d); await Promise.all(Array.from({ length: 20 }, () => s.put("k", b("a")))); expect(await readdir(d)).toEqual(["k"]); });
