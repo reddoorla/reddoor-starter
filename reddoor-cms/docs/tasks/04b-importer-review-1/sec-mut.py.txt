@@ -1,0 +1,22 @@
+import subprocess
+B="packages/core/src/import/"
+M=[("fetch.ts","        await cancel(response.body);\n",""),
+("fetch.ts",'await reader?.cancel().catch(() => undefined);',''),
+("fetch.ts",'          credentials: "omit",\n',''),
+("fetch.ts",'"The file could not be fetched."','String(address.url)'),
+("fetch.ts",'if (total > MAX_ORIGINAL_BYTES)','if (total > MAX_ORIGINAL_BYTES * 1.1)'),
+("run.ts",'original.width !== null &&\n        original.height !== null &&','(original.width === null || original.height === null) ||'),
+("run.ts",'throw refusal("asset_fetch", path, "The file could not be fetched.")','throw refusal("asset_fetch", path, String(error))'),
+("prepare.ts",'if (parsed.origin !== STAND_IN_ORIGIN) return false;',''),
+("prepare.ts",'return asset !== undefined && asset.filename === match?.[2];','return asset !== undefined;'),
+("prepare.ts",'input.length > MAX_DOCUMENTS','input.length > MAX_DOCUMENTS && true'),
+("urls.ts",'repository.length <= 63 && ',''),
+("urls.ts",'if (!isRepository(repository) || typeof raw !== "string") return undefined;','')]
+for f,a,b in M:
+  s=open(B+f).read(); assert a in s,(f,a)
+  open(B+f,"w").write(s.replace(a,b,1))
+  try:
+    r=subprocess.run("pnpm exec vitest run packages/core/src/import",shell=True,capture_output=True,text=True,timeout=200)
+    print("RED" if r.returncode else "GREEN",f,a[:60].strip())
+  finally: open(B+f,"w").write(s)
+r=subprocess.run("pnpm exec vitest run packages/core/src/import",shell=True,capture_output=True,text=True);print("clean",r.returncode)

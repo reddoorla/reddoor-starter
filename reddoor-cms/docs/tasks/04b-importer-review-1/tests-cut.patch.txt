@@ -1,0 +1,373 @@
+diff -u ../../reddoor-cms/packages/core/src/import/fetch.ts /tmp/claude-0/s/703445527122/scratchpad/r04b-1/tests/review/cut-copy/packages/core/src/import/fetch.ts
+--- ../../reddoor-cms/packages/core/src/import/fetch.ts	2026-12-24 18:42:08.000000000 +0000
++++ /tmp/claude-0/s/703445527122/scratchpad/r04b-1/tests/review/cut-copy/packages/core/src/import/fetch.ts	2026-12-24 18:54:18.693119055 +0000
+@@ -30,10 +30,6 @@
+ 
+ const DEFAULT_TIMEOUT_MS = 30_000;
+ 
+-async function cancel(body: ReadableStream<Uint8Array> | null): Promise<void> {
+-  await body?.cancel().catch(() => undefined);
+-}
+-
+ export function createAssetFetcher(options: AssetFetcherOptions): AssetFetcher {
+   const { repository } = options;
+   const send = options.fetch ?? globalThis.fetch;
+@@ -57,7 +53,7 @@
+         throw new AssetFetchError("asset_fetch", "The file could not be fetched.");
+       }
+       if (response.status !== 200) {
+-        await cancel(response.body);
++        await response.body?.cancel().catch(() => undefined);
+         throw new AssetFetchError("asset_status", "The file was not served with status 200.");
+       }
+ 
+@@ -65,30 +61,21 @@
+       const type = contentType.trim().toLowerCase();
+       const chunks: Uint8Array[] = [];
+       let total = 0;
+-      const reader = response.body?.getReader();
+       try {
+-        for (;;) {
+-          const next = reader ? await reader.read() : undefined;
+-          if (!next || next.done) break;
+-          total += next.value.byteLength;
++        // Leaving the loop by a throw cancels the stream.
++        for await (const chunk of response.body ?? []) {
++          total += chunk.byteLength;
+           if (total > MAX_ORIGINAL_BYTES) {
+-            await reader?.cancel().catch(() => undefined);
+             throw new AssetFetchError("asset_size", "The file is larger than the limit.");
+           }
+-          chunks.push(next.value);
++          chunks.push(chunk);
+         }
+       } catch (error) {
+         if (error instanceof AssetFetchError) throw error;
+         throw new AssetFetchError("asset_fetch", "The file could not be read.");
+       }
+ 
+-      const bytes = new Uint8Array(total);
+-      let offset = 0;
+-      for (const chunk of chunks) {
+-        bytes.set(chunk, offset);
+-        offset += chunk.byteLength;
+-      }
+-      return { bytes, contentType: type };
++      return { bytes: new Uint8Array(Buffer.concat(chunks)), contentType: type };
+     },
+   };
+ }
+diff -u ../../reddoor-cms/packages/core/src/import/prepare.ts /tmp/claude-0/s/703445527122/scratchpad/r04b-1/tests/review/cut-copy/packages/core/src/import/prepare.ts
+--- ../../reddoor-cms/packages/core/src/import/prepare.ts	2026-12-24 18:42:08.000000000 +0000
++++ /tmp/claude-0/s/703445527122/scratchpad/r04b-1/tests/review/cut-copy/packages/core/src/import/prepare.ts	2026-12-24 18:54:18.694263371 +0000
+@@ -1,3 +1,4 @@
++import { isRecord as isObject, type Dict as Obj } from "../schema/guards.ts";
+ import type { Schema } from "../schema/types.ts";
+ import { validateDocument, type Issue } from "../schema/validate.ts";
+ import { isRepository, parseAssetUrl, safeFileName } from "./urls.ts";
+@@ -37,8 +38,6 @@
+ export const MAX_DOCUMENTS = 2_000;
+ export const MAX_ASSETS = 5_000;
+ 
+-type Obj = Record<string, unknown>;
+-
+ // What a file's address may carry: the size parameters, and no other.
+ const PARAMETERS = new Set(["rect", "auto", "w", "h"]);
+ const RECT = /^(\d{1,5}),(\d{1,5}),(\d{1,5}),(\d{1,5})$/;
+@@ -49,9 +48,7 @@
+ const LEFTOVER = /prismic(\.|-)io/i;
+ const DOCUMENT_LINK_KEYS = ["link_type", "id", "key", "text", "variant", "target"];
+ const STAND_IN_ORIGIN = "https://cms.invalid";
+-
+-const isObject = (value: unknown): value is Obj =>
+-  typeof value === "object" && value !== null && !Array.isArray(value);
++const OWN_ADDRESS = /^https:\/\/cms\.invalid\/cms\/media\/([^/]+)\/([^/?#]+)(?:\?rect=[\d,]+)?$/;
+ 
+ // A time with a zone, as Prismic writes it (+0000), stored in UTC. Undefined when it has none.
+ function utcTime(value: unknown): string | undefined {
+@@ -120,13 +117,6 @@
+   };
+ }
+ 
+-// Rule 15: the smallest, by plain string sort, of the document's id and its alternates' ids.
+-function localeGroupOf(own: Outer): string {
+-  let smallest = own.id;
+-  for (const id of own.alternates) if (id < smallest) smallest = id;
+-  return smallest;
+-}
+-
+ // Stops the rewrite at the first refusal of a document.
+ class Refused {
+   readonly issue: Issue;
+@@ -136,19 +126,9 @@
+   }
+ }
+ 
+-interface AssetState {
+-  id: string;
+-  url: string;
+-  path: string;
+-  filename: string;
+-  alt: string | null;
+-  credit: string | null;
+-  uses: { path: string; rect: Rect | null }[];
+-}
+-
+ interface Run {
+   repository: string;
+-  assets: Map<string, AssetState>;
++  assets: Map<string, PreparedAsset>;
+   docAssets: string[];
+ }
+ 
+@@ -197,14 +177,13 @@
+     rect = [x, y, width, height];
+   }
+   let asset = run.assets.get(id);
+-  if (asset && asset.path !== address.path) {
++  if (asset && new URL(asset.url).pathname !== address.path) {
+     throw refusal("asset_conflict", urlPath, "This picture id is used with another file.");
+   }
+   if (!asset) {
+     asset = {
+       id,
+       url: address.url,
+-      path: address.path,
+       filename: safeFileName(address.segment, id),
+       alt: null,
+       credit: null,
+@@ -272,34 +251,19 @@
+ }
+ 
+ export function prepareDocuments(schema: Schema, repository: string, input: unknown): Prepared {
+-  const refusedAll = (issues: Issue[]): Prepared => ({
+-    issues,
+-    documents: [],
+-    assets: [],
+-    unknown: [],
+-    leftovers: [],
+-  });
+-  if (!isRepository(repository)) {
+-    return refusedAll([
+-      { path: "repository", code: "bad_repository", message: "The repository name is not valid." },
+-    ]);
+-  }
+-  if (!Array.isArray(input)) {
+-    return refusedAll([
+-      { path: "documents", code: "bad_document", message: "The documents must be a list." },
+-    ]);
+-  }
+-  if (input.length > MAX_DOCUMENTS) {
+-    return refusedAll([
+-      {
+-        path: "documents",
+-        code: "too_many_documents",
+-        message: `At most ${MAX_DOCUMENTS} documents.`,
+-      },
+-    ]);
+-  }
+-
+   const issues: Issue[] = [];
++  const refused: Prepared = { issues, documents: [], assets: [], unknown: [], leftovers: [] };
++  const refuse = (code: string, path: string, message: string): Prepared => {
++    issues.push({ path, code, message });
++    return refused;
++  };
++  if (!isRepository(repository))
++    return refuse("bad_repository", "repository", "The repository name is not valid.");
++  if (!Array.isArray(input))
++    return refuse("bad_document", "documents", "The documents must be a list.");
++  if (input.length > MAX_DOCUMENTS)
++    return refuse("too_many_documents", "documents", `At most ${MAX_DOCUMENTS} documents.`);
++
+   const outers: Outer[] = [];
+   input.forEach((raw, index) => {
+     const outer = outerKeys(raw, index);
+@@ -313,29 +277,22 @@
+   const groups = new Set<string>();
+   const accepted: { outer: Outer; group: string }[] = [];
+   for (const outer of outers) {
+-    const group = localeGroupOf(outer);
++    // Rule 15: the smallest id of the group, by plain string sort.
++    const group = [outer.id, ...outer.alternates].sort()[0] ?? outer.id;
++    const member = `${group}\u0000${outer.lang}`;
+     const address = `${outer.type}\u0000${outer.uid ?? ""}\u0000${outer.lang}`;
+-    const clash = (key: string): Issue => ({
+-      path: `documents/${outer.index}/${key}`,
+-      code:
+-        key === "id" ? "duplicate_document" : key === "uid" ? "address_taken" : "locale_conflict",
+-      message: "Two documents in this import clash.",
+-    });
+-    if (ids.has(outer.id)) {
+-      issues.push(clash("id"));
+-      continue;
+-    }
+-    if (outer.uid !== null && addresses.has(address)) {
+-      issues.push(clash("uid"));
+-      continue;
+-    }
+-    if (groups.has(`${group}\u0000${outer.lang}`)) {
+-      issues.push(clash("lang"));
++    const clash =
++      (ids.has(outer.id) && ["duplicate_document", "id"]) ||
++      (outer.uid !== null && addresses.has(address) && ["address_taken", "uid"]) ||
++      (groups.has(member) && ["locale_conflict", "lang"]);
++    if (clash) {
++      const [code = "", key = ""] = clash;
++      refuse(code, `documents/${outer.index}/${key}`, "Two documents in this import clash.");
+       continue;
+     }
+     ids.add(outer.id);
+     if (outer.uid !== null) addresses.add(address);
+-    groups.add(`${group}\u0000${outer.lang}`);
++    groups.add(member);
+     accepted.push({ outer, group });
+   }
+ 
+@@ -369,16 +326,8 @@
+ 
+     // Step 3: the validator on the copy with the stand-in origin.
+     const ownAsset = (url: string): boolean => {
+-      let parsed: URL;
+-      try {
+-        parsed = new URL(url);
+-      } catch {
+-        return false;
+-      }
+-      if (parsed.origin !== STAND_IN_ORIGIN) return false;
+-      const match = /^\/cms\/media\/([^/]+)\/([^/]+)$/.exec(parsed.pathname);
+-      const asset = match ? run.assets.get(match[1] ?? "") : undefined;
+-      return asset !== undefined && asset.filename === match?.[2];
++      const [, id = "", name] = OWN_ADDRESS.exec(url) ?? [];
++      return name !== undefined && run.assets.get(id)?.filename === name;
+     };
+     const second = validateDocument(
+       schema,
+@@ -390,10 +339,7 @@
+       continue;
+     }
+ 
+-    const found: string[] = [];
+-    leftoversIn(stored, `documents/${outer.index}`, found);
+-    leftovers.push(...found);
+-
++    leftoversIn(stored, `documents/${outer.index}`, leftovers);
+     documents.push({
+       id: outer.id,
+       type: outer.type,
+@@ -409,21 +355,9 @@
+   }
+ 
+   if (issues.length === 0 && run.assets.size > MAX_ASSETS) {
+-    issues.push({
+-      path: "documents",
+-      code: "too_many_assets",
+-      message: `At most ${MAX_ASSETS} pictures.`,
+-    });
++    return refuse("too_many_assets", "documents", `At most ${MAX_ASSETS} pictures.`);
+   }
+-  if (issues.length > 0) return refusedAll(issues);
++  if (issues.length > 0) return refused;
+ 
+-  const assets: PreparedAsset[] = [...run.assets.values()].map((asset) => ({
+-    id: asset.id,
+-    url: asset.url,
+-    filename: asset.filename,
+-    alt: asset.alt,
+-    credit: asset.credit,
+-    uses: asset.uses,
+-  }));
+-  return { issues, documents, assets, unknown, leftovers };
++  return { issues, documents, assets: [...run.assets.values()], unknown, leftovers };
+ }
+diff -u ../../reddoor-cms/packages/core/src/import/run.ts /tmp/claude-0/s/703445527122/scratchpad/r04b-1/tests/review/cut-copy/packages/core/src/import/run.ts
+--- ../../reddoor-cms/packages/core/src/import/run.ts	2026-12-24 18:42:08.000000000 +0000
++++ /tmp/claude-0/s/703445527122/scratchpad/r04b-1/tests/review/cut-copy/packages/core/src/import/run.ts	2026-12-24 18:54:18.699731575 +0000
+@@ -1,7 +1,8 @@
+ import { randomUUID } from "node:crypto";
+-import { sql } from "kysely";
++import { sql, type Insertable } from "kysely";
+ import { ReadOnlyError } from "../db/migrate.ts";
+ import type { Db } from "../db/open.ts";
++import type { AssetsTable } from "../db/schema.ts";
+ import { cleanOriginal } from "../media/clean.ts";
+ import type { OriginalsStore } from "../media/store.ts";
+ import type { Schema } from "../schema/types.ts";
+@@ -108,11 +109,8 @@
+   const sorted = await sortDocuments(db, prepared.documents);
+   const toImport = sorted.fresh;
+ 
+-  // The index of each document in the input: no issue means every document is
+-  // in prepared.documents, in order.
+-  const indexOf = new Map(prepared.documents.map((doc, index) => [doc.id, index]));
+-
+-  // Address already held by another row.
++  // Address already held by another row. No issue means every document of the
++  // input is in prepared.documents, in order.
+   for (const doc of toImport) {
+     if (doc.uid === null) continue;
+     const taken = await db.kysely
+@@ -125,7 +123,7 @@
+     if (taken)
+       throw refusal(
+         "address_taken",
+-        `documents/${indexOf.get(doc.id) ?? 0}/uid`,
++        `documents/${prepared.documents.indexOf(doc)}/uid`,
+         "This address is held by another document.",
+       );
+   }
+@@ -165,18 +163,7 @@
+   }
+ 
+   // Rule 25.6: each file alone, fetched, cleaned, checked and put.
+-  const rows: {
+-    id: string;
+-    filename: string;
+-    mime: string;
+-    size: number;
+-    width: number | null;
+-    height: number | null;
+-    sha256: string;
+-    alt: string | null;
+-    credit: string | null;
+-    store_key: string;
+-  }[] = [];
++  const rows: Insertable<AssetsTable>[] = [];
+   for (const asset of fetchList) {
+     const path = asset.uses[0]?.path ?? "documents";
+     let fetched: { bytes: Uint8Array; contentType: string };
+@@ -215,6 +202,12 @@
+       alt: asset.alt,
+       credit: asset.credit,
+       store_key: storeKey,
++      created_by: "system:import",
++      created_at: now,
++      decorative: 0,
++      tags: "[]",
++      replaced_by: null,
++      hidden_at: null,
+     });
+   }
+ 
+@@ -233,20 +226,7 @@
+   // Rule 25.7 and 31: one write transaction, at most 50 rows a statement.
+   await db.kysely.transaction().execute(async (tx) => {
+     for (const group of chunks(rows, CHUNK)) {
+-      await tx
+-        .insertInto("assets")
+-        .values(
+-          group.map((row) => ({
+-            ...row,
+-            created_by: "system:import",
+-            created_at: now,
+-            decorative: 0,
+-            tags: "[]",
+-            replaced_by: null,
+-            hidden_at: null,
+-          })),
+-        )
+-        .execute();
++      await tx.insertInto("assets").values(group).execute();
+     }
+     for (const group of chunks(toImport, CHUNK)) {
+       await tx

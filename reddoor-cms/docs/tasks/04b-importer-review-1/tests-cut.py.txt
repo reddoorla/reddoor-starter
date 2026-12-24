@@ -1,0 +1,244 @@
+# Applies the cut to a checkout's packages/core/src/import directory: python3 -I cut.py <dir>
+import sys, pathlib
+d = pathlib.Path(sys.argv[1])
+def edit(name, pairs):
+    s = (d/name).read_text()
+    for a, b in pairs:
+        assert s.count(a) == 1, (name, s.count(a), a[:80])
+        s = s.replace(a, b)
+    (d/name).write_text(s)
+
+edit("fetch.ts", [
+('''async function cancel(body: ReadableStream<Uint8Array> | null): Promise<void> {
+  await body?.cancel().catch(() => undefined);
+}
+
+''', ''),
+('await cancel(response.body);', 'await response.body?.cancel().catch(() => undefined);'),
+('''      const reader = response.body?.getReader();
+      try {
+        for (;;) {
+          const next = reader ? await reader.read() : undefined;
+          if (!next || next.done) break;
+          total += next.value.byteLength;
+          if (total > MAX_ORIGINAL_BYTES) {
+            await reader?.cancel().catch(() => undefined);
+            throw new AssetFetchError("asset_size", "The file is larger than the limit.");
+          }
+          chunks.push(next.value);
+        }
+''', '''      try {
+        // Leaving the loop by a throw cancels the stream.
+        for await (const chunk of response.body ?? []) {
+          total += chunk.byteLength;
+          if (total > MAX_ORIGINAL_BYTES) {
+            throw new AssetFetchError("asset_size", "The file is larger than the limit.");
+          }
+          chunks.push(chunk);
+        }
+'''),
+('''      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return { bytes, contentType: type };''', '''      return { bytes: new Uint8Array(Buffer.concat(chunks)), contentType: type };'''),
+])
+
+edit("prepare.ts", [
+('import type { Schema }', 'import { isRecord as isObject, type Dict as Obj } from "../schema/guards.ts";\nimport type { Schema }'),
+('type Obj = Record<string, unknown>;\n\n', ''),
+('''const isObject = (value: unknown): value is Obj =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+''', ''),
+('''interface AssetState {
+  id: string;
+  url: string;
+  path: string;
+  filename: string;
+  alt: string | null;
+  credit: string | null;
+  uses: { path: string; rect: Rect | null }[];
+}
+
+''', ''),
+('Map<string, AssetState>', 'Map<string, PreparedAsset>'),
+('asset && asset.path !== address.path', 'asset && new URL(asset.url).pathname !== address.path'),
+('      path: address.path,\n', ''),
+('''  const refusedAll = (issues: Issue[]): Prepared => ({
+    issues,
+    documents: [],
+    assets: [],
+    unknown: [],
+    leftovers: [],
+  });
+  if (!isRepository(repository)) {
+    return refusedAll([
+      { path: "repository", code: "bad_repository", message: "The repository name is not valid." },
+    ]);
+  }
+  if (!Array.isArray(input)) {
+    return refusedAll([
+      { path: "documents", code: "bad_document", message: "The documents must be a list." },
+    ]);
+  }
+  if (input.length > MAX_DOCUMENTS) {
+    return refusedAll([
+      {
+        path: "documents",
+        code: "too_many_documents",
+        message: `At most ${MAX_DOCUMENTS} documents.`,
+      },
+    ]);
+  }
+
+  const issues: Issue[] = [];
+''', '''  const issues: Issue[] = [];
+  const refused: Prepared = { issues, documents: [], assets: [], unknown: [], leftovers: [] };
+  const refuse = (code: string, path: string, message: string): Prepared => {
+    issues.push({ path, code, message });
+    return refused;
+  };
+  if (!isRepository(repository))
+    return refuse("bad_repository", "repository", "The repository name is not valid.");
+  if (!Array.isArray(input))
+    return refuse("bad_document", "documents", "The documents must be a list.");
+  if (input.length > MAX_DOCUMENTS)
+    return refuse("too_many_documents", "documents", `At most ${MAX_DOCUMENTS} documents.`);
+
+'''),
+('''// Rule 15: the smallest, by plain string sort, of the document's id and its alternates' ids.
+function localeGroupOf(own: Outer): string {
+  let smallest = own.id;
+  for (const id of own.alternates) if (id < smallest) smallest = id;
+  return smallest;
+}
+
+''', ''),
+('''    const group = localeGroupOf(outer);
+''', '''    // Rule 15: the smallest id of the group, by plain string sort.
+    const group = [outer.id, ...outer.alternates].sort()[0] ?? outer.id;
+    const member = `${group}\\u0000${outer.lang}`;
+'''),
+('''    const clash = (key: string): Issue => ({
+      path: `documents/${outer.index}/${key}`,
+      code:
+        key === "id" ? "duplicate_document" : key === "uid" ? "address_taken" : "locale_conflict",
+      message: "Two documents in this import clash.",
+    });
+    if (ids.has(outer.id)) {
+      issues.push(clash("id"));
+      continue;
+    }
+    if (outer.uid !== null && addresses.has(address)) {
+      issues.push(clash("uid"));
+      continue;
+    }
+    if (groups.has(`${group}\\u0000${outer.lang}`)) {
+      issues.push(clash("lang"));
+      continue;
+    }
+''', '''    const clash =
+      (ids.has(outer.id) && ["duplicate_document", "id"]) ||
+      (outer.uid !== null && addresses.has(address) && ["address_taken", "uid"]) ||
+      (groups.has(member) && ["locale_conflict", "lang"]);
+    if (clash) {
+      const [code = "", key = ""] = clash;
+      refuse(code, `documents/${outer.index}/${key}`, "Two documents in this import clash.");
+      continue;
+    }
+'''),
+('    groups.add(`${group}\\u0000${outer.lang}`);', '    groups.add(member);'),
+('''      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        return false;
+      }
+      if (parsed.origin !== STAND_IN_ORIGIN) return false;
+      const match = /^\\/cms\\/media\\/([^/]+)\\/([^/]+)$/.exec(parsed.pathname);
+      const asset = match ? run.assets.get(match[1] ?? "") : undefined;
+      return asset !== undefined && asset.filename === match?.[2];
+''', '''      const [, id = "", name] = OWN_ADDRESS.exec(url) ?? [];
+      return name !== undefined && run.assets.get(id)?.filename === name;
+'''),
+('const STAND_IN_ORIGIN = "https://cms.invalid";\n', 'const STAND_IN_ORIGIN = "https://cms.invalid";\nconst OWN_ADDRESS = /^https:\\/\\/cms\\.invalid\\/cms\\/media\\/([^/]+)\\/([^/?#]+)(?:\\?rect=[\\d,]+)?$/;\n'),
+('''    const found: string[] = [];
+    leftoversIn(stored, `documents/${outer.index}`, found);
+    leftovers.push(...found);
+
+''', '''    leftoversIn(stored, `documents/${outer.index}`, leftovers);
+'''),
+('''    issues.push({
+      path: "documents",
+      code: "too_many_assets",
+      message: `At most ${MAX_ASSETS} pictures.`,
+    });
+''', '''    return refuse("too_many_assets", "documents", `At most ${MAX_ASSETS} pictures.`);
+'''),
+('if (issues.length > 0) return refusedAll(issues);', 'if (issues.length > 0) return refused;'),
+('''  const assets: PreparedAsset[] = [...run.assets.values()].map((asset) => ({
+    id: asset.id,
+    url: asset.url,
+    filename: asset.filename,
+    alt: asset.alt,
+    credit: asset.credit,
+    uses: asset.uses,
+  }));
+  return { issues, documents, assets, unknown, leftovers };''', '''  return { issues, documents, assets: [...run.assets.values()], unknown, leftovers };'''),
+])
+
+edit("run.ts", [
+('import type { Db } from "../db/open.ts";\n', 'import type { Db } from "../db/open.ts";\nimport type { AssetsTable } from "../db/schema.ts";\n'),
+('''  // The index of each document in the input: no issue means every document is
+  // in prepared.documents, in order.
+  const indexOf = new Map(prepared.documents.map((doc, index) => [doc.id, index]));
+
+  // Address already held by another row.
+''', '''  // Address already held by another row. No issue means every document of the
+  // input is in prepared.documents, in order.
+'''),
+('indexOf.get(doc.id) ?? 0', 'prepared.documents.indexOf(doc)'),
+('''  const rows: {
+    id: string;
+    filename: string;
+    mime: string;
+    size: number;
+    width: number | null;
+    height: number | null;
+    sha256: string;
+    alt: string | null;
+    credit: string | null;
+    store_key: string;
+  }[] = [];
+''', '''  const rows: Insertable<AssetsTable>[] = [];
+'''),
+('import { sql } from "kysely";', 'import { sql, type Insertable } from "kysely";'),
+('''      store_key: storeKey,
+    });''', '''      store_key: storeKey,
+      created_by: "system:import",
+      created_at: now,
+      decorative: 0,
+      tags: "[]",
+      replaced_by: null,
+      hidden_at: null,
+    });'''),
+('''      await tx
+        .insertInto("assets")
+        .values(
+          group.map((row) => ({
+            ...row,
+            created_by: "system:import",
+            created_at: now,
+            decorative: 0,
+            tags: "[]",
+            replaced_by: null,
+            hidden_at: null,
+          })),
+        )
+        .execute();
+''', '''      await tx.insertInto("assets").values(group).execute();
+'''),
+])
