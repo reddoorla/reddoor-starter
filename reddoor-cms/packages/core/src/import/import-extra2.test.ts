@@ -185,55 +185,87 @@ describe("fix 2: one parse for an address", () => {
     },
   );
 
-  // R2-S3: stored, each of these would load the picture from another host.
-  it.each(["//evil.example/x.jpg", "/\\evil.example/x.jpg", "\t//evil.example/x.jpg"])(
-    "refuses a picture's address that leaves the site: %j",
-    (url) => {
-      expect(issuesOf(edited(url))).toEqual([["foreign_asset", "documents/0/extra/edit/url"]]);
-      expect(issuesOf({ ...picture("A"), mobile: { ...picture("B"), edit: { url } } })).toEqual([
-        ["foreign_asset", "documents/0/extra/mobile/edit/url"],
-      ]);
-    },
-  );
+  // R2-S3 and round 3's S1 to S3: stored, each of these could load a picture from another host.
+  it.each([
+    "//evil.example/x.jpg",
+    "/\\evil.example/x.jpg",
+    "\t//evil.example/x.jpg",
+    "//site.invalid/x.jpg",
+    "//other.invalid/x.jpg",
+    "https://evil.example/x.jpg",
+    "http://evil.example/x.jpg",
+    "https:evil.example/x.jpg",
+    "mailto:a@evil.example",
+  ])("refuses an address inside a file that does not stay on the site: %j", (url) => {
+    const own = "This address is not one a site can have.";
+    const inPicture = prepareDocuments(schema, REPO, [page("a", edited(url))]).issues;
+    expect(inPicture).toEqual([
+      { code: "foreign_asset", path: "documents/0/extra/edit/url", message: own },
+    ]);
+    // In a view, in a view that calls itself a Media link, and in a Media link.
+    expect(issuesOf({ ...picture("A"), mobile: { ...picture("B"), edit: { url } } })).toEqual([
+      ["foreign_asset", "documents/0/extra/mobile/edit/url"],
+    ]);
+    const media = { ...picture("B"), link_type: "Media", edit: { url } };
+    expect(issuesOf({ ...picture("A"), mobile: media })).toEqual([
+      ["foreign_asset", "documents/0/extra/mobile/edit/url"],
+    ]);
+    expect(issuesOf(media)).toEqual([["foreign_asset", "documents/0/extra/edit/url"]]);
+    expect(issuesOf({ ...picture("A"), thumb: { url } })).toEqual([
+      ["foreign_asset", "documents/0/extra/thumb/url"],
+    ]);
+  });
 
-  it("refuses it at any depth of a picture", () => {
+  it("lists each one of a document, and a later refusal after them", () => {
+    const url = "//evil.example/x.jpg";
+    const two = { ...picture("A"), edit: { url }, thumb: { url } };
+    expect(issuesOf([two, picture("B", "?rect=x")])).toEqual([
+      ["foreign_asset", "documents/0/extra/0/edit/url"],
+      ["foreign_asset", "documents/0/extra/0/thumb/url"],
+      ["bad_rect", "documents/0/extra/1/url"],
+    ]);
+  });
+
+  // Round 3's T3 and T4: whatever the object calls itself, and under any key but linkTo.
+  it("refuses it in an object that calls itself a link, and in an image block's view", () => {
+    const url = "//evil.example/x.jpg";
+    expect(issuesOf({ ...picture("A"), edit: { link_type: "Web", url } })).toEqual([
+      ["foreign_asset", "documents/0/extra/edit/url"],
+    ]);
+    const block = { type: "image", ...picture("A"), mobile: { url } };
+    expect(issuesOf([block])).toEqual([["foreign_asset", "documents/0/extra/0/mobile/url"]]);
+    const media = { type: "image", ...picture("A"), link_type: "Media", edit: { url } };
+    expect(issuesOf([media])).toEqual([["foreign_asset", "documents/0/extra/0/edit/url"]]);
+  });
+
+  it("refuses it at any depth of a file", () => {
     const url = "//evil.example/x.jpg";
     expect(issuesOf({ ...picture("A"), edit: { more: [{ url }] } })).toEqual([
       ["foreign_asset", "documents/0/extra/edit/more/0/url"],
     ]);
   });
 
-  // An address with a scheme is the validator's to judge, with its own message, in a field the
-  // schema knows.
-  it("leaves a picture's address that has a scheme to the validator", () => {
-    const doc = structuredClone(fixtures.find((candidate) => candidate.uid === "contact") ?? {});
-    const slices = (doc.data as Obj).slices as { primary: { image: Obj } }[];
-    const image = slices[0]?.primary.image ?? {};
-    image.edit = { url: "https://evil.example/x.jpg" };
-    const where = "documents/0/slices/0/primary/image/edit/url";
-    expect(prepareDocuments(schema, REPO, [doc]).issues).toEqual([
-      {
-        code: "foreign_asset",
-        path: where,
-        message: "this image is not one of the site's own assets",
-      },
+  // Round 3's S1: the validator judges a block's own url only.
+  it("refuses it in an image block of a field the schema knows", () => {
+    const doc = page("a", "x");
+    const block = { type: "image", ...picture("A"), edit: { url: "https://evil.example/x.jpg" } };
+    Object.assign(doc.data as Obj, { title: [block] });
+    const issues = prepareDocuments(schema, REPO, [doc]).issues;
+    expect(issues.map((issue) => [issue.code, issue.path])).toContainEqual([
+      "foreign_asset",
+      "documents/0/title/0/edit/url",
     ]);
-    image.edit = { url: "//evil.example/x.jpg" };
-    expect(prepareDocuments(schema, REPO, [doc]).issues).toEqual([
-      { code: "foreign_asset", path: where, message: "This address is not one a site can have." },
-    ]);
-    expect(issuesOf(edited("mailto:a@evil.example"))).toEqual([]);
   });
 
   it("takes the same address in a link, and in a picture's own link", () => {
     const url = "//other.example/page";
     expect(issuesOf({ link_type: "Web", url })).toEqual([]);
     expect(issuesOf({ ...picture("A"), linkTo: { link_type: "Web", url } })).toEqual([]);
-    expect(issuesOf({ link_type: "Media", ...picture("A"), edit: { url } })).toEqual([]);
+    expect(issuesOf({ url })).toEqual([]);
   });
 
-  it.each(["/local.jpg", "", "#top"])(
-    "takes a picture's address that stays on the site: %j",
+  it.each(["/local.jpg", "", "#top", "/cms/media/A/pic.png"])(
+    "takes an address inside a file that stays on the site: %j",
     (url) => {
       expect(issuesOf(edited(url))).toEqual([]);
     },

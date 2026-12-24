@@ -1,0 +1,191 @@
+[
+ {
+  "id": "Z01",
+  "what": "parsed: always against the site",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  if (URL.canParse(url)) return new URL(url);\n  return URL.canParse(url, SITE)",
+  "new": "  return URL.canParse(url, SITE)"
+ },
+ {
+  "id": "Z02",
+  "what": "parsed: never against the site",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  return URL.canParse(url, SITE) ? new URL(url, SITE) : undefined;",
+  "new": "  return undefined;"
+ },
+ {
+  "id": "Z03",
+  "what": "hostOf: trailing dots kept",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  while (url.hostname[end - 1] === \".\") end--;",
+  "new": ""
+ },
+ {
+  "id": "Z04",
+  "what": "hostOf: one trailing dot dropped",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  while (url.hostname[end - 1] === \".\") end--;",
+  "new": "  if (url.hostname[end - 1] === \".\") end--;"
+ },
+ {
+  "id": "Z05",
+  "what": "isStandIn: host with its port",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "hostOf(address) === STAND_IN_HOST",
+  "new": "address.host === STAND_IN_HOST"
+ },
+ {
+  "id": "Z14",
+  "what": "alternates: 200 refused",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "alternates.length > MAX_ALTERNATES",
+  "new": "alternates.length >= MAX_ALTERNATES"
+ },
+ {
+  "id": "Z15",
+  "what": "alternates: no limit",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "    alternates.length > MAX_ALTERNATES ||\n",
+  "new": ""
+ },
+ {
+  "id": "Z16",
+  "what": "span_range: the validator's message",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  [\"span_range\", \"This span starts or ends outside its text.\"],\n",
+  "new": ""
+ },
+ {
+  "id": "Z17",
+  "what": "isStandIn: host ends with the stand-in",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "hostOf(address) === STAND_IN_HOST",
+  "new": "hostOf(address).endsWith(STAND_IN_HOST)"
+ },
+ {
+  "id": "Z18",
+  "what": "isStandIn: host holds the stand-in",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "hostOf(address) === STAND_IN_HOST",
+  "new": "hostOf(address).includes(STAND_IN_HOST)"
+ },
+ {
+  "id": "Z19",
+  "what": "isStandIn: never",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  return address !== undefined && hostOf(address) === STAND_IN_HOST;",
+  "new": "  return false;"
+ },
+ {
+  "id": "R31",
+  "what": "rect refusal at the first use",
+  "file": "packages/core/src/import/run.ts",
+  "old": "throw refusal(\"bad_rect\", use.path,",
+  "new": "throw refusal(\"bad_rect\", asset.uses[0]?.path ?? \"documents\","
+ },
+ {
+  "id": "R47",
+  "what": "index among the new documents only",
+  "file": "packages/core/src/import/run.ts",
+  "old": "`documents/${indexOf.get(doc.id) ?? 0}/uid`",
+  "new": "`documents/${sorted.fresh.indexOf(doc)}/uid`"
+ },
+ {
+  "id": "W01",
+  "what": "staysOnSite: an address with a scheme passes",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  if (URL.canParse(url)) return false;\n  return [SITE",
+  "new": "  return [SITE"
+ },
+ {
+  "id": "W02",
+  "what": "staysOnSite: read against one site",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "[SITE, OTHER_SITE].every",
+  "new": "[SITE].every"
+ },
+ {
+  "id": "W03",
+  "what": "staysOnSite: read against the other site only",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "[SITE, OTHER_SITE].every",
+  "new": "[OTHER_SITE].every"
+ },
+ {
+  "id": "W04",
+  "what": "staysOnSite: on either site",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "[SITE, OTHER_SITE].every",
+  "new": "[SITE, OTHER_SITE].some"
+ },
+ {
+  "id": "W05",
+  "what": "staysOnSite: any address with no scheme",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "URL.canParse(url, site) && new URL(url, site).host === new URL(site).host",
+  "new": "URL.canParse(url, site)"
+ },
+ {
+  "id": "W06",
+  "what": "rewrite: judged outside a file too",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "  if (inFile && typeof value.url === \"string\" && !staysOnSite",
+  "new": "  if (typeof value.url === \"string\" && !staysOnSite"
+ },
+ {
+  "id": "W07",
+  "what": "rewrite: not carried below the first level",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "      rewrite(child, `${path}/${key}`, run, inFile),",
+  "new": "      rewrite(child, `${path}/${key}`, run, false),"
+ },
+ {
+  "id": "W08",
+  "what": "rewrite: not carried into a list",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "rewrite(item, `${path}/${index}`, run, inFile)",
+  "new": "rewrite(item, `${path}/${index}`, run, false)"
+ },
+ {
+  "id": "W09",
+  "what": "fileObject: linkTo judged as inside the file",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "run, key !== \"linkTo\")",
+  "new": "run, true)"
+ },
+ {
+  "id": "W10",
+  "what": "fileObject: nothing is inside a file",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "run, key !== \"linkTo\")",
+  "new": "run, false)"
+ },
+ {
+  "id": "W11",
+  "what": "the issue's path without /url",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "run.foreign.push({ path: `${path}/url`,",
+  "new": "run.foreign.push({ path,"
+ },
+ {
+  "id": "W12",
+  "what": "the listed issues are not reported",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "      if (run.foreign.length > 0) {\n        issues.push(...run.foreign);\n        continue;\n      }\n",
+  "new": ""
+ },
+ {
+  "id": "W13",
+  "what": "the list is not emptied for the next document",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "    run.foreign = [];\n",
+  "new": ""
+ },
+ {
+  "id": "W14",
+  "what": "a later refusal drops the listed issues",
+  "file": "packages/core/src/import/prepare.ts",
+  "old": "issues.push(...run.foreign, error.issue);",
+  "new": "issues.push(error.issue);"
+ }
+]

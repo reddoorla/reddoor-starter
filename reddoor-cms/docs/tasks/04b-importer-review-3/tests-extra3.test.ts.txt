@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { prepareDocuments } from "../packages/core/src/import/prepare.ts";
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+
+type Obj = Record<string, unknown>;
+
+const HOST = "https://images.prismic.io/caltex-landing";
+const schema = loadSchema(caltexInput());
+const fixtures = readFixture("content/documents.json") as Obj[];
+const url = "//evil.example/x.jpg";
+
+// contact, with one image block in its title: a field the schema knows.
+function issuesOf(change: Obj): string[][] {
+  const doc = structuredClone(fixtures.find((candidate) => candidate.uid === "contact") ?? {});
+  const block = {
+    type: "image",
+    url: `${HOST}/A_pic.png`,
+    id: "A",
+    dimensions: { width: 4, height: 4 },
+    alt: null,
+    copyright: null,
+    ...change,
+  };
+  Object.assign(doc.data as Obj, { slices: [], meta_image: {}, title: [block] });
+  return prepareDocuments(schema, "caltex-landing", [doc]).issues.map((issue) => [
+    issue.code,
+    issue.path,
+  ]);
+}
+
+describe("fix 2, more rows: a picture's address that leaves the site", () => {
+  it("takes the picture itself", () => {
+    expect(issuesOf({})).toEqual([]);
+  });
+
+  // W13
+  it("is refused in a picture that has a link_type other than Media", () => {
+    expect(issuesOf({ link_type: "Web", edit: { url } })).toEqual([
+      ["foreign_asset", "documents/0/title/0/edit/url"],
+    ]);
+  });
+
+  // W15
+  it("is refused under any key but linkTo", () => {
+    expect(issuesOf({ mobile: { url } })).toEqual([
+      ["foreign_asset", "documents/0/title/0/mobile/url"],
+    ]);
+  });
+});
