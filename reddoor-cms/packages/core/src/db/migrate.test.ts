@@ -1035,6 +1035,27 @@ describe("migrate, review round 4: a failed release cannot change the outcome", 
     await db.close();
     await expect(migrate(db, migrations)).rejects.toThrow();
   });
+
+  it("A4 a release whose heal fails still cannot change the outcome", async () => {
+    const db = open(filePath("a4.db"));
+    await migrate(db, []);
+    // The release DELETE reports SQLITE_BUSY, so the release heals the
+    // connection, and the heal's reconnect() fails too.
+    intercept(db, (text, real) => {
+      if (text.startsWith("DELETE FROM cms_migration_claim")) {
+        return Promise.reject(Object.assign(new Error("busy"), { code: "SQLITE_BUSY" }));
+      }
+      return real();
+    });
+    db.client.reconnect = async () => {
+      throw new Error("reconnect failed");
+    };
+
+    await expect(migrate(db, [{ id: "1", up: noop }])).resolves.toEqual({
+      applied: ["1"],
+      skipped: [],
+    });
+  });
 });
 
 describe("migrate, review round 4: the claim on the deadline attempt holds the lock", () => {

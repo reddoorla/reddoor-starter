@@ -560,6 +560,9 @@ describe("canonicalDbUrl", () => {
     ["libsql://127.0.0.1:8080?tls=0", "libsql://127.0.0.1:8080?tls=0"],
     ["libsql://localhost:8080?tls=0", "libsql://localhost:8080?tls=0"],
     ["libsql://[::1]:8080?tls=0", "libsql://[::1]:8080?tls=0"],
+    ["libsql://localhost:8080?tls=1", "libsql://localhost:8080?tls=1"],
+    ["libsql://127.0.0.1:8080?tls=1", "libsql://127.0.0.1:8080?tls=1"],
+    ["libsql://a~b.example", "libsql://a~b.example"],
   ])("accepts %j and returns %j", (url, returned) => {
     expect(canonicalDbUrl(url)).toBe(returned);
   });
@@ -570,7 +573,6 @@ describe("canonicalDbUrl, review round 4", () => {
   // message: the client would rebuild it as https: and Node would echo it.
   it.each([
     "libsql://SECRET.1",
-    "libsql://xn--SECRET",
     "libsql://SECRET.0x1",
     "libsql://1.2.3.4.SECRET.5",
     "libsql://SECRET..1",
@@ -584,8 +586,24 @@ describe("canonicalDbUrl, review round 4", () => {
     "http://127.0.0.1:1\u0000",
     "libsql://db.exa\u200bmple",
     "libsql://db.exa\u00e9mple",
+    "libsql://SECRET.1:8080",
   ])("refuses the malformed host in %j with the fixed message, without the input", (url) => {
     expectRefused(url, BAD_URL, Error);
+  });
+
+  // Node 22's URL parser refuses these hosts and Node 24's accepts them, so
+  // the test allows either, and only requires that a refusal leaks nothing.
+  it("a host the runtime's URL parser may or may not accept never leaks", () => {
+    for (const url of ["libsql://xn--SECRET", "libsql://xn--SECRET:8080"]) {
+      try {
+        opened.push(openDb({ url }));
+      } catch (error) {
+        const e = error as Error;
+        expect(e.message).toBe(BAD_URL);
+        expect(e.cause).toBeUndefined();
+        expect(inspect(error, { depth: 9, showHidden: true })).not.toContain("SECRET");
+      }
+    }
   });
 
   it.each([
@@ -599,7 +617,7 @@ describe("canonicalDbUrl, review round 4", () => {
   });
 
   it.each(["file:a1:x", "file:a+b:x", "file:a.b:x", "file:a-b:x", "file:A:x"])(
-    "refuses the file URL %j, whose scheme-like prefix has a character outside the class",
+    "refuses the file URL %j, whose scheme-like prefix has only characters inside the scheme class",
     (url) => {
       expectRefused(url, BAD_FILE, Error);
     },
@@ -614,16 +632,25 @@ describe("canonicalDbUrl, review round 4", () => {
   });
 });
 
-describe("openDb opens every accepted server URL", () => {
+describe("openDb opens the accepted server URLs", () => {
   it.each([
     "libsql://db.example",
     "libsql://db.example:443/",
     "libsql://db.example?tls=1",
     "libsql://127.0.0.1:8080?tls=0",
     "libsql://[::1]:8080?tls=0",
+    "libsql://localhost:8080?tls=0",
+    "libsql://localhost:8080?tls=1",
+    "libsql://127.0.0.1:8080?tls=1",
+    "libsql://a~b.example",
     "http://127.0.0.1:80",
+    "http://127.0.0.1:8080",
     "http://LOCALHOST:8080",
     "http://127.1:8080",
+    "http://0x7f.1:8080",
+    "http://localhost:8080/",
+    "http://localhost:8080?",
+    "http://localhost:8080?tls=0",
     "libsql://xn--bcher-kva.example",
     "libsql://db-1.turso.io",
     "libsql://1.2.3.4",
