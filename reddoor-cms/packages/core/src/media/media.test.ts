@@ -1531,3 +1531,29 @@ describe("an xml-target instruction, by what follows the target", () => {
     expect(await outcomeOf(`${prolog}<svg width="4" height="5"/>`)).toEqual([4, 5]);
   });
 });
+
+// Round 5: declarations that parsers obey, by spacing, length and encoding.
+describe("XML declarations, round 5", () => {
+  async function outcomeOf(input: string): Promise<unknown> {
+    const result = await cleanOriginal(new TextEncoder().encode(input));
+    return result.ok ? [result.original.width, result.original.height] : result.code;
+  }
+
+  test.each([
+    '<?xml  version="1.0" encoding="ISO-2022-JP"?>',
+    '<?xml\r\nversion="1.0" encoding="ISO-2022-JP"?>',
+    `<?xml version="1.0"${" ".repeat(300)}encoding="ISO-2022-JP"?>`,
+    ...["us-ascii", "windows-1252", "ebcdic-cp-us", "iso-8859-1", "utf-7", "utf_8", ""].flatMap(
+      (name) => [
+        `<?xml version="1.0" encoding="${name}"?>`,
+        `<?xml version="1.0" encoding='${name}'?>`,
+      ],
+    ),
+  ])("refused as asset_type: %j", async (prolog) => {
+    expect(await outcomeOf(`${prolog}<svg width="4" height="5"/>`)).toBe("asset_type");
+  });
+
+  test.each(['<?xml version="1.0"\r\nencoding="utf-8"?>'])("accepted: %j", async (prolog) => {
+    expect(await outcomeOf(`${prolog}<svg width="4" height="5"/>`)).toEqual([4, 5]);
+  });
+});
