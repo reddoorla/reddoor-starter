@@ -1508,3 +1508,26 @@ describe("store errors on a self-linked key", () => {
     }
   });
 });
+
+// Round 4: what may follow the target `xml`. A parser reads a carriage return
+// as white space and obeys the encoding, so the guard must as well.
+describe("an xml-target instruction, by what follows the target", () => {
+  async function outcomeOf(input: string): Promise<unknown> {
+    const result = await cleanOriginal(new TextEncoder().encode(input));
+    return result.ok ? [result.original.width, result.original.height] : result.code;
+  }
+
+  test.each([
+    '<?xml\rversion="1.0" encoding="ISO-2022-JP"?>',
+    // White space to this code only, and a mixed-case target: refused too.
+    '<?xml\u00a0version="1.0" encoding="ISO-2022-JP"?>',
+    '<?xMl version="1.0" encoding="ISO-2022-JP"?>',
+  ])("refused as asset_type: %j", async (prolog) => {
+    expect(await outcomeOf(`${prolog}<svg width="4" height="5"/>`)).toBe("asset_type");
+  });
+
+  // Targets that are not `xml`.
+  test.each(["<?xm a?>", "<?xml:a?>", "<?xml??>"])("accepted: %j", async (prolog) => {
+    expect(await outcomeOf(`${prolog}<svg width="4" height="5"/>`)).toEqual([4, 5]);
+  });
+});
