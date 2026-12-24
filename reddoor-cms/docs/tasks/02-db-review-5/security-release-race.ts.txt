@@ -1,0 +1,32 @@
+// usage: node release-race.ts <src/db dir> <rounds> ; genuine SQLITE_BUSY on the release while Kysely writes race
+import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { pathToFileURL } from "node:url";
+const load = (f: string) => import(pathToFileURL(join(process.argv[2]!, f)).href);
+const { openDb } = await load("open.ts"); const { migrate } = await load("migrate.ts"); const { sleep } = await load("dialect.ts");
+const { sql } = await import(pathToFileURL(join(process.argv[2]!, "../../node_modules/kysely/dist/index.js")).href);
+const dir = mkdtempSync(join(tmpdir(), "r5rel-"));
+let acked = 0, lost = 0, failed = 0, busySeen = 0, rejects = 0, reread = 0; const errs = new Set<string>();
+// MODE 1: the lock is gone before the busy error reaches the release, so no later write is busy and heals by luck
+const MODE = Number(process.argv[4] ?? 0); const R = Number(process.argv[3]);
+for (let i = 0; i < R; i++) {
+  const url = "file:" + join(dir, `${i}.db`); const a = openDb({ url }), b = openDb({ url });
+  await sql`CREATE TABLE t (x INTEGER)`.execute(a.kysely);
+  const ok: number[] = []; const ps: Promise<unknown>[] = []; let n = 0;
+  const put = (k: number) => { for (let j = 0; j < k; j++) { const x = n++; ps.push(sql`INSERT INTO t VALUES (${x})`.execute(a.kysely).then(() => { ok.push(x); }, (e: Error) => { failed++; errs.add(e.message); })); } };
+  const real = a.client.execute.bind(a.client);
+  a.client.execute = (async (s: { sql: string }) => {
+    if (typeof s === "object" && s.sql.startsWith("DELETE FROM cms_migration_claim")) {
+      const tx = await b.client.transaction("write"); if (i % 2) put(4);
+      if (!MODE) setTimeout(() => void tx.rollback().then(() => tx.close()), i % 7);
+      try { return await real(s); } catch (e) { if ((e as { code?: string }).code === "SQLITE_BUSY") busySeen++; if (MODE) { await tx.rollback(); tx.close(); } put(4); throw e; }
+    }
+    return real(s);
+  }) as never;
+  const m = migrate(a, [{ id: "1", up: async (tx: unknown) => { put(2); await sql`CREATE TABLE m (y)`.execute(tx); } }], { claimMs: 2000 }).catch((e: Error) => { rejects++; errs.add("migrate: " + e.message); });
+  put(2); await m; put(8); await sleep(1); put(4);
+  for (let k = 0; k < ps.length; k++) await ps[k];
+  const c = openDb({ url }); const have = new Set((await c.client.execute("SELECT x FROM t")).rows.map((r: number[]) => Number(r[0])));
+  const again = await c.client.execute("SELECT id FROM cms_migrations"); if (again.rows.length !== 1) reread++;
+  acked += ok.length; for (const x of ok) if (!have.has(x)) lost++;
+  await Promise.all([a.close(), b.close(), c.close()]);
+}
+console.log({ rounds: R, busySeen, acked, lost, failed, migrateRejects: rejects, migrationMissing: reread, errs: [...errs] });

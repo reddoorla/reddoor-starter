@@ -1,0 +1,42 @@
+J1: 351 total; KILLED 2 | A1 a migration that closes the Db and throws rejects with its own error | A2 a close right after the last commit does not fail a run that committed
+J2: 351 total; KILLED 2 | A1 a migration that closes the Db and throws rejects with its own error | A2 a close right after the last commit does not fail a run that committed
+J3: 351 total; KILLED 6 | refuses the malformed host in "libsql://SECRET.1" with the fixed message, w | refuses the malformed host in "libsql://xn--SECRET" with the fixed message, | refuses the malformed host in "libsql://SECRET.0x1" with the fixed message,
+J4: 351 total; KILLED 7 | refuses the server URL "libsql://" with the fixed message, without the inpu | refuses the malformed host in "libsql://SECRET.1" with the fixed message, w | refuses the malformed host in "libsql://xn--SECRET" with the fixed message,
+J5: 351 total; KILLED 1 | C1 a busy claim on the deadline attempt heals inside the lock, so a Kysely 
+J6: 351 total; KILLED 2 | F a migrate waiting while the app runs Kysely transactions on the same Db t | L1 a busy claim heals inside the lock, so a Kysely write queued behind it i
+J7a \x7f: 351 total; SURVIVED 
+J7b space: 351 total; KILLED 1 | refuses the server URL "http://127.0.0.1:1 " with the fixed message, withou
+J7c not 00-20: 351 total; KILLED 3 | refuses the server URL "libsql://bücher.example" with the fixed message, wi | refuses the malformed host in "libsql://db.exa​mple" with the fixed message | refuses the malformed host in "libsql://db.exaémple" with the fixed message
+J7d ff: 351 total; KILLED 2 | refuses the server URL "libsql://bücher.example" with the fixed message, wi | refuses the malformed host in "libsql://db.exaémple" with the fixed message
+J7e unanchored: 351 total; KILLED 8 | refuses the server URL "libsql://bücher.example" with the fixed message, wi | refuses the server URL "http://127.0.0.1:1\n" with the fixed message, witho | refuses the server URL "http://127.0.0.1:1\t" with the fixed message, witho
+J8a: 351 total; SURVIVED 
+J8b: 351 total; KILLED 1 | D1 a claim attempt refused by an open raw transaction does not reconnect
+J9a no digits: 351 total; KILLED 1 | refuses the file URL "file:a1:x", whose scheme-like prefix has a character 
+J9b no +: 351 total; KILLED 1 | refuses the file URL "file:a+b:x", whose scheme-like prefix has a character
+J9c no .: 351 total; KILLED 1 | refuses the file URL "file:a.b:x", whose scheme-like prefix has a character
+J9d no -: 351 total; KILLED 1 | refuses the file URL "file:a-b:x", whose scheme-like prefix has a character
+J9e no i: 351 total; KILLED 3 | refuses the file URL "file:FILE:x" with the file message, without the input | refuses the file URL "file:C:/x.db" with the file message, without the inpu | refuses the file URL "file:A:x", whose scheme-like prefix has a character o
+L tls=1 any: 351 total; KILLED 2 | refuses the server URL "http://localhost:8080?tls=1" with the fixed message | refuses the server URL "http://127.0.0.1:1?tls=1" with the fixed message, w
+M1 tls=1 never: 351 total; KILLED 2 | accepts "libsql://db.example?tls=1" and returns "libsql://db.example?tls=1" | does not throw for "libsql://db.example?tls=1", and the handle closes
+M2 tls=1 on http only: 351 total; KILLED 4 | refuses the server URL "http://localhost:8080?tls=1" with the fixed message | refuses the server URL "http://127.0.0.1:1?tls=1" with the fixed message, w | accepts "libsql://db.example?tls=1" and returns "libsql://db.example?tls=1"
+M3 tls=1 on nonloopback only: 351 total; SURVIVED 
+M4 host->hostname: 351 total; SURVIVED 
+M5 http instead of https: 351 total; SURVIVED 
+M6 libsql instead of https: 351 total; KILLED 6 | refuses the malformed host in "libsql://SECRET.1" with the fixed message, w | refuses the malformed host in "libsql://xn--SECRET" with the fixed message, | refuses the malformed host in "libsql://SECRET.0x1" with the fixed message,
+M7 only numeric-last-label: 351 total; KILLED 2 | refuses the malformed host in "libsql://xn--SECRET" with the fixed message, | refuses the malformed host in "libsql://SECRET.0x1" with the fixed message,
+M8 catch rethrows node error: 351 total; KILLED 17 | refuses the server URL "http://[::1]:x" with the fixed message, without the | refuses the server URL "libsql://[SECRET" with the fixed message, without t | refuses the server URL "libsql://a:b:SECRET" with the fixed message, withou
+M9 cause attached: 351 total; KILLED 17 | refuses the server URL "http://[::1]:x" with the fixed message, without the | refuses the server URL "libsql://[SECRET" with the fixed message, without t | refuses the server URL "libsql://a:b:SECRET" with the fixed message, withou
+M10 host check skipped with port: 351 total; SURVIVED 
+M11 release not awaited: 351 total; KILLED 26 | waits behind a raw write transaction held on another handle, then applies | takes over a bad claim row with expires_at "9999-12-31T23:59:59.999Z" | takes over a bad claim row with expires_at "garbage"
+M12 release raw, no lock: 351 total; KILLED 1 | L2 a busy release heals inside the lock, so a Kysely write queued behind it
+M13 release noop: 351 total; KILLED 39 | leaves nothing behind when a migration throws halfway, and keeps earlier on | takes over an expired claim | returns skipped behind a live claim when nothing is left to apply
+M14 release catch rethrows non-destroyed: 351 total; SURVIVED 
+M15 printable no \t\n\r only: 351 total; KILLED 3 | refuses the server URL "http://127.0.0.1:1\n" with the fixed message, witho | refuses the server URL "http://127.0.0.1:1\t" with the fixed message, witho | refuses the malformed host in "http://127.0.0.1:1\r" with the fixed message
+M16 allow \r: 351 total; KILLED 1 | refuses the malformed host in "http://127.0.0.1:1\r" with the fixed message
+M17 allow \0: 351 total; KILLED 1 | refuses the malformed host in "http://127.0.0.1:1\u0000" with the fixed mes
+M18 allow >ff: 351 total; KILLED 1 | refuses the malformed host in "libsql://db.exa​mple" with the fixed message
+M19 upper 7d: 351 total; SURVIVED 
+M20 no deadline claim: 351 total; KILLED 2 | takes over a claim that expires 50 ms before the deadline, on the last try, | C1 a busy claim on the deadline attempt heals inside the lock, so a Kysely 
+M21 both raw: 351 total; KILLED 3 | F a migrate waiting while the app runs Kysely transactions on the same Db t | L1 a busy claim heals inside the lock, so a Kysely write queued behind it i | C1 a busy claim on the deadline attempt heals inside the lock, so a Kysely 
+M22 allow \n: 351 total; KILLED 1 | refuses the server URL "http://127.0.0.1:1\n" with the fixed message, witho
+M23 no $ anchor: 351 total; KILLED 8 | refuses the server URL "libsql://bücher.example" with the fixed message, wi | refuses the server URL "http://127.0.0.1:1\n" with the fixed message, witho | refuses the server URL "http://127.0.0.1:1\t" with the fixed message, witho

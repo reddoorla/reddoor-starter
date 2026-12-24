@@ -1,0 +1,20 @@
+// close N microtasks after the last commit returns (file: and sqld), plus URL-fuzz controls
+import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { spawn } from "node:child_process";
+import * as NO from "../reddoor-cms/packages/core/src/db/open.ts"; import * as NM from "../reddoor-cms/packages/core/src/db/migrate.ts";
+import * as PO from "./parentsrc/open.ts"; import * as PM from "./parentsrc/migrate.ts";
+const dir=mkdtempSync(join(tmpdir(),"r5a-"));const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+const port=20500+Math.floor(Math.random()*2000);
+const ch=spawn(process.env.SQLD_BIN!,["--db-path",join(dir,"s"),"--http-listen-addr",`127.0.0.1:${port}`],{env:{PATH:process.env.PATH??""},stdio:"ignore"});
+const remote=`http://127.0.0.1:${port}`;for(;;){try{if((await fetch(remote+"/health")).ok)break}catch{}await sleep(100)}
+let unhandled=0;process.on("unhandledRejection",()=>{unhandled++});
+try{for(const[name,O,M]of[["fix4",NO,NM],["parent",PO,PM]] as any[])for(const kind of["file","sqld"]){
+ const tally:any={};let wrong=0;
+ for(let i=0;i<60;i++){const u=kind==="file"?`file:${join(dir,name+i+".db")}`:remote;const s=O.openDb({url:u});
+  if(kind==="sqld")for(const t of["cms_migrations","cms_migration_claim"])await s.client.execute("DROP TABLE IF EXISTS "+t);
+  const d=O.openDb({url:u});const tr=d.client.transaction.bind(d.client);
+  d.client.transaction=async(m:any)=>{const t=await tr(m);const c=t.commit.bind(t);t.commit=async()=>{await c();(async()=>{for(let j=0;j<i;j++)await null;await d.close()})()};return t};
+  const r=await Promise.race([M.migrate(d,[{id:"1",up:async()=>{}}]).then((v:any)=>"ok "+v.applied,(e:any)=>"rej "+e.message),sleep(4000).then(()=>"HANG")]);
+  tally[r]=(tally[r]??0)+1;const rows=(await s.client.execute("SELECT id FROM cms_migrations")).rows.length;if(rows!==1)wrong++;await s.close()}
+ console.log(name,kind,tally,"not committed:",wrong,"unhandled",unhandled)}
+}finally{ch.kill("SIGTERM")}
+for(const u of["libsql://x.1","http://localhost:8080?tls=1"])for(const[n,m]of[["parent",PO],["fix4",NO]] as any[])try{m.openDb({url:u});console.log(n,u,"OPENED")}catch(e:any){console.log(n,u,e.message.slice(0,40))}

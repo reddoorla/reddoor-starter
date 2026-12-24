@@ -1,0 +1,16 @@
+inputs 15568 accepted 1994 openFail 2 ["libsql://[::1]?tls=0 URL_INVALID: A \"libsql:\" URL with ?tls=0 must specify an explicit port","libsql://localhost?tls=0 URL_INVALID: A \"libsql:\" URL with ?tls=0 must specify an explicit port"]
+m10 diffs 25 ["libsql://SECRET.1:443","libsql://SECRET.1:80","libsql://SECRET.1:0","libsql://SECRET.1:65535","libsql://SECRET.1:443?tls=1","libsql://xn--SECRET:443","libsql://xn--SECRET:80","libsql://xn--SECRET:0"]
+m4 diffs 0 []
+m5 diffs 0 []
+j7a diffs 0 []
+M10 leak: true
+shipped leak: false Unsupported database URL. Use 
+http://localhost:8080?tls=0 OK opened
+http://localhost:8080/ OK opened
+http://localhost:8080? OK opened
+http://0x7f.1:8080 OK opened
+http://127.0.0.1:8080 OK opened
+libsql://localhost:8080?tls=0 OK opened
+libsql://localhost:8080?tls=1 OK opened
+shipped release-heal-reject: {"applied":["1"],"skipped":[]} reconnects 1
+m14 release-heal-reject: REJECTS Error: reconnect failed reconnects 1

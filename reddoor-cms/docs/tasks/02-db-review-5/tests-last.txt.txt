@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 /tmp/claude-0/s/036510203853/scratchpad/r5-tests/reddoor-cms
+
+
+ Test Files  1 passed (1)
+      Tests  5 passed | 64 skipped (69)
+   Start at  02:42:36
+   Duration  476ms (transform 69ms, setup 0ms, import 155ms, tests 241ms, environment 0ms)
+

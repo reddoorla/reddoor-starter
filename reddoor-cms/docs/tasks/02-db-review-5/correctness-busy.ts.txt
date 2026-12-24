@@ -1,0 +1,37 @@
+// real SQLITE_BUSY on the release, Kysely writes queued behind it; every acknowledged write must be on disk.
+import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { sql } from "kysely";
+import * as NO from "../reddoor-cms/packages/core/src/db/open.ts"; import * as NM from "../reddoor-cms/packages/core/src/db/migrate.ts";
+import * as PO from "./parentsrc/open.ts"; import * as PM from "./parentsrc/migrate.ts";
+const dir=mkdtempSync(join(tmpdir(),"r5b-"));const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+for(const[name,O,M]of[["fix4",NO,NM],["parent",PO,PM]] as any[]){
+ let lost=0,ack=0,rej=0,busyReleases=0,wrong=0,migrRej=0,hang=0,reconn=0,laterLost=0;
+ for(let i=0;i<60;i++){
+  const u=`file:${join(dir,`${name}${i}.db`)}`;const d=O.openDb({url:u}),b=O.openDb({url:u});
+  await d.client.execute("CREATE TABLE t(x)");await M.migrate(d,[]);
+  const re=d.client.reconnect.bind(d.client);d.client.reconnect=async()=>{reconn++;await re()};
+  const ex=d.client.execute.bind(d.client);const writes:Promise<any>[]=[];let lock:any;
+  d.client.execute=async(s:any)=>{const t=typeof s==="string"?s:s.sql;
+   if(t.startsWith("DELETE FROM cms_migration_claim")){
+     lock=await b.client.transaction("write"); // a real other handle holds the write lock
+     for(let j=0;j<5;j++)writes.push(sql`INSERT INTO t VALUES (${j})`.execute(d.kysely).then(()=>j,()=>{rej++;return -1}));
+     setTimeout(()=>{lock.commit()},5+i);
+     try{return await ex(s)}catch(e:any){if(e.code==="SQLITE_BUSY")busyReleases++;throw e}
+   } return ex(s)};
+  const r=await Promise.race([M.migrate(d,[{id:"1",up:async()=>{}}]).then((v:any)=>JSON.stringify(v.applied),()=>"rej"),sleep(6000).then(()=>"hang")]);
+  if(r==="rej")migrRej++;else if(r==="hang")hang++;else if(r!=='["1"]')wrong++;
+  const ok=(await Promise.all(writes)).filter(x=>x>=0);ack+=ok.length;
+  await d.kysely.insertInto("t" as any).values({x:99}).execute();
+  const c=O.openDb({url:u});const rows=(await c.client.execute("SELECT x FROM t")).rows.map((x:any)=>x[0]);
+  lost+=ok.filter(j=>!rows.includes(j)).length;if(!rows.includes(99))laterLost++;
+  await c.close();await b.close();await d.close();
+ }
+ console.log(name,{runs:60,busyReleases,reconn,ack,rej,lost,laterLost,wrong,migrRej,hang});
+}
+// close while release is busy: does heal resurrect a closed Db?
+for(const[name,O,M]of[["fix4",NO,NM],["parent",PO,PM]] as any[]){
+ const u=`file:${join(dir,`z${name}.db`)}`;const d=O.openDb({url:u}),b=O.openDb({url:u});await M.migrate(d,[]);
+ const ex=d.client.execute.bind(d.client);let lock:any;
+ d.client.execute=async(s:any)=>{if((s.sql??s).startsWith("DELETE FROM cms_migration_claim")){lock=await b.client.transaction("write");const p=ex(s);p.catch(()=>d.close());return p}return ex(s)};
+ const r=await M.migrate(d,[{id:"1",up:async()=>{}}]).then((v:any)=>JSON.stringify(v),(e:any)=>"rej "+e.message);await sleep(20);
+ console.log(name,"close beside busy release:",r,"client.closed",d.client.closed);await lock.rollback();await b.close();
+}

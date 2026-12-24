@@ -1,0 +1,7 @@
+import { inspect } from "node:util"; import { pathToFileURL } from "node:url";
+const { openDb } = await import(pathToFileURL(process.argv[2]!).href);
+for (const u of ["libsql://secretq.invalid", "libsql://secretq-" + "a".repeat(80) + ".invalid", "libsql://127.0.0.1:25", "http://127.0.0.1:1", "http://127.0.0.1:0"]) {
+  const db = openDb({ url: u, authToken: "TOKENz" });
+  try { await db.client.execute("select 1"); console.log("ok?!", u); } catch (e) { const t = inspect(e, { depth: 9, showHidden: true }); console.log(u.slice(0, 40), "|", (e as Error).message, "| cause:", String((e as Error).cause).slice(0, 80), "| host in inspect:", t.includes("secretq"), "| token:", t.includes("TOKENz")); }
+  await db.close();
+}

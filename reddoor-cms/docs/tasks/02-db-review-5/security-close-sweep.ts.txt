@@ -1,0 +1,16 @@
+// close() landing around the release: outcome of migrate, acknowledged writes on a fresh handle
+import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { pathToFileURL } from "node:url";
+const load = (f: string) => import(pathToFileURL(join(process.argv[2]!, f)).href);
+const { openDb } = await load("open.ts"); const { migrate } = await load("migrate.ts");
+const { sql } = await import(pathToFileURL(join(process.argv[2]!, "../../node_modules/kysely/dist/index.js")).href);
+const dir = mkdtempSync(join(tmpdir(), "r5cl-")); const n = { runs: 0, resolved: 0, rejectedCommitted: 0, rejectedNot: 0, resolvedNotRecorded: 0, acked: 0, lost: 0, claimLeft: 0 };
+for (let i = 0; i < 600; i++) {
+  const url = "file:" + join(dir, `${i}.db`); const a = openDb({ url }); await sql`CREATE TABLE t (x)`.execute(a.kysely); await migrate(a, []);
+  const ok: number[] = []; const ps: Promise<unknown>[] = []; for (let x = 0; x < 5; x++) ps.push(sql`INSERT INTO t VALUES (${x})`.execute(a.kysely).then(() => ok.push(x), () => {}));
+  let ticks = i % 120; const m = migrate(a, [{ id: "1", up: async () => { void (async () => { while (ticks-- > 0) await null; await a.close(); })(); for (let x = 5; x < 9; x++) ps.push(sql`INSERT INTO t VALUES (${x})`.execute(a.kysely).then(() => ok.push(x), () => {})); } }]).then(() => true, () => false);
+  const res = await m; await Promise.all(ps); n.runs++;
+  const c = openDb({ url }); const rec = (await c.client.execute("SELECT id FROM cms_migrations")).rows.length === 1; const have = new Set((await c.client.execute("SELECT x FROM t")).rows.map((r: number[]) => Number(r[0])));
+  if (res) { n.resolved++; if (!rec) n.resolvedNotRecorded++; } else rec ? n.rejectedCommitted++ : n.rejectedNot++;
+  n.claimLeft += (await c.client.execute("SELECT 1 FROM cms_migration_claim")).rows.length; n.acked += ok.length; for (const x of ok) if (!have.has(x)) n.lost++; await c.close();
+}
+console.log(JSON.stringify(n));
