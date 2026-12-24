@@ -68,3 +68,18 @@ it("Y3 a variant is stored once per asset, signed or not", async () => {
     "SQLITE_CONSTRAINT: UNIQUE constraint failed: asset_variants.asset_id, asset_variants.variant",
   );
 });
+
+it("Y4 an asset keeps its id when the same statement changes every other column", async () => {
+  expect(
+    await run(
+      `UPDATE assets SET id = 'z', filename = 'g', mime = 'n', size = 2, width = 3, height = 4, sha256 = 't', alt = 'a', decorative = 1, credit = 'c', tags = '["x"]', store_key = 'l', replaced_by = 'a1', created_by = 'v', created_at = '2026-12-02T00:00:00.000Z', hidden_at = '${T}' WHERE id = 'a2'`,
+    ),
+  ).toBe(NEVER);
+  const { rows } = await db.client.execute(
+    "SELECT id, filename, store_key FROM assets ORDER BY id",
+  );
+  expect(rows.map((row) => [row.id, row.filename, row.store_key])).toEqual([
+    ["a1", "f", "k"],
+    ["a2", "f", "k"],
+  ]);
+});
