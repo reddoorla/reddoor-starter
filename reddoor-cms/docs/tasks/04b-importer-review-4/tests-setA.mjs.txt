@@ -1,0 +1,2 @@
+import { readFileSync } from "node:fs";
+export const M = JSON.parse(readFileSync(new URL("./fix3-mutants.json", import.meta.url), "utf8")).map((m) => ({ id: m.id, note: m.what, file: m.file.split("/").pop(), a: m.old, b: m.new }));

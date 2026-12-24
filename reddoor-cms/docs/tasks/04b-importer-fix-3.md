@@ -47,7 +47,7 @@ block. `isSafeHref` judges every object that has a `url`.
 ## Mutants
 
 Run with `04b-importer-fix-3-scripts/mutants.py.txt` over `mutants.json.txt` against the four
-import test files on `file:`, after the unmutated run passed (329 tests). All 27 are red.
+import test files on `file:`, after the unmutated run passed (329 tests then; 330 with the row added for round 3's T3 and T4). All 27 are red.
 
 | Ids                    | Lines                                                                                                                 |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
