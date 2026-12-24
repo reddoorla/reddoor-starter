@@ -7,7 +7,12 @@ import type { OriginalsStore } from "../media/store.ts";
 import type { Schema } from "../schema/types.ts";
 import type { Issue } from "../schema/validate.ts";
 import { AssetFetchError, type AssetFetcher } from "./fetch.ts";
-import { prepareDocuments, type PreparedAsset, type PreparedDocument } from "./prepare.ts";
+import {
+  picturesOf,
+  prepareDocuments,
+  type PreparedAsset,
+  type PreparedDocument,
+} from "./prepare.ts";
 
 export class ImportError extends Error {
   readonly issues: readonly Issue[];
@@ -98,6 +103,81 @@ async function sortDocuments(
   return { fresh, unchanged, changed };
 }
 
+// Rule 26: every crop of a picture lies inside it. A file with no size takes none.
+function checkCrops(asset: PreparedAsset, size: { width: number | null; height: number | null }) {
+  for (const use of asset.uses) {
+    if (!use.rect) continue;
+    const [x, y, width, height] = use.rect;
+    const fits =
+      size.width !== null &&
+      size.height !== null &&
+      x + width <= size.width &&
+      y + height <= size.height;
+    if (!fits) throw refusal("bad_rect", use.path, "The crop does not lie inside the picture.");
+  }
+}
+
+// The documents, each with the locale group it is stored under. Documents that share one in the
+// import keep sharing one; when a translation of any of them is held, it is the held one's group.
+// Two held groups cannot be joined, and a group has one document in each language, so both are
+// refused.
+async function withHeldGroups(
+  db: Db,
+  documents: readonly PreparedDocument[],
+  indexOf: ReadonlyMap<string, number>,
+): Promise<PreparedDocument[]> {
+  const at = (doc: PreparedDocument, key: string) => `documents/${indexOf.get(doc.id) ?? 0}/${key}`;
+  const heldGroup = new Map<string, string>();
+  for (const ids of chunks([...new Set(documents.flatMap((doc) => doc.alternates))], CHUNK)) {
+    const rows = await db.kysely
+      .selectFrom("documents")
+      .select(["id", "locale_group"])
+      .where("id", "in", ids)
+      .execute();
+    for (const row of rows) heldGroup.set(row.id, row.locale_group);
+  }
+  const adopted = new Map<string, string>();
+  for (const doc of documents) {
+    for (const id of doc.alternates) {
+      const group = heldGroup.get(id);
+      if (group === undefined) continue;
+      if ((adopted.get(doc.localeGroup) ?? group) !== group) {
+        throw refusal(
+          "locale_split",
+          at(doc, "alternate_languages"),
+          "This document's translations are held in two locale groups.",
+        );
+      }
+      adopted.set(doc.localeGroup, group);
+    }
+  }
+  const grouped = documents.map((doc) => ({
+    ...doc,
+    localeGroup: adopted.get(doc.localeGroup) ?? doc.localeGroup,
+  }));
+  const taken = new Set<string>();
+  for (const names of chunks([...new Set(grouped.map((doc) => doc.localeGroup))], CHUNK)) {
+    const rows = await db.kysely
+      .selectFrom("documents")
+      .select(["locale_group", "lang"])
+      .where("locale_group", "in", names)
+      .execute();
+    for (const row of rows) taken.add(`${row.locale_group}\u0000${row.lang}`);
+  }
+  for (const doc of grouped) {
+    const place = `${doc.localeGroup}\u0000${doc.lang}`;
+    if (taken.has(place)) {
+      throw refusal(
+        "locale_conflict",
+        at(doc, "lang"),
+        "This document's locale group has a document in this language.",
+      );
+    }
+    taken.add(place);
+  }
+  return grouped;
+}
+
 export async function importDocuments(options: ImportOptions): Promise<ImportResult> {
   const { db, schema, repository, fetcher, store } = options;
   if (db.readOnly) throw new ReadOnlyError();
@@ -106,14 +186,13 @@ export async function importDocuments(options: ImportOptions): Promise<ImportRes
   const now = (options.now ?? (() => new Date()))().toISOString();
 
   const sorted = await sortDocuments(db, prepared.documents);
-  const toImport = sorted.fresh;
 
   // The index of each document in the input: no issue means every document is
   // in prepared.documents, in order.
   const indexOf = new Map(prepared.documents.map((doc, index) => [doc.id, index]));
 
   // Address already held by another row.
-  for (const doc of toImport) {
+  for (const doc of sorted.fresh) {
     if (doc.uid === null) continue;
     const taken = await db.kysely
       .selectFrom("documents")
@@ -130,37 +209,42 @@ export async function importDocuments(options: ImportOptions): Promise<ImportRes
       );
   }
 
-  // Rule 25.5: the pictures the documents to import use.
-  const wantedIds = new Set(toImport.flatMap((doc) => doc.assets));
-  const wanted = prepared.assets.filter((asset) => wantedIds.has(asset.id));
-  const heldRows = new Map<string, string>();
+  const toImport = await withHeldGroups(db, sorted.fresh, indexOf);
+
+  // Rule 25.5: the pictures the documents to import use, as those documents use them.
+  const wanted = picturesOf(toImport);
+  const heldRows = new Map<
+    string,
+    { filename: string; width: number | null; height: number | null }
+  >();
   for (const group of chunks(wanted, CHUNK)) {
     const rows = await db.kysely
       .selectFrom("assets")
-      .select(["id", "filename"])
+      .select(["id", "filename", "width", "height"])
       .where(
         "id",
         "in",
         group.map((asset) => asset.id),
       )
       .execute();
-    for (const row of rows) heldRows.set(row.id, row.filename);
+    for (const row of rows) heldRows.set(row.id, row);
   }
   const present: string[] = [];
   const fetchList: PreparedAsset[] = [];
   for (const asset of wanted) {
-    const filename = heldRows.get(asset.id);
-    if (filename === undefined) {
+    const held = heldRows.get(asset.id);
+    if (held === undefined) {
       fetchList.push(asset);
       continue;
     }
-    if (filename !== asset.filename) {
+    if (held.filename !== asset.filename) {
       throw refusal(
         "asset_conflict",
         asset.uses[0]?.path ?? "documents",
         "This picture id is held with another file name.",
       );
     }
+    checkCrops(asset, held);
     present.push(asset.id);
   }
 
@@ -192,16 +276,7 @@ export async function importDocuments(options: ImportOptions): Promise<ImportRes
     if (fetched.contentType !== original.mime) {
       throw refusal("asset_type", path, "The file's content type is not its type.");
     }
-    for (const use of asset.uses) {
-      if (!use.rect) continue;
-      const [x, y, width, height] = use.rect;
-      const fits =
-        original.width !== null &&
-        original.height !== null &&
-        x + width <= original.width &&
-        y + height <= original.height;
-      if (!fits) throw refusal("bad_rect", use.path, "The crop does not lie inside the picture.");
-    }
+    checkCrops(asset, original);
     const storeKey = `originals/${original.sha256}`;
     await store.put(storeKey, original.bytes);
     rows.push({

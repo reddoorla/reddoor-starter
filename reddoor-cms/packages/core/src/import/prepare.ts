@@ -10,11 +10,13 @@ export interface PreparedDocument {
   uid: string | null;
   lang: string;
   localeGroup: string;
+  alternates: string[]; // the ids of its translations
   firstPublishedAt: string;
   lastPublishedAt: string;
   tags: string; // JSON
   data: string; // JSON, as stored
   assets: string[]; // ids used, in the order met, each once
+  pictures: PreparedAsset[]; // the same, with what this document alone says of each
 }
 
 export interface PreparedAsset {
@@ -46,21 +48,39 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const UID = /^[\p{L}\p{N}._~-]{1,256}$/u;
 const LANG = /^[A-Za-z0-9-]{1,64}$/;
 const ZONED = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})$/;
+const YEAR = /^\d{4}-/;
 const LEFTOVER = /prismic(\.|-)io/i;
 const DOCUMENT_LINK_KEYS = ["link_type", "id", "key", "text", "variant", "target"];
-const STAND_IN_ORIGIN = "https://cms.invalid";
+const STAND_IN_HOST = "cms.invalid";
+const STAND_IN_ORIGIN = `https://${STAND_IN_HOST}`;
+// The validator's messages for these codes repeat text from the document (rule 11).
+const OWN_MESSAGES = new Map([
+  ["unknown_type", "This document's type is not in the schema."],
+  ["unknown_block", "This block's type is not one Prismic serves."],
+  ["unknown_span", "This span's type is not strong, em, hyperlink or label."],
+  ["slice_not_allowed", "This slice's type is not in its zone's choices."],
+  ["unknown_variation", "This variation is not in its slice."],
+  ["bad_option", "This value is not one of the Select's options."],
+]);
 
 const isObject = (value: unknown): value is Obj =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// A time with a zone, as Prismic writes it (+0000), stored in UTC. Undefined when it has none.
+// A time with a zone, as Prismic writes it (+0000), stored in UTC. Undefined when it has none,
+// when its day is not in the calendar (Date.parse shifts 02-30 to 03-02), or when its year in UTC
+// is outside 0000 to 9999.
 function utcTime(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const match = ZONED.exec(value);
   if (!match) return undefined;
   const zone = match[2] === "Z" ? "Z" : (match[2] ?? "").replace(/^([+-]\d{2})(\d{2})$/, "$1:$2");
-  const time = Date.parse(`${match[1] ?? ""}${zone}`);
-  return Number.isNaN(time) ? undefined : new Date(time).toISOString();
+  const local = match[1] ?? "";
+  const time = Date.parse(`${local}${zone}`);
+  if (Number.isNaN(time)) return undefined;
+  const day = new Date(`${local.slice(0, 10)}T00:00Z`).getUTCDate();
+  if (day !== Number(local.slice(8, 10))) return undefined;
+  const utc = new Date(time).toISOString();
+  return YEAR.test(utc) ? utc : undefined;
 }
 
 interface Outer {
@@ -136,24 +156,22 @@ class Refused {
   }
 }
 
-interface AssetState {
-  id: string;
-  url: string;
-  path: string;
-  filename: string;
-  alt: string | null;
-  credit: string | null;
-  uses: { path: string; rect: Rect | null }[];
-}
-
 interface Run {
   repository: string;
-  assets: Map<string, AssetState>;
-  docAssets: string[];
+  assets: Map<string, { path: string; filename: string }>; // every document's
+  pictures: Map<string, PreparedAsset>; // this document's
 }
 
 const refusal = (code: string, path: string, message: string): Refused =>
   new Refused({ path, code, message });
+
+// An alt text or a credit as it is stored. SQLite's text ends at a NUL for some readers, and a
+// lone surrogate is refused by one driver and replaced by the other. Null when nothing is left.
+function storedText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/\p{Cs}/gu, "\uFFFD").replaceAll("\u0000", "");
+  return text.trim() === "" ? null : text;
+}
 
 function isFile(value: Obj): boolean {
   return (
@@ -201,24 +219,22 @@ function fileObject(value: Obj, path: string, run: Run): Obj {
     throw refusal("asset_conflict", urlPath, "This picture id is used with another file.");
   }
   if (!asset) {
-    asset = {
-      id,
-      url: address.url,
-      path: address.path,
-      filename: safeFileName(address.segment, id),
-      alt: null,
-      credit: null,
-      uses: [],
-    };
+    if (run.assets.size >= MAX_ASSETS)
+      throw refusal("too_many_assets", "documents", `At most ${MAX_ASSETS} pictures.`);
+    asset = { path: address.path, filename: safeFileName(address.segment, id) };
     run.assets.set(id, asset);
   }
-  const usable = (text: unknown): text is string => typeof text === "string" && text.trim() !== "";
-  if (value.link_type !== "Media") {
-    if (asset.alt === null && usable(value.alt)) asset.alt = value.alt;
-    if (asset.credit === null && usable(value.copyright)) asset.credit = value.copyright;
+  let picture = run.pictures.get(id);
+  if (!picture) {
+    const { filename } = asset;
+    picture = { id, url: address.url, filename, alt: null, credit: null, uses: [] };
+    run.pictures.set(id, picture);
   }
-  asset.uses.push({ path: urlPath, rect });
-  if (!run.docAssets.includes(id)) run.docAssets.push(id);
+  if (value.link_type !== "Media") {
+    picture.alt ??= storedText(value.alt);
+    picture.credit ??= storedText(value.copyright);
+  }
+  picture.uses.push({ path: urlPath, rect });
 
   const newUrl = `/cms/media/${id}/${asset.filename}${rect ? `?rect=${rect.join(",")}` : ""}`;
   return Object.fromEntries(
@@ -244,15 +260,27 @@ function rewrite(value: unknown, path: string, run: Run): unknown {
   );
 }
 
-// Rule 16 step 3: a copy in which each url of our own starts with the stand-in origin.
-function withOrigin(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withOrigin);
+// Whether an address, with or without its scheme, is on the stand-in host.
+function isStandIn(url: string): boolean {
+  try {
+    return new URL(url, "https://base.invalid").hostname === STAND_IN_HOST;
+  } catch {
+    return false;
+  }
+}
+
+// Rule 16 step 3: a copy in which each url of our own starts with the stand-in origin. A string
+// that is an address on that host already came from the input, and is refused (rule 33).
+function withOrigin(value: unknown, path: string): unknown {
+  if (typeof value === "string" && isStandIn(value))
+    throw refusal("foreign_asset", path, "This address is not one a site can have.");
+  if (Array.isArray(value)) return value.map((item, index) => withOrigin(item, `${path}/${index}`));
   if (!isObject(value)) return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, child]) =>
       key === "url" && typeof child === "string" && child.startsWith("/cms/media/")
         ? [key, `${STAND_IN_ORIGIN}${child}`]
-        : [key, withOrigin(child)],
+        : [key, withOrigin(child, `${path}/${key}`)],
     ),
   );
 }
@@ -269,6 +297,23 @@ function leftoversIn(value: unknown, path: string, found: string[]): void {
   if (isObject(value)) {
     for (const [key, child] of Object.entries(value)) leftoversIn(child, `${path}/${key}`, found);
   }
+}
+
+// The pictures these documents use, in the order met, each with every use. Its alt text and
+// credit are the first that these documents give it.
+export function picturesOf(documents: readonly PreparedDocument[]): PreparedAsset[] {
+  const pictures = new Map<string, PreparedAsset>();
+  for (const own of documents.flatMap((doc) => doc.pictures)) {
+    const met = pictures.get(own.id);
+    if (!met) {
+      pictures.set(own.id, { ...own, uses: [...own.uses] });
+      continue;
+    }
+    met.alt ??= own.alt;
+    met.credit ??= own.credit;
+    for (const use of own.uses) met.uses.push(use);
+  }
+  return [...pictures.values()];
 }
 
 export function prepareDocuments(schema: Schema, repository: string, input: unknown): Prepared {
@@ -339,7 +384,7 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
     accepted.push({ outer, group });
   }
 
-  const run: Run = { repository, assets: new Map(), docAssets: [] };
+  const run: Run = { repository, assets: new Map(), pictures: new Map() };
   const documents: PreparedDocument[] = [];
   const leftovers: string[] = [];
   const unknown: string[] = [];
@@ -347,27 +392,34 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
   for (const { outer, group } of accepted) {
     const at = (path: string) =>
       path === "" ? `documents/${outer.index}` : `documents/${outer.index}/${path}`;
+    const report = (errors: readonly Issue[]) => {
+      for (const { path, code, message } of errors)
+        issues.push({ path: at(path), code, message: OWN_MESSAGES.get(code) ?? message });
+    };
     const data = outer.doc.data as Obj;
     // Step 1: the validator on the data as Prismic served it.
     const first = validateDocument(schema, { type: outer.type, data: data as Obj });
     if (!first.ok) {
-      for (const issue of first.errors) issues.push({ ...issue, path: at(issue.path) });
+      report(first.errors);
       continue;
     }
     for (const path of first.unknown) unknown.push(at(path));
 
-    // Step 2: the rewrite.
-    run.docAssets = [];
+    // Step 2: the rewrite, and the copy with the stand-in origin.
+    run.pictures = new Map();
     let stored: unknown;
+    let checked: unknown;
     try {
-      stored = rewrite(data, `documents/${outer.index}`, run);
+      stored = rewrite(data, at(""), run);
+      checked = withOrigin(stored, at(""));
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       issues.push(error.issue);
+      if (error.issue.code === "too_many_assets") break;
       continue;
     }
 
-    // Step 3: the validator on the copy with the stand-in origin.
+    // Step 3: the validator on that copy.
     const ownAsset = (url: string): boolean => {
       let parsed: URL;
       try {
@@ -382,17 +434,15 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
     };
     const second = validateDocument(
       schema,
-      { type: outer.type, data: withOrigin(stored) as Obj },
+      { type: outer.type, data: checked as Obj },
       { isOwnAsset: ownAsset },
     );
     if (!second.ok) {
-      for (const issue of second.errors) issues.push({ ...issue, path: at(issue.path) });
+      report(second.errors);
       continue;
     }
 
-    const found: string[] = [];
-    leftoversIn(stored, `documents/${outer.index}`, found);
-    leftovers.push(...found);
+    leftoversIn(stored, at(""), leftovers);
 
     documents.push({
       id: outer.id,
@@ -400,30 +450,16 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
       uid: outer.uid,
       lang: outer.lang,
       localeGroup: group,
+      alternates: outer.alternates,
       firstPublishedAt: outer.first,
       lastPublishedAt: outer.last,
       tags: JSON.stringify(outer.tags),
       data: JSON.stringify(stored),
-      assets: [...run.docAssets],
+      assets: [...run.pictures.keys()],
+      pictures: [...run.pictures.values()],
     });
   }
 
-  if (issues.length === 0 && run.assets.size > MAX_ASSETS) {
-    issues.push({
-      path: "documents",
-      code: "too_many_assets",
-      message: `At most ${MAX_ASSETS} pictures.`,
-    });
-  }
   if (issues.length > 0) return refusedAll(issues);
-
-  const assets: PreparedAsset[] = [...run.assets.values()].map((asset) => ({
-    id: asset.id,
-    url: asset.url,
-    filename: asset.filename,
-    alt: asset.alt,
-    credit: asset.credit,
-    uses: asset.uses,
-  }));
-  return { issues, documents, assets, unknown, leftovers };
+  return { issues, documents, assets: picturesOf(documents), unknown, leftovers };
 }

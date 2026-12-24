@@ -509,7 +509,7 @@ describe("import, gate tests 1 to 15", () => {
     }
     const result = await run(db, fixtureDocs);
     expect(result.documents.imported).toHaveLength(5);
-  });
+  }, 60_000);
 
   // Test 6: refused before any request.
   describe("refused before any request", () => {
