@@ -2,7 +2,7 @@ export const CMS_SCHEMA_VERSION = 1;
 
 export { openDb, type Db, type OpenDbOptions } from "./db/open.ts";
 export { LibsqlDialect } from "./db/dialect.ts";
-export type { Database } from "./db/schema.ts";
+export type * from "./db/schema.ts";
 export {
   migrate,
   MigrationClaimError,

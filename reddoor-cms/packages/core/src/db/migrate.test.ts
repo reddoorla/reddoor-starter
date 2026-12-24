@@ -39,19 +39,25 @@ const noop = async () => {};
 describe("migrate", () => {
   it("applies the real list once and reports it as applied", async () => {
     const db = open(filePath());
-    expect(await migrate(db, migrations)).toEqual({ applied: ["0001_settings"], skipped: [] });
+    expect(await migrate(db, migrations)).toEqual({
+      applied: ["0001_settings", "0002_tables"],
+      skipped: [],
+    });
   });
 
   it("applies nothing on a second run and reports the id as skipped", async () => {
     const db = open(filePath());
     await migrate(db, migrations);
-    expect(await migrate(db, migrations)).toEqual({ applied: [], skipped: ["0001_settings"] });
+    expect(await migrate(db, migrations)).toEqual({
+      applied: [],
+      skipped: ["0001_settings", "0002_tables"],
+    });
   });
 
   it("leaves nothing behind when a migration throws halfway, and keeps earlier ones", async () => {
     const db = open(filePath());
     const halfway: Migration = {
-      id: "0002_halfway",
+      id: "9001_halfway",
       up: async (tx) => {
         await sql`CREATE TABLE half_a (id INTEGER PRIMARY KEY)`.execute(tx);
         await sql`INSERT INTO no_such_table (id) VALUES (1)`.execute(tx);
@@ -66,7 +72,7 @@ describe("migrate", () => {
     expect(halfTable.rows).toEqual([]);
 
     const recorded = await db.client.execute("SELECT id FROM cms_migrations ORDER BY id");
-    expect(recorded.rows.map((row) => row[0])).toEqual(["0001_settings"]);
+    expect(recorded.rows.map((row) => row[0])).toEqual(["0001_settings", "0002_tables"]);
 
     const claims = await db.client.execute("SELECT lock FROM cms_migration_claim");
     expect(claims.rows).toEqual([]);
@@ -118,7 +124,7 @@ describe("migrate", () => {
     );
 
     expect(await migrate(db, migrations, { claimMs: 500 })).toEqual({
-      applied: ["0001_settings"],
+      applied: ["0001_settings", "0002_tables"],
       skipped: [],
     });
   });
@@ -133,7 +139,7 @@ describe("migrate", () => {
 
     expect(await migrate(db, migrations, { claimMs: 500 })).toEqual({
       applied: [],
-      skipped: ["0001_settings"],
+      skipped: ["0001_settings", "0002_tables"],
     });
     const holder = await db.client.execute("SELECT holder FROM cms_migration_claim");
     expect(holder.rows.map((row) => row[0])).toEqual(["other"]);
@@ -194,7 +200,10 @@ describe("migrate", () => {
       db.kysely,
     );
 
-    expect(await migrate(db, migrations)).toEqual({ applied: [], skipped: ["0001_settings"] });
+    expect(await migrate(db, migrations)).toEqual({
+      applied: [],
+      skipped: ["0001_settings", "0002_tables"],
+    });
 
     const kept = await db.client.execute(
       "SELECT id FROM cms_migrations WHERE id = '9999_from_newer_deploy'",
@@ -266,7 +275,7 @@ describe("migrate", () => {
     );
 
     await expect(
-      migrate(db, [...migrations, { id: "0002", up: noop }], { claimMs: 150 }),
+      migrate(db, [...migrations, { id: "9002", up: noop }], { claimMs: 150 }),
     ).rejects.toThrow(/claim/);
 
     const holder = await db.client.execute("SELECT holder FROM cms_migration_claim");
@@ -276,9 +285,9 @@ describe("migrate", () => {
   it("reports a mix of skipped and applied ids in one run", async () => {
     const db = open(filePath());
     await migrate(db, migrations);
-    expect(await migrate(db, [...migrations, { id: "0002", up: noop }])).toEqual({
-      applied: ["0002"],
-      skipped: ["0001_settings"],
+    expect(await migrate(db, [...migrations, { id: "9002", up: noop }])).toEqual({
+      applied: ["9002"],
+      skipped: ["0001_settings", "0002_tables"],
     });
   });
 
@@ -365,7 +374,7 @@ describe("migrate", () => {
     await hold.commit();
     hold.close();
 
-    expect(await waiting).toEqual({ applied: ["0001_settings"], skipped: [] });
+    expect(await waiting).toEqual({ applied: ["0001_settings", "0002_tables"], skipped: [] });
   });
 
   it("claim lost mid-run: the first migration commits before the loss is seen, the second never runs", async () => {
@@ -414,7 +423,7 @@ describe("migrate", () => {
       });
 
       expect(await migrate(db, migrations, { claimMs: 500 })).toEqual({
-        applied: ["0001_settings"],
+        applied: ["0001_settings", "0002_tables"],
         skipped: [],
       });
     },
@@ -431,7 +440,7 @@ describe("migrate", () => {
     });
 
     expect(await migrate(db, migrations, { claimMs: 500 })).toEqual({
-      applied: ["0001_settings"],
+      applied: ["0001_settings", "0002_tables"],
       skipped: [],
     });
   });
@@ -445,7 +454,7 @@ describe("migrate", () => {
     });
 
     expect(await migrate(db, migrations, { claimMs: 500 })).toEqual({
-      applied: ["0001_settings"],
+      applied: ["0001_settings", "0002_tables"],
       skipped: [],
     });
   });
@@ -480,7 +489,7 @@ describe("migrate", () => {
     const now = () => new Date(start + 100 * calls++);
 
     expect(await migrate(db, migrations, { now, claimMs: 400 })).toEqual({
-      applied: ["0001_settings"],
+      applied: ["0001_settings", "0002_tables"],
       skipped: [],
     });
   }, 10_000);
@@ -666,7 +675,7 @@ describe("migrate, review round 2", () => {
     for (const claimMs of [1, 600_000]) {
       expect(
         (await migrate(open(filePath(`x15-${claimMs}.db`)), migrations, { claimMs })).applied,
-      ).toEqual(["0001_settings"]);
+      ).toEqual(["0001_settings", "0002_tables"]);
     }
   });
 
@@ -693,7 +702,10 @@ describe("migrate, review round 2", () => {
     await migrate(db, []);
     await putClaim(db, "ghost", new Date(Date.now() + 60_000).toISOString());
     const now = () => new Date(Date.now() + 120_000);
-    expect((await migrate(db, migrations, { now, claimMs: 300 })).applied).toHaveLength(1);
+    expect((await migrate(db, migrations, { now, claimMs: 300 })).applied).toEqual([
+      "0001_settings",
+      "0002_tables",
+    ]);
   });
 
   it("X19 the claim statement itself writes holder and now + claimMs over an expired row", async () => {
@@ -733,7 +745,10 @@ describe("migrate, review round 2", () => {
       await migrate(db, []);
       const soon = new Date(Date.now() + 60_000).toISOString();
       await putClaim(db, "ghost", `${soon}Z`.slice(0, length));
-      expect((await migrate(db, migrations, { claimMs: 300 })).applied).toHaveLength(1);
+      expect((await migrate(db, migrations, { claimMs: 300 })).applied).toEqual([
+        "0001_settings",
+        "0002_tables",
+      ]);
     },
   );
 

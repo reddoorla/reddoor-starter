@@ -139,7 +139,7 @@ describe.skipIf(binary === undefined)("remote sqld on 127.0.0.1", () => {
     await withSqld((url) =>
       withDb(url, async (db) => {
         expect(await migrate(db, migrations)).toEqual({
-          applied: ["0001_settings"],
+          applied: ["0001_settings", "0002_tables"],
           skipped: [],
         });
         await db.kysely.insertInto("settings").values({ key: "k", value: "v" }).execute();
@@ -156,7 +156,7 @@ describe.skipIf(binary === undefined)("remote sqld on 127.0.0.1", () => {
         await migrate(db, migrations);
         expect(await migrate(db, migrations)).toEqual({
           applied: [],
-          skipped: ["0001_settings"],
+          skipped: ["0001_settings", "0002_tables"],
         });
       }),
     );
