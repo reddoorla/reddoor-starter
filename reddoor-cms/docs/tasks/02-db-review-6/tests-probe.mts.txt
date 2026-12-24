@@ -1,0 +1,7 @@
+// real openDb; and openDb-equivalent without the re-parse (what the client does with the raw URL)
+import { openDb, canonicalDbUrl } from "../reddoor-cms/packages/core/src/db/open.ts";
+import { createRequire } from "node:module";
+const { createClient } = createRequire(new URL("../reddoor-cms/packages/core/package.json", import.meta.url))("@libsql/client");
+console.log(process.version);
+const show=(n:string,f:()=>any)=>{try{const r=f();console.log(n,"OK",typeof r==="string"?r:"opened");r.close?.()}catch(e:any){console.log(n,"THROWS",JSON.stringify(e.message.slice(0,45)),"input" in e?"input="+e.input:"")}};
+for(const u of ["libsql://xn--SECRET","libsql://xn--SECRET:8080","libsql://SECRET.1?tls=1","libsql://SECRET.1:8080?tls=1","libsql://[::1]:8080?tls=1","http://a\\b","http://127.0.0.1:99999"]){show("openDb "+u,()=>openDb({url:u}));show("  raw client "+u,()=>createClient({url:u}))}
