@@ -1,0 +1,2 @@
+import {core} from "./lib.mjs";
+const s=core.directoryStore(process.argv[2]);try{await s.put("locked/k",new Uint8Array([1]))}catch(e){console.log(process.getuid(),e.message,"| cause",e.cause?.code)}

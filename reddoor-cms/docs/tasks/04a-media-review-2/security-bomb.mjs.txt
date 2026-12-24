@@ -1,0 +1,25 @@
+import {cleanOriginal} from "../reddoor-cms/packages/core/src/index.ts";
+import {createRequire} from "node:module";import zlib from "node:zlib";
+const sharp=createRequire(new URL("../reddoor-cms/packages/core/package.json",import.meta.url))("sharp");
+const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b};
+const chunk=(t,d)=>{const td=Buffer.concat([Buffer.from(t),d]);return Buffer.concat([u32(d.length),td,u32(zlib.crc32(td))])};
+const mk=(w,h)=>sharp({create:{width:w,height:h,channels:3,background:"red"},limitInputPixels:false});
+const gifFrames=(n,w,h,cw,ch)=>{const le=x=>[x&255,x>>8];const head=Buffer.from([...Buffer.from("GIF89a"),...le(cw),...le(ch),0x80,0,0,255,0,0,0,0,255]);const fr=Buffer.from([0x2c,0,0,0,0,1,0,1,0,0,2,2,0x44,1,0]);return Buffer.concat([head,Buffer.alloc(n*fr.length,fr),Buffer.from([0x3b])])};
+const cases={
+ pngHuge:async()=>{const p=await mk(4,4).png().toBuffer();const q=Buffer.from(p);q.writeUInt32BE(1e6,16);q.writeUInt32BE(1e6,20);q.writeUInt32BE(zlib.crc32(q.subarray(12,29)),29);return q},
+ pngLie:async()=>{const p=await mk(4,4).png().toBuffer();const q=Buffer.from(p);q.writeUInt32BE(7000,16);q.writeUInt32BE(7000,20);q.writeUInt32BE(zlib.crc32(q.subarray(12,29)),29);return q},
+ pngIccBomb:async()=>{const p=await mk(4,4).png().toBuffer();return Buffer.concat([p.subarray(0,33),chunk("iCCP",Buffer.concat([Buffer.from("x\0\0"),zlib.deflateSync(Buffer.alloc(1.5e9))])),p.subarray(33)])},
+ pngTextBomb:async()=>{const p=await mk(4,4).png().toBuffer();const z=chunk("zTXt",Buffer.concat([Buffer.from("x\0\0"),zlib.deflateSync(Buffer.alloc(40e6))]));return Buffer.concat([p.subarray(0,33),...Array(400).fill(z),p.subarray(33)])},
+ gif100k:async()=>gifFrames(100000,1,1,1,1),
+ gifMillion:async()=>gifFrames(1300000,1,1,1,1),
+ gifOver:async()=>gifFrames(51,1,1,1000,1000),
+ gifSparse:async()=>gifFrames(1300000,1,1,6,6),
+ webpHuge:async()=>mk(16000,16000).webp().toBuffer(),
+ jpegHuge:async()=>mk(30000,30000).jpeg().toBuffer(),
+ avifHuge:async()=>mk(9000,9000).avif({effort:0}).toBuffer(),
+ jpegScans:async n=>{const p=await mk(7000,7000).jpeg({progressive:true}).toBuffer();let i=2,sos=[];while(i<p.length){const m=p[i+1];if(m==0xd9)break;const l=p.readUInt16BE(i+2);let e=i+2+l;if(m==0xda){while(!(p[e]==0xff&&p[e+1]!=0&&!(p[e+1]>=0xd0&&p[e+1]<=0xd7)))e++;sos.push([i,e])}i=e}
+  // repeat last scan (with preceding tables kept)
+  const [a,b]=sos.at(-1);const sc=p.subarray(a,b);console.log(" scan bytes",sc.length,"scans",sos.length,"nrep",process.argv[3]);return Buffer.concat([p.subarray(0,b),...Array(+process.argv[3]||200).fill(sc),p.subarray(b)])},
+};
+const k=process.argv[2];const b=await cases[k]();const m0=process.memoryUsage().rss;const t=performance.now();const r=await cleanOriginal(b);
+console.log(k,b.length,(performance.now()-t|0)+"ms",r.ok?["ok",r.original.width,r.original.height,r.original.bytes.length].join():r.code,"peakRSS",process.resourceUsage().maxRSS/1024|0,"MB, before",m0/1e6|0);

@@ -1,0 +1,50 @@
+import { core, sharp, show } from "./lib.mjs";
+const C=core.cleanOriginal; const px=async(b,o)=>{const{data,info}=await sharp(b,o).raw().toBuffer({resolveWithObject:true});return{data,info}};
+const near=(a,b,t=40)=>a.every((v,i)=>Math.abs(v-b[i])<t);
+// quadrant picture 48x32
+const cols=[[255,0,0],[0,255,0],[0,0,255],[255,255,0]];const W=48,H=32;const raw=Buffer.alloc(W*H*3);
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)raw.set(cols[(y>=H/2?2:0)+(x>=W/2?1:0)],(y*W+x)*3);
+const base=()=>sharp(raw,{raw:{width:W,height:H,channels:3}});
+const map={1:[0,1,2,3],2:[1,0,3,2],3:[3,2,1,0],4:[2,3,0,1],5:[0,2,1,3],6:[2,0,3,1],7:[3,1,2,0],8:[1,3,0,2]};
+for(const f of ["jpeg","png","webp","avif"])for(let o=1;o<=8;o++){
+ const inp=await base().withMetadata({orientation:o})[f](f==="jpeg"?{chromaSubsampling:"4:4:4"}:{}).toBuffer();const im=await sharp(inp).metadata();
+ const r=await C(inp);if(!r.ok){console.log(f,o,show(r));continue}
+ const m=await sharp(r.original.bytes).metadata();const {data,info}=await px(r.original.bytes);const at=(x,y)=>[...data.subarray((y*info.width+x)*info.channels,(y*info.width+x)*info.channels+3)];
+ const w=info.width,h=info.height;const q=[at(w>>2,h>>2),at(w*3>>2,h>>2),at(w>>2,h*3>>2),at(w*3>>2,h*3>>2)];
+ const good=q.every((c,i)=>near(c,cols[map[o][i]],60));console.log(f,o,"inOri",im.orientation,`${im.width}x${im.height}`,show(r),"pixels",good,"outOri",m.orientation,"dims",m.width===r.original.width&&m.height===r.original.height,"exif",!!m.exif||!!m.icc);
+}
+const t=async(n,b,x)=>{b=await b;const r=await C(b);let s="";if(r.ok&&r.original.mime.startsWith("image/")){const m=await sharp(r.original.bytes,{animated:true}).metadata();s=`| ${m.format} ${m.width}x${m.pageHeight??m.height} pages=${m.pages} loop=${m.loop} delay=${m.delay} ch=${m.channels} sp=${m.space} depth=${m.depth} icc=${!!m.icc}`;if(x)s+=" px "+[...(await px(r.original.bytes)).data.subarray(0,x)]}console.log(n,show(r),s)};
+const solid=(w,h,c,ch=3)=>sharp({create:{width:w,height:h,channels:ch,background:c}});
+await t("cmyk",solid(20,10,"#c02040").toColourspace("cmyk").jpeg().toBuffer(),3);
+await t("cmyk+icc",solid(20,10,"#c02040").withIccProfile("cmyk").toColourspace("cmyk").jpeg().toBuffer(),3);
+await t("p3",solid(20,10,"#c02040").withIccProfile("p3").png().toBuffer(),3);
+await t("grey",solid(20,10,"#808080").greyscale().jpeg().toBuffer(),3);
+await t("alpha",solid(20,10,{r:200,g:10,b:10,alpha:0.5},4).png().toBuffer(),4);
+await t("alpha webp",solid(20,10,{r:200,g:10,b:10,alpha:0.5},4).webp().toBuffer(),4);
+await t("alpha avif",solid(20,10,{r:200,g:10,b:10,alpha:0.5},4).avif().toBuffer(),4);
+await t("16",solid(20,10,"#c02040").toColourspace("rgb16").png().toBuffer(),3);
+await t("pal",solid(20,10,"#c02040").png({palette:true}).toBuffer(),3);
+for(const f of ["jpeg","png","webp","avif","gif"]){await t("1x1 "+f,solid(1,1,"red")[f]().toBuffer(),3);}
+await t("avif 10bit",solid(20,10,"red").avif({bitdepth:10}).toBuffer(),3).catch(e=>console.log("10bit",e.message));
+await t("65535x1 jpeg",solid(65500,1,"red").withMetadata({orientation:6}).jpeg().toBuffer());
+await t("16383 webp",solid(16383,1,"red").webp().toBuffer());
+await t("16383 webp rot",solid(16383,3,"red").withMetadata({orientation:6}).webp().toBuffer());
+await t("avif wide rot",solid(16384,64,"red").withMetadata({orientation:6}).avif({effort:0}).toBuffer());
+const fr=async(cs,w=8,h=4)=>Promise.all(cs.map(c=>solid(w,h,c).png().toBuffer()));
+for(const f of ["gif","webp"]){
+ await t(f+" anim",sharp(await fr(["red","lime","blue"]),{join:{animated:true}})[f]({loop:3,delay:[50,100,200]}).toBuffer());
+ await t(f+" dup",sharp(await fr(["red","red","red"]),{join:{animated:true}})[f]({delay:[50,100,200],...(f==="gif"?{keepDuplicateFrames:true}:{})}).toBuffer());
+ await t(f+" dup mix",sharp(await fr(["red","red","blue"]),{join:{animated:true}})[f]({delay:[50,100,200],...(f==="gif"?{keepDuplicateFrames:true}:{})}).toBuffer());
+ await t(f+" 400f",sharp(await fr(Array.from({length:400},(_,i)=>`rgb(${i%256},${(i*7)%256},9)`),60,60),{join:{animated:true}})[f]().toBuffer());
+ await t(f+" 2p at limit",sharp(await fr(["red","blue"],5000,5000),{join:{animated:true}})[f]({effort:1}).toBuffer());
+ await t(f+" 2p over",sharp(await fr(["red","blue"],5001,5000),{join:{animated:true}})[f]({effort:1}).toBuffer());
+}
+for(let o=1;o<=8;o++)await t("webp anim ori "+o,sharp(await fr(["red","lime","blue"]),{join:{animated:true}}).withMetadata({orientation:o}).webp({lossless:true}).toBuffer(),3);
+// one-frame ANIM webp, ori 6 : mux by hand
+{const v=await solid(8,4,"red").webp({lossless:true}).toBuffer();const vp=v.subarray(12);const ex=(await solid(8,4,"red").withMetadata({orientation:6}).webp({lossless:true}).toBuffer());let p=12,exif;while(p<ex.length){const l=ex.readUInt32LE(p+4);if(ex.toString("latin1",p,p+4)==="EXIF")exif=ex.subarray(p,p+8+l+(l&1));p+=8+l+(l&1)}
+ const ch=(n,d)=>{const h=Buffer.alloc(8);h.write(n,0,"latin1");h.writeUInt32LE(d.length,4);return Buffer.concat([h,d,Buffer.alloc(d.length&1)])};
+ const u24=n=>Buffer.from([n&255,n>>8&255,n>>16&255]);
+ const mk=(n,e)=>{const x=ch("VP8X",Buffer.concat([Buffer.from([2|(e?8:0),0,0,0]),u24(7),u24(3)]));const an=ch("ANIM",Buffer.from([0,0,0,0,0,0]));const f=ch("ANMF",Buffer.concat([u24(0),u24(0),u24(7),u24(3),u24(100),Buffer.from([0]),vp]));const b=Buffer.concat([Buffer.from("WEBP"),x,an,...Array(n).fill(f),...(e?[exif]:[])]);return ch("RIFF",b)};
+ const one=mk(1,true);console.log(await sharp(one,{animated:true}).metadata().then(m=>[m.pages,m.orientation,m.pageHeight,m.height]));await t("1-frame anim ori6",one,3);await t("1-frame anim",mk(1,false),3);}
+const j=await solid(9,5,"red").jpeg().toBuffer();const o=new Uint8Array(j.length+7);o.set(j,3);await t("offset view",o.subarray(3,3+j.length));
+await t("10001x5000 jpeg",solid(10001,5000,"red").jpeg().toBuffer());await t("10000x5000 jpeg ori6",solid(10000,5000,"red").withMetadata({orientation:6}).jpeg().toBuffer());

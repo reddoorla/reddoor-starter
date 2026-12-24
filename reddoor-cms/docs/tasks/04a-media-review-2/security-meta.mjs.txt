@@ -1,0 +1,20 @@
+import {cleanOriginal} from "../reddoor-cms/packages/core/src/index.ts";
+import {createRequire} from "node:module";import zlib from "node:zlib";
+const sharp=createRequire(new URL("../reddoor-cms/packages/core/package.json",import.meta.url))("sharp");
+const xmp='<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="d" dc:t="LEAKXMP"/></rdf:RDF></x:xmpmeta>';
+const exif={IFD0:{Copyright:"LEAKEXIF"},IFD3:{GPSLatitude:"51/1 30/1 0/1",GPSLatitudeRef:"N"}};
+const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b};
+const chunk=(t,d)=>{const td=Buffer.concat([Buffer.from(t),d]);return Buffer.concat([u32(d.length),td,u32(zlib.crc32(td))])};
+const seg=(m,d)=>Buffer.concat([Buffer.from([255,m]),Buffer.from([(d.length+2)>>8,(d.length+2)&255]),d]);
+for(const f of ["jpeg","png","webp","avif","gif"]){for(const anim of f=="gif"||f=="webp"?[0,1]:[0]){
+ let i=anim?sharp([1,2,3].map(n=>({create:{width:16,height:8,channels:3,background:{r:n*60,g:9,b:9}}})).length?await Promise.all([1,2,3].map(n=>sharp({create:{width:16,height:8,channels:3,background:{r:n*60,g:9,b:9}}}).png().toBuffer())):[],{join:{animated:true}}):sharp({create:{width:16,height:8,channels:3,background:"red"}});
+ let b=await i.withExif(exif).withXmp(xmp).withIccProfile("p3")[f]().toBuffer();
+ if(f=="jpeg")b=Buffer.concat([b.subarray(0,2),seg(0xfe,Buffer.from("LEAKCOMMENT")),seg(0xed,Buffer.from("Photoshop 3.0\0"+"8BIM\x04\x04\0\0\0\0\0\x0d\x1c\x02\x78\0\x08LEAKIPTC\0","latin1")),seg(0xe5,Buffer.from("LEAKAPP5")),b.subarray(2)]);
+ if(f=="png")b=Buffer.concat([b.subarray(0,33),chunk("tEXt",Buffer.from("Comment\0LEAKCOMMENT")),chunk("tIME",Buffer.from([7,230,1,1,1,1,1])),chunk("prVt",Buffer.from("LEAKPRIV")),b.subarray(33)]);
+ if(f=="gif")b=Buffer.concat([b.subarray(0,-1),Buffer.from("\x21\xfe\x0bLEAKCOMMENT\0","latin1"),Buffer.from("\x21\xff\x0bXMP DataXMP\x07LEAKXMP\0","latin1"),b.subarray(-1)]);
+ if(f=="webp"){b=Buffer.concat([b,Buffer.from("LEAKCHNK"),]);}
+ b=Buffer.concat([b,Buffer.from("LEAKTRAIL<script>alert(1)</script>PK\x03\x04")]);
+ const r=await cleanOriginal(b);const im=await sharp(b,{animated:!!anim,failOn:"none"}).metadata();
+ const leaks=x=>[...new Set(Buffer.from(x).toString("latin1").match(/LEAK[A-Z]+|Exif|ICC_PROFILE|iCCP|ICCP|EXIF|XMP|<script/g)??[])].join();
+ if(!r.ok){console.log(f,anim,r);continue}
+ const m=await sharp(r.original.bytes).metadata();console.log(f,anim,"in:",leaks(b),!!im.exif,!!im.icc,!!im.xmp,"| out:",leaks(r.original.bytes)||"none",!!m.exif,!!m.icc,!!m.xmp,!!m.iptc,m.comments,m.pages)}}

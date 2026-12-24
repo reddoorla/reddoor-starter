@@ -1,0 +1,9 @@
+import {core,sharp,show} from "./lib.mjs"; import {randomFillSync,createHash} from "node:crypto";
+// noise PNG: output length moves smoothly with number of flat pixels
+const W=2582,H=2582;let st=Buffer.alloc(W*H*3);for(let i=0,c=0;i<st.length;c++){const h=createHash("sha512").update("s"+c).digest();h.copy(st,i);i+=64}
+const enc=async(k)=>{const b=Buffer.from(st);b.fill(0,b.length-k);return sharp(b,{raw:{width:W,height:H,channels:3}}).png({compressionLevel:1}).toBuffer()};
+const out=async(b)=>(await sharp(b).autoOrient().png({compressionLevel:9,adaptiveFiltering:true}).toBuffer()).length;
+let lo=0,hi=st.length>>3;const T=20_000_000;console.log("full",await out(await enc(0)));
+let best;for(let i=0;i<24;i++){const k=(lo+hi)>>1;const n=await out(await enc(k));if(!best||Math.abs(n-T)<Math.abs(best[1]-T))best=[k,n];if(n===T)break;if(n>T)lo=k;else hi=k;if(hi-lo<2)break}console.log("best",best);
+for(let d=-40;d<=40&&best[1]!==T;d++){const n=await out(await enc(best[0]+d));if(n===T)best=[best[0]+d,n]}
+const b=await enc(best[0]);console.log(best,"input",b.length,show(await core.cleanOriginal(b)));

@@ -1,0 +1,33 @@
+import { core, show } from "./lib.mjs";
+const e=(s)=>new TextEncoder().encode(s);
+const rows={
+ doc2:'<!DOCTYPE svg SYSTEM "><svg " [<!ENTITY a "<rect/>">]><svg width="1" height="1">&a;</svg>',
+ gt:'<svg aria-label="a > b" width="5" height="6"/>', q:`<svg aria-label="set width='99' height='98' now" width="5" height="6"/>`,
+ inf:'<svg viewBox="0 0 Infinity Infinity"/>', e400:'<svg viewBox="0 0 1e400 1e400"/>', n400:`<svg width="${"9".repeat(400)}" height="5"/>`,
+ pad300:`<svg width="5${" ".repeat(300)}" height="6"/>`, pad300vb:`<svg viewBox="0 0 5 6${" ".repeat(300)}"/>`, pad300w_vb:`<svg width="5${" ".repeat(300)}" height="6" viewBox="0 0 30 20"/>`,
+ single:"<svg width='5' height='6'/>", eqsp:'<svg width = "5"\theight\n=\n"6"/>', comma:'<svg viewBox="0,0,30,20"/>', two:'<svg viewBox="30 20"/>',
+ glued:'<svg xmlns="x"width="5" height="6"/>', nq:'<svg width=5 height=6/>', PX:'<svg width="5PX" height="6"/>', spx:'<svg width="5 px" height="6" />',
+ plus:'<svg width="+5" height="6"/>', pt4:'<svg width="1.4" height="1.5"/>', p9:'<svg width="0.9" height="5" viewBox="0 0 7 8"/>',p9s:'<svg width="0.99999999999999999999" height="5"/>',
+ trail:'<svg width="5." height="6"/>', expo:'<svg viewBox="0 0 1e2 1e2"/>', plusvb:'<svg viewBox="0 0 +24 +24"/>', w0:'<svg width="0" height="0" viewBox="0 0 4 5"/>',
+ safe:'<svg width="9007199254740991" height="1"/>', unsafe:'<svg width="9007199254740992" height="1"/>', zeros:`<svg width="${"0".repeat(198)}10" height="1"/>`,zeros201:`<svg width="${"0".repeat(199)}10" height="1"/>`,
+ stroke:'<svg stroke-width="3" width="100%" height="100%"/>', case:'<svg WIDTH="5" HEIGHT="6" viewbox="0 0 1 1"/>', pfx:'<svg x:width="5" height="6"/>',
+ lcdoc:'<!doctype svg><svg/>', docapos:`<!DOCTYPE svg SYSTEM "it's"><svg width="5" height="6"/>`, pi:'<?a > ?><!-- <svg width="1" height="1"> --><svg width="5" height="6"/>', pi2:'<?xml?><?x ?><!---->\n<svg width="5" height="6"/>',
+ cm:'<!--> --><svg width="5" height="6"/>', docnone:'<!DOCTYPEsvg><svg/>', nstag:'<svg:svg/>', trunc:'<svg ', bare:'<svg', nbsp:'<svg\u00a0width="5" height="6"/>',
+ nl:'<svg\r\n width="5"\r\n height="6"\r\n></svg>', utf:'<svg title="é日本😀" width="5" height="6"/>', close:'<svg><svg width="5" height="6"/></svg>', docnested:'<!DOCTYPE svg><!DOCTYPE svg [ ]><svg/>',
+ vbtab:'<svg viewBox="\n0\t0 , 30 ,20 "/>', vbneg:'<svg viewBox="-5 -5 10 20"/>', vb0:'<svg viewBox="0 0 .5 5"/>', emptyattr:'<svg width="" height="" viewBox="0 0 3 4"/>'};
+for(const[k,s]of Object.entries(rows)){try{console.log(k,"|",show(await core.cleanOriginal(e(s))))}catch(x){console.log(k,"THROW",x)}}
+const u16=Buffer.from('\ufeff<svg width="5" height="6"/>','utf16le');console.log("u16",show(await core.cleanOriginal(u16)));
+const big=async(n,s)=>{const b=e(s);const t=Date.now();console.log(n,b.length,show(await core.cleanOriginal(b)),Date.now()-t+"ms")};
+const N=19_900_000;
+await big("bigattr",`<svg a="${"x".repeat(N)}" width="5" height="6"/>`);
+await big("bigattr8M",`<svg a="${"x".repeat(8e6)}" width="5" height="6"/>`);
+await big("bigattr2byte",`<svg a="日${"x".repeat(N)}" width="5" height="6"/>`);
+await big("bigattrafter",`<svg width="5" height="6" a="${"x".repeat(N)}"/>`);
+await big("spaces",`<svg${" ".repeat(N)}width="5" height="6"/>`);
+await big("name",`<svg ${"x".repeat(N)}/>`);
+await big("many",`<svg ${'a="" '.repeat(3.9e6)}/>`);
+await big("manyuniq",`<svg ${Array.from({length:1.2e6},(_, i)=>`a${i}="" `).join("")}/>`);
+await big("doct",`<!DOCTYPE svg ${"'>'".repeat(6e6)}><svg/>`);
+await big("eq",`<svg a=${" ".repeat(N)}`);
+await big("comments",`${"<!---->".repeat(2.8e6)}<svg/>`);
+for(const n of [100000,1e6,2e6,4e6,6e6])await big("s"+n,`<svg a="${"x".repeat(n)}" width="5" height="6"/>`);

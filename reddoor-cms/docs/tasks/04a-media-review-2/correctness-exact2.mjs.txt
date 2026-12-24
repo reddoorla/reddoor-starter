@@ -1,0 +1,9 @@
+import {core,sharp,show} from "./lib.mjs"; import {createHash} from "node:crypto";
+import {readFileSync,writeFileSync} from "node:fs";
+const W=2582,H=2582,b=Buffer.alloc(W*H*3);for(let i=0,c=0;i<b.length;c++){createHash("sha512").update("s"+c).digest().copy(b,i);i+=64}
+b.fill(0,b.length-38368);
+const inp=await sharp(b,{raw:{width:W,height:H,channels:3}}).png({compressionLevel:9,adaptiveFiltering:true}).toBuffer();
+console.log("input",inp.length,"->",show(await core.cleanOriginal(inp)));
+const p=new URL("../reddoor-cms/packages/core/src/media/",import.meta.url);const src=readFileSync(new URL("clean.ts",p),"utf8");
+writeFileSync(new URL("clean-mutant-review.ts",p),src.replace("out.byteLength > MAX","out.byteLength >= MAX"));
+const m=await import(new URL("clean-mutant-review.ts",p));console.log("mutant ->",show(await m.cleanOriginal(inp)));

@@ -1,0 +1,14 @@
+import {cleanOriginal} from "../reddoor-cms/packages/core/src/index.ts";
+import {createRequire} from "node:module";
+const sharp=createRequire(new URL("../reddoor-cms/packages/core/package.json",import.meta.url))("sharp");
+const [W,bits,maxk]=process.argv.slice(2).map(Number);
+const p=await sharp({create:{width:W,height:W,channels:3,background:"#a43"}}).jpeg({progressive:true,chromaSubsampling:"4:4:4"}).toBuffer();
+let i=2,e;for(;;){const m=p[i+1],l=p.readUInt16BE(i+2);e=i+2+l;if(m==0xda){while(!(p[e]==0xff&&p[e+1]!=0))e++;break}i=e}
+const dc=p.subarray(0,e); // through first scan (DC, Al=1 maybe)
+const blocks=Math.ceil(W/8)**2;let runs=Math.max(1,Math.ceil(blocks/24000)),s="";for(let r=0,left=blocks;r<runs;r++){const n=Math.floor(left/(runs-r));left-=n;s+="0"+(n-16384).toString(2).padStart(14,"0")}
+while(s.length%8)s+="1";const data=[];for(let j=0;j<s.length;j+=8){const v=parseInt(s.slice(j,j+8),2);data.push(v);if(v==255)data.push(0)}
+const dht=Buffer.from([0xff,0xc4,0,20,0x10,1,...Array(15).fill(0),0xe0]);
+const scans=[];for(const c of [1,2,3])for(let k=1;k<=maxk;k++)for(let al=bits;al>=0;al--)scans.push(Buffer.from([0xff,0xda,0,8,1,c,0,k,k,((al==bits?0:al+1)<<4)|al,...data]));
+const b=Buffer.concat([dc,dht,...scans,Buffer.from([0xff,0xd9])]);
+const t=performance.now();const r=await cleanOriginal(b);console.log(W,"scans",scans.length,"bytes",b.length,(performance.now()-t|0)+"ms",r.ok?["ok",r.original.width,r.original.height].join():r.code,process.resourceUsage().maxRSS/1024|0,"MB");
+if(!r.ok)await sharp(b,{failOn:"error"}).jpeg().toBuffer().catch(x=>console.log(x.message.slice(0,300)))

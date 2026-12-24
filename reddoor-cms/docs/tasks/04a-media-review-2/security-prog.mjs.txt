@@ -1,0 +1,7 @@
+import {cleanOriginal} from "../reddoor-cms/packages/core/src/index.ts";
+import {createRequire} from "node:module";
+const sharp=createRequire(new URL("../reddoor-cms/packages/core/package.json",import.meta.url))("sharp");
+for(const [w,h] of [[3000,2000],[4000,3000],[5000,4000],[6000,4000],[6500,5000],[7000,5000],[7000,7000],[8000,6000]])for(const progressive of [false,true])for(const cs of ["4:2:0","4:4:4"]){
+ const b=await sharp({create:{width:w,height:h,channels:3,background:"#a43"}}).jpeg({progressive,chromaSubsampling:cs}).toBuffer();
+ const r=await cleanOriginal(b);let e="";if(!r.ok)try{await sharp(b,{failOn:"error"}).autoOrient().jpeg({quality:90}).toBuffer()}catch(x){e=x.message}
+ console.log(w,h,w*h/1e6+"MP",progressive?"prog":"base",cs,b.length,r.ok?"ok":r.code,e.slice(0,200))}

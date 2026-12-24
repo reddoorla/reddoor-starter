@@ -1,0 +1,17 @@
+import {directoryStore} from "../reddoor-cms/packages/core/src/index.ts";
+import {mkdtempSync,symlinkSync,mkdirSync,readdirSync,writeFileSync,readFileSync,existsSync,chmodSync} from "node:fs";import {join} from "node:path";
+const base=mkdtempSync(join(import.meta.dirname,"st-"));const root=join(base,"root");mkdirSync(root);const s=directoryStore(root);const B=x=>Buffer.from(x);
+const t=async(n,p)=>{try{const r=await p();console.log(n,"OK",r===undefined?undefined:Buffer.from(r).toString().slice(0,30))}catch(e){console.log(n,"REJ",e.message.replace(base,"<<PATH>>"),"| leaks path:",e.message.includes(base),"cause:",e.cause?.code)}};
+for(const k of ["%2e%2e/x","a%2fb","a/","a//b","/a","","a\0","ａ","а","a\n","a".repeat(201),"..","a/./b","a\\b","__proto__","-","a/"+"b".repeat(198),"a/".repeat(99)+"ab"])await t(JSON.stringify(k.slice(0,20)),()=>s.put(k,B("x")));
+await t("get a/b",()=>s.get("ff/b"));
+await s.put("f",B("1"));await t("get f/b",()=>s.get("f/b"));await t("put f/b",()=>s.put("f/b",B("1")));await s.put("d/e",B("1"));await t("get d",()=>s.get("d"));await t("put d",()=>s.put("d",B("1")));
+// symlinks
+writeFileSync(join(base,"secret"),"SECRET");mkdirSync(join(base,"out"));symlinkSync(join(base,"secret"),join(root,"ln"));symlinkSync(join(base,"out"),join(root,"ld"));symlinkSync(join(base,"nothere"),join(root,"dang"));symlinkSync("loop",join(root,"loop"));
+await t("get symlink",()=>s.get("ln"));await t("put symlink",()=>s.put("ln",B("new")));await t("put via dir symlink",()=>s.put("ld/x",B("new")));console.log("outside now",readdirSync(join(base,"out")));
+await t("put dangling",()=>s.put("dang",B("new")));console.log("dangling created",existsSync(join(base,"nothere")));
+await t("get loop",()=>s.get("loop"));await t("put loop",()=>s.put("loop",B("x")));
+// race + reader
+let bad=0,wins=0;for(let i=0;i<300;i++){const k="r"+i;const A=Buffer.alloc(300000,1),C=Buffer.alloc(300000,2);let stop=false,first;const rd=(async()=>{while(!stop){const g=await s.get(k);if(g){if(g.length!==300000||g.some(v=>v!==g[0]))bad++;if(first===undefined)first=g[0];else if(first!==g[0])bad++}}})();
+const r=await Promise.allSettled([s.put(k,A),s.put(k,C)]);if(r.filter(x=>x.status=="fulfilled").length===1)wins++;stop=true;await rd}
+console.log("race exactly one",wins,"/300 bad reads",bad,"tmp",readdirSync(root).filter(x=>x.endsWith(".tmp")).length);
+if(process.argv[2]){const r=await Promise.allSettled(Array.from({length:300},(_,i)=>s.put("m"+i,Buffer.alloc(1000))));const f=r.filter(x=>x.status=="rejected").map(x=>x.reason.message);console.log("EMFILE put rejects",f.length,"with path",f.filter(m=>m.includes(base)).length,f.find(m=>m.includes(base))?.replace(base,"<<PATH>>"));console.log("tmp",readdirSync(root).filter(x=>x.endsWith(".tmp")).length)}

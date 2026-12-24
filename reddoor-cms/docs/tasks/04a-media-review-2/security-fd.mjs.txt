@@ -1,0 +1,10 @@
+import {directoryStore} from "../reddoor-cms/packages/core/src/index.ts";
+import {mkdtempSync,chmodSync,mkdirSync} from "node:fs";import {join} from "node:path";import {tmpdir} from "node:os";
+const base=mkdtempSync(join(import.meta.dirname,"fd-"));const s=directoryStore(base);
+for(let i=0;i<300;i++)await s.put("m"+i,Buffer.alloc(200000));
+const c={};const add=(n,rs)=>{for(const r of rs){const k=n+" "+(r.status=="fulfilled"?"ok":r.reason.message.replace(base,"<<ROOT>>").replace(/m\d+/,"mN"));c[k]=(c[k]??0)+1}};
+add("get",await Promise.allSettled(Array.from({length:300},(_,i)=>s.get("m"+i))));
+add("put same",await Promise.allSettled(Array.from({length:300},(_,i)=>s.put("m"+i,Buffer.alloc(200000)))));
+chmodSync(base+"/m0",0);process.setgid(65534);process.setuid(65534);
+add("nonroot get",await Promise.allSettled([s.get("m0")]));add("nonroot put",await Promise.allSettled([s.put("m0",Buffer.alloc(200000))]));
+console.log(c);

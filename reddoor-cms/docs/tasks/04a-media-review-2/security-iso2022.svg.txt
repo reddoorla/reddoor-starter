@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="ISO-2022-JP"?><!DOCTYPE svg SYSTEM "a◆" [<!ENTITY b '"><svg '><!ENTITY a '<rect xmlns=&#34;http://www.w3.org/2000/svg&#34; width=&#34;8&#34; height=&#34;8&#34; fill=&#34;red&#34;/>'>]><svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">&a;</svg>

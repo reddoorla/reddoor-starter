@@ -1,0 +1,8 @@
+import {cleanOriginal} from "../reddoor-cms/packages/core/src/index.ts";
+import {createRequire} from "node:module";import {randomBytes} from "node:crypto";
+const sharp=createRequire(new URL("../reddoor-cms/packages/core/package.json",import.meta.url))("sharp");
+// noise in the first n bytes, zeros after; the encoded size grows with n
+const W=2600,H=2600,noise=randomBytes(W*H*3);const T=20_000_000;
+const enc=n=>{const raw=Buffer.alloc(W*H*3);noise.copy(raw,0,0,n);return sharp(raw,{raw:{width:W,height:H,channels:3}}).png({compressionLevel:9,adaptiveFiltering:true}).toBuffer()};
+let n=19_900_000,b;for(let i=0;i<60;i++){b=await enc(n);const d=T-b.length;console.log(n,b.length);if(!d)break;n+=d+(i>8?(i%3)-1:0)}
+const r=await cleanOriginal(b);console.log("in",b.length,"->",r.ok?["ok",r.original.bytes.length].join():r.code+" "+r.message);
