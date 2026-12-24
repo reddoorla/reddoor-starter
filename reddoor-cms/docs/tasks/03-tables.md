@@ -1027,6 +1027,11 @@ For T24, the `UPDATE` of one column in test 14 must be on a column other than
   `TURSO_AUTH_TOKEN` or `TURSO_FLEET_USAGE`, and contact no host but 127.0.0.1.
 - Anything outside `packages/core/src/db/`, `packages/core/src/index.ts` and
   `docs/tasks/`.
+- Two things left open by task 02 (reddoorla/reddoor-starter#268), recorded here
+  so they are not lost: `libsql://localhost?tls=0` with no port passes
+  `canonicalDbUrl` and is then refused by the client's own message; and CI
+  installs no `sqld`, so `remote.test.ts`'s server block is skipped there and
+  runs only on a machine that has the binary.
 
 ## Done when
 
