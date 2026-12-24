@@ -587,6 +587,8 @@ describe("canonicalDbUrl, review round 4", () => {
     "libsql://db.exa\u200bmple",
     "libsql://db.exa\u00e9mple",
     "libsql://SECRET.1:8080",
+    "libsql://SECRET.1?tls=1",
+    "libsql://db%2eexample",
   ])("refuses the malformed host in %j with the fixed message, without the input", (url) => {
     expectRefused(url, BAD_URL, Error);
   });
@@ -612,6 +614,7 @@ describe("canonicalDbUrl, review round 4", () => {
     ["libsql://db.example:443", "libsql://db.example:443"],
     ["libsql://a_b.example", "libsql://a_b.example"],
     ["http://[::1]:8080", "http://[::1]:8080"],
+    ["libsql://[::1]:8080?tls=1", "libsql://[::1]:8080?tls=1"],
   ])("accepts the server URL %j and returns %j", (url, returned) => {
     expect(canonicalDbUrl(url)).toBe(returned);
   });
@@ -657,6 +660,7 @@ describe("openDb opens the accepted server URLs", () => {
     "libsql://db.example:443",
     "libsql://a_b.example",
     "http://[::1]:8080",
+    "libsql://[::1]:8080?tls=1",
   ])("does not throw for %j, and the handle closes", (url) => {
     expect(() => open(url)).not.toThrow();
   });
