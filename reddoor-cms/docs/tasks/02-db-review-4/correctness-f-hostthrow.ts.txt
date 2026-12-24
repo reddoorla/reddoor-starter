@@ -1,0 +1,1 @@
+import {inspect} from "node:util";for(const v of ["old","clean"]){const {openDb}=await import(`./${v}/open.ts`);for(const u of ["libsql://SECRET.80","libsql://xn--SECRET"])try{openDb({url:u});console.log(v,u,"ok")}catch(e){console.log(v,u,inspect(e).replace(/\n\s+at.*/g,""))}}

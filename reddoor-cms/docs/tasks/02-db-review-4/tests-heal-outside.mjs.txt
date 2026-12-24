@@ -1,0 +1,34 @@
+// Mutants L2m/L3m (heal after the lock is released) and H1/H2: with each kind of queued waiter, does the
+// waiter reach the client before reconnect()? And is a row lost when the busy error is REAL (another handle holds the write lock)?
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, copyFileSync } from "node:fs";
+import { tmpdir } from "node:os"; import { join } from "node:path";
+const R="/tmp/claude-0/s/036510203853/scratchpad/r4-tests/", core=R+"reddoor-cms/packages/core/", src=core+"src/db/";
+const c=readFileSync(R+"review/clean/migrate.ts","utf8");
+const rep=(s,a,b)=>{ if(s.split(a).length!==2) throw new Error("pattern "+a); return s.split(a).join(b); };
+const LT="db.kysely.connection().execute(() => tryClaimRaw(db, holder, now, claimMs))", LR="db.kysely.connection().execute(() => releaseClaimRaw(db, holder))";
+const V={ shipped:c,
+ unlocked: rep(rep(c,LT,"tryClaimRaw(db, holder, now, claimMs)"),LR,"releaseClaimRaw(db, holder)"),
+ healOutside: rep(rep(rep(rep(c,LT,LT+".catch(async (e) => { if (!isBusy(e)) throw e; await healAfterBusy(db.client); return false; })"),"    await healAfterBusy(db.client);\n    return false;","    throw error;"),LR,LR+".catch(async (e) => { if (isBusy(e)) await healAfterBusy(db.client); })"),"if (isBusy(error)) await healAfterBusy(db.client);","if (isBusy(error)) throw error;") };
+const { sql } = await import(core+"node_modules/kysely/dist/index.js");
+for (const [name,text] of Object.entries(V)) {
+  const d=core+"review-"+name+"/"; mkdirSync(d,{recursive:true});
+  for (const f of ["schema.ts","migrations.ts"]) try{copyFileSync(src+f,d+f)}catch{}
+  copyFileSync(R+"review/clean/open.ts",d+"open.ts"); copyFileSync(R+"review/clean/dialect.ts",d+"dialect.ts"); writeFileSync(d+"migrate.ts",text);
+  const { openDb }=await import(d+"open.ts"); const { migrate }=await import(d+"migrate.ts");
+  for (const prefix of ["INSERT INTO cms_migration_claim","DELETE FROM cms_migration_claim"]) for (const kind of ["insert","transaction","connection-raw","migrate"]) {
+    const u="file:"+join(mkdtempSync(tmpdir()+"/cms-ho-"),"x.db"); const a=openDb({url:u}), b=openDb({url:u});
+    await a.client.execute("CREATE TABLE t (x)"); await migrate(a,[]);
+    const log=[]; const ex=a.client.execute.bind(a.client), tr=a.client.transaction.bind(a.client), rc=a.client.reconnect.bind(a.client);
+    a.client.reconnect=async()=>{log.push("reconnect"); await rc();};
+    let p; a.client.transaction=async(m)=>{ if(p) log.push("tx"); return tr(m); };
+    a.client.execute=async(s)=>{ const t=typeof s==="string"?s:s.sql; if(p) log.push(t.slice(0,14));
+      if(!p&&t.startsWith(prefix)){ const w=await b.client.transaction("write"); await w.execute("INSERT INTO t VALUES (99)");
+        p=(kind==="insert"?sql`INSERT INTO t VALUES (1)`.execute(a.kysely):kind==="transaction"?a.kysely.transaction().execute((x)=>sql`INSERT INTO t VALUES (1)`.execute(x)):kind==="connection-raw"?a.kysely.connection().execute(()=>a.client.execute("INSERT INTO t VALUES (1)")):migrate(a,[],{claimMs:3000})).then(()=>"ack",(e)=>"ERR "+(e.code??e));
+        try { return await ex(s); } catch(e){ await w.commit(); throw e; } }
+      return ex(s); };
+    const r=await migrate(a,[{id:"1",up:async()=>{}}],{claimMs:3000}).then((x)=>"ok "+x.applied,(e)=>"ERR "+e);
+    const ack=await p; const n=Number((await b.client.execute("SELECT count(*) FROM t WHERE x=1")).rows[0][0]);
+    console.log(name.padEnd(12),prefix.slice(0,6),kind.padEnd(15),r,"|",ack,"rows",n,kind!=="migrate"&&ack==="ack"&&n===0?"LOST":"","|",log.slice(0,3).join(","));
+    await a.close().catch(()=>{}); await b.close().catch(()=>{});
+  }
+}

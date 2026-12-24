@@ -1,0 +1,21 @@
+// N processes x H handles migrate + write; durability judged from a fresh handle.
+import { spawn } from "node:child_process"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { sql } from "kysely";
+import { openDb } from "./clean/open.ts"; import { migrate, type Migration } from "./clean/migrate.ts";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)); const R = (n: number) => Math.floor(Math.random() * n);
+const migs = (): Migration[] => [1, 2, 3].map((i) => ({ id: `000${i}`, up: async (tx) => { await sql.raw(`create table if not exists log(id text)`).execute(tx); await sleep(R(120)); await sql`insert into log values(${"000" + i})`.execute(tx); if (R(8) === 0) throw new Error("upfail"); } }));
+if (process.argv[2] === "w") { const [, , , url, tag] = process.argv as string[]; const acked: string[] = []; const bad: string[] = []; const applied: string[] = []; let maxOver = 0;
+  await Promise.all([0, 1].map(async (h) => { const db = openDb({ url: url! }); let k = 0;
+    const write = async () => { const id = `${tag}-${h}-${k++}`; try { const r = await db.kysely.executeQuery(sql`insert into w values(${id})`.compile(db.kysely)); if (r.numAffectedRows === 1n) acked.push(id); } catch (e: any) { if (e.code !== "SQLITE_BUSY") bad.push(String(e)); } };
+    const mig = async () => { const claimMs = [150, 400, 5000][R(3)]!; const t = performance.now(); try { applied.push(...(await migrate(db, migs(), { claimMs })).applied); } catch (e: any) { if (e.name === "MigrationClaimError") maxOver = Math.max(maxOver, performance.now() - t - claimMs); else if (e.message !== "upfail" && e.code !== "SQLITE_BUSY") bad.push(String(e)); } };
+    for (let i = 0; i < 4; i++) { await Promise.all(R(2) ? [mig(), mig()] : [mig()]); for (let j = 0; j < 4; j++) await write(); if (R(3) === 0) await db.kysely.transaction().execute(async (tx) => { await sql`insert or rollback into u values(1)`.execute(tx); }).catch((e) => { if (!/UNIQUE|BUSY|locked/i.test(String(e))) bad.push(String(e)); }); await write(); }
+    await db.close(); }));
+  console.log(JSON.stringify({ acked, bad, applied, maxOver }));
+} else { let tot = 0, lost = 0, dup = 0, bads: string[] = [], over = 0, integ = 0, wrong = 0; const RUNS = Number(process.argv[2] ?? 30);
+  for (let run = 0; run < RUNS; run++) { const url = "file:" + join(mkdtempSync(join(tmpdir(), "hm-")), "a.db"); const s = openDb({ url }); if (run % 2) await s.client.execute("pragma journal_mode=wal"); await s.client.execute("create table w(id text)"); await s.client.execute("create table u(a integer unique)"); await s.client.execute("insert into u values(1)"); await s.close();
+    const outs = await Promise.all([0, 1, 2].map((p) => new Promise<any>((res) => { const k = spawn(process.execPath, [import.meta.filename, "w", url, `p${p}`]); let o = ""; k.stdout.on("data", (d) => o += d); k.stderr.on("data", (d) => process.stderr.write(d)); const t = setTimeout(() => k.kill("SIGKILL"), 90000); k.on("exit", (c, g) => { clearTimeout(t); res(o ? JSON.parse(o) : { acked: [], bad: ["exit " + c + g], applied: [], maxOver: 0 }); }); })));
+    const f = openDb({ url }); const have = new Set((await f.client.execute("select id from w")).rows.map((r) => r[0])); const n = (await f.client.execute("select count(*) from w")).rows[0]![0] as number; if (n !== have.size) dup++;
+    const log = (await f.client.execute("select id from log").catch(() => ({ rows: [] as any[] }))).rows.map((r: any) => r[0]); if (new Set(log).size !== log.length) dup++;
+    const rec = (await f.client.execute("select id from cms_migrations")).rows.map((r) => r[0]); const app = outs.flatMap((o) => o.applied); if (new Set(app).size !== app.length || rec.length !== log.length) wrong++;
+    if ((await f.client.execute("pragma integrity_check")).rows[0]![0] !== "ok") integ++; await f.close();
+    for (const o of outs) { tot += o.acked.length; for (const a of o.acked) if (!have.has(a)) lost++; bads.push(...o.bad); over = Math.max(over, o.maxOver); } }
+  console.log({ RUNS, tot, lost, dup, wrong, integ, maxOverDeadlineMs: Math.round(over), bads: [...new Set(bads)] , nb: bads.length }); }

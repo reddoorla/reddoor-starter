@@ -1,0 +1,22 @@
+import {createRequire} from "node:module"; import {realpathSync} from "node:fs"; import {pathToFileURL} from "node:url";
+const L=realpathSync("node_modules/@libsql/client")+"/../core/lib-esm/";
+const {expandConfig}=await import(pathToFileURL(L+"config.js").href);const {encodeBaseUrl}=await import(pathToFileURL(L+"uri.js").href);
+const O=await import("./old/open.ts"),N=await import("./clean/open.ts");
+const t=(f:any,u:string)=>{try{return f(u)}catch(e:any){return null}};
+const P=["file:","libsql://","http://","localhost","127.0.0.1","[::1]","db.example","a","C:","/","//","\\",":","80","0443",":443","?tls=1","?tls=0","?","&","#","@","%","%40","%3a","%2F","%2561"," ","\t","\n","é","xn--a","..",".","-","_","+","~","'","\"","`","{","}","|","^","<",";",",","=","$","*","!","(","2026-12-24T10:00.db","notes: x","0x7f.1","SECRET","%20","[","]","\u00a0"];
+const bad:Record<string,string[]>={},nowRef:Record<string,string[]>={};let acc=0,ref=0;
+const add=(o:any,k:string,u:string)=>{(o[k]??=[]);if(o[k].length<8)o[k].push(JSON.stringify(u));o[k].n=(o[k].n??0)+1};
+for(let i=0;i<1500000;i++){let u=P[i%3];const n=1+Math.floor(Math.random()*4);for(let j=0;j<n;j++)u+=P[Math.floor(Math.random()*P.length)];
+ const o=t(O.canonicalDbUrl,u),c=t(N.canonicalDbUrl,u);
+ if(o&&!c){ref++;const why=u.startsWith("file:")?"file":/%/.test(u)?"%":/[^\x21-\x7e]/.test(u)?"nonascii/space":"other";add(nowRef,why,u)}
+ if(!o&&c)add(bad,"newly accepted",u);
+ if(!c)continue;acc++;
+ let cfg:any;try{cfg=expandConfig({url:c,concurrency:1},true)}catch(e:any){add(bad,"client refuses: "+e.code,u);continue}
+ if(u.startsWith("file:")){if(cfg.scheme!=="file"||cfg.path!==decodeURIComponent(c.slice(5))||cfg.authority)add(bad,"file differs",u);if(/^[a-z][a-z0-9+.-]*:/i.test(cfg.path))add(bad,"file scheme path",u);continue}
+ let h:any;try{h=encodeBaseUrl(cfg.scheme,cfg.authority,cfg.path)}catch(e:any){add(bad,"encodeBaseUrl throws "+e.code+(o?" (parent too)":""),u);continue}
+ const m=new URL(c);if(h.hostname.toLowerCase()!==m.hostname.toLowerCase())add(bad,"host differs",u+" => "+h.host);
+ if(h.username||h.password||h.pathname!=="/"||h.search||h.hash)add(bad,"extra parts",u);
+ if((h.port||(h.protocol==="https:"?"443":"80"))!==(m.port||(h.protocol==="https:"?"443":"80")))add(bad,"port differs",u+" => "+h.href);
+ if(h.protocol==="http:"&&!["localhost","127.0.0.1","[::1]"].includes(h.hostname))add(bad,"PLAINTEXT NON-LOOPBACK",u);
+}
+for(const [n,o] of [["bad",bad],["nowRefused",nowRef]] as any)for(const k in o)console.log(n,k,(o[k] as any).n,o[k].join("  "));console.log({acc,ref});

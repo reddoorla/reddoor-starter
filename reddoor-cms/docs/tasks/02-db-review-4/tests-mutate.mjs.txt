@@ -1,0 +1,116 @@
+// Runs each mutant: db test files, all of them (SQLD_BIN set). Usage: node mutate.mjs out.json [idPrefix...]
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+const R = "/tmp/claude-0/s/036510203853/scratchpad/r4-tests/";
+const src = R + "reddoor-cms/packages/core/src/db/";
+const clean = { o: readFileSync(R + "review/clean/open.ts", "utf8"), m: readFileSync(R + "review/clean/migrate.ts", "utf8") };
+const file = { o: src + "open.ts", m: src + "migrate.ts" };
+const ASCII = "!/^[\\x21-\\x7e]*$/.test(url)", BAD = "/[@\\\\%]/.test(url)", SCH = "/^[a-z][a-z0-9+.-]*:/i.test(decoded)";
+const LT = "db.kysely.connection().execute(() => tryClaimRaw(db, holder, now, claimMs))", LR = "db.kysely.connection().execute(() => releaseClaimRaw(db, holder))";
+const T1 = '(parsed.search === "" ||\n      parsed.search === "?tls=1" ||\n      (parsed.search === "?tls=0" && loopback))';
+const LB = "LOOPBACK_HOSTS.has(parsed.hostname)";
+const HEALT = "    await healAfterBusy(db.client);\n    return false;", HEALR = "if (isBusy(error)) await healAfterBusy(db.client);";
+const CT = 'if ((error as { code?: unknown }).code === "TRANSACTION_ACTIVE") return false;';
+const M = [
+ ["H1","m",[[LT,"tryClaimRaw(db, holder, now, claimMs)"]]],
+ ["H2","m",[[LR,"releaseClaimRaw(db, holder)"]]],
+ ["H3a no %","o",[[BAD,"/[@\\\\]/.test(url)"]]],
+ ["H3b no @","o",[[BAD,"/[\\\\%]/.test(url)"]]],
+ ["H3c no backslash","o",[[BAD,"/[@%]/.test(url)"]]],
+ ["H4","o",[[ASCII+" || ",""]]],
+ ["H5","o",[[SCH,"/^file:/i.test(decoded)"]]],
+ ["H6","o",[[SCH,"/^[a-z][a-z0-9+.-]*:/i.test(rest)"]]],
+ ["H7","o",[[T1,"(loopback || "+T1.slice(1)]]],
+ ["H8a","o",[['parsed.search === "?tls=1"','parsed.search.startsWith("?tls=1")']]],
+ ["H8b","o",[['parsed.search === "?tls=1"','parsed.searchParams.get("tls") === "1"']]],
+ ["H9a endsWith","o",[[LB,'('+LB+' || parsed.hostname.endsWith("localhost"))']]],
+ ["H9b includes","o",[[LB,'('+LB+' || parsed.hostname.includes("localhost"))']]],
+ ["H9c [::]","o",[['"[::1]"])','"[::1]", "[::]"])']]],
+ ["H10","o",[['    !url.includes("#") &&\n',""]]],
+ ["H11","o",[["parsed = new URL(url);\n  } catch {\n    throw new Error(BAD_URL);","parsed = new URL(url);\n  } catch {\n    throw new Error(BAD_URL, { cause: url });"]]],
+ ["H12","m",[[CT,"if ((error as { code?: unknown }).code !== undefined && !isBusy(error)) return false;"]]],
+ ["H12b any code, before heal","m",[[CT,"if ((error as { code?: unknown }).code !== undefined) return false;"]]],
+ ["H13","m",[[HEALR,"await healAfterBusy(db.client);"]]],
+ ["H14","m",[["const started = performance.now();","let started = performance.now();"],["if (!(error instanceof ClaimLostError)) throw error;","if (!(error instanceof ClaimLostError)) throw error;\n        started = performance.now();"]]],
+ // own: scheme regex
+ ["S1 no i","o",[[SCH,"/^[a-z][a-z0-9+.-]*:/.test(decoded)"]]],
+ ["S2 no ^","o",[[SCH,"/[a-z][a-z0-9+.-]*:/i.test(decoded)"]]],
+ ["S3 first class + digits","o",[[SCH,"/^[a-z0-9][a-z0-9+.-]*:/i.test(decoded)"]]],
+ ["S4 no digits","o",[[SCH,"/^[a-z][a-z+.-]*:/i.test(decoded)"]]],
+ ["S5 no +","o",[[SCH,"/^[a-z][a-z0-9.-]*:/i.test(decoded)"]]],
+ ["S6 no .","o",[[SCH,"/^[a-z][a-z0-9+-]*:/i.test(decoded)"]]],
+ ["S7 no -","o",[[SCH,"/^[a-z][a-z0-9+.]*:/i.test(decoded)"]]],
+ ["S8 * to + (C: allowed)","o",[[SCH,"/^[a-z][a-z0-9+.-]+:/i.test(decoded)"]]],
+ ["S9 needs ://","o",[[SCH,"/^[a-z][a-z0-9+.-]*:\\/\\//i.test(decoded)"]]],
+ ["S10 needs :/","o",[[SCH,"/^[a-z][a-z0-9+.-]*:\\//i.test(decoded)"]]],
+ ["S11 .-  as range +--","o",[[SCH,"/^[a-z][a-z0-9+--]*:/i.test(decoded)"]]],
+ ["S12 any before colon","o",[[SCH,"/^[^/]*:/i.test(decoded)"]]],
+ ["S13 list of client schemes","o",[[SCH,"/^(file|https?|libsql):/i.test(decoded)"]]],
+ ["S14 list + wss","o",[[SCH,"/^(file|https?|libsql|wss?|[a-z]):/i.test(decoded)"]]],
+ ["S15 allow leading space","o",[[SCH,"/^\\s*[a-z][a-z0-9+.-]*:/i.test(decoded)"]]],
+ ["S16 trim decoded","o",[[SCH,"/^[a-z][a-z0-9+.-]*:/i.test(decoded.trim())"]]],
+ ["S17 m flag","o",[[SCH,"/^[a-z][a-z0-9+.-]*:/im.test(decoded)"]]],
+ ["S18 drop scheme test","o",[[" || "+SCH,""]]],
+ ["S19 drop hasControl","o",[["hasControl(decoded) || ",""]]],
+ ["S20 drop ?#","o",[["/[?#]/.test(rest) || ",""]]],
+ ["S21 hasControl(rest)","o",[["hasControl(decoded)","hasControl(rest)"]]],
+ ["S22 ?# on decoded","o",[["/[?#]/.test(rest)","/[?#]/.test(decoded)"]]],
+ ["S23 IN_MEMORY msg","o",[[SCH+") {\n    throw new Error(BAD_FILE)",SCH+") {\n    throw new Error(IN_MEMORY)"]]],
+ // own: ascii
+ ["A1 allow space \\x20","o",[[ASCII,"!/^[\\x20-\\x7e]*$/.test(url)"]]],
+ ["A2 allow DEL \\x7f","o",[[ASCII,"!/^[\\x21-\\x7f]*$/.test(url)"]]],
+ ["A3 no $","o",[[ASCII,"!/^[\\x21-\\x7e]*/.test(url)"]]],
+ ["A4 no ^","o",[[ASCII,"!/[\\x21-\\x7e]*$/.test(url)"]]],
+ ["A5 m flag","o",[[ASCII,"!/^[\\x21-\\x7e]*$/m.test(url)"]]],
+ ["A6 upper to ff","o",[[ASCII,"!/^[\\x21-\\xff]*$/.test(url)"]]],
+ ["A7 forbid ~","o",[[ASCII,"!/^[\\x21-\\x7d]*$/.test(url)"]]],
+ ["A8 forbid !","o",[[ASCII,"!/^[\\x22-\\x7e]*$/.test(url)"]]],
+ ["A9 allow tab/nl only","o",[[ASCII,"!/^[\\t\\n\\r\\x21-\\x7e]*$/.test(url)"]]],
+ ["A10 allow \\n","o",[[ASCII,"!/^[\\n\\x21-\\x7e]*$/.test(url)"]]],
+ ["A11 allow \\r","o",[[ASCII,"!/^[\\r\\x21-\\x7e]*$/.test(url)"]]],
+ ["A12 allow \\t","o",[[ASCII,"!/^[\\t\\x21-\\x7e]*$/.test(url)"]]],
+ ["A13 allow NUL","o",[[ASCII,"!/^[\\0\\x21-\\x7e]*$/.test(url)"]]],
+ ["A14 test url.trim()","o",[[ASCII,"!/^[\\x21-\\x7e]*$/.test(url.trim())"]]],
+ ["A15 || to &&","o",[[ASCII+" || ",ASCII+" && "]]],
+ ["A16 allow above U+00FF","o",[[ASCII,"!/^[\\x21-\\x7e\\u0100-\\uffff]*$/.test(url)"]]],
+ ["B1 first char class ^","o",[[BAD,"/[^@\\\\%]/.test(url)"]]],
+ ["B2 % only as %40/%2F","o",[[BAD,"/[@\\\\]|%(40|2f)/i.test(url)"]]],
+ ["B3 whole check dropped","o",[["  if ("+ASCII+" || "+BAD+") throw new Error(BAD_URL);\n",""]]],
+ ["B4 echoes url","o",[[BAD+") throw new Error(BAD_URL)",BAD+") throw new Error(BAD_URL, { cause: url })"]]],
+ ["B5 TypeError","o",[[BAD+") throw new Error(BAD_URL)",BAD+") throw new TypeError(BAD_URL)"]]],
+ // own: lock
+ ["L1m both unlocked","m",[[LT,"tryClaimRaw(db, holder, now, claimMs)"],[LR,"releaseClaimRaw(db, holder)"]]],
+ ["L2m claim heal outside lock","m",[[LT,"db.kysely.connection().execute(() => tryClaimRaw(db, holder, now, claimMs)).catch(async (e) => { if (!isBusy(e)) throw e; await healAfterBusy(db.client); return false; })"],["    if (!isBusy(error)) throw error;\n"+HEALT,"    throw error;"]]],
+ ["L3m release heal outside lock","m",[[LR,"db.kysely.connection().execute(() => releaseClaimRaw(db, holder)).catch(async (e) => { if (isBusy(e)) await healAfterBusy(db.client); })"],[HEALR,"if (isBusy(error)) throw error;"]]],
+ ["L4m swap wrappers: acquire releases","m",[["await releaseClaim(db, holder);","await tryClaim(db, holder, now, claimMs);"]]],
+ ["L5m claim not awaited heal","m",[[HEALT,"    void healAfterBusy(db.client);\n    return false;"]]],
+ ["L6m release heal not awaited","m",[[HEALR,"if (isBusy(error)) void healAfterBusy(db.client);"]]],
+ ["L7m claim no heal","m",[[HEALT,"    return false;"]]],
+ ["L8m release no heal","m",[[HEALR+"\n",""]]],
+ ["L9m release fire and forget","m",[["await releaseClaim(db, holder);","void releaseClaim(db, holder);"]]],
+ ["L10m claim in transaction()","m",[[LT,LT.replace("connection()","transaction()")]]],
+ ["L11m release in transaction()","m",[[LR,LR.replace("connection()","transaction()")]]],
+ ["L12m drop TRANSACTION_ACTIVE","m",[["    "+CT+"\n",""]]],
+ ["L13m TRANSACTION_ACTIVE heals","m",[["    "+CT+"\n",""],["if (!isBusy(error)) throw error;",'if (!isBusy(error) && (error as { code?: unknown }).code !== "TRANSACTION_ACTIVE") throw error;']]],
+ ["L14m 2nd (deadline) claim unlocked","m",[["if (await tryClaim(db, holder, now, claimMs)) return true;\n      throw","if (await tryClaimRaw(db, holder, now, claimMs)) return true;\n      throw"]]],
+ ["L15m 1st claim unlocked","m",[["for (;;) {\n    if (await tryClaim(","for (;;) {\n    if (await tryClaimRaw("]]],
+];
+const out = R + "review/" + process.argv[2], want = process.argv.slice(3);
+const res = existsSync(out) ? JSON.parse(readFileSync(out)) : [];
+const restore = () => { for (const k of ["o","m"]) writeFileSync(file[k], clean[k]); };
+for (const [id, f, reps] of M) {
+  if (want.length && !want.some((w) => id === w || id.startsWith(w + " "))) continue;
+  let s = clean[f];
+  for (const [a, b] of reps) { if (s.split(a).length !== 2) { console.log("BADPATTERN", id, s.split(a).length - 1); s = null; break; } s = s.split(a).join(b); }
+  if (s === null) continue;
+  writeFileSync(file[f], s);
+  const j = R + "review/tmp-run.json"; writeFileSync(j, "{}");
+  const files = f === "o" ? ["packages/core/src/db/open.test.ts"] : ["packages/core/src/db"];
+  spawnSync("pnpm", ["exec","vitest","run",...files,"--reporter=json","--outputFile="+j], { cwd: R + "reddoor-cms", timeout: 240000 });
+  const r = JSON.parse(readFileSync(j));
+  const fails = (r.testResults ?? []).flatMap((t) => t.assertionResults.filter((a) => a.status === "failed").map((a) => ({ t: a.title, m: (a.failureMessages[0] ?? "").split("\n")[0].slice(0, 160) })));
+  const line = { id, failed: r.numFailedTests ?? "TIMEOUT", total: r.numTotalTests, fails };
+  res.push(line); restore(); writeFileSync(out, JSON.stringify(res, null, 1));
+  console.log(id, "|", line.failed, "/", line.total, "|", fails.slice(0, 4).map((x) => x.t.slice(0, 70)).join(" ;; "));
+}
+restore();

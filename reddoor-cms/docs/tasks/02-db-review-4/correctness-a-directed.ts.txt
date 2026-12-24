@@ -1,0 +1,37 @@
+import {mkdtempSync} from "node:fs"; import {tmpdir} from "node:os"; import {join} from "node:path"; import {sql} from "kysely";
+const dir=mkdtempSync(join(tmpdir(),"r4-")); let n=0;
+const f=()=>`file:${dir}/${n++}.db`;
+const sleep=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+const outcome=async(p:Promise<any>,ms=6000)=>{const s=performance.now();const r=await Promise.race([p.then(v=>JSON.stringify(v),e=>"REJECT "+e.name+": "+e.message+" "+(e.code??"")),sleep(ms).then(()=>"HANG")]);return `${r} @${Math.round(performance.now()-s)}ms`};
+const applied=async(o:any,u:string)=>{const d=o.openDb({url:u});try{return JSON.stringify([(await d.client.execute("select id from cms_migrations")).rows.map((r:any)=>r.id),(await d.client.execute("select count(*) c from cms_migration_claim")).rows[0].c])}catch(e:any){return e.message}finally{await d.close()}};
+for(const v of ["old","clean"]){
+ const o:any={...await import(`./${v}/open.ts`),...await import(`./${v}/migrate.ts`)};
+ const log=(k:string,x:any)=>console.log(v.padEnd(6),k.padEnd(48),x);
+ const noop=async()=>{}; const M=(...ids:string[])=>ids.map(id=>({id,up:noop}));
+ // 1 close during migrate, at various moments
+ {const u=f(),d=o.openDb({url:u}); const p=migr(o,d,[{id:"1",up:async()=>{}}]); 
+  const real=d.client.execute.bind(d.client); d.client.execute=async(s:any)=>{ if((s.sql??s).startsWith("DELETE FROM cms_migration_claim")){} return real(s)};
+  // close as soon as commit is durable: wrap transaction commit
+  log("close() right after last commit",await outcome(p.start(async()=>{await d.close()}))); log("  recorded/claims",await applied(o,u));}
+ {const u=f(),d=o.openDb({url:u}); const e=new Error("ORIGINAL"); log("up closes db then throws ORIGINAL",await outcome(o.migrate(d,[{id:"1",up:async()=>{await d.close();throw e}}])));}
+ {const u=f(),d=o.openDb({url:u}); log("up starts close(), un-awaited",await outcome(o.migrate(d,[{id:"1",up:async()=>{void d.close()}}])));log("  recorded",await applied(o,u))}
+ // app closes at time t sweep
+ const tally:Record<string,number>={};
+ for(let i=0;i<400;i++){const u=f(),d=o.openDb({url:u});const p=outcome(o.migrate(d,M("1")));const k=i%40;for(let j=0;j<k;j++)await Promise.resolve();if(i>=200)for(let j=0;j<k;j++)await new Promise(r=>setImmediate(r));await d.close();const r=(await p).replace(/ @.*/,"");const a=await applied(o,u);const key=r+" | "+a;tally[key]=(tally[key]??0)+1}
+ log("close sweep",JSON.stringify(tally,null,1));
+ // 2 nested
+ {const d=o.openDb({url:f()});log("migrate in kysely tx",await outcome(d.kysely.transaction().execute(()=>o.migrate(d,M("1"),{claimMs:300})),2500))}
+ {const d=o.openDb({url:f()});log("migrate in held connection()",await outcome(d.kysely.connection().execute(()=>o.migrate(d,M("1"),{claimMs:300})),2500))}
+ {const d=o.openDb({url:f()});log("up uses db.kysely",await outcome(o.migrate(d,[{id:"1",up:async()=>{await sql`select 1`.execute(d.kysely)}}],{claimMs:300}),2500))}
+ {const d=o.openDb({url:f()});log("5x migrate same Db",await outcome(Promise.all([1,2,3,4,5].map(()=>o.migrate(d,M("1","2"))))))}
+ {const d=o.openDb({url:f()});log("up starts migrate un-awaited",await outcome(o.migrate(d,[{id:"1",up:async()=>{void o.migrate(d,M("1"))}}])))}
+ // tx that opens then awaits migrate, queued while migrate runs
+ {const c:Record<string,number>={};for(let k=0;k<80;k++){const d=o.openDb({url:f()});const p=o.migrate(d,M("1"),{claimMs:300});p.catch(()=>{});for(let j=0;j<k;j++)await Promise.resolve();const r=(await outcome(d.kysely.transaction().execute(async()=>{await p}),500)).replace(/ @.*/,"");c[r]=(c[r]??0)+1}log("tx queued mid-migrate awaiting it",JSON.stringify(c))}
+ // 3 deadline
+ for(const hold of [100,1500,3000]){const u=f(),d=o.openDb({url:u}),x=o.openDb({url:u});await o.migrate(d,[]);await x.client.execute({sql:"insert into cms_migration_claim values(1,'x',?)",args:[new Date(Date.now()+60000).toISOString()]});
+  let go=true;const app=(async()=>{while(go){await d.kysely.transaction().execute(async()=>{await sleep(hold)})}})();
+  log(`foreign claim, app tx ${hold}ms loop, claimMs 300`,await outcome(o.migrate(d,M("1"),{claimMs:300}),20000));go=false;await app}
+ {const u=f(),d=o.openDb({url:u}),x=o.openDb({url:u});await o.migrate(d,[]);const t=await x.client.transaction("write");setTimeout(()=>t.commit(),6000);log("other handle busy 6s, claimMs 300",await outcome(o.migrate(d,M("1"),{claimMs:300}),9000));}
+}
+function migr(o:any,d:any,m:any){return{start(after:any){const rt=d.client.transaction.bind(d.client);d.client.transaction=async(m:any)=>{const t=await rt(m);const c=t.commit.bind(t);t.commit=async()=>{await c();await after()};return t};return o.migrate(d,m)}}}
+process.exit(0)

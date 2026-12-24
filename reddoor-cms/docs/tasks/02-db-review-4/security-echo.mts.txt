@@ -1,0 +1,8 @@
+// Accepted by canonicalDbUrl, then createClient throws ERR_INVALID_URL carrying the URL in error.input.
+import { inspect } from "node:util";
+import { copyFileSync } from "node:fs";
+const cur = await import(new URL("../reddoor-cms/packages/core/src/db/open.ts", import.meta.url).href);
+const mods:any = { fix3: cur };
+try { mods.parent = await import(process.env.PARENT!); } catch(e){ console.log("no parent", String(e)); }
+const us = ["libsql://SECRET.1","libsql://SECRET.0x1","libsql://xn--SECRET","libsql://SECRET|x","libsql://SE\"CRET","libsql://SECRET{x}","libsql://SECRET`x","libsql://SECRET^x","libsql://SECRET<x","libsql://SECRET*x","libsql://my-db.turso.io.SECRET.1","libsql://1.2.3.999","libsql://a..b","libsql://"+"SECRET".repeat(60),"libsql://SECRET%x","libsql://SECRET%20x"];
+for (const [n,m] of Object.entries(mods) as any) for (const u of us){ let r; try{ const d=m.openDb({url:u,authToken:"t"}); r="opened"; await d.close(); }catch(e:any){ r=`${e.name}: ${e.message.slice(0,70)} | input=${e.input?.slice(0,60)} | String leaks=${String(e.stack).includes("SECRET")} inspect leaks=${inspect(e).includes("SECRET")}`;} console.log(n,u.slice(0,50),"=>",r); }

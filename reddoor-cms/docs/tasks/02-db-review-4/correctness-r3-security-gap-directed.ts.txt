@@ -1,0 +1,13 @@
+// Sweep: A's raw claim/release goes busy, B commits, A's Kysely insert lands before A's reconnect().
+import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { join } from "node:path"; import { sql } from "kysely";
+const V = process.argv[2] ?? "db"; const { openDb } = await import(`./${V}/open.ts`); const { migrate } = await import(`./${V}/migrate.ts`);
+const mig: any = {};
+const dir = mkdtempSync(join(tmpdir(), "gd-")); let n = 0; const ticks = async (k: number) => { for (let i = 0; i < k; i++) await null; };
+for (const which of ["INSERT INTO cms_migration_claim", "DELETE FROM cms_migration_claim"]) { let runs = 0, lost = 0, first: any;
+  for (let c = 0; c < 8; c++) for (let w = 0; w < 60; w++) { const u = "file:" + join(dir, n++ + ".db"); const a = openDb({ url: u }), b = openDb({ url: u }); await migrate(a, []); await a.client.execute("create table w(id)");
+    const real = a.client.execute.bind(a.client); let write: Promise<any> | undefined; let bt: any;
+    // schedule only: A's Kysely insert starts, w ticks later B locks, A's raw statement runs untouched, B commits c ticks later
+    (a.client as any).execute = async (s: any) => { if (!write && s.sql?.startsWith(which)) { write = a.kysely.executeQuery(sql`insert into w values('x')`.compile(a.kysely)); write.catch(() => {}); await ticks(w); bt = await b.client.transaction("write").catch(() => undefined); if (bt) void ticks(c).then(() => bt.commit()); } return real(s); };
+    await migrate(a, [{ id: "1", up: async () => {} }], { claimMs: 300 }).catch((e: any) => { mig[e.message] = (mig[e.message] ?? 0) + 1; }); const r = await write!.catch((e: any) => ({ err: e.message })); await a.close(); await b.close();
+    const f = openDb({ url: u }); const have = (await f.client.execute("select count(*) from w")).rows[0]![0]; await f.close(); runs++; if (r.numAffectedRows === 1n && have !== 1) { lost++; first ??= { c, w, reported: String(r.numAffectedRows), have }; } }
+  console.log(V, which, { runs, lost, first, mig: { ...mig } }); }
