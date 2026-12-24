@@ -240,3 +240,13 @@ that is not one of its 18 needs a row.
 Tests before and after; the G table, red or green; the 319 in numbers; "Test
 changes" (any existing or folded-in row you changed, and why); anything in this
 brief that turned out false, plainly.
+
+## Corrected after the fix was built
+
+Point 1 of "The source change" listed three forms as refused that are refused
+only when they also name another encoding, which is how the lead's probe wrote
+them: `<?XML version="1.0"?>` is accepted (the check ignores case; XML reserves
+the name, so no parser takes it for a declaration, and it can name no
+encoding), and a newline or tab before `encoding="utf-8"` is accepted (XML
+allows that white space). The fixer found both and wrote the accepted rows for
+the second. The source is as measured; the sentence was wrong.
