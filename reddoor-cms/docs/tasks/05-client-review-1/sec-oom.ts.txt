@@ -1,0 +1,22 @@
+import { mkdtemp } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { migrate } from "../packages/core/src/db/migrate.ts"; import { migrations } from "../packages/core/src/db/migrations.ts";
+import { openDb } from "../packages/core/src/db/open.ts"; import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { createClient } from "../packages/core/src/client/index.ts";
+import { imageSignature, verifyImageSignature } from "../packages/core/src/media/sign.ts";
+const KEY="test-image-key-0123456789abcdefghij";
+const T=(id:string,f:any)=>({id,label:id,repeatable:true,status:true,format:"custom",json:{Main:f}});
+const schema=loadSchema({customTypes:[T("thing",{uid:{type:"UID",config:{label:"u"}},name:{type:"Text",config:{label:"n"}},body:{type:"StructuredText",config:{label:"b"}},link:{type:"Link",config:{label:"l"}},image:{type:"Image",config:{label:"i"}}})],slices:[]} as any);
+const fresh=async()=>{const db=openDb({url:"file:"+join(await mkdtemp(join(tmpdir(),"sec-")),"a.db")});await migrate(db,migrations);return db;};
+const put=async(db:any,id:string,o:any={})=>{await db.client.execute({sql:"insert into documents(id,type,uid,lang,locale_group,created_at,created_by) values(?,?,?,?,?,'x','x')",args:[id,o.type??"thing",o.uid===undefined?id:o.uid,o.lang??"en-us",o.group??id]});
+ const r=await db.client.execute({sql:"insert into revisions(document_id,data,uid,reason,author,created_at) values(?,?,?,'import','x','x')",args:[id,o.raw??JSON.stringify(o.data??{}),null]});
+ if(!o.un)await db.client.execute({sql:"update documents set published_revision=? where id=?",args:[r.lastInsertRowid,id]});};
+const mk=(db:any,x:any={})=>createClient({db,schema,publicOrigin:"https://www.example.com",imageKey:KEY,...x}) as any;
+const t=async(n:string,f:()=>any)=>{const s=performance.now();try{console.log(n,"=>",JSON.stringify(await f())?.slice(0,600),Math.round(performance.now()-s)+"ms")}catch(e:any){console.log(n,"THROWS",e.name,String(e.message).slice(0,300))}};
+let db=await fresh();
+const c=mk(db,{routes:[{type:"thing",path:"/:uid"}]});
+const im={id:"a",rect:"1,2,3,4",fpX:"",fpY:""};const sig=imageSignature(KEY,im);
+// work
+{const d=await fresh();await put(d,"big",{data:{body:Array.from({length:2000},()=>({type:"paragraph",text:"x".repeat(200),spans:[]}))}});await put(d,"p",{data:{link:{link_type:"Document",id:"big"}}});
+ const k=mk(d);for(const n of [60000]) await t("dup fetchLinks x"+n,async()=>{const r=await k.getByID("p",{fetchLinks:Array(n).fill("thing.body").join(",")});return Object.keys(r.data.link.data)});
+ for(let i=0;i<300;i++)await put(d,"z"+i,{data:{name:"n"+i}});
+ for(const n of [1,20000]) await t("dup orderings x"+n,async()=>(await k.getAllByType("thing",{orderings:Array(n).fill("my.thing.name desc")})).length);}

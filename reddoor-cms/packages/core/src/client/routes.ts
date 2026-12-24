@@ -60,7 +60,8 @@ function pickRoute(routes: readonly Route[], doc: RouteSubject): Route | undefin
   return best;
 }
 
-// Rule 17: fills the chosen route's path. Null when it needs a uid the document lacks.
+// Rule 17: fills the chosen route's path. Null when it needs a uid the document lacks, or when a
+// stored value would be an empty, "." or ".." part: //host leaves the site, and dots climb it.
 export function routeUrl(
   routes: readonly Route[],
   doc: RouteSubject,
@@ -69,16 +70,19 @@ export function routeUrl(
   const route = pickRoute(routes, doc);
   if (!route) return null;
   const out: string[] = [];
+  const fill = (value: string): boolean => {
+    out.push(encodeURIComponent(value));
+    return value !== "" && value !== "." && value !== "..";
+  };
   for (const part of route.path.slice(1).split("/")) {
     if (part === ":uid") {
-      if (doc.uid === null) return null;
-      out.push(encodeURIComponent(doc.uid));
+      if (doc.uid === null || !fill(doc.uid)) return null;
     } else if (part === ":uid?") {
-      if (doc.uid !== null) out.push(encodeURIComponent(doc.uid));
+      if (doc.uid !== null && !fill(doc.uid)) return null;
     } else if (part === ":lang") {
-      out.push(doc.lang);
+      if (!fill(doc.lang)) return null;
     } else if (part === ":lang?") {
-      if (doc.lang !== mainLang) out.push(doc.lang);
+      if (doc.lang !== mainLang && !fill(doc.lang)) return null;
     } else {
       out.push(part);
     }

@@ -1,0 +1,5 @@
+import { readFileSync } from "node:fs";
+const all = process.argv.slice(2).flatMap((f) => JSON.parse(readFileSync(f, "utf8")));
+const by = {}; for (const r of all) (by[r.status] ??= []).push(r);
+for (const k in by) console.log(k, by[k].length);
+for (const r of all) if (r.status !== "killed" || r.failed < 1 || r.suites) console.log(r.status, r.id, r.note, r.failed, r.suites);

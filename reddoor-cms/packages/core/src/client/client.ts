@@ -1,7 +1,7 @@
 import { type RawBuilder, sql } from "kysely";
 import type { Db } from "../db/open.ts";
 import type { Schema } from "../schema/types.ts";
-import { NotFoundError } from "./errors.ts";
+import { NotFoundError, StoredDataError } from "./errors.ts";
 import { completeAddress } from "./images.ts";
 import {
   readOptions,
@@ -93,6 +93,11 @@ const MUST_BE_HTTPS =
   "publicOrigin must be an https origin with nothing after the host, such as https://www.example.com.";
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const collator = new Intl.Collator("en");
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+// Half of a surrogate pair. UTF-8 cannot hold one, so no stored text has it.
+const LONE_SURROGATE = /\p{Surrogate}/u;
+// A date, a time and a zone, as ISO 8601 writes them.
+const ISO_INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)$/;
 
 function isRecord(value: unknown): value is Rec {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -107,6 +112,7 @@ interface Published {
   group: string;
   first: string | null;
   last: string | null;
+  // Undefined for a link target whose type fetchLinks does not name.
   data: unknown;
   tags: string[];
 }
@@ -119,8 +125,8 @@ interface Row {
   locale_group: string;
   first_published_at: string | null;
   last_published_at: string | null;
-  data: string;
-  tags: string;
+  data: ArrayBuffer | null;
+  tags: ArrayBuffer;
 }
 
 interface AltRow {
@@ -145,10 +151,22 @@ interface Context {
 
 // Rule 19: stored 2025-01-09T01:58:59.000Z is 2025-01-09T01:58:59+0000. Text that is no date stays.
 export function prismicDate(value: string | null): string | null {
-  if (value === null) return null;
+  if (value === null || !ISO_INSTANT.test(value)) return value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return `${date.toISOString().slice(0, 19)}+0000`;
+  // Date reads 30 February as 2 March. A day the calendar lacks is no date.
+  const day = value.slice(0, 10);
+  if (!new Date(`${day}T00:00:00Z`).toISOString().startsWith(day)) return value;
+  return `${date.toISOString().slice(0, -5)}+0000`;
+}
+
+// The tables take any bytes SQLite reads as JSON, and SQLite does not check that they are UTF-8.
+function parseStored(row: Row, column: "data" | "tags", bytes: ArrayBuffer): unknown {
+  try {
+    return JSON.parse(utf8.decode(bytes)) as unknown;
+  } catch {
+    throw new StoredDataError(row.id, column);
+  }
 }
 
 function parsePublished(row: Row): Published {
@@ -160,18 +178,27 @@ function parsePublished(row: Row): Published {
     group: row.locale_group,
     first: row.first_published_at,
     last: row.last_published_at,
-    data: JSON.parse(row.data) as unknown,
-    tags: JSON.parse(row.tags) as string[],
+    data: row.data === null ? undefined : parseStored(row, "data", row.data),
+    tags: parseStored(row, "tags", row.tags) as string[],
   };
 }
 
 // Every statement starts with select and binds each value. Only published revisions are read.
 const PUBLISHED_FROM = sql`from documents as d join revisions as r on r.id = d.published_revision and r.document_id = d.id`;
 
-async function selectPublished(db: Db, conditions: RawBuilder<unknown>[]): Promise<Row[]> {
+// The JSON columns come back as bytes. As text, one byte that is not UTF-8 ends the process: the
+// file: driver panics on it, and a server answers 500. With `dataOf`, only those types' data is read.
+async function selectPublished(
+  db: Db,
+  conditions: RawBuilder<unknown>[],
+  dataOf?: Iterable<string>,
+): Promise<Row[]> {
+  const bytes = sql`cast(r.data as blob)`;
+  const data =
+    dataOf === undefined ? bytes : sql`case when ${idsIn("d.type", dataOf)} then ${bytes} end`;
   const where = conditions.length === 0 ? sql`` : sql` where ${sql.join(conditions, sql` and `)}`;
   const result =
-    await sql<Row>`select d.id, d.type, d.uid, d.lang, d.locale_group, d.first_published_at, d.last_published_at, cast(r.data as text) as data, cast(r.tags as text) as tags ${PUBLISHED_FROM}${where}`.execute(
+    await sql<Row>`select d.id, d.type, d.uid, d.lang, d.locale_group, d.first_published_at, d.last_published_at, ${data} as data, cast(r.tags as blob) as tags ${PUBLISHED_FROM}${where}`.execute(
       db.kysely,
     );
   return result.rows;
@@ -182,8 +209,12 @@ function idsIn(column: string, ids: Iterable<string>): RawBuilder<unknown> {
   return sql`${sql.ref(column)} in (select value from json_each(${JSON.stringify([...ids])}))`;
 }
 
-async function loadPublished(db: Db, ids: Set<string>): Promise<Published[]> {
-  return (await selectPublished(db, [idsIn("d.id", ids)])).map(parsePublished);
+async function loadPublished(
+  db: Db,
+  ids: Set<string>,
+  dataOf: Iterable<string>,
+): Promise<Published[]> {
+  return (await selectPublished(db, [idsIn("d.id", ids)], dataOf)).map(parsePublished);
 }
 
 // Rule 19: the other published documents of each group, ordered by lang then id.
@@ -352,10 +383,10 @@ function envelope(row: Published, alternates: Map<string, AltRow[]>, ctx: Contex
 
 // The sort key of a document under one ordering. Null counts as lowest.
 type Key = string | number | null;
-function keyOf(doc: CmsDocument, spec: SortSpec): Key {
+function keyOf(doc: Published, spec: SortSpec): Key {
   const source = spec.source;
   if (source.kind === "published") {
-    return source.which === "first" ? doc.first_publication_date : doc.last_publication_date;
+    return source.which === "first" ? doc.first : doc.last;
   }
   if (doc.type !== source.type) return null;
   if (source.fieldType === "UID" && source.field === "uid") return doc.uid;
@@ -385,7 +416,7 @@ function compareKeys(a: Key, b: Key): number {
 }
 
 // Equal entries keep the order they came in, which is rule 20's.
-function sortDocs(docs: CmsDocument[], specs: SortSpec[]): void {
+function sortDocs(docs: Published[], specs: SortSpec[]): void {
   if (specs.length === 0) return;
   const keys = new Map(docs.map((doc) => [doc, specs.map((spec) => keyOf(doc, spec))]));
   docs.sort((a, b) => {
@@ -443,6 +474,7 @@ async function findDocuments(
   if (rows.length === 0) return [];
   rows.sort(byPublication);
   const published = rows.map(parsePublished);
+  sortDocs(published, read.orderings);
   const alternates = await loadAlternates(db, [...new Set(published.map((p) => p.group))]);
 
   const primaryLinks = published.map((doc) => {
@@ -454,7 +486,8 @@ async function findDocuments(
   for (const links of primaryLinks) for (const link of links) linkIds.add(String(link.id));
   const targets = new Map<string, Published>();
   if (linkIds.size > 0) {
-    for (const target of await loadPublished(db, linkIds)) targets.set(target.id, target);
+    for (const target of await loadPublished(db, linkIds, read.fetch.keys()))
+      targets.set(target.id, target);
   }
 
   const picks = new Map<object, Rec>();
@@ -477,14 +510,12 @@ async function findDocuments(
       }
     }
     if (nested.size > 0) {
-      for (const target of await loadPublished(db, nested)) targets.set(target.id, target);
+      for (const target of await loadPublished(db, nested, [])) targets.set(target.id, target);
     }
   }
 
   const ctx: Context = { ...base, targets, picks };
-  const docs = published.map((doc) => envelope(doc, alternates, ctx));
-  sortDocs(docs, read.orderings);
-  return docs;
+  return published.map((doc) => envelope(doc, alternates, ctx));
 }
 
 // Single-document calls: lang defaults to the main language, or to any language for getByID.
@@ -559,6 +590,8 @@ export function createClient<TDocuments extends CmsDocument = CmsDocument>(
     if (type !== undefined) filter.type = type;
     if (uid !== undefined) filter.uid = uid;
     if (id !== undefined) filter.id = id;
+    // Rule 13: a server refuses such a parameter, and a file: database changes it.
+    if (Object.values(filter).some((text) => LONE_SURROGATE.test(String(text)))) return [];
     return findDocuments(db, base, filter, read);
   };
   const first = (docs: CmsDocument[]): CmsDocument => {

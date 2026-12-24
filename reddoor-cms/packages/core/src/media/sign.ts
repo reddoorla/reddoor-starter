@@ -21,8 +21,10 @@ export function imageSignature(key: string, image: SignedImage): string {
     .slice(0, 22);
 }
 
-// Compares byte lengths before timingSafeEqual, which throws on unequal lengths.
+// Compares byte lengths before timingSafeEqual, which throws on unequal lengths. An absent query
+// parameter arrives as null, whatever the type says.
 export function verifyImageSignature(key: string, image: SignedImage, signature: string): boolean {
+  if (typeof signature !== "string") return false;
   const expected = Buffer.from(imageSignature(key, image), "utf8");
   const given = Buffer.from(signature, "utf8");
   if (given.length !== expected.length) return false;

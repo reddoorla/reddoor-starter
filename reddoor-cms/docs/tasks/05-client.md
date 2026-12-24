@@ -785,3 +785,13 @@ with the evidence instead of bending a test.
 
 A short table: test counts; mutations red out of run, naming each that stayed green and why; lines
 of source; and every place you departed from this file with the reason. No narrative.
+
+## Amended by fix 1
+
+Round 1 of review changed what rules 5, 13, 17, 19, 21, 23 and 24 say. Where this file and
+`05-client-fix-1.md` differ, the fix brief is right: a stored row whose `data` or `tags` is not
+valid UTF-8 JSON rejects with `INVALID_STORED_JSON`; a link target's `data` is loaded only for a
+type `fetchLinks` names; only an ISO date with a zone is rewritten; orderings compare the stored
+dates; ill-formed text matches nothing; an unknown key in an ordering is refused; `lang` is
+encoded in an address and an empty, `.` or `..` part gives no address; a repeated `fetchLinks`
+name is read once; a signature that is not a string is false.

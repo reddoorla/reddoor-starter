@@ -1,0 +1,64 @@
+import re,sys
+root=sys.argv[1]+"/packages/core/src/client/"
+p=root+"client.ts"; s=open(p).read()
+def r(a,b,n=1):
+    global s
+    assert s.count(a)==n,(s.count(a),a); s=s.replace(a,b)
+def cut(a,b,new=""):
+    global s
+    i=s.index(a); j=s.index(b,i); s=s[:i]+new+s[j:]
+# 1 unused Context.schema
+r("interface Context {\n  schema: Schema;\n","interface Context {\n"); r("  const base = {\n    schema,\n","  const base = {\n")
+# 2 alternates reuse the join and Row
+cut("interface AltRow {","interface Context {","type AltRow = Pick<Row, \"id\" | \"type\" | \"uid\" | \"lang\" | \"locale_group\">;\n\n")
+r("from documents as d join revisions as r on r.id = d.published_revision and r.document_id = d.id where ${idsIn","${PUBLISHED_FROM} where ${idsIn")
+# 3 Published is Row with its JSON parsed
+cut("interface Published {","interface Row {","type Published = Omit<Row, \"data\" | \"tags\"> & { data: unknown; tags: string[] };\n\n")
+cut("  return {\n    id: row.id,\n    type: row.type,\n    uid: row.uid,\n    lang: row.lang,\n    group","}\n\n// Every statement","  return {\n    ...row,\n    data: JSON.parse(row.data) as unknown,\n    tags: JSON.parse(row.tags) as string[],\n  };\n")
+s=s.replace("target.first)","target.first_published_at)").replace("target.last)","target.last_published_at)").replace("row.first)","row.first_published_at)").replace("row.last)","row.last_published_at)").replace("row.group)","row.locale_group)").replace("p.group)","p.locale_group)")
+# 4 rule 20 in SQL
+cut("// Rule 20: by first","// The statements of one"); r("  rows.sort(byPublication);\n","")
+r("${PUBLISHED_FROM}${where}`","${PUBLISHED_FROM}${where} order by d.first_published_at, d.id`")
+# 5 fillLink copies the filled link whole
+cut("  link.type = filled.type;","  const url = urlOf(filled","  Object.assign(link, filled);\n")
+# 6 sortDocs early return
+r("  if (specs.length === 0) return;\n","")
+# 7 checkOrigin
+cut("function checkOrigin","function checkLocales","""function checkOrigin(value: unknown): string {
+  const url = typeof value === "string" ? URL.parse(value) : null;
+  const allowed = url?.protocol === "https:" || (url?.protocol === "http:" && LOOPBACK.has(url.hostname));
+  if (!url || url.origin !== value || !allowed) throw new Error(MUST_BE_HTTPS);
+  return url.origin;
+}
+
+""")
+# 8 one Filter argument in place of three
+r("""    type: string | undefined,
+    uid: string | undefined,
+    id: string | undefined,
+    lang: string | null,
+    params""","""    match: Omit<Filter, "lang">,
+    lang: string | null,
+    params""")
+cut("    const filter: Filter = {","    return findDocuments"); r("findDocuments(db, base, filter, read)","findDocuments(db, base, { ...match, lang: langOf(read.lang, lang) }, read)")
+r("findMany(type, undefined, undefined,","findMany({ type },",2); r("findMany(type, uid, undefined,","findMany({ type, uid },"); r("findMany(undefined, undefined, id,","findMany({ id },"); r("findMany(undefined, undefined, undefined,","findMany({},")
+open(p,"w").write(s)
+# 9 one lookup of type.field
+p=root+"params.ts"; s=open(p).read()
+r("// Reads one ordering:","""// The definition of one field of one of the schema's own types.
+function fieldOf(schema: Schema, type = "", field = ""): TypeField | undefined {
+  const def = Object.hasOwn(schema.types, type) ? schema.types[type] : undefined;
+  return def && Object.hasOwn(def.fields, field) ? def.fields[field] : undefined;
+}
+
+// Reads one ordering:""")
+r("import type { Schema }","import type { Schema, TypeField }")
+cut("  const parts = field.split","    throw new QueryError(\n      `orderings: \"${field}\" is not","""  const [my, type = "", fieldId = "", ...rest] = field.split(".");
+  const def = my === "my" && rest.length === 0 ? fieldOf(schema, type, fieldId) : undefined;
+  if (!def) {
+""")
+cut("        const [typeId, fieldId, ...rest]","          throw new QueryError(`fetchLinks: \"","""        const [typeId = "", fieldId = "", ...rest] = name.split(".");
+        if (rest.length > 0 || !fieldOf(schema, typeId, fieldId)) {
+""")
+r("if (listing && options","if (options")
+open(p,"w").write(s)

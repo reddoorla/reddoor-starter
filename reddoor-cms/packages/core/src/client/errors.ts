@@ -7,6 +7,16 @@ export class NotFoundError extends Error {
   }
 }
 
+// Thrown for a published revision whose JSON cannot be read, so that a page the site has is not
+// taken for a missing one. A caller tells it by its code.
+export class StoredDataError extends Error {
+  readonly code = "INVALID_STORED_JSON";
+  constructor(id: string, column: "data" | "tags") {
+    super(`The published ${column} of document "${id}" cannot be read as UTF-8 JSON.`);
+    this.name = "StoredDataError";
+  }
+}
+
 // Thrown for an option or argument this client cannot honour.
 export class QueryError extends Error {
   constructor(message: string) {

@@ -55,7 +55,11 @@ function readOrdering(entry: unknown, schema: Schema): SortSpec {
   let field: string;
   let direction: string;
   if (typeof entry === "object" && entry !== null) {
-    const object = entry as { field?: unknown; direction?: unknown };
+    const object = entry as Record<string, unknown>;
+    for (const key of Object.keys(object)) {
+      if (object[key] === undefined || key === "field" || key === "direction") continue;
+      throw new QueryError(`orderings: the key "${key}" is not supported.`);
+    }
     field = String(object.field ?? "");
     direction = object.direction === undefined ? "asc" : String(object.direction);
   } else {
@@ -136,7 +140,7 @@ export function readOptions(raw: unknown, schema: Schema, listing: boolean): Rea
           throw new QueryError(`fetchLinks: "${name}" is not a type.field of this site's models.`);
         }
         const names = out.fetch.get(typeId) ?? [];
-        names.push(fieldId);
+        if (!names.includes(fieldId)) names.push(fieldId);
         out.fetch.set(typeId, names);
       }
     }
