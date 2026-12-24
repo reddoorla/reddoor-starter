@@ -1,0 +1,44 @@
+import { spawn } from "node:child_process";
+import { mkdtemp } from "node:fs/promises";
+import { join } from "node:path"; import { tmpdir } from "node:os";
+import { migrate } from "../packages/core/src/db/migrate.ts";
+import { migrations } from "../packages/core/src/db/migrations.ts";
+import { openDb } from "../packages/core/src/db/open.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { createClient } from "../packages/core/src/client/index.ts";
+const kind=process.argv[2]; const dir=await mkdtemp(join(tmpdir(),"rv-")); let child; let url=`file:${dir}/t.db`;
+if(kind==="sqld"){const port=20000+Math.floor(Math.random()*20000); child=spawn(process.env.SQLD_BIN!,["--db-path",dir,"--http-listen-addr",`127.0.0.1:${port}`],{stdio:"ignore"}); url=`http://127.0.0.1:${port}`; for(let i=0;i<200;i++){try{if((await fetch(url+"/health")).ok)break}catch{} await new Promise(r=>setTimeout(r,50))}}
+const db=openDb({url}); await migrate(db,migrations);
+const model=(id:string)=>({id,label:id,repeatable:true,status:true,format:"custom",json:{Main:{uid:{type:"UID"},name:{type:"Text"},size:{type:"Number"},body:{type:"StructuredText"},link:{type:"Link"},img:{type:"Image"},on:{type:"Boolean"}}}});
+const schema=loadSchema({customTypes:["page","note","odd"].map(model),slices:[]});
+const c=createClient({db,schema,publicOrigin:"https://www.example.com",imageKey:"x".repeat(32),locales:[{id:"en-us",name:"E"},{id:"fr-FR",name:"F"},{id:"zh-Hant-TW",name:"Z"}],routes:[{type:"page",path:"/:lang?/:uid"},{type:"note",path:"/:lang/n/:uid?/"}]});
+const enc=new TextEncoder(); const T="2026-01-01T00:00:00.000Z";
+async function put(id:string,o:any={}){ await db.client.execute({sql:"insert into documents (id,type,uid,lang,locale_group,first_published_at,last_published_at,created_at,created_by) values (?,?,?,?,?,?,?,'','')",args:[id,o.type??"page",o.uid===undefined?id:o.uid,o.lang??"en-us",o.group??id,o.first===undefined?T:o.first,o.last===undefined?T:o.last]});
+ const r=await db.client.execute({sql:`insert into revisions (document_id,data,tags,reason,author,created_at) values (?,?,?,'publish','','') returning id`,args:[id,o.raw??JSON.stringify(o.data??{}),o.tags??"[]"]}); await db.client.execute({sql:"update documents set published_revision=? where id=?",args:[r.rows[0]!.id as number,id]});}
+const show=async(n:string,f:()=>Promise<unknown>)=>{try{console.log(n,JSON.stringify(await f()))}catch(e:any){console.log(n,"ERR",e.name,e.code??"",String(e.message).slice(0,90))}};
+const L=(id:string,x={})=>({link_type:"Document",id,...x});
+// odd stored
+let i=0; for(const [n,raw] of Object.entries<any>({nul:"null",five:"5",num:5,str:'"x"',arr:"[1]",tru:"true",bytes:enc.encode('{"name":"é😀"}'),bom:enc.encode('\ufeff{"name":"b"}'),bomt:'\ufeff{"name":"b"}',ws:" \n{}\t ",empty:"",tab:'{"name":"a\tb"}',inf:'{"size":1e999}',dup:'{"name":"a","name":"b"}',esc:'{"name":"\\ud800"}',nulesc:'{"name":"a\\u0000b"}',jsonb:new Uint8Array([0x0c]),big:'{"size":12345678901234567890}',proto:'{"__proto__":{"a":1}}',deep:'{"a":'+"[".repeat(990)+"]".repeat(990)+"}"})){
+ try{await put("o-"+n,{type:"odd",raw,uid:null})}catch(e:any){console.log(n,"not storable");continue}
+ await show(n,async()=>{const d=await c.getByID("o-"+n);return JSON.stringify(d.data).slice(0,80)});}
+await put("lk",{data:{a:["nul","five","arr","inf"].map(n=>L("o-"+n))}});
+await show("fetch over odd",async()=>(await c.getByUID("page","lk",{fetchLinks:"odd.name,odd.size"})).data);
+// link fields unchanged with/without fetch
+await put("t1",{type:"note",uid:"né/é",lang:"fr-FR",tags:enc.encode('["ü","b"]'),data:{name:"N",link:L("t2",{data:{old:1},url:"stale"}),img:{dimensions:{},url:"/cms/media/a1/x.jpg?rect=0,0,1,1"}}});
+await put("t2",{type:"note",uid:null,lang:"zh-Hant-TW",group:"t1",data:{link:L("t1")}});
+await put("src",{group:"t1",data:{l:L("t1",{text:"k"}),g:[{link:L("t2")}],self:L("src"),gone:L("zz")}});
+for(const f of [undefined,"note.name","note.uid","note.link, note.img","note.size","page.name","note.link,page.link","note.body,note.name"]) await show("src "+f,async()=>(await c.getByID("src",{fetchLinks:f})).data);
+await show("alts",async()=>{const d=await c.getByID("src");return [d.url,d.alternate_languages]});
+await show("t1",async()=>{const d=await c.getByID("t1");return [d.url,d.tags]}); await show("t2",async()=>(await c.getByID("t2")).url);
+// ordering
+const ids=(p:Promise<any[]>)=>p.then(x=>x.map(d=>d.id));
+const S=["2026-05-01T00:00:00Z","2026-05-01T00:00:00.500Z","2026-05-01T00:00:00.000Z","2026-05-01T00:00:00+0000","2026-05-01T02:00:00+05:00","2026-05-01T00:00:00.25Z",null,null];
+for(const [k,f] of S.entries()) await put("d"+k,{type:"note",uid:"d"+k,lang:"q",first:f,data:{name:"n"+(9-k),size:k%2,on:k%3===0}});
+for(const o of [undefined,"document.first_publication_date","document.first_publication_date desc",["document.first_publication_date","my.note.name"],["document.first_publication_date desc","my.note.name desc"],"my.note.on desc",["my.note.size","my.note.name"]]) await show("ord "+JSON.stringify(o),()=>ids(c.getAllByType("note",{lang:"q",orderings:o as any})));
+for(const a of ["\ud800","a\udc00","\udc00\ud800","a\0b","😀"]) {await show("uid "+JSON.stringify(a),()=>c.getByUID("page",a));await show("type",()=>c.getAllByType(a as any));await show("lang",()=>c.dangerouslyGetAll({lang:a}));await show("fetch",()=>c.getByID("src",{fetchLinks:a}));await show("ord",()=>c.dangerouslyGetAll({orderings:a}));await show("dir",()=>c.dangerouslyGetAll({orderings:{field:"my.note.name",direction:a as any}}));}
+for(const o of [{field:"my.note.name",x:null},{field:"my.note.name",x:undefined},{Field:"a"},[["my.note.name"]],null,{},{field:null},[],{field:Object.create(null)},{field:"my.note.name",direction:undefined}]) await show("o "+String(JSON.stringify(o)),()=>ids(c.getAllByType("note",{lang:"q",orderings:o as any})));
+// bad second row for a single call
+await put("b1",{uid:"same",first:"2026-01-01T00:00:00.000Z"}); await put("b2",{uid:"same",lang:"fr-FR",first:"2026-02-01T00:00:00.000Z",raw:new Uint8Array([0x22,0xff,0x22])});
+await show("en only",async()=>(await c.getByUID("page","same")).id); await show("lang *",async()=>(await c.getByUID("page","same",{lang:"*"})).id);
+await show("repo",()=>c.getRepository());
+await db.close(); child?.kill();

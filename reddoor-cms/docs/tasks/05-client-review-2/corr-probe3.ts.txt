@@ -1,0 +1,25 @@
+import { spawn } from "node:child_process";
+import { mkdtemp } from "node:fs/promises";
+import { join } from "node:path"; import { tmpdir } from "node:os";
+import { migrate } from "../packages/core/src/db/migrate.ts";
+import { migrations } from "../packages/core/src/db/migrations.ts";
+import { openDb } from "../packages/core/src/db/open.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { createClient } from "../packages/core/src/client/index.ts";
+const kind=process.argv[2]; const dir=await mkdtemp(join(tmpdir(),"rv-")); let child; let url=`file:${dir}/t.db`;
+if(kind==="sqld"){const port=20000+Math.floor(Math.random()*20000); child=spawn(process.env.SQLD_BIN!,["--db-path",dir,"--http-listen-addr",`127.0.0.1:${port}`],{stdio:"ignore"}); url=`http://127.0.0.1:${port}`; for(let i=0;i<200;i++){try{if((await fetch(url+"/health")).ok)break}catch{} await new Promise(r=>setTimeout(r,50))}}
+const db=openDb({url}); await migrate(db,migrations);
+const model=(id:string)=>({id,label:id,repeatable:true,status:true,format:"custom",json:{Main:{uid:{type:"UID"},name:{type:"Text"},size:{type:"Number"},body:{type:"StructuredText"},link:{type:"Link"},img:{type:"Image"},on:{type:"Boolean"}}}});
+const schema=loadSchema({customTypes:["page","note","odd"].map(model),slices:[]});
+const c=createClient({db,schema,publicOrigin:"https://www.example.com",imageKey:"x".repeat(32),locales:[{id:"en-us",name:"E"},{id:"fr-FR",name:"F"},{id:"zh-Hant-TW",name:"Z"}],routes:[{type:"page",path:"/:lang?/:uid"},{type:"note",path:"/:lang/n/:uid?/"}]});
+const enc=new TextEncoder(); const T="2026-01-01T00:00:00.000Z";
+async function put(id:string,o:any={}){ await db.client.execute({sql:"insert into documents (id,type,uid,lang,locale_group,first_published_at,last_published_at,created_at,created_by) values (?,?,?,?,?,?,?,'','')",args:[id,o.type??"page",o.uid===undefined?id:o.uid,o.lang??"en-us",o.group??id,o.first===undefined?T:o.first,o.last===undefined?T:o.last]});
+ const r=await db.client.execute({sql:`insert into revisions (document_id,data,tags,reason,author,created_at) values (?,?,?,'publish','','') returning id`,args:[id,o.raw??JSON.stringify(o.data??{}),o.tags??"[]"]}); await db.client.execute({sql:"update documents set published_revision=? where id=?",args:[r.rows[0]!.id as number,id]});}
+const show=async(n:string,f:()=>Promise<unknown>)=>{try{console.log(n,JSON.stringify(await f()))}catch(e:any){console.log(n,"ERR",e.name,e.code??"",String(e.message).slice(0,90))}};
+const L=(id:string,x={})=>({link_type:"Document",id,...x});
+await put("a",{data:{size:7,name:"zz"},raw:'{"size":1e999,"name":"zz"}'});await put("b",{raw:'{"size":1e999,"name":"aa"}'});
+await put("p",{type:"note",data:{size:7,name:"zz"}});await put("q",{type:"note",data:{size:7,name:"aa"}});
+for(const t of ["page","note"]) await show(t,async()=>(await c.getAllByType(t,{orderings:[`my.${t}.size`,`my.${t}.name`]})).map(d=>d.id));
+await put("r1",{type:"odd",first:"2026-05-01T00:00:00Z",data:{name:"b"}});await put("r2",{type:"odd",first:"2026-05-01T00:00:00.500Z"});await put("r3",{type:"odd",first:"2026-05-01T00:00:00.000Z",data:{name:"a"}});
+await show("asc r1/r3 are one instant, r2 is later",async()=>(await c.getAllByType("odd",{orderings:["document.first_publication_date","my.odd.name"]})).map(d=>d.id));
+await db.close(); child?.kill();

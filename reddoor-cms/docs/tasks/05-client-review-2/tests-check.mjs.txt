@@ -1,0 +1,3 @@
+import {readFileSync} from "node:fs"; const {MUTANTS}=await import(process.argv[2]); const F = { c: "core/src/client/client.ts", p: "core/src/client/params.ts", r: "core/src/client/routes.ts",
+  i: "core/src/client/images.ts", e: "core/src/client/errors.ts", s: "core/src/media/sign.ts", x: "core/src/client/index.ts", k: "sveltekit/src/index.ts" };
+console.log(MUTANTS.length); for(const [id,f,o,n,note] of MUTANTS){const c=readFileSync("packages/"+F[f],"utf8").split(o).length-1; if(c!==1||o===n)console.log(id,c,note,JSON.stringify(o));}

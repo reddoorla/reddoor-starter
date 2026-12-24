@@ -1,0 +1,320 @@
+--- a/reddoor-cms/packages/core/src/client/client.ts
++++ b/reddoor-cms/packages/core/src/client/client.ts
+@@ -104,18 +104,8 @@
+ }
+ 
+ // One stored published document, its JSON parsed once for this call.
+-interface Published {
+-  id: string;
+-  type: string;
+-  uid: string | null;
+-  lang: string;
+-  group: string;
+-  first: string | null;
+-  last: string | null;
+-  // Undefined for a link target whose type fetchLinks does not name.
+-  data: unknown;
+-  tags: string[];
+-}
++// Its data is undefined for a link target whose type fetchLinks does not name.
++type Published = Omit<Row, "data" | "tags"> & { data: unknown; tags: string[] };
+ 
+ interface Row {
+   id: string;
+@@ -129,16 +119,9 @@
+   tags: ArrayBuffer;
+ }
+ 
+-interface AltRow {
+-  id: string;
+-  type: string;
+-  uid: string | null;
+-  lang: string;
+-  locale_group: string;
+-}
++type AltRow = Pick<Row, "id" | "type" | "uid" | "lang" | "locale_group">;
+ 
+ interface Context {
+-  schema: Schema;
+   routes: readonly Route[];
+   resolver: LinkResolver | undefined;
+   origin: string;
+@@ -171,13 +154,7 @@
+ 
+ function parsePublished(row: Row): Published {
+   return {
+-    id: row.id,
+-    type: row.type,
+-    uid: row.uid,
+-    lang: row.lang,
+-    group: row.locale_group,
+-    first: row.first_published_at,
+-    last: row.last_published_at,
++    ...row,
+     data: row.data === null ? undefined : parseStored(row, "data", row.data),
+     tags: parseStored(row, "tags", row.tags) as string[],
+   };
+@@ -198,7 +175,7 @@
+     dataOf === undefined ? bytes : sql`case when ${idsIn("d.type", dataOf)} then ${bytes} end`;
+   const where = conditions.length === 0 ? sql`` : sql` where ${sql.join(conditions, sql` and `)}`;
+   const result =
+-    await sql<Row>`select d.id, d.type, d.uid, d.lang, d.locale_group, d.first_published_at, d.last_published_at, ${data} as data, cast(r.tags as blob) as tags ${PUBLISHED_FROM}${where}`.execute(
++    await sql<Row>`select d.id, d.type, d.uid, d.lang, d.locale_group, d.first_published_at, d.last_published_at, ${data} as data, cast(r.tags as blob) as tags ${PUBLISHED_FROM}${where} order by d.first_published_at, d.id`.execute(
+       db.kysely,
+     );
+   return result.rows;
+@@ -220,7 +197,7 @@
+ // Rule 19: the other published documents of each group, ordered by lang then id.
+ async function loadAlternates(db: Db, groups: string[]): Promise<Map<string, AltRow[]>> {
+   const result =
+-    await sql<AltRow>`select d.id, d.type, d.uid, d.lang, d.locale_group from documents as d join revisions as r on r.id = d.published_revision and r.document_id = d.id where ${idsIn("d.locale_group", groups)} order by d.lang, d.id`.execute(
++    await sql<AltRow>`select d.id, d.type, d.uid, d.lang, d.locale_group ${PUBLISHED_FROM} where ${idsIn("d.locale_group", groups)} order by d.lang, d.id`.execute(
+       db.kysely,
+     );
+   const byGroup = new Map<string, AltRow[]>();
+@@ -265,8 +242,8 @@
+     type: target.type,
+     tags: [...target.tags],
+     lang: target.lang,
+-    first_publication_date: prismicDate(target.first),
+-    last_publication_date: prismicDate(target.last),
++    first_publication_date: prismicDate(target.first_published_at),
++    last_publication_date: prismicDate(target.last_published_at),
+     isBroken: false,
+   };
+   if (target.uid !== null) link.uid = target.uid;
+@@ -301,13 +278,7 @@
+     return;
+   }
+   const filled = linkOf(target);
+-  link.type = filled.type;
+-  link.tags = filled.tags;
+-  link.lang = filled.lang;
+-  link.first_publication_date = filled.first_publication_date;
+-  link.last_publication_date = filled.last_publication_date;
+-  link.isBroken = false;
+-  if (filled.uid !== undefined) link.uid = filled.uid;
++  Object.assign(link, filled);
+   const url = urlOf(filled, ctx);
+   if (url !== null) link.url = url;
+   const pick = ctx.picks.get(link);
+@@ -354,7 +325,7 @@
+   const url = urlOf(own, ctx);
+   visit(row.data, ctx);
+   const alternate_languages: CmsDocument["alternate_languages"] = [];
+-  for (const other of alternates.get(row.group) ?? []) {
++  for (const other of alternates.get(row.locale_group) ?? []) {
+     if (other.id === row.id) continue;
+     const entry: CmsDocument["alternate_languages"][number] = {
+       id: other.id,
+@@ -371,8 +342,8 @@
+     type: row.type,
+     href: "",
+     tags: row.tags,
+-    first_publication_date: prismicDate(row.first),
+-    last_publication_date: prismicDate(row.last),
++    first_publication_date: prismicDate(row.first_published_at),
++    last_publication_date: prismicDate(row.last_published_at),
+     slugs: [],
+     linked_documents: [],
+     lang: row.lang,
+@@ -386,7 +357,7 @@
+ function keyOf(doc: Published, spec: SortSpec): Key {
+   const source = spec.source;
+   if (source.kind === "published") {
+-    return source.which === "first" ? doc.first : doc.last;
++    return source.which === "first" ? doc.first_published_at : doc.last_published_at;
+   }
+   if (doc.type !== source.type) return null;
+   if (source.fieldType === "UID" && source.field === "uid") return doc.uid;
+@@ -417,7 +388,6 @@
+ 
+ // Equal entries keep the order they came in, which is rule 20's.
+ function sortDocs(docs: Published[], specs: SortSpec[]): void {
+-  if (specs.length === 0) return;
+   const keys = new Map(docs.map((doc) => [doc, specs.map((spec) => keyOf(doc, spec))]));
+   docs.sort((a, b) => {
+     const ka = keys.get(a) ?? [];
+@@ -450,18 +420,6 @@
+   return out;
+ }
+ 
+-// Rule 20: by first publication, then id, both ascending. Null first.
+-function byPublication(a: Row, b: Row): number {
+-  const x = a.first_published_at;
+-  const y = b.first_published_at;
+-  if (x !== y) {
+-    if (x === null) return -1;
+-    if (y === null) return 1;
+-    return x < y ? -1 : 1;
+-  }
+-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+-}
+-
+ // The statements of one call: the documents, their alternates, their link targets, and the
+ // targets of links inside fetched data. None when nothing matches.
+ async function findDocuments(
+@@ -472,10 +430,9 @@
+ ): Promise<CmsDocument[]> {
+   const rows = await selectPublished(db, conditionsOf(filter));
+   if (rows.length === 0) return [];
+-  rows.sort(byPublication);
+   const published = rows.map(parsePublished);
+   sortDocs(published, read.orderings);
+-  const alternates = await loadAlternates(db, [...new Set(published.map((p) => p.group))]);
++  const alternates = await loadAlternates(db, [...new Set(published.map((p) => p.locale_group))]);
+ 
+   const primaryLinks = published.map((doc) => {
+     const links: Rec[] = [];
+@@ -525,17 +482,11 @@
+ }
+ 
+ function checkOrigin(value: unknown): string {
+-  if (typeof value !== "string") throw new Error(MUST_BE_HTTPS);
+-  let url: URL;
+-  try {
+-    url = new URL(value);
+-  } catch {
+-    throw new Error(MUST_BE_HTTPS);
+-  }
+-  if (url.origin !== value) throw new Error(MUST_BE_HTTPS);
+-  const ok = url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname));
+-  if (!ok) throw new Error(MUST_BE_HTTPS);
+-  return value;
++  const url = typeof value === "string" ? URL.parse(value) : null;
++  const allowed =
++    url?.protocol === "https:" || (url?.protocol === "http:" && LOOPBACK.has(url.hostname));
++  if (!url || url.origin !== value || !allowed) throw new Error(MUST_BE_HTTPS);
++  return url.origin;
+ }
+ 
+ function checkLocales(value: unknown): readonly Locale[] {
+@@ -569,7 +520,6 @@
+   const { db, schema } = options;
+   const mainLang = locales[0]?.id ?? "en-us";
+   const base = {
+-    schema,
+     routes,
+     resolver: options.linkResolver,
+     origin,
+@@ -578,18 +528,13 @@
+   };
+ 
+   const findMany = async (
+-    type: string | undefined,
+-    uid: string | undefined,
+-    id: string | undefined,
++    match: Omit<Filter, "lang">,
+     lang: string | null,
+     params: unknown,
+     listing: boolean,
+   ): Promise<CmsDocument[]> => {
+     const read = readOptions(params, schema, listing);
+-    const filter: Filter = { lang: langOf(read.lang, lang) };
+-    if (type !== undefined) filter.type = type;
+-    if (uid !== undefined) filter.uid = uid;
+-    if (id !== undefined) filter.id = id;
++    const filter: Filter = { ...match, lang: langOf(read.lang, lang) };
+     // Rule 13: a server refuses such a parameter, and a file: database changes it.
+     if (Object.values(filter).some((text) => LONE_SURROGATE.test(String(text)))) return [];
+     return findDocuments(db, base, filter, read);
+@@ -603,23 +548,23 @@
+   const client = {
+     async getSingle(type: string, params?: unknown): Promise<CmsDocument> {
+       requireString("type", type);
+-      return first(await findMany(type, undefined, undefined, mainLang, params, false));
++      return first(await findMany({ type }, mainLang, params, false));
+     },
+     async getByUID(type: string, uid: string, params?: unknown): Promise<CmsDocument> {
+       requireString("type", type);
+       requireString("uid", uid);
+-      return first(await findMany(type, uid, undefined, mainLang, params, false));
++      return first(await findMany({ type, uid }, mainLang, params, false));
+     },
+     async getByID(id: string, params?: unknown): Promise<CmsDocument> {
+       requireString("id", id);
+-      return first(await findMany(undefined, undefined, id, null, params, false));
++      return first(await findMany({ id }, null, params, false));
+     },
+     async getAllByType(type: string, params?: unknown): Promise<CmsDocument[]> {
+       requireString("type", type);
+-      return findMany(type, undefined, undefined, mainLang, params, true);
++      return findMany({ type }, mainLang, params, true);
+     },
+     async dangerouslyGetAll(params?: unknown): Promise<CmsDocument[]> {
+-      return findMany(undefined, undefined, undefined, mainLang, params, true);
++      return findMany({}, mainLang, params, true);
+     },
+     // One row of documents, so a dead database rejects; then the languages and the types.
+     async getRepository(): Promise<RepositoryInfo> {
+--- a/reddoor-cms/packages/core/src/client/params.ts
++++ b/reddoor-cms/packages/core/src/client/params.ts
+@@ -1,4 +1,4 @@
+-import type { Schema } from "../schema/types.ts";
++import type { Schema, TypeField } from "../schema/types.ts";
+ import { QueryError } from "./errors.ts";
+ 
+ // The options a caller may pass. Anything else is refused, because ignoring a filter would show
+@@ -50,6 +50,12 @@
+   return value;
+ }
+ 
++// The definition of one field of one of the schema's own types.
++function fieldOf(schema: Schema, type = "", field = ""): TypeField | undefined {
++  const def = Object.hasOwn(schema.types, type) ? schema.types[type] : undefined;
++  return def && Object.hasOwn(def.fields, field) ? def.fields[field] : undefined;
++}
++
+ // Reads one ordering: an object, or Prismic's text form "my.type.field desc".
+ function readOrdering(entry: unknown, schema: Schema): SortSpec {
+   let field: string;
+@@ -78,16 +84,9 @@
+   if (field === "document.last_publication_date") {
+     return { source: { kind: "published", which: "last" }, direction };
+   }
+-  const parts = field.split(".");
+-  const type = parts.length === 3 && parts[0] === "my" ? parts[1] : undefined;
+-  const typeDef =
+-    type !== undefined && Object.hasOwn(schema.types, type) ? schema.types[type] : undefined;
+-  const fieldId = parts[2];
+-  const def =
+-    typeDef && fieldId !== undefined && Object.hasOwn(typeDef.fields, fieldId)
+-      ? typeDef.fields[fieldId]
+-      : undefined;
+-  if (type === undefined || fieldId === undefined || !def) {
++  const [my, type = "", fieldId = "", ...rest] = field.split(".");
++  const def = my === "my" && rest.length === 0 ? fieldOf(schema, type, fieldId) : undefined;
++  if (!def) {
+     throw new QueryError(
+       `orderings: "${field}" is not a publication date or a my.type.field of this site's models.`,
+     );
+@@ -125,18 +124,8 @@
+       if (typeof item !== "string") throw new QueryError("fetchLinks must be a string.");
+       for (const piece of item.split(",")) {
+         const name = piece.trim();
+-        const [typeId, fieldId, ...rest] = name.split(".");
+-        const typeDef =
+-          typeId !== undefined && Object.hasOwn(schema.types, typeId)
+-            ? schema.types[typeId]
+-            : undefined;
+-        if (
+-          !typeDef ||
+-          typeId === undefined ||
+-          fieldId === undefined ||
+-          rest.length > 0 ||
+-          !Object.hasOwn(typeDef.fields, fieldId)
+-        ) {
++        const [typeId = "", fieldId = "", ...rest] = name.split(".");
++        if (rest.length > 0 || !fieldOf(schema, typeId, fieldId)) {
+           throw new QueryError(`fetchLinks: "${name}" is not a type.field of this site's models.`);
+         }
+         const names = out.fetch.get(typeId) ?? [];
+@@ -146,7 +135,7 @@
+     }
+   }
+ 
+-  if (listing && options.orderings !== undefined) {
++  if (options.orderings !== undefined) {
+     const entries: unknown[] = Array.isArray(options.orderings)
+       ? options.orderings
+       : [options.orderings];

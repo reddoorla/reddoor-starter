@@ -1,0 +1,5 @@
+import { imageSignature as s, verifyImageSignature as v } from "../packages/core/src/media/sign.ts";
+const k = "k".repeat(40), im = { id: "a", rect: "0,0,1,1", fpX: "", fpY: "" }; const g = s(k, im);
+const odd: any[] = [null, undefined, 1, 1n, Symbol(), {}, [], [g], new String(g), Buffer.from(g), true, () => 1, { length: 22 }, "", g + "=", g.slice(1), " " + g, g + "\0", "\ud800".repeat(22), "é".repeat(11), "x".repeat(1e7), g.toUpperCase(), "\ud800".repeat(7) + "a"];
+let t = 0; for (const x of odd) { try { if (v(k, im, x) !== false) console.log("NOT FALSE", x); } catch (e) { t++; console.log("throws", String(e)); } }
+console.log("good", v(k, im, g), "odd", odd.length, "throws", t, "each char", [...g].every((c, i) => !v(k, im, g.slice(0, i) + (c === "A" ? "B" : "A") + g.slice(i + 1))));

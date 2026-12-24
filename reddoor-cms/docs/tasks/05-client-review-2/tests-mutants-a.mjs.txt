@@ -1,0 +1,12 @@
+// Round 1's 234, with the 7 whose line fix 1 changed written against the new line (ids end in "n").
+import { MUTANTS as R1 } from "./mutants-r1.mjs";
+const N = {
+ c2: [`if (value === null || !ISO_INSTANT.test(value)) return value;`, `if (!ISO_INSTANT.test(value as string)) return value;`],
+ c3: [`.slice(0, -5)}+0000`, `.slice(0, -5)}Z`],
+ c96: [`for (const target of await loadPublished(db, nested, [])) targets.set(target.id, target);`, ``],
+ r12: [`if (doc.uid === null || !fill(doc.uid)) return null;`, `if (!doc.uid || !fill(doc.uid)) return null;`],
+ r13: [`if (doc.uid !== null && !fill(doc.uid)) return null;`, `if (doc.uid && !fill(doc.uid)) return null;`],
+ r14: [`if (doc.uid !== null && !fill(doc.uid)) return null;`, `if (doc.uid !== null) out.push(doc.uid);`],
+ r15: [`out.push(encodeURIComponent(value));`, `out.push(encodeURI(value));`],
+};
+export const MUTANTS = R1.map(([id, f, o, n, note]) => N[id] ? [id + "n", f, ...N[id], note] : [id, f, o, n, note]);

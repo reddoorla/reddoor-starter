@@ -1,0 +1,4 @@
+import {createRequire} from "node:module"; const r=createRequire(process.cwd()+"/package.json"); const {createClient}=await import(r.resolve("@libsql/client"));
+const c=createClient({url:"file::memory:"});
+for (const [t,v] of [["nul","2026-01-01T09:00:00Z\0junk"]]) {const x=await c.execute({sql:"select ? as a",args:[v]});console.log(t,JSON.stringify(x.rows[0].a));}
+for (const v of ["\ufeff{}",new TextEncoder().encode("\ufeff{}"),"{}\0\ufeff"]) console.log((await c.execute({sql:"select json_valid(?) as a",args:[v]})).rows[0].a);
