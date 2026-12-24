@@ -1,2 +1,0 @@
-import xml.etree.ElementTree as E
-print('expat:',[c.tag for c in E.fromstring('''<!DOCTYPE svg SYSTEM "><svg " [<!ENTITY a "<rect/>">]><svg xmlns="http://www.w3.org/2000/svg">&a;</svg>''')])

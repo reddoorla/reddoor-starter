@@ -34,7 +34,22 @@ const ascii = (bytes: Uint8Array, from: number, to: number): string =>
 const startsWithBytes = (bytes: Uint8Array, signature: number[]): boolean =>
   signature.every((value, index) => bytes[index] === value);
 
-const PLAIN_NUMBER = /^(\d+(\.\d+)?|\.\d+)(px)?$/;
+const PLAIN_NUMBER = /^(\d+(?:\.\d+)?)(?:px)?$/;
+
+// Where a plain doctype's closing `>` is, or -1 when it has none or has an
+// internal subset. A `>` or `[` inside a quoted string is not either.
+function doctypeEnd(text: string, from: number): number {
+  for (let pos = from; pos < text.length; pos++) {
+    const char = text.charAt(pos);
+    if (char === ">") return pos;
+    if (char === "[") return -1;
+    if (char === '"' || char === "'") {
+      pos = text.indexOf(char, pos + 1);
+      if (pos < 0) return -1;
+    }
+  }
+  return -1;
+}
 
 // The root <svg> tag, after any prolog that a plain SVG may carry. Undefined
 // when the bytes are not valid UTF-8 or do not begin with an SVG root.
@@ -57,8 +72,8 @@ function svgRoot(bytes: Uint8Array): { text: string; start: number } | undefined
       if (end < 0) return undefined;
       pos = end + 3;
     } else if (text.startsWith("<!DOCTYPE", pos)) {
-      const end = text.indexOf(">", pos);
-      if (end < 0 || text.slice(pos, end).includes("[")) return undefined;
+      const end = doctypeEnd(text, pos + 9);
+      if (end < 0) return undefined;
       pos = end + 1;
     } else {
       break;
@@ -82,39 +97,43 @@ export function sniffMime(bytes: Uint8Array): OriginalMime | undefined {
   return svgRoot(bytes) ? "image/svg+xml" : undefined;
 }
 
-function plainNumber(value: string | undefined): number | undefined {
-  const match = value === undefined ? null : PLAIN_NUMBER.exec(value.trim());
-  return match ? Number(match[1]) : undefined;
+const VIEW_NUMBER = /^(-?\d+(?:\.\d+)?)$/;
+const MAX_ATTRIBUTE = 200;
+
+// A size counts when it is at least 1 and rounds to a number a column can hold.
+function sizeOf(text: string | undefined, pattern: RegExp): number | undefined {
+  const match = text === undefined || text.length > MAX_ATTRIBUTE ? null : pattern.exec(text);
+  const value = match ? Math.round(Number(match[1])) : Number.NaN;
+  return Number(match?.[1]) >= 1 && Number.isSafeInteger(value) ? value : undefined;
+}
+
+// The root tag's attributes, read one at a time so that text inside a quoted
+// value is never taken for an attribute or for the end of the tag. The first
+// of a repeated name wins. Reading stops at anything that is not `name="value"`.
+function rootAttributes(text: string, start: number): Map<string, string> {
+  const found = new Map<string, string>();
+  const shape = /\s+([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
+  shape.lastIndex = start + 4;
+  for (let match = shape.exec(text); match; match = shape.exec(text)) {
+    const name = match[1] ?? "";
+    if (!found.has(name)) found.set(name, match[2] ?? match[3] ?? "");
+  }
+  return found;
 }
 
 function svgSize(bytes: Uint8Array): { width: number | null; height: number | null } {
   const root = svgRoot(bytes);
   if (!root) return { width: null, height: null };
-  const end = root.text.indexOf(">", root.start);
-  const tag = root.text.slice(root.start, end < 0 ? undefined : end);
-  const attribute = (name: string): string | undefined =>
-    new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`)
-      .exec(tag)
-      ?.slice(1)
-      .find((v) => v !== undefined);
-  const width = plainNumber(attribute("width"));
-  const height = plainNumber(attribute("height"));
-  if (width !== undefined && height !== undefined && width >= 1 && height >= 1) {
-    return { width: Math.round(width), height: Math.round(height) };
-  }
-  const view = (attribute("viewBox") ?? "")
-    .split(/[\s,]+/)
-    .filter(Boolean)
-    .map(Number);
-  const [viewWidth, viewHeight] = view.slice(-2);
-  if (
-    view.length >= 2 &&
-    viewWidth !== undefined &&
-    viewHeight !== undefined &&
-    viewWidth >= 1 &&
-    viewHeight >= 1
-  ) {
-    return { width: Math.round(viewWidth), height: Math.round(viewHeight) };
+  const attributes = rootAttributes(root.text, root.start);
+  const width = sizeOf(attributes.get("width")?.trim(), PLAIN_NUMBER);
+  const height = sizeOf(attributes.get("height")?.trim(), PLAIN_NUMBER);
+  if (width !== undefined && height !== undefined) return { width, height };
+  const viewBox = attributes.get("viewBox") ?? "";
+  const view = viewBox.length > MAX_ATTRIBUTE ? [] : viewBox.split(/[\s,]+/).filter(Boolean);
+  const viewWidth = sizeOf(view.at(-2), VIEW_NUMBER);
+  const viewHeight = sizeOf(view.at(-1), VIEW_NUMBER);
+  if (viewWidth !== undefined && viewHeight !== undefined) {
+    return { width: viewWidth, height: viewHeight };
   }
   return { width: null, height: null };
 }
@@ -161,6 +180,10 @@ async function cleanRaster(bytes: Uint8Array, mime: RasterMime): Promise<CleanRe
   const pixels = meta.width * (meta.pageHeight ?? meta.height) * (meta.pages ?? 1);
   if (pixels > MAX_ORIGINAL_PIXELS) {
     return refuse("asset_pixels", "The image has more pixels than the limit.");
+  }
+  // sharp cannot turn an animation: it reverses the frames or refuses.
+  if ((meta.pages ?? 1) > 1 && (meta.orientation ?? 1) !== 1) {
+    return refuse("asset_unreadable", "An animation with a stored rotation is not accepted.");
   }
   const upright = sharp(bytes, { ...options, limitInputPixels: MAX_ORIGINAL_PIXELS }).autoOrient();
   const { data, info } = await encode(upright, mime).toBuffer({ resolveWithObject: true });

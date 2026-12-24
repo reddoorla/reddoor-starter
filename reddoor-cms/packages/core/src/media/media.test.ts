@@ -1,17 +1,30 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import type * as FsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp, { type Sharp } from "sharp";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   type CleanErrorCode,
   type CleanResult,
   cleanOriginal,
   MAX_ORIGINAL_BYTES,
+  MAX_ORIGINAL_PIXELS,
   sniffMime,
 } from "./clean.ts";
 import { directoryStore } from "./store.ts";
+
+// link() fails on demand, so a test can show what put leaves behind.
+const failLink = vi.hoisted(() => ({ on: false }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>();
+  return {
+    ...actual,
+    link: (from: string, to: string) =>
+      failLink.on ? Promise.reject(new Error("disk")) : actual.link(from, to),
+  };
+});
 
 const enc = new TextEncoder();
 const bytesOf = (text: string): Uint8Array => enc.encode(text);
@@ -312,6 +325,7 @@ describe("refused", () => {
   const signatureWhole: [string, Uint8Array][] = [
     ["JPEG", new Uint8Array([0xff, 0xd8, 0xff])],
     ["PNG", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+    ["GIF87a", bytesOf("GIF87a")],
     ["GIF89a", bytesOf("GIF89a")],
     ["WebP", bytesOf("RIFF\0\0\0\0WEBP")],
     ["AVIF", bytesOf("\0\0\0\0ftypavif")],
@@ -460,5 +474,434 @@ describe("PNG is lossless", () => {
     if (!result.ok) return;
     const back = await sharp(result.original.bytes).raw().toBuffer();
     expect(new Uint8Array(back)).toEqual(raw);
+  });
+});
+
+async function errorOf(work: Promise<unknown>): Promise<Error> {
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof Error) return error;
+    throw error;
+  }
+  throw new Error("expected the call to be refused");
+}
+
+function noisy(size: number): Sharp {
+  return sharp({
+    create: {
+      width: size,
+      height: size,
+      channels: 3,
+      background: "#888888",
+      noise: { type: "gaussian", mean: 128, sigma: 20 },
+    },
+  });
+}
+
+async function animatedGif(width: number, height: number, count: number): Promise<Uint8Array> {
+  const frames = await Promise.all(
+    Array.from({ length: count }, (_, index) =>
+      block(width, height, index % 2 ? "#0000ff" : "#ff0000")
+        .png()
+        .toBuffer(),
+    ),
+  );
+  const made = sharp(frames as unknown as Buffer, { join: { animated: true } });
+  return new Uint8Array(await made.gif().toBuffer());
+}
+
+describe("limits and signatures in full", () => {
+  test("the limits are 20 million bytes and 50 million pixels", () => {
+    expect(MAX_ORIGINAL_BYTES).toBe(20_000_000);
+    expect(MAX_ORIGINAL_PIXELS).toBe(50_000_000);
+  });
+
+  const signatures: [string, number[]][] = [
+    ["JPEG", [0xff, 0xd8, 0xff]],
+    ["PNG", [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
+    ["GIF87a", [...bytesOf("GIF87a")]],
+    ["GIF89a", [...bytesOf("GIF89a")]],
+    ["PDF", [...bytesOf("%PDF-")]],
+  ];
+  test.each(signatures)("%s is sniffed only when every byte of it is right", (_name, signature) => {
+    expect(sniffMime(new Uint8Array(signature))).toBeDefined();
+    signature.forEach((_value, index) => {
+      const changed = [...signature];
+      changed[index] = 0x01;
+      expect(sniffMime(new Uint8Array(changed))).toBeUndefined();
+    });
+  });
+
+  test("RIFF, the WEBP brand, the AVIF brands and the PDF prefix are each read where they sit", () => {
+    expect(sniffMime(bytesOf("XXXX\0\0\0\0WEBP"))).toBeUndefined();
+    expect(sniffMime(bytesOf("\0\0\0\0ftypavis"))).toBe("image/avif");
+    expect(sniffMime(bytesOf("ftypavif\0\0\0\0"))).toBeUndefined();
+    expect(sniffMime(bytesOf("<b>%PDF-1.7"))).toBeUndefined();
+  });
+
+  test("a GIF87a signature alone is unreadable, not a type failure", async () => {
+    expect(codeOf(await cleanOriginal(bytesOf("GIF87a")))).toBe("asset_unreadable");
+  });
+
+  test.each([
+    "<!DOCTYPE svg []><svg/>",
+    "<!--<svg/>",
+    "<!--><svg/>",
+    "<?><svg/>",
+    "<SVG/>",
+    "abcd/",
+  ])("%s is an asset_type", async (text) => {
+    expect(codeOf(await cleanOriginal(bytesOf(text)))).toBe("asset_type");
+  });
+
+  test("an SVG whose bytes are not UTF-8 is an asset_type", async () => {
+    const input = new Uint8Array([...bytesOf("<svg>"), 0xc3, 0x28, ...bytesOf("</svg>")]);
+    expect(codeOf(await cleanOriginal(input))).toBe("asset_type");
+  });
+
+  test("a PNG with a bad checksum in its last chunk is unreadable; a stray JPEG byte is a type failure", async () => {
+    const png = await block(50, 50, "#123456").png().toBuffer();
+    const at = png.length - 13;
+    png[at] = (png[at] ?? 0) ^ 0xff;
+    expect(codeOf(await cleanOriginal(new Uint8Array(png)))).toBe("asset_unreadable");
+
+    const jpeg = await block(50, 50, "#123456").jpeg().toBuffer();
+    const stray = Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0, 0, 0]), jpeg.subarray(2)]);
+    expect(codeOf(await cleanOriginal(new Uint8Array(stray)))).toBe("asset_type");
+  });
+
+  test("a JPEG with extra bytes after its first segment is still accepted", async () => {
+    const jpeg = await block(50, 50, "#123456").jpeg().toBuffer();
+    const end = 4 + jpeg.readUInt16BE(4);
+    const warned = Buffer.concat([
+      jpeg.subarray(0, end),
+      Buffer.from([0, 0, 0]),
+      jpeg.subarray(end),
+    ]);
+    expect((await cleanOriginal(new Uint8Array(warned))).ok).toBe(true);
+  });
+
+  test("an animation whose frames are over the pixel limit is refused as asset_pixels", async () => {
+    const input = await animatedGif(5000, 5001, 2);
+    expect(codeOf(await cleanOriginal(input))).toBe("asset_pixels");
+  }, 60_000);
+
+  test("an animation under the pixel limit is accepted", async () => {
+    const input = await animatedGif(4000, 2600, 4);
+    expect((await cleanOriginal(input)).ok).toBe(true);
+  }, 30_000);
+
+  test("a cleaned image bigger than the byte limit is refused as asset_size", async () => {
+    const tile = await sharp({
+      create: {
+        width: 1000,
+        height: 1000,
+        channels: 3,
+        background: "#888888",
+        noise: { type: "gaussian", mean: 128, sigma: 60 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const input = new Uint8Array(
+      await block(7000, 7000, "#888888")
+        .composite([{ input: tile, tile: true }])
+        .jpeg({ quality: 50 })
+        .toBuffer(),
+    );
+    expect(input.length).toBeLessThan(MAX_ORIGINAL_BYTES);
+    expect(codeOf(await cleanOriginal(input))).toBe("asset_size");
+  }, 120_000);
+});
+
+describe("SVG sizes", () => {
+  type Outcome = [number | null, number | null] | CleanErrorCode;
+
+  async function outcomeOf(text: string): Promise<Outcome> {
+    const result = await cleanOriginal(bytesOf(text));
+    return result.ok ? [result.original.width, result.original.height] : result.code;
+  }
+
+  const rows: [string, string, Outcome][] = [
+    ["a > inside a quoted value", '<svg aria-label="a > b" width="5" height="6"/>', [5, 6]],
+    [
+      "width='99' inside a quoted value",
+      `<svg aria-label="set width='99' height='98' now" width="5" height="6"/>`,
+      [5, 6],
+    ],
+    ["a repeated width: the first wins", '<svg width="5" width="7" height="6"/>', [5, 6]],
+    ["an attribute with no value", '<svg data-x width="5" height="6"/>', [null, null]],
+    ["viewBox Infinity", '<svg viewBox="0 0 Infinity Infinity"/>', [null, null]],
+    ["viewBox 1e400", '<svg viewBox="0 0 1e400 6"/>', [null, null]],
+    ["viewBox hexadecimal", '<svg viewBox="0 0 0x10 0x10"/>', [null, null]],
+    ["viewBox with negative origin", '<svg viewBox="-5 -5 10 20"/>', [10, 20]],
+    ["viewBox with negative width", '<svg viewBox="0 0 -10 20"/>', [null, null]],
+    ["width of 400 nines", `<svg width="${"9".repeat(400)}" height="5"/>`, [null, null]],
+    ["width of 150 nines", `<svg width="${"9".repeat(150)}" height="5"/>`, [null, null]],
+    [
+      "width of 1. and 200 zeros (202 characters)",
+      `<svg width="1.${"0".repeat(200)}" height="5"/>`,
+      [null, null],
+    ],
+    ["viewBox of 200 ones", `<svg viewBox="${"1 ".repeat(200)}"/>`, [null, null]],
+    ["viewBox of 99 ones (198 characters)", `<svg viewBox="${"1 ".repeat(99)}"/>`, [1, 1]],
+    ["an empty svg", "<svg></svg>", [null, null]],
+    ["a processing instruction with > inside", '<?x > ?><svg width="1" height="1"/>', [1, 1]],
+    ["a comment with > inside", '<!-- > --><svg width="1" height="1"/>', [1, 1]],
+    [
+      "five comments before the root",
+      "<!--a--><!--b--><!--c--><!--d--><!--e--><svg/>",
+      [null, null],
+    ],
+    ["a root with text in a doctype", "<!DOCTYPE svg><svg>[</svg>", [null, null]],
+    ["a negative width and height", '<svg width="-5" height="-6"/>', [null, null]],
+    ["decimals round", '<svg width="1.6" height="2.7"/>', [2, 3]],
+    ["spaces round a number", '<svg width=" 3 " height=" 4 "/>', [3, 4]],
+    ["stroke-width is not width", '<svg stroke-width="3" width="8" height="9"/>', [8, 9]],
+    ["spaces around =", "<svg width = '3' height = '4'/>", [3, 4]],
+    ["a width in a child element", '<svg><rect width="5" height="6"/></svg>', [null, null]],
+    [
+      "a commented root before the real one",
+      '<!-- <svg width="9" height="9" --><svg width="4" height="5"/>',
+      [4, 5],
+    ],
+    ["an unterminated root tag", '<svg width="3" height="4"', [3, 4]],
+    ["height only", '<svg height="10"/>', [null, null]],
+    ["a width of 0", '<svg width="0" height="5"/>', [null, null]],
+    ["a height of 0", '<svg width="5" height="0"/>', [null, null]],
+    ["a width under 1", '<svg width="0.7" height="5"/>', [null, null]],
+    ["a viewBox with decimals", '<svg viewBox="0 0 30.2 20.2"/>', [30, 20]],
+    ["a viewBox with zero width", '<svg viewBox="0 0 0 5"/>', [null, null]],
+    ["a viewBox with zero height", '<svg viewBox="0 0 5 0"/>', [null, null]],
+    ["a viewBox of 1 by 1", '<svg viewBox="0 0 1 1"/>', [1, 1]],
+    ["a viewBox with commas", '<svg viewBox="0,0,30,20"/>', [30, 20]],
+    ["a viewBox with spaces round it", '<svg viewBox=" 0 0 30 20 "/>', [30, 20]],
+    ["a viewBox with newlines", '<svg viewBox="0\n0\n30\n20"/>', [30, 20]],
+    ["a viewBox of two numbers", '<svg viewBox="30 20"/>', [30, 20]],
+    ["width and height beat viewBox", '<svg width="8" height="9" viewBox="0 0 30 20"/>', [8, 9]],
+    ["a width of .5 is not read", '<svg width=".5" height="3" viewBox="0 0 7 8"/>', [7, 8]],
+  ];
+
+  test.each(rows)("%s", async (_label, text, expected) => {
+    const outcome = await outcomeOf(text);
+    expect(outcome).toEqual(expected);
+    if (Array.isArray(outcome)) {
+      for (const side of outcome) {
+        if (side !== null) expect(Number.isSafeInteger(side)).toBe(true);
+      }
+    }
+  });
+});
+
+describe("doctypes", () => {
+  test.each([
+    [
+      "an internal subset with an entity",
+      `<!DOCTYPE svg SYSTEM "><svg " [<!ENTITY a "<rect/>">]><svg width="1" height="1">&a;</svg>`,
+    ],
+    [
+      "a quoted string that is never closed",
+      `<!DOCTYPE svg PUBLIC "unterminated><svg width="4" height="5"/>`,
+    ],
+  ])("%s is an asset_type and sniffs as nothing", async (_label, text) => {
+    const input = bytesOf(text);
+    expect(sniffMime(input)).toBeUndefined();
+    expect(codeOf(await cleanOriginal(input))).toBe("asset_type");
+  });
+
+  test.each([
+    [
+      "a PUBLIC identifier with a URL",
+      `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg width="4" height="5"/>`,
+    ],
+    [
+      "brackets and > inside quoted strings",
+      `<!DOCTYPE svg PUBLIC "a[b" 'c>d'><svg width="4" height="5"/>`,
+    ],
+  ])("%s is read as an SVG of 4 by 5", async (_label, text) => {
+    const result = await cleanOriginal(bytesOf(text));
+    expect(result.ok && [result.original.width, result.original.height]).toEqual([4, 5]);
+  });
+});
+
+describe("animations with a stored rotation", () => {
+  async function threeFrameWebp(orientation: number): Promise<Uint8Array> {
+    const frames = await Promise.all(
+      ["red", "green", "blue"].map((background) => block(8, 4, background).png().toBuffer()),
+    );
+    const made = sharp(frames as unknown as Buffer, { join: { animated: true } });
+    const webp = await made.withMetadata({ orientation }).webp({ lossless: true }).toBuffer();
+    return new Uint8Array(webp);
+  }
+
+  test("the test input has three frames and the stored orientation", async () => {
+    for (const orientation of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const meta = await sharp(await threeFrameWebp(orientation), { animated: true }).metadata();
+      expect(meta.pages).toBe(3);
+      expect(meta.orientation ?? 1).toBe(orientation);
+    }
+  });
+
+  test("orientation 1 is accepted with three frames, and the first is still red", async () => {
+    const result = await cleanOriginal(await threeFrameWebp(1));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const meta = await sharp(result.original.bytes, { animated: true }).metadata();
+    expect(meta.pages).toBe(3);
+    const { data } = await sharp(result.original.bytes)
+      .extract({ left: 0, top: 0, width: 1, height: 1 })
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(data[0] ?? 0).toBeGreaterThan(200);
+    expect(data[1] ?? 0).toBeLessThan(60);
+    expect(data[2] ?? 0).toBeLessThan(60);
+  });
+
+  test.each([2, 3, 4, 5, 6, 7, 8])(
+    "orientation %i is refused as asset_unreadable",
+    async (orientation) => {
+      expect(codeOf(await cleanOriginal(await threeFrameWebp(orientation)))).toBe(
+        "asset_unreadable",
+      );
+    },
+  );
+
+  test("a still WebP with orientation 6 is accepted and turned to 4 by 8", async () => {
+    const still = await block(8, 4, "red").withMetadata({ orientation: 6 }).webp().toBuffer();
+    const result = await cleanOriginal(new Uint8Array(still));
+    expect(result.ok && [result.original.width, result.original.height]).toEqual([4, 8]);
+  });
+});
+
+describe("encoder and metadata details", () => {
+  test.each([
+    ["jpeg", (s: Sharp) => s.jpeg(), (s: Sharp) => s.jpeg({ quality: 90 })],
+    [
+      "png",
+      (s: Sharp) => s.png(),
+      (s: Sharp) => s.png({ compressionLevel: 9, adaptiveFiltering: true }),
+    ],
+    ["webp", (s: Sharp) => s.webp(), (s: Sharp) => s.webp({ quality: 90 })],
+    ["avif", (s: Sharp) => s.avif(), (s: Sharp) => s.avif({ quality: 80 })],
+  ])("%s is written with the encoder settings the brief names", async (_name, source, encode) => {
+    const input = await source(noisy(64)).toBuffer();
+    const result = await cleanOriginal(new Uint8Array(input));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const expected = await encode(sharp(input)).toBuffer();
+    expect(Buffer.from(result.original.bytes).equals(expected)).toBe(true);
+  });
+
+  test("XMP and an ICC profile are dropped", async () => {
+    const input = await noisy(64)
+      .withXmp(
+        '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"/><?xpacket end="w"?>',
+      )
+      .withIccProfile("p3")
+      .jpeg()
+      .toBuffer();
+    const before = await sharp(input).metadata();
+    expect(before.xmp).toBeDefined();
+    expect(before.icc).toBeDefined();
+    const result = await cleanOriginal(new Uint8Array(input));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const after = await sharp(result.original.bytes).metadata();
+    expect(after.xmp).toBeUndefined();
+    expect(after.icc).toBeUndefined();
+  });
+});
+
+describe("store, the rest", () => {
+  test("an underscore is not a key character", async () => {
+    const store = directoryStore(join(dir, "originals"));
+    expect(await messageOf(store.get("a_b"))).toBe("Not a store key.");
+  });
+
+  test("same bytes leave the file alone: its change time does not move", async () => {
+    const root = join(dir, "originals");
+    const store = directoryStore(root);
+    await store.put("k", bytesOf("a"));
+    const before = (await stat(join(root, "k"), { bigint: true })).ctimeNs;
+    await store.put("k", bytesOf("a"));
+    expect((await stat(join(root, "k"), { bigint: true })).ctimeNs).toBe(before);
+  });
+
+  test("a key with a file where its directory would be is absent, and cannot be put", async () => {
+    const root = join(dir, "originals");
+    const store = directoryStore(root);
+    await store.put("a", bytesOf("A"));
+    expect(await store.get("a/b")).toBeUndefined();
+    expect(await messageOf(store.put("a/b", bytesOf("x")))).toBe("a/b could not be stored.");
+    expect(await messageOf(store.put("a/b", bytesOf("x")))).not.toContain(dir);
+  });
+
+  test("a key that holds only a directory is absent, and cannot be put", async () => {
+    const root = join(dir, "originals");
+    const store = directoryStore(root);
+    await store.put("d/e", bytesOf("E"));
+    expect(await store.get("d")).toBeUndefined();
+    expect(await messageOf(store.put("d", bytesOf("x")))).toBe("d could not be stored.");
+    await store.put("a/b", bytesOf("B"));
+    expect(await store.get("a")).toBeUndefined();
+  });
+
+  test("a failed link leaves nothing, and put rejects with the key's own message", async () => {
+    const root = join(dir, "originals");
+    await mkdir(root);
+    failLink.on = true;
+    let failure: Error;
+    try {
+      failure = await errorOf(directoryStore(root).put("k", bytesOf("a")));
+    } finally {
+      failLink.on = false;
+    }
+    expect(failure.message).toBe("k could not be stored.");
+    expect(failure.cause).toBeInstanceOf(Error);
+    expect((failure.cause as Error).message).toBe("disk");
+    expect(await readdir(root)).toEqual([]);
+  });
+
+  test("twenty parallel puts of one key and one content leave one file", async () => {
+    const root = join(dir, "originals");
+    const store = directoryStore(root);
+    const settled = await Promise.allSettled(
+      Array.from({ length: 20 }, () => store.put("k", bytesOf("a"))),
+    );
+    expect(settled.every((r) => r.status === "fulfilled")).toBe(true);
+    expect(await readdir(root)).toEqual(["k"]);
+  });
+
+  test("two writers of different bytes to one key: one is stored and the other refused, 100 keys", async () => {
+    const root = join(dir, "originals");
+    const store = directoryStore(root);
+    for (let i = 0; i < 100; i++) {
+      const key = `race/k${i}`;
+      const settled = await Promise.allSettled([
+        store.put(key, bytesOf("AAAA")),
+        store.put(key, bytesOf("BBBB")),
+      ]);
+      expect(settled.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      const refused = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
+      expect(String(refused?.reason)).toContain("already holds other bytes");
+      const winner = settled[0].status === "fulfilled" ? "AAAA" : "BBBB";
+      expect(await store.get(key)).toEqual(bytesOf(winner));
+    }
+    const leftovers = (await readdir(join(root, "race"))).filter((f) => f.endsWith(".tmp"));
+    expect(leftovers).toEqual([]);
+  });
+
+  test("three concurrent puts of the same bytes all fulfil, 100 keys", async () => {
+    const store = directoryStore(join(dir, "originals"));
+    for (let i = 0; i < 100; i++) {
+      const key = `same/k${i}`;
+      const settled = await Promise.allSettled([
+        store.put(key, bytesOf("S")),
+        store.put(key, bytesOf("S")),
+        store.put(key, bytesOf("S")),
+      ]);
+      expect(settled.map((r) => r.status)).toEqual(["fulfilled", "fulfilled", "fulfilled"]);
+    }
   });
 });

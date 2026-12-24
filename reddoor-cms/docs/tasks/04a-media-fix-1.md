@@ -327,20 +327,61 @@ Keep a clean copy of `clean.ts` and `store.ts` outside the repository first.
 Apply each by hand, run `media.test.ts`, record red or green in the table,
 copy the clean file back. Never `git stash` or `git checkout --`.
 
-| #   | Mutation                                                                            | Must go red         | Result |
-| --- | ----------------------------------------------------------------------------------- | ------------------- | ------ |
-| F1  | In `put`, `rename(temporary, file)` in place of `link(temporary, file)` (import it) | D, the race         |        |
-| F2  | Remove `"ENOTDIR"` from `ABSENT`; then, apart, `"EISDIR"`                           | D                   |        |
-| F3  | Throw `failure` itself in place of the `could not be stored` error                  | D                   |        |
-| F4  | In `put`, drop the second `readOrUndefined` (set `existing = undefined`)            | D, the race         |        |
-| F5  | In `doctypeEnd`, remove the quote branch                                            | B                   |        |
-| F6  | In `doctypeEnd`, remove the `[` line                                                | test 4's entity row |        |
-| F7  | In `rootAttributes`, always overwrite (`found.set` without the `has` check)         | A                   |        |
-| F8  | In `sizeOf`, drop `Number.isSafeInteger(value)`; then, apart, drop the length check | A                   |        |
-| F9  | `VIEW_NUMBER` accepts `Infinity` and `0x10` (use `/^(.+)$/`)                        | A                   |        |
-| F10 | Remove the animation-with-rotation refusal                                          | C                   |        |
-| F11 | Refuse on rotation for stills too (drop the `pages` half)                           | C, and test 5       |        |
-| F12 | In `rootAttributes`, start at `start` in place of `start + 4`                       | any SVG size row    |        |
+| #   | Mutation                                                                            | Must go red         | Result                                                                                            |
+| --- | ----------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------- |
+| F1  | In `put`, `rename(temporary, file)` in place of `link(temporary, file)` (import it) | D, the race         | red: 2 failed (the failed-link test; the two-writer race)                                         |
+| F2  | Remove `"ENOTDIR"` from `ABSENT`; then, apart, `"EISDIR"`                           | D                   | red: 1 failed (key under a file); red: 1 failed (key that holds only a directory)                 |
+| F3  | Throw `failure` itself in place of the `could not be stored` error                  | D                   | red: 3 failed (both could-not-be-stored tests; the failed-link test)                              |
+| F4  | In `put`, drop the second `readOrUndefined` (set `existing = undefined`)            | D, the race         | red: 3 failed (20 parallel puts; the race; three concurrent puts)                                 |
+| F5  | In `doctypeEnd`, remove the quote branch                                            | B                   | red: 3 failed (entity row; unterminated quote; quoted brackets and `>`)                           |
+| F6  | In `doctypeEnd`, remove the `[` line                                                | test 4's entity row | red: 1 failed (`<!DOCTYPE svg []><svg/>` is an asset_type)                                        |
+| F7  | In `rootAttributes`, always overwrite (`found.set` without the `has` check)         | A                   | red: 1 failed (a repeated width: the first wins)                                                  |
+| F8  | In `sizeOf`, drop `Number.isSafeInteger(value)`; then, apart, drop the length check | A                   | red: 1 failed (width of 150 nines); apart, red: 1 failed (width of 1. and 200 zeros, a row added) |
+| F9  | `VIEW_NUMBER` accepts `Infinity` and `0x10` (use `/^(.+)$/`)                        | A                   | red: 1 failed (viewBox hexadecimal)                                                               |
+| F10 | Remove the animation-with-rotation refusal                                          | C                   | red: 3 failed (orientations 2 to 8 refused as asset_unreadable)                                   |
+| F11 | Refuse on rotation for stills too (drop the `pages` half)                           | C, and test 5       | red: 2 failed (the upright test; the still WebP at orientation 6)                                 |
+| F12 | In `rootAttributes`, start at `start` in place of `start + 4`                       | any SVG size row    | red: 29 failed (every SVG row of each-type and the size table)                                    |
+
+Result: 14 runs (F2 and F8 each run twice), all red. The source was restored
+from the clean copies after each run; `git diff` shows `clean.ts` and `store.ts`
+equal to the patched versions.
+
+### Reviewer's own mutants (round 1, run against the patched source)
+
+Both scripts were run in full, against `media.test.ts`, with each target string
+looked up in the patched source. `tests-mutate-extra.mjs.txt` was run on its full
+list, not only on the first run's survivors. Both gave the same result per
+mutant: 180 mutants.
+
+| Result                | Count | Notes                                                                                                                                                  |
+| --------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Killed (red)          | 124   |                                                                                                                                                        |
+| Survived (green)      | 8     | listed below                                                                                                                                           |
+| Target gone (NOAPPLY) | 48    | the patch rewrote these lines (PLAIN_NUMBER, `attribute()`, `plainNumber`, the viewBox loop, the store's `rm`/`rename` path); reported, no replacement |
+
+Survivors:
+
+- **result size >= (open).** Needs a cleaned output of exactly 20,000,000 bytes,
+  which no input in the suite produces; reaching it means searching encoder
+  output byte by byte. The input-side boundary is covered (the PDF of exactly
+  the limit); the output side is covered for "over the limit" (the cleaned
+  bigger than limit test kills the check's removal). Not killed; the operator
+  should choose whether a search is worth it.
+- **BOM kept by decoder (equivalent).** JavaScript `\s` matches U+FEFF, so the
+  whitespace skip absorbs the BOM either way.
+- **ws skip bound gone (equivalent).** `charAt` past the end is `""`, and `/\s/`
+  does not match it.
+- **animated all (equivalent for every input the suite can build).** This sharp
+  writes no multi-page AVIF and reads an APNG as one page, so the `animated`
+  flag changes nothing outside GIF and WebP.
+- **decode limit false (equivalent).** The pixel pre-check reads the same header
+  and refuses any image over the same product before the decode runs.
+- **no size guard (unreachable).** sharp gives no zero or missing size for a raster
+  it can decode.
+- **wx -> w (equivalent).** The temporary name is a fresh UUID, so the flag never
+  meets an existing file.
+- **rm not forced (equivalent).** The `.catch` in the `finally` swallows the
+  error a forced `rm` would have hidden.
 
 Then run the round 1 reviewer's own mutants again: adapt
 `docs/tasks/04a-media-review-1/tests-mutate.mjs.txt` and

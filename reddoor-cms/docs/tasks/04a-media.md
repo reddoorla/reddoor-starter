@@ -94,7 +94,10 @@ Was: rules 1 to 9 here are rules 10 to 18 of `04-importer.md`, in the same order
    An SVG's come from its root tag: `width` and `height` when both are plain
    numbers or `px`, otherwise the last two numbers of `viewBox`, each rounded;
    null for both when neither gives numbers of at least 1. The attribute name
-   must follow white space, so `stroke-width` does not match. On CalTex's 13
+   must follow white space, so `stroke-width` does not match. A size is a
+   decimal number of at least 1 that rounds to a safe integer, from an attribute
+   of at most 200 characters; the root tag's attributes are read in order, and
+   the first of a repeated name wins. On CalTex's 13
    SVGs this gives Prismic's own sizes, 13 of 13 [M].
 4. The other five go through sharp. Load it inside the function,
    `const { default: sharp } = await import("sharp")`, so that importing the
@@ -120,7 +123,9 @@ Was: rules 1 to 9 here are rules 10 to 18 of `04-importer.md`, in the same order
 
    The output keeps the type it came in. Never call `keepMetadata` or its
    relatives: sharp leaves out EXIF (a photo's location), XMP, IPTC and the
-   colour profile, and converts to sRGB, unless asked.
+   colour profile, and converts to sRGB, unless asked. An animation with a
+   stored rotation (an EXIF orientation other than 1) is `asset_unreadable`:
+   sharp cannot turn an animation, so it would reverse the frames or refuse.
 
 5. Whatever sharp throws is `asset_unreadable`. If the result is over
    `MAX_ORIGINAL_BYTES`, that is `asset_size`.
@@ -134,11 +139,14 @@ Was: rules 1 to 9 here are rules 10 to 18 of `04-importer.md`, in the same order
    key can climb out of `root`.
 8. A key's content never changes. `put` on a key that holds the same bytes does
    nothing. On a key that holds other bytes it rejects with a message
-   containing `already holds other bytes`.
+   containing `already holds other bytes`. Of two concurrent writers of
+   different bytes, one is refused.
 9. `put` writes to a new temporary name in the same directory (flag `wx`),
-   renames it into place, and removes the temporary file in a `finally`. It
-   makes directories as needed. `get` gives `undefined` for a key that is not
-   there.
+   links it into place with `link()`, which never replaces, and removes the
+   temporary file in a `finally`. It makes directories as needed. `get` gives
+   `undefined` for a key that is not there, and so does a key with a directory,
+   or nothing, at its path. `put` on such a key rejects with
+   `<key> could not be stored.`, and keeps the file system's error as `cause`.
 
 ## Settled; do not re-rate
 
@@ -167,6 +175,13 @@ Reviewers: these are choices already made. A finding that reopens one is a
    [I]. The original gave 1,100 for all six, and the trial's six came to about 850.
    The trial's count for each file was not recorded, so the division is a guess.
    Passing it is a reason to look again, not a failure.
+
+## Decisions taken in fix 1
+
+The round 1 fixes are in `docs/tasks/04a-media-fix-1.md`: the source patch, the
+four decisions (an animated WebP with a stored rotation is refused; a 16-bit PNG
+comes out at 8 bits; an animated PNG comes out as a still; a 50-megapixel AVIF
+takes about 84 s and 2 GB to encode), and the test and mutation results.
 
 ## Existing tests that must change
 
