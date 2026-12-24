@@ -1,0 +1,2 @@
+import {canonicalDbUrl,openDb} from "./lib.mjs";import {inspect} from "node:util";
+for(const u of ["libsql://u:SECRET@db.example","libsql://SECRET%40db.example","libsql://u%3ASECRET%40db.example"]){try{const d=openDb({url:u});await d.client.execute("select 1");}catch(e){console.log(u,"=> has SECRET in message:",e.message.includes("SECRET"),"in inspect:",inspect(e).includes("SECRET"),"|",e.message.slice(0,110))}}

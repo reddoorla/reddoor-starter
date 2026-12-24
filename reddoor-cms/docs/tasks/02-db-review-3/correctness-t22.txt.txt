@@ -1,0 +1,20 @@
+27 {"rel":[],"cl":[],"durs":[150,20,0],"fail":0,"dead":true,"probs":["migrate HANG"],"res":[[100,102,"MigrationClaimError/undefined: Another r"],[100,104,"MigrationClaimError/undefined: Another r"],[20000,15000,"HANG"]]}
+{
+ "before": false,
+ "remote": false,
+ "N": 40,
+ "wrong": 1,
+ "why": {
+  "migrate HANG": 1
+ },
+ "kinds": {
+  "app:undefined": 145,
+  "Error/undefined: PLANNED": 18,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 100 ": 9,
+  "relfail:SQLITE_BUSY": 11,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 1 ms": 10,
+  "relfail:SQLITE_BUSY,SQLITE_BUSY": 6,
+  "relfail:SQLITE_BUSY,SQLITE_BUSY,SQLITE_BUSY": 2,
+  "HANG": 1
+ }
+}

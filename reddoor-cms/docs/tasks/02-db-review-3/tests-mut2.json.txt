@@ -1,0 +1,213 @@
+[
+ {
+  "id": "m no now",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 X29 a lost claim does not restart the deadline :: AssertionError: expected 3044 to be less than 1500"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m no perf",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 E2 a frozen now() still ends in MigrationClaimError, within half a second of real time :: Error: STACK_TRACE_ERROR",
+   "migrate, review round 2 E3 a clock running backwards with a live claim still ends in MigrationClaimError inside 3 s :: Error: STACK_TRACE_ERROR"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m &&",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 E2 a frozen now() still ends in MigrationClaimError, within half a second of real time :: Error: STACK_TRACE_ERROR",
+   "migrate, review round 2 E3 a clock running backwards with a live claim still ends in MigrationClaimError inside 3 s :: Error: STACK_TRACE_ERROR",
+   "migrate, review round 2 X29 a lost claim does not restart the deadline :: AssertionError: expected 3058 to be less than 1500"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m perf*2",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 E2 a frozen now() still ends in MigrationClaimError, within half a second of real time :: AssertionError: expected 607 to be less than 500"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m perf*1.5",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 E2 a frozen now() still ends in MigrationClaimError, within half a second of real time :: AssertionError: expected 507 to be less than 500"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m perf/2",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate a failed release does not replace the outcome of the run :: Error: expected [Function] to throw error matching /boom/ but got 'Another run has held the migration cl…'"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m perf +",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate old and new deploy start together on one file, and the new one applies only what is missing :: MigrationClaimError: Another run has held the migration claim for 20000 ms and has not released it; giving up.",
+   "migrate waits behind a raw write transaction held on another handle, then applies :: MigrationClaimError: Another run has held the migration claim for 3000 ms and has not released it; giving up.",
+   "migrate takes over a claim that expires 50 ms before the deadline, on the last try, not refuses :: MigrationClaimError: Another run has held the migration claim for 400 ms and has not released it; giving up.",
+   "migrate a failed release does not replace the outcome of the run :: Error: expected [Function] to throw error matching /boom/ but got 'Another run has held the migration cl…'",
+   "migrate, review round 2 Y2 two migrate() calls on one Db both resolve :: AssertionError: expected [ 'fulfilled', 'rejected' ] to deeply equal [ 'fulfilled', 'fulfilled' ]",
+   "migrate, review round 2 E1 a waiter that skips while the holder is still migrating keeps a durable handle :: MigrationClaimError: Another run has held the migration claim for 20000 ms and has not released it; giving up.",
+   "migrate, review round 2 E4 two migrate() calls on one Db with three migrations both resolve :: MigrationClaimError: Another run has held the migration claim for 20000 ms and has not released it; giving up.",
+   "migrate, review round 2 F a migrate waiting while the app runs Kysely transactions on the same Db takes the expired claim :: MigrationClaimError: Another run has held the migration claim for 3000 ms and has not released it; giving up.",
+   "migrate, review round 2 X17 a claim released after 150 ms is picked up within 700 ms :: MigrationClaimError: Another run has held the migration claim for 20000 ms and has not released it; giving up."
+  ],
+  "n": 274
+ },
+ {
+  "id": "m perf >",
+  "f": "migrate.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "m perf +200",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 E2 a frozen now() still ends in MigrationClaimError, within half a second of real time :: AssertionError: expected 507 to be less than 500"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m now >",
+  "f": "migrate.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "m started 0",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate waits behind a raw write transaction held on another handle, then applies :: MigrationClaimError: Another run has held the migration claim for 3000 ms and has not released it; giving up.",
+   "migrate takes over a claim that expires 50 ms before the deadline, on the last try, not refuses :: MigrationClaimError: Another run has held the migration claim for 400 ms and has not released it; giving up.",
+   "migrate a failed release does not replace the outcome of the run :: Error: expected [Function] to throw error matching /boom/ but got 'Another run has held the migration cl…'",
+   "migrate, review round 2 F a migrate waiting while the app runs Kysely transactions on the same Db takes the expired claim :: MigrationClaimError: Another run has held the migration claim for 3000 ms and has not released it; giving up."
+  ],
+  "n": 274
+ },
+ {
+  "id": "m swap deadline",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate lets two concurrent starts on separate connections apply a slow migration once :: MigrationClaimError: Another run has held the migration claim for 20000 ms and has not released it; giving up.",
+   "migrate old and new deploy start together on one file, and the new one applies only what is missing :: MigrationClaimError: Another run has held the migration claim for 20000 ms and has not released it; giving up.",
+   "migrate waits behind a raw write transaction held on another handle, then applies :: MigrationClaimError: Another run has held the migration claim for 3000 ms and has not released it; giving up.",
+   "migrate takes over a claim that expires 50 ms before the deadline, on the last try, not refuses :: MigrationClaimError: Another run has held the migration claim for 400 ms and has not released it; giving up.",
+   "migrate a failed release does not replace the outcome of the run :: Error: expected [Function] to throw error matching /boom/ but got 'Another run has held the migration cl…'",
+   "migrate, review round 2 Y2 two migrate() calls on one Db both resolve :: AssertionError: expected [ 'fulfilled', 'rejected' ] to deeply equal [ 'fulfilled', 'fulfilled' ]",
+   "migrate, review round 2 E1 a waiter that skips while the holder is still migrating keeps a durable handle :: MigrationClaimError: Another run has held the migration claim for 20000 ms and has not released it; giving up.",
+   "migrate, review round 2 E4 two migrate() calls on one Db with three migrations both resolve :: MigrationClaimError: Another run has held the migration claim for 20000 ms and has not released it; giving up.",
+   "migrate, review round 2 F a migrate waiting while the app runs Kysely transactions on the same Db takes the expired claim :: MigrationClaimError: Another run has held the migration claim for 3000 ms and has not released it; giving up.",
+   "migrate, review round 2 X17 a claim released after 150 ms is picked up within 700 ms :: MigrationClaimError: Another run has held the migration claim for 20000 ms and has not released it; giving up.",
+   "remote sqld on 127.0.0.1 two handles calling migrate together both resolve, with one row per id :: MigrationClaimError: Another run has held the migration claim for 20000 ms and has not released it; giving up."
+  ],
+  "n": 274
+ },
+ {
+  "id": "m Date.now started",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 E2 a frozen now() still ends in MigrationClaimError, within half a second of real time :: Error: STACK_TRACE_ERROR",
+   "migrate, review round 2 E3 a clock running backwards with a live claim still ends in MigrationClaimError inside 3 s :: Error: STACK_TRACE_ERROR"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m started per acquire",
+  "f": "migrate.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "m started before bookkeeping",
+  "f": "migrate.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "m no final try",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate takes over a claim that expires 50 ms before the deadline, on the last try, not refuses :: MigrationClaimError: Another run has held the migration claim for 400 ms and has not released it; giving up.",
+   "migrate, review round 2 F a migrate waiting while the app runs Kysely transactions on the same Db takes the expired claim :: MigrationClaimError: Another run has held the migration claim for 3000 ms and has not released it; giving up."
+  ],
+  "n": 274
+ },
+ {
+  "id": "d G5",
+  "f": "dialect.ts",
+  "fails": [
+   "openDb, one connection and the token in the query INSERT OR ROLLBACK inside a transaction leaves the Db usable :: LibsqlError: TRANSACTION_ACTIVE: This client has a single connection, which an open transaction is holding. In-memory da"
+  ],
+  "n": 274
+ },
+ {
+  "id": "d no undef guard",
+  "f": "dialect.ts",
+  "fails": [
+   "openDb a failed deferred foreign-key commit keeps its own error and writes nothing :: Error: expected [Function] to throw error matching /FOREIGN KEY/ but got 'x'",
+   "remote sqld on 127.0.0.1 a deferred foreign-key violation rejects at commit :: Error: expected [Function] to throw error matching /FOREIGN KEY/i but got 'x'"
+  ],
+  "n": 274
+ },
+ {
+  "id": "d G6",
+  "f": "dialect.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "d neg closed",
+  "f": "dialect.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "d no rollback",
+  "f": "dialect.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "d no await",
+  "f": "dialect.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "d no close",
+  "f": "dialect.ts",
+  "fails": [
+   "openDb, one connection and the token in the query INSERT OR ROLLBACK inside a transaction leaves the Db usable :: LibsqlError: TRANSACTION_ACTIVE: This client has a single connection, which an open transaction is holding. In-memory da"
+  ],
+  "n": 274
+ },
+ {
+  "id": "d catch rethrow",
+  "f": "dialect.ts",
+  "fails": [
+   "openDb a rollback that fails does not replace the error that caused it :: Error: expected [Function] to throw error including 'boom' but got 'rollback failed'"
+  ],
+  "n": 274
+ },
+ {
+  "id": "d field not cleared",
+  "f": "dialect.ts",
+  "fails": [
+   "openDb, one connection and the token in the query X5 one pinned connection runs statements after a committed and a rolled-back transaction :: LibsqlError: TRANSACTION_CLOSED: The transaction is closed"
+  ],
+  "n": 274
+ }
+]

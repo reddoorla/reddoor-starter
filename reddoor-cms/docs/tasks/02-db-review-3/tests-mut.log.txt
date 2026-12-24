@@ -1,0 +1,130 @@
+red   open.ts hc no7f 208 1 canonicalDbUrl refuses the file URL "file:x%7f.db" with the file message, without the input :: AssertionError: expected undefined to be an instance of
+red   open.ts hc< 208 1 canonicalDbUrl refuses the file URL "file:x%1f.db" with the file message, without the input :: AssertionError: expected undefined to be an instance of
+red   open.ts hc only0 208 1 canonicalDbUrl refuses the file URL "file:x%1f.db" with the file message, without the input :: AssertionError: expected undefined to be an instance of
+red   open.ts hc <=0x20 208 1 canonicalDbUrl accepts "file:c%20d.db" and returns "file:c%20d.db" :: Error: Unsupported file: database URL. Use file: followed by a plain path to the
+GREEN open.ts baseline 274 0 
+red   open.ts hc false 208 3 canonicalDbUrl refuses the file URL "file:x3%00.db" with the file message, without the input :: AssertionError: expected undefined to be an instance o
+red   open.ts f no // block 208 11 canonicalDbUrl refuses the in-memory URL "file://" with the in-memory message :: AssertionError: expected undefined to be an instance of Error
+GREEN open.ts hc 0x1e+7f only 66 0 
+red   open.ts f auth no empty 208 3 openDb URL checks refuses the in-memory URL "file:///:memory:" with its exact message :: AssertionError: expected 'Unsupported file: database URL. Use
+red   open.ts f auth no localhost 208 3 canonicalDbUrl refuses the in-memory URL "file://localhost" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL. Us
+GREEN open.ts hc >=7f 66 0 
+red   open.ts f auth any 208 8 canonicalDbUrl refuses the file URL "file://LOCALHOST" with the file message, without the input :: AssertionError: expected 'In-memory databases are n
+red   open.ts f auth ci 208 1 canonicalDbUrl refuses the file URL "file://LOCALHOST" with the file message, without the input :: AssertionError: expected 'In-memory databases are n
+red   open.ts f auth prefix 208 2 canonicalDbUrl refuses the file URL "file://localhost?" with the file message, without the input :: AssertionError: expected 'In-memory databases are 
+red   open.ts f slash from 0 208 6 openDb URL checks refuses the in-memory URL "file:///:memory:" with its exact message :: AssertionError: expected 'Unsupported file: database URL. Use
+red   open.ts f slash from 3 208 2 openDb URL checks refuses the in-memory URL "file:///:memory:" with its exact message :: AssertionError: expected 'Unsupported file: database URL. Use
+red   open.ts f noslash rest 208 2 canonicalDbUrl refuses the in-memory URL "file://" with the in-memory message :: AssertionError: expected undefined to be an instance of Error
+red   open.ts f slash+1 208 5 canonicalDbUrl refuses the file URL "file:////x" with the file message, without the input :: AssertionError: expected undefined to be an instance of E
+red   open.ts f no //// 208 2 canonicalDbUrl refuses the file URL "file:////x" with the file message, without the input :: AssertionError: expected undefined to be an instance of E
+red   open.ts f //// after 208 2 canonicalDbUrl refuses the file URL "file:////x" with the file message, without the input :: AssertionError: expected undefined to be an instance of E
+red   open.ts f decode catch msg 208 1 canonicalDbUrl refuses the file URL "file:%zzSECRET" with the file message, without the input :: AssertionError: expected 'In-memory databases are not
+red   open.ts f decode catch raw 208 1 canonicalDbUrl refuses the file URL "file:%zzSECRET" with the file message, without the input :: AssertionError: expected undefined to be an instance 
+GREEN open.ts f auth +127 66 0 
+red   open.ts f decode url 208 2 openDb URL checks refuses the in-memory URL "file:%3Amemory%3A" with its exact message :: AssertionError: expected undefined to be 'In-memory database
+red   open.ts f no decode 208 6 openDb URL checks refuses the in-memory URL "file:%3Amemory%3A" with its exact message :: AssertionError: expected undefined to be 'In-memory database
+red   open.ts f no trim 208 3 canonicalDbUrl refuses the in-memory URL "file:   " with the in-memory message :: AssertionError: expected undefined to be an instance of Error
+red   open.ts f no empty 208 7 openDb URL checks refuses the in-memory URL "file:" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not su
+red   open.ts f no memory 208 9 openDb throws a clear error for file::memory:, which two connections cannot share :: AssertionError: expected [Function] to throw an error
+red   open.ts f memory case 208 1 canonicalDbUrl refuses the in-memory URL "file::MEMORY:" with the in-memory message :: AssertionError: expected undefined to be an instance of Error
+red   open.ts f memory anchored 208 1 openDb URL checks refuses the in-memory URL "file:///:memory:" with its exact message :: AssertionError: expected undefined to be 'In-memory databases
+GREEN open.ts f decode catch echo 66 0 
+red   open.ts f memory rest 208 2 openDb URL checks refuses the in-memory URL "file:%3Amemory%3A" with its exact message :: AssertionError: expected undefined to be 'In-memory database
+red   open.ts f no mode 208 3 openDb URL checks refuses the in-memory URL "file:x.db?mode=memory" with its exact message :: AssertionError: expected 'Unsupported file: database URL
+red   open.ts f mode case 208 1 canonicalDbUrl refuses the in-memory URL "file:x1?MODE=memory" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL.
+red   open.ts f no ?# 208 10 canonicalDbUrl refuses the file URL "file:?tls=0" with the file message, without the input :: AssertionError: expected undefined to be an instance of 
+red   open.ts f no ? 208 8 canonicalDbUrl refuses the file URL "file:?tls=0" with the file message, without the input :: AssertionError: expected undefined to be an instance of 
+red   open.ts f no # 208 2 canonicalDbUrl refuses the file URL "file:#" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error
+GREEN open.ts f mode rest 66 0 
+GREEN open.ts f mode needs ? 66 0 
+red   open.ts f no ctl 208 3 canonicalDbUrl refuses the file URL "file:x3%00.db" with the file message, without the input :: AssertionError: expected undefined to be an instance o
+red   open.ts f ctl rest 208 3 canonicalDbUrl refuses the file URL "file:x3%00.db" with the file message, without the input :: AssertionError: expected undefined to be an instance o
+red   open.ts f no file: 208 6 canonicalDbUrl refuses the file URL "file:file:%253amemory%253a" with the file message, without the input :: AssertionError: expected undefined to be 
+red   open.ts f file: case 208 1 canonicalDbUrl refuses the file URL "file:FILE:x" with the file message, without the input :: AssertionError: expected undefined to be an instance of 
+GREEN open.ts f ?# decoded 66 0 
+red   open.ts f return url 208 2 canonicalDbUrl accepts "file:///abs/x.db" and returns "file:/abs/x.db" :: AssertionError: expected 'file:///abs/x.db' to be 'file:/abs/x.db' // Object
+red   open.ts f return decoded 208 2 canonicalDbUrl accepts "file:c%20d.db" and returns "file:c%20d.db" :: AssertionError: expected 'file:c d.db' to be 'file:c%20d.db' // Object.is equali
+red   open.ts f return // 208 7 canonicalDbUrl accepts "file:./x4.db" and returns "file:./x4.db" :: AssertionError: expected 'file://./x4.db' to be 'file:./x4.db' // Object.is equali
+GREEN open.ts f file: anywhere 66 0 
+GREEN open.ts f file: rest 66 0 
+red   open.ts s +https 208 2 canonicalDbUrl refuses the server URL "https://localhost:8080" with the fixed message, without the input :: AssertionError: expected undefined to be a
+red   open.ts s no prefix 208 4 canonicalDbUrl refuses the server URL "HTTP://127.0.0.1:80" with the fixed message, without the input :: AssertionError: expected undefined to be an i
+red   open.ts s prefix ci 208 2 canonicalDbUrl refuses the server URL "HTTP://127.0.0.1:80" with the fixed message, without the input :: AssertionError: expected undefined to be an i
+red   open.ts s no @ 208 6 canonicalDbUrl refuses the server URL "libsql://u:SECRET@db.example" with the fixed message, without the input :: AssertionError: expected undefined t
+GREEN open.ts s libsql: 66 0 
+GREEN open.ts s http: 66 0 
+red   open.ts s no @ nor bslash 208 6 canonicalDbUrl refuses the server URL "libsql://u:SECRET@db.example" with the fixed message, without the input :: AssertionError: expected undefined t
+GREEN open.ts s no bslash 66 0 
+red   open.ts s parse uncaught 208 8 canonicalDbUrl refuses the server URL "http://[::1]:x" with the fixed message, without the input :: AssertionError: expected 'Invalid URL' to be 'Unsu
+red   open.ts s lb 127. 208 3 canonicalDbUrl refuses the server URL "http://127.0.0.1.evil.example:8080" with the fixed message, without the input :: AssertionError: expected undef
+red   open.ts s lb 0.0.0.0 208 1 canonicalDbUrl refuses the server URL "http://0.0.0.0:8080" with the fixed message, without the input :: AssertionError: expected undefined to be an i
+GREEN open.ts s @ -> parsed user 66 0 
+GREEN open.ts s parse catch cause 66 0 
+GREEN open.ts s lb endsWith localhost 66 0 
+GREEN open.ts s lb startsWith localhost 66 0 
+GREEN open.ts s lb +[::] 66 0 
+red   open.ts s lb always 208 6 openDb URL checks refuses the URL "http://example.com:8080" with the fixed message, without the URL :: AssertionError: expected undefined to be 'Unsup
+red   open.ts s lb -127 208 6 canonicalDbUrl accepts "http://127.0.0.1:80" and returns "http://127.0.0.1" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or h
+red   open.ts s lb -localhost 208 6 canonicalDbUrl accepts "http://LOCALHOST:8080" and returns "http://localhost:8080" :: Error: Unsupported database URL. Use file:<path>, libsql://<host
+red   open.ts s lb -::1 208 2 canonicalDbUrl accepts "http://[::1]:8080" and returns "http://[::1]:8080" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or ht
+red   open.ts s lb raw host 208 13 canonicalDbUrl accepts "http://127.0.0.1:8080" and returns "http://127.0.0.1:8080" :: Error: Unsupported database URL. Use file:<path>, libsql://<host
+red   open.ts s no hostname 208 1 canonicalDbUrl refuses the server URL "libsql://" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of
+red   open.ts s no # 208 3 canonicalDbUrl refuses the server URL "libsql://db.example#authToken=SECRET" with the fixed message, without the input :: AssertionError: expected und
+red   open.ts s # via hash 208 1 canonicalDbUrl refuses the server URL "http://localhost:8080#" with the fixed message, without the input :: AssertionError: expected undefined to be a
+red   open.ts s no path 208 3 canonicalDbUrl refuses the server URL "libsql://h/%zzSECRET" with the fixed message, without the input :: AssertionError: expected undefined to be an 
+red   open.ts s path no empty 208 5 canonicalDbUrl accepts "libsql://db.example" and returns "libsql://db.example" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, o
+red   open.ts s path no / 208 12 canonicalDbUrl accepts "http://127.0.0.1:80" and returns "http://127.0.0.1" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or h
+red   open.ts s path loopback ok 208 1 canonicalDbUrl refuses the server URL "http://localhost:8080/x" with the fixed message, without the input :: AssertionError: expected undefined to be 
+red   open.ts s path short 208 3 canonicalDbUrl refuses the server URL "libsql://h/%zzSECRET" with the fixed message, without the input :: AssertionError: expected undefined to be an 
+red   open.ts s no search 208 12 openDb URL checks refuses a token in the URL "libsql://db.example?authToken=SECRET" and never prints it :: AssertionError: expected undefined to be 'U
+GREEN open.ts s search tls1 startsWith 66 0 
+GREEN open.ts s search tls1 has 66 0 
+GREEN open.ts s search tls0 startsWith 66 0 
+red   open.ts s no tls1 208 2 canonicalDbUrl accepts "http://localhost:8080?tls=1" and returns "http://localhost:8080?tls=1" :: Error: Unsupported database URL. Use file:<path>, li
+red   open.ts s no tls0 208 4 canonicalDbUrl accepts "http://localhost:8080?tls=0" and returns "http://localhost:8080?tls=0" :: Error: Unsupported database URL. Use file:<path>, li
+red   open.ts s tls0 any 208 1 canonicalDbUrl refuses the server URL "libsql://db.example?tls=0" with the fixed message, without the input :: AssertionError: expected undefined to b
+red   open.ts s loopback any query 208 2 canonicalDbUrl refuses the loopback query "http://127.0.0.1:1?authToken=SECRET" with the server message :: AssertionError: expected undefined to be an
+red   open.ts s loopback any query but authtoken/tls 208 1 canonicalDbUrl refuses the loopback query "http://127.0.0.1:1?authToken=SECRET" with the server message :: AssertionError: expected undefined to be an
+GREEN open.ts s search tls0 has 66 0 
+red   open.ts s no proto 208 4 openDb URL checks refuses the URL "http://example.com:8080" with the fixed message, without the URL :: AssertionError: expected undefined to be 'Unsup
+red   open.ts s no loopback http 208 11 canonicalDbUrl accepts "http://127.0.0.1:80" and returns "http://127.0.0.1" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or h
+GREEN open.ts s loopback any query but literal authtoken 66 0 
+red   open.ts s only loopback 208 3 canonicalDbUrl accepts "libsql://db.example" and returns "libsql://db.example" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, o
+GREEN open.ts s fragment ok on loopback 66 0 
+red   open.ts s no !ok 208 24 openDb URL checks refuses the URL "http://example.com:8080" with the fixed message, without the URL :: AssertionError: expected undefined to be 'Unsup
+red   open.ts s return url 208 7 canonicalDbUrl accepts "http://127.0.0.1:80" and returns "http://127.0.0.1" :: AssertionError: expected 'http://127.0.0.1:80' to be 'http://127.0.0.1'
+red   open.ts s return href 208 11 canonicalDbUrl accepts "http://127.0.0.1:80" and returns "http://127.0.0.1" :: AssertionError: expected 'http://127.0.0.1/' to be 'http://127.0.0.1' /
+red   open.ts s return no search 208 6 canonicalDbUrl accepts "http://localhost:8080?tls=0" and returns "http://localhost:8080?tls=0" :: AssertionError: expected 'http://localhost:8080' to 
+red   open.ts s return hostname 208 14 canonicalDbUrl accepts "http://127.0.0.1:8080" and returns "http://127.0.0.1:8080" :: AssertionError: expected 'http://127.0.0.1' to be 'http://127.0.
+red   open.ts s return proto libsql 208 11 canonicalDbUrl accepts "http://127.0.0.1:80" and returns "http://127.0.0.1" :: AssertionError: expected 'libsql://127.0.0.1' to be 'http://127.0.0.1' 
+red   open.ts c no typeof 208 8 canonicalDbUrl refuses the non-string 5 with a TypeError :: AssertionError: expected 'url.startsWith is not a function' to be 'The database URL must b
+red   open.ts c Error class 208 8 canonicalDbUrl refuses the non-string 5 with a TypeError :: AssertionError: expected Error: The database URL must be a string. to be an instance of Ty
+red   open.ts c null only 208 3 canonicalDbUrl refuses the non-string {} with a TypeError :: AssertionError: expected 'url.startsWith is not a function' to be 'The database URL must 
+red   open.ts c String() 208 8 canonicalDbUrl refuses the non-string 5 with a TypeError :: AssertionError: expected 'The database URL must be a string.5' to be 'The database URL mus
+red   open.ts c no :memory: 208 2 openDb URL checks refuses the in-memory URL ":memory:" with its exact message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to 
+red   open.ts c file prefix 208 39 openDb throws a clear error for file::memory:, which two connections cannot share :: AssertionError: expected [Function] to throw error matching /in-m
+red   open.ts c file ci 208 1 canonicalDbUrl refuses the server URL "FILE:x.db" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of
+red   open.ts t no typeof 208 7 openDb checks, through the public entry point refuses the non-string authToken 5 with a TypeError that never prints it :: AssertionError: expected 'to
+red   open.ts t object ok 208 1 openDb checks, through the public entry point refuses the non-string authToken {} with a TypeError that never prints it :: AssertionError: expected un
+red   open.ts t echo 208 7 openDb checks, through the public entry point refuses the non-string authToken 5 with a TypeError that never prints it :: AssertionError: expected 'au
+red   open.ts t Error 208 7 openDb checks, through the public entry point refuses the non-string authToken 5 with a TypeError that never prints it :: AssertionError: expected Err
+red   open.ts t return untrimmed 208 1 openDb, one connection and the token in the query X14 the trimmed token reaches the server :: AssertionError: expected Set{ 'Bearer  tok' } to deeply 
+red   open.ts o no canonical 208 22 openDb throws a clear error for file::memory:, which two connections cannot share :: AssertionError: expected [Function] to throw an error
+red   open.ts o null token = none 208 1 openDb checks, through the public entry point refuses the non-string authToken null with a TypeError that never prints it :: AssertionError: expected 
+red   open.ts o falsy token = none 208 1 openDb checks, through the public entry point refuses the non-string authToken null with a TypeError that never prints it :: AssertionError: expected 
+red   open.ts o token unchecked 208 14 openDb authToken checks refuses the token "a b" with the whitespace message, without the value :: AssertionError: expected undefined to be 'authToken 
+GREEN open.ts G22 options.url 66 0 
+GREEN open.ts G22b token branch only 66 0 
+red   migrate.ts m TA neg 274 8 migrate lets two concurrent starts on separate connections apply a slow migration once :: LibsqlError: SQLITE_BUSY: database is locked
+red   migrate.ts m no TA 274 3 migrate, review round 2 Y2 two migrate() calls on one Db both resolve :: AssertionError: expected [ 'fulfilled', 'rejected' ] to deeply equal [ 'fulfi
+GREEN migrate.ts m TA true 274 0 
+red   migrate.ts m TA heals 274 3 migrate, review round 2 Y2 two migrate() calls on one Db both resolve :: Error: STACK_TRACE_ERROR
+GREEN migrate.ts m TA any code 274 0 
+red   migrate.ts m TA any error 274 1 migrate, review round 2 X22 a claim statement that fails for another reason is thrown, not waited on :: Error: expected [Function] to throw error matc
+red   migrate.ts m claim no heal 274 4 migrate lets two concurrent starts on separate connections apply a slow migration once :: LibsqlError: SQLITE_BUSY: database is locked
+red   migrate.ts m rel no heal 274 2 migrate, review round 2 Y1 a busy release heals the connection: a later write is not lost :: AssertionError: expected [] to deeply equal [ { key: 'lat
+red   migrate.ts m rel neg 274 1 migrate, review round 2 Y1 a busy release heals the connection: a later write is not lost :: AssertionError: expected [] to deeply equal [ { key: 'lat
+GREEN migrate.ts m rel always heal 274 0 
+GREEN migrate.ts m rel no await 274 0 
+red   migrate.ts m rel throw nonbusy 274 1 migrate a failed release does not replace the outcome of the run :: Error: release failed
+red   migrate.ts m rel throw busy 274 2 migrate, review round 2 Y1 a busy release heals the connection: a later write is not lost :: LibsqlError: SQLITE_BUSY: database is locked

@@ -1,0 +1,25 @@
+import {openDb,sql,dir,sleep,settle} from "./lib.mjs";
+const S=(k,s)=>sql.raw(s).execute(k);
+const setup=async u=>{const d=openDb({url:u});for(const s of ["DROP TABLE IF EXISTS c","DROP TABLE IF EXISTS p","CREATE TABLE p(id INTEGER PRIMARY KEY)","CREATE TABLE c(pid INTEGER REFERENCES p(id) DEFERRABLE INITIALLY DEFERRED)","INSERT INTO p VALUES(1)"])await d.client.execute(s);return d};
+const T=f=>d=>d.kysely.transaction().execute(f);
+const cases={
+ throw:[T(async t=>{await S(t,"INSERT INTO p VALUES(2)");throw new Error("x")}),1],
+ orRollback:[T(async t=>{await S(t,"INSERT INTO p VALUES(2)");await S(t,"INSERT OR ROLLBACK INTO p VALUES(1)")}),1],
+ orRollbackSwallowed:[T(async t=>{await S(t,"INSERT INTO p VALUES(2)");await S(t,"INSERT OR ROLLBACK INTO p VALUES(1)").catch(()=>{});await S(t,"INSERT INTO p VALUES(3)")}),1],
+ orRollbackSwallowedEnd:[T(async t=>{await S(t,"INSERT INTO p VALUES(2)");await S(t,"INSERT OR ROLLBACK INTO p VALUES(1)").catch(()=>{})}),1],
+ userRollback:[T(async t=>{await S(t,"INSERT INTO p VALUES(2)");await S(t,"ROLLBACK")}),1],
+ userRollbackThrow:[T(async t=>{await S(t,"INSERT INTO p VALUES(2)");await S(t,"ROLLBACK");throw new Error("y")}),1],
+ userCommit:[T(async t=>{await S(t,"INSERT INTO p VALUES(2)");await S(t,"COMMIT")}),2],
+ deferredFk:[T(async t=>{await S(t,"INSERT INTO c VALUES(77)")}),1],
+ ok:[T(async t=>{await S(t,"INSERT INTO p VALUES(2)")}),2],
+ controlledCommit:[async d=>{const t=await d.kysely.startTransaction().execute();await S(t,"INSERT INTO p VALUES(2)");await t.commit().execute()},2],
+ controlledRollback:[async d=>{const t=await d.kysely.startTransaction().execute();await S(t,"INSERT INTO p VALUES(2)");await t.rollback().execute()},1],
+ controlledFk:[async d=>{const t=await d.kysely.startTransaction().execute();await S(t,"INSERT INTO c VALUES(77)");try{await t.commit().execute()}catch(e){await t.rollback().execute();throw e}},1],
+ controlledOrRollback:[async d=>{const t=await d.kysely.startTransaction().execute();try{await S(t,"INSERT OR ROLLBACK INTO p VALUES(1)")}catch(e){await t.rollback().execute();throw e}},1],
+ savepoint:[async d=>{const t=await d.kysely.startTransaction().execute();const s=await t.savepoint("a").execute();await S(s,"INSERT INTO p VALUES(2)");const r=await s.rollbackToSavepoint("a").execute();await r.commit().execute()},1],
+ queued:[d=>Promise.allSettled([T(async t=>{await sleep(20);await S(t,"INSERT OR ROLLBACK INTO p VALUES(1)")})(d),T(t=>S(t,"INSERT INTO p VALUES(2)"))(d),T(async()=>{throw new Error("q")})(d),S(d.kysely,"INSERT INTO p VALUES(3)")]),3],
+};
+let bad=0;for(const [n,[f,want]] of Object.entries(cases)){const u=process.argv[2]??`file:${dir()}/a.db`;const d=await setup(u);const r=await Promise.race([settle(f(d)),sleep(4000).then(()=>({err:"HANG"}))]);
+ const after=await Promise.race([settle((async()=>{await d.client.execute("INSERT INTO p VALUES(100)");await S(d.kysely,"INSERT INTO p VALUES(101)");await T(t=>S(t,"INSERT INTO p VALUES(102)"))(d);const x=await d.client.transaction("write");await x.execute("INSERT INTO p VALUES(103)");await x.commit()})()),sleep(4000).then(()=>({err:"HANG"}))]);
+ const g=openDb({url:u});const c=(await g.client.execute("select count(*) c from p")).rows[0].c;const ok=!after.err&&c===want+4;if(!ok)bad++;console.log(ok?"ok ":"BAD",n,r.err??"resolved",after.err??"",c-4);await g.close();if(ok)await d.close();}
+console.log("bad",bad);process.exit(0)

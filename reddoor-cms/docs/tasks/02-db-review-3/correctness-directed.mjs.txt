@@ -1,0 +1,29 @@
+import {openDb,migrate,sql,dir,sleep,settle,err} from "./lib.mjs";
+const ex=(k,s)=>sql.raw(s).execute(k);
+const m=(id,ms=0,fail)=>({id,up:async tx=>{await ex(tx,`CREATE TABLE IF NOT EXISTS t${id}(x)`);await ex(tx,`INSERT INTO t${id} VALUES(1)`);if(ms)await sleep(ms);if(fail)throw new Error("up failed")}});
+const fresh=()=>{const url=`file:${dir()}/a.db`;return {url,db:()=>openDb({url})}};
+const claims=async u=>(await openDb({url:u}).client.execute("select * from cms_migration_claim")).rows.map(r=>({...r}));
+const out=(n,v)=>console.log(n,JSON.stringify(v,(k,x)=>typeof x==="bigint"?`${x}n`:x));
+{ // leaked claim: app tx queued behind last migration
+ for (const withTx of [false,true]){
+ const f=fresh(),a=f.db(); let app;
+ const r=settle(migrate(a,[{id:"1",up:async tx=>{await m("1").up(tx); if(withTx) app=a.kysely.transaction().execute(async t=>{await sleep(300);await ex(t,"INSERT INTO t1 VALUES(9)")});}}]));
+ const res=await r; await app; const c=await claims(f.url);
+ const t=Date.now(); const b=await settle(migrate(f.db(),[m("1"),m("2")],{claimMs:1000}));
+ out(`leak withTx=${withTx}`,{res,claimsLeft:c.length,next:b,ms:Date.now()-t});}
+}
+{ // two migrates on one Db
+ const f=fresh(),a=f.db(); out("same db two",await Promise.all([settle(migrate(a,[m("1",300),m("2",200)])),settle(migrate(a,[m("1",300),m("2",200),m("3")]))]));
+ out("claims",await claims(f.url));
+}
+{ // deadline with same Db long up
+ const f=fresh(),a=f.db(); const p=migrate(a,[m("1",2500)]); await sleep(50); const t=Date.now(); const r=await settle(migrate(a,[m("1")],{claimMs:300})); out("same-Db long up claimMs300",{r,ms:Date.now()-t}); await p;
+}
+{ // raw transaction open on same Db
+ const f=fresh(),a=f.db(); await migrate(a,[m("1")]); const tx=await a.client.transaction("write"); setTimeout(()=>tx.commit(),400); out("raw tx open",await settle(migrate(a,[m("1"),m("2")])));
+ const b=f.db(); await migrate(f.db(),[m("1"),m("2")]);
+ await a.client.execute("INSERT INTO cms_migration_claim VALUES(1,'x','"+new Date(Date.now()+1500).toISOString()+"')"); const p=settle(migrate(a,[m("1"),m("2"),m("3")])); await sleep(250); const t2=await a.client.transaction("write"); setTimeout(()=>t2.commit(),400); out("raw tx mid-wait",await p);
+}
+for(const [n,now] of Object.entries({frozen:()=>new Date(0),back:(()=>{let t=Date.now();return()=>new Date(t-=1000)})(),jump:(()=>{let t=Date.now(),i=0;return()=>new Date(t+(i++%2?5e8:-5e8))})()})){
+ const f=fresh(),a=f.db(); await migrate(a,[m("1")]); await a.client.execute({sql:"INSERT INTO cms_migration_claim VALUES(1,'x',?)",args:[new Date(now().getTime()+3e5).toISOString()]}); const t=Date.now(); out("clock "+n,{r:await settle(migrate(a,[m("1"),m("2")],{now,claimMs:300})),ms:Date.now()-t});
+}

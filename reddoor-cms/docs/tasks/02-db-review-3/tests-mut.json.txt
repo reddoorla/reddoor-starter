@@ -1,0 +1,1379 @@
+[
+ {
+  "id": "hc no7f",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:x%7f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "hc<",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:x%1f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "hc only0",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:x%1f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "hc <=0x20",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"file:c%20d.db\" and returns \"file:c%20d.db\" :: Error: Unsupported file: database URL. Use file: followed by a plain path to the database file, with no host, query or f"
+  ],
+  "n": 208
+ },
+ {
+  "id": "baseline",
+  "f": "open.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "hc false",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:x3%00.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x%1f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x%7f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no // block",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the in-memory URL \"file://\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the in-memory URL \"file://localhost\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file://LOCALHOST\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:////x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file://localhost//x.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file://SECRET@h/x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file://u:SECRET@/x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file://SECRET/x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl accepts \"file:///abs/x.db\" and returns \"file:/abs/x.db\" :: AssertionError: expected 'file:///abs/x.db' to be 'file:/abs/x.db' // Object.is equality",
+   "canonicalDbUrl accepts \"file://localhost/abs/x.db\" and returns \"file:/abs/x.db\" :: AssertionError: expected 'file://localhost/abs/x.db' to be 'file:/abs/x.db' // Object.is equality",
+   "openDb checks, through the public entry point throws the fixed message for \"file://x@h/y\" from openDb :: AssertionError: expected a thrown error to be Error: Unsupported file: database URL. Us…"
+  ],
+  "n": 208
+ },
+ {
+  "id": "hc 0x1e+7f only",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "f auth no empty",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the in-memory URL \"file:///:memory:\" with its exact message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file://\" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl accepts \"file:///abs/x.db\" and returns \"file:/abs/x.db\" :: Error: Unsupported file: database URL. Use file: followed by a plain path to the database file, with no host, query or f"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f auth no localhost",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the in-memory URL \"file://localhost\" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl accepts \"file://localhost/abs/x.db\" and returns \"file:/abs/x.db\" :: Error: Unsupported file: database URL. Use file: followed by a plain path to the database file, with no host, query or f",
+   "openDb checks, through the public entry point opens file://localhost plus an absolute path at that path, and another handle reads the row :: Error: Unsupported file: database URL. Use file: followed by a plain path to the database file, with no host, query or f"
+  ],
+  "n": 208
+ },
+ {
+  "id": "hc >=7f",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "f auth any",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file://LOCALHOST\" with the file message, without the input :: AssertionError: expected 'In-memory databases are not supported…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file://?\" with the file message, without the input :: AssertionError: expected 'In-memory databases are not supported…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file://localhost?\" with the file message, without the input :: AssertionError: expected 'In-memory databases are not supported…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file://localhost?tls=1\" with the file message, without the input :: AssertionError: expected 'In-memory databases are not supported…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file://SECRET@h/x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file://u:SECRET@/x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file://SECRET/x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "openDb checks, through the public entry point throws the fixed message for \"file://x@h/y\" from openDb :: AssertionError: expected function to throw an error, but it didn't"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f auth ci",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file://LOCALHOST\" with the file message, without the input :: AssertionError: expected 'In-memory databases are not supported…' to be 'Unsupported file: database URL. Use f…' // Obje"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f auth prefix",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file://localhost?\" with the file message, without the input :: AssertionError: expected 'In-memory databases are not supported…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file://localhost?tls=1\" with the file message, without the input :: AssertionError: expected 'In-memory databases are not supported…' to be 'Unsupported file: database URL. Use f…' // Obje"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f slash from 0",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the in-memory URL \"file:///:memory:\" with its exact message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file://\" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file://localhost\" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl accepts \"file:///abs/x.db\" and returns \"file:/abs/x.db\" :: Error: Unsupported file: database URL. Use file: followed by a plain path to the database file, with no host, query or f",
+   "canonicalDbUrl accepts \"file://localhost/abs/x.db\" and returns \"file:/abs/x.db\" :: Error: Unsupported file: database URL. Use file: followed by a plain path to the database file, with no host, query or f",
+   "openDb checks, through the public entry point opens file://localhost plus an absolute path at that path, and another handle reads the row :: Error: Unsupported file: database URL. Use file: followed by a plain path to the database file, with no host, query or f"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f slash from 3",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the in-memory URL \"file:///:memory:\" with its exact message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl accepts \"file:///abs/x.db\" and returns \"file:/abs/x.db\" :: Error: Unsupported file: database URL. Use file: followed by a plain path to the database file, with no host, query or f"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f noslash rest",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the in-memory URL \"file://\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the in-memory URL \"file://localhost\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f slash+1",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:////x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file://localhost//x.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl accepts \"file:///abs/x.db\" and returns \"file:/abs/x.db\" :: AssertionError: expected 'file:abs/x.db' to be 'file:/abs/x.db' // Object.is equality",
+   "canonicalDbUrl accepts \"file://localhost/abs/x.db\" and returns \"file:/abs/x.db\" :: AssertionError: expected 'file:abs/x.db' to be 'file:/abs/x.db' // Object.is equality",
+   "openDb checks, through the public entry point opens file://localhost plus an absolute path at that path, and another handle reads the row :: Error: ConnectionFailed(\"Unable to open connection to local database tmp/cms-db-open-NoBSj5/local.db: 14\")"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no ////",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:////x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file://localhost//x.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f //// after",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:////x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file://localhost//x.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f decode catch msg",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:%zzSECRET\" with the file message, without the input :: AssertionError: expected 'In-memory databases are not supported…' to be 'Unsupported file: database URL. Use f…' // Obje"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f decode catch raw",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:%zzSECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f auth +127",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "f decode url",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the in-memory URL \"file:%3Amemory%3A\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "canonicalDbUrl refuses the in-memory URL \"file:%3amemory%3a\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no decode",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the in-memory URL \"file:%3Amemory%3A\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "canonicalDbUrl refuses the in-memory URL \"file:%3amemory%3a\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the in-memory URL \"file:%20\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x3%00.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x%1f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x%7f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no trim",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the in-memory URL \"file:   \" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the in-memory URL \"file:\\t\" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:%20\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no empty",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the in-memory URL \"file:\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "canonicalDbUrl refuses the in-memory URL \"file:\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the in-memory URL \"file:   \" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the in-memory URL \"file:\\t\" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:%20\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the in-memory URL \"file://\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the in-memory URL \"file://localhost\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no memory",
+  "f": "open.ts",
+  "fails": [
+   "openDb throws a clear error for file::memory:, which two connections cannot share :: AssertionError: expected [Function] to throw an error",
+   "openDb URL checks refuses the in-memory URL \"file::memory:\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "openDb URL checks refuses the in-memory URL \"file::memory:?cache=shared\" with its exact message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "openDb URL checks refuses the in-memory URL \"file:%3Amemory%3A\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "openDb URL checks refuses the in-memory URL \"file:///:memory:\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "canonicalDbUrl refuses the in-memory URL \"file::memory:\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the in-memory URL \"file:%3amemory%3a\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the in-memory URL \"file::MEMORY:\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error",
+   "openDb checks, through the public entry point throws the fixed message for \"file::memory:\" from openDb :: AssertionError: expected function to throw an error, but it didn't"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f memory case",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the in-memory URL \"file::MEMORY:\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f memory anchored",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the in-memory URL \"file:///:memory:\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f decode catch echo",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "f memory rest",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the in-memory URL \"file:%3Amemory%3A\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "canonicalDbUrl refuses the in-memory URL \"file:%3amemory%3a\" with the in-memory message :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no mode",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the in-memory URL \"file:x.db?mode=memory\" with its exact message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:?mode=memory\" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:x1?MODE=memory\" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f mode case",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the in-memory URL \"file:x1?MODE=memory\" with the in-memory message :: AssertionError: expected 'Unsupported file: database URL. Use f…' to be 'In-memory databases are not supported…' // Obje"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no ?#",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:?tls=0\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:#\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:?authToken=a\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x6.db?mode=ro\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x7?\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x.db?authToken=SECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x.db?tls=SECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x.db?SECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x.db#SECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x?mode=SECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no ?",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:?tls=0\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:?authToken=a\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x6.db?mode=ro\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x7?\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x.db?authToken=SECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x.db?tls=SECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x.db?SECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x?mode=SECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no #",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:#\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x.db#SECRET\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f mode rest",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "f mode needs ?",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "f no ctl",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:x3%00.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x%1f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x%7f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f ctl rest",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:x3%00.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x%1f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:x%7f.db\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f no file:",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:file:%253amemory%253a\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:file:x2%3fmode=%256demory\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:file:\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:FILE:x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:file:%3fcache=shared\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the file URL \"file:file:/x5%3fvfs=memdb\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f file: case",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the file URL \"file:FILE:x\" with the file message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f ?# decoded",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "f return url",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"file:///abs/x.db\" and returns \"file:/abs/x.db\" :: AssertionError: expected 'file:///abs/x.db' to be 'file:/abs/x.db' // Object.is equality",
+   "canonicalDbUrl accepts \"file://localhost/abs/x.db\" and returns \"file:/abs/x.db\" :: AssertionError: expected 'file://localhost/abs/x.db' to be 'file:/abs/x.db' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f return decoded",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"file:c%20d.db\" and returns \"file:c%20d.db\" :: AssertionError: expected 'file:c d.db' to be 'file:c%20d.db' // Object.is equality",
+   "canonicalDbUrl accepts \"file:%253amemory%253a\" and returns \"file:%253amemory%253a\" :: AssertionError: expected 'file:%3amemory%3a' to be 'file:%253amemory%253a' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f return //",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"file:./x4.db\" and returns \"file:./x4.db\" :: AssertionError: expected 'file://./x4.db' to be 'file:./x4.db' // Object.is equality",
+   "canonicalDbUrl accepts \"file:c%20d.db\" and returns \"file:c%20d.db\" :: AssertionError: expected 'file://c%20d.db' to be 'file:c%20d.db' // Object.is equality",
+   "canonicalDbUrl accepts \"file:%253amemory%253a\" and returns \"file:%253amemory%253a\" :: AssertionError: expected 'file://%253amemory%253a' to be 'file:%253amemory%253a' // Object.is equality",
+   "canonicalDbUrl accepts \"file:/abs/x.db\" and returns \"file:/abs/x.db\" :: AssertionError: expected 'file:///abs/x.db' to be 'file:/abs/x.db' // Object.is equality",
+   "canonicalDbUrl accepts \"file:///abs/x.db\" and returns \"file:/abs/x.db\" :: AssertionError: expected 'file:///abs/x.db' to be 'file:/abs/x.db' // Object.is equality",
+   "canonicalDbUrl accepts \"file://localhost/abs/x.db\" and returns \"file:/abs/x.db\" :: AssertionError: expected 'file:///abs/x.db' to be 'file:/abs/x.db' // Object.is equality",
+   "canonicalDbUrl accepts \"file:/nonexist/SECRET\" and returns \"file:/nonexist/SECRET\" :: AssertionError: expected 'file:///nonexist/SECRET' to be 'file:/nonexist/SECRET' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "f file: anywhere",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "f file: rest",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s +https",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"https://localhost:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"https://127.0.0.1:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s no prefix",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"HTTP://127.0.0.1:80\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"LIBSQL://db.example\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"https://localhost:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"https://127.0.0.1:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s prefix ci",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"HTTP://127.0.0.1:80\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"LIBSQL://db.example\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s no @",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"libsql://u:SECRET@db.example\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://SECRET@db.example\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://a@SECRET%00\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.1:%zzSECRET@127.0.0.1:1\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://localhost:SECRET@127.0.0.1:1\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.1:SECRET@127.0.0.1:1\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s libsql:",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s http:",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s no @ nor bslash",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"libsql://u:SECRET@db.example\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://SECRET@db.example\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://a@SECRET%00\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.1:%zzSECRET@127.0.0.1:1\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://localhost:SECRET@127.0.0.1:1\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.1:SECRET@127.0.0.1:1\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s no bslash",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s parse uncaught",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"http://[::1]:x\" with the fixed message, without the input :: AssertionError: expected 'Invalid URL' to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.1:80%40evil.example\" with the fixed message, without the input :: AssertionError: expected 'Invalid URL' to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "canonicalDbUrl refuses the server URL \"libsql://[SECRET\" with the fixed message, without the input :: AssertionError: expected 'Invalid URL' to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "canonicalDbUrl refuses the server URL \"libsql://a:b:SECRET\" with the fixed message, without the input :: AssertionError: expected 'Invalid URL' to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "canonicalDbUrl refuses the server URL \"libsql://h:SECRET\" with the fixed message, without the input :: AssertionError: expected 'Invalid URL' to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "canonicalDbUrl refuses the server URL \"libsql://SECRET h\" with the fixed message, without the input :: AssertionError: expected 'Invalid URL' to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.1:SECRET\" with the fixed message, without the input :: AssertionError: expected 'Invalid URL' to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "canonicalDbUrl refuses the server URL \"http://[::1]:SECRET\" with the fixed message, without the input :: AssertionError: expected 'Invalid URL' to be 'Unsupported database URL. Use file:<p…' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s lb 127.",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.1.evil.example:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.2:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.2:8080?tls=0\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s lb 0.0.0.0",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"http://0.0.0.0:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s @ -> parsed user",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s parse catch cause",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s lb endsWith localhost",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s lb startsWith localhost",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s lb +[::]",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s lb always",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the URL \"http://example.com:8080\" with the fixed message, without the URL :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.1.evil.example:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?tls=0\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.2:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.2:8080?tls=0\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://0.0.0.0:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s lb -127",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://127.0.0.1:80\" and returns \"http://127.0.0.1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://127.0.0.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://127.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://0x7f.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://127.0.0.1:8080?tls=0\" and returns \"libsql://127.0.0.1:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "openDb, one connection and the token in the query X14 the trimmed token reaches the server :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s lb -localhost",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://LOCALHOST:8080\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080/\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=0\" and returns \"http://localhost:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=1\" and returns \"http://localhost:8080?tls=1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://localhost:8080?tls=0\" and returns \"libsql://localhost:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s lb -::1",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://[::1]:8080\" and returns \"http://[::1]:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://[::1]:8080?tls=0\" and returns \"libsql://[::1]:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s lb raw host",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://127.0.0.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://LOCALHOST:8080\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://127.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://0x7f.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://[::1]:8080\" and returns \"http://[::1]:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080/\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=0\" and returns \"http://localhost:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=1\" and returns \"http://localhost:8080?tls=1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://127.0.0.1:8080?tls=0\" and returns \"libsql://127.0.0.1:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://localhost:8080?tls=0\" and returns \"libsql://localhost:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://[::1]:8080?tls=0\" and returns \"libsql://[::1]:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "openDb, one connection and the token in the query X14 the trimmed token reaches the server :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s no hostname",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"libsql://\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s no #",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"libsql://db.example#authToken=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://localhost:8080#\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "openDb, one connection and the token in the query Y3 a token in the fragment is refused without printing it :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s # via hash",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"http://localhost:8080#\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s no path",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"libsql://h/%zzSECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example/path\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://localhost:8080/x\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s path no empty",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"libsql://db.example\" and returns \"libsql://db.example\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://db.example?tls=1\" and returns \"libsql://db.example?tls=1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://127.0.0.1:8080?tls=0\" and returns \"libsql://127.0.0.1:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://localhost:8080?tls=0\" and returns \"libsql://localhost:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://[::1]:8080?tls=0\" and returns \"libsql://[::1]:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s path no /",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://127.0.0.1:80\" and returns \"http://127.0.0.1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://127.0.0.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://LOCALHOST:8080\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://127.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://0x7f.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://[::1]:8080\" and returns \"http://[::1]:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080/\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=0\" and returns \"http://localhost:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=1\" and returns \"http://localhost:8080?tls=1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://db.example:443/\" and returns \"libsql://db.example:443\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "openDb, one connection and the token in the query X14 the trimmed token reaches the server :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s path loopback ok",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"http://localhost:8080/x\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s path short",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"libsql://h/%zzSECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example/path\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://localhost:8080/x\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s no search",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses a token in the URL \"libsql://db.example?authToken=SECRET\" and never prints it :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "openDb URL checks refuses a token in the URL \"libsql://db.example?AUTHTOKEN=SECRET\" and never prints it :: AssertionError: expected 'URL_PARAM_NOT_SUPPORTED: Unsupported …' to be 'Unsupported database URL. Use file:<p…' // Obje",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?authToken=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?%61uthToken=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?auth%54oken=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?tls=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?jwt=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?tls=0\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the loopback query \"http://127.0.0.1:1?authToken=SECRET\" with the server message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the loopback query \"http://127.0.0.1:1?tls=SECRET\" with the server message :: AssertionError: expected undefined to be an instance of Error",
+   "openDb, one connection and the token in the query Y4 a percent-encoded authToken parameter is refused with the fixed message :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s search tls1 startsWith",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s search tls1 has",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s search tls0 startsWith",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s no tls1",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=1\" and returns \"http://localhost:8080?tls=1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://db.example?tls=1\" and returns \"libsql://db.example?tls=1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s no tls0",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=0\" and returns \"http://localhost:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://127.0.0.1:8080?tls=0\" and returns \"libsql://127.0.0.1:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://localhost:8080?tls=0\" and returns \"libsql://localhost:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://[::1]:8080?tls=0\" and returns \"libsql://[::1]:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s tls0 any",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?tls=0\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s loopback any query",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the loopback query \"http://127.0.0.1:1?authToken=SECRET\" with the server message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the loopback query \"http://127.0.0.1:1?tls=SECRET\" with the server message :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s loopback any query but authtoken/tls",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the loopback query \"http://127.0.0.1:1?authToken=SECRET\" with the server message :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s search tls0 has",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s no proto",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the URL \"http://example.com:8080\" with the fixed message, without the URL :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.1.evil.example:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.2:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://0.0.0.0:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s no loopback http",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://127.0.0.1:80\" and returns \"http://127.0.0.1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://127.0.0.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://LOCALHOST:8080\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://127.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://0x7f.1:8080\" and returns \"http://127.0.0.1:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://[::1]:8080\" and returns \"http://[::1]:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080/\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?\" and returns \"http://localhost:8080\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=0\" and returns \"http://localhost:8080?tls=0\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=1\" and returns \"http://localhost:8080?tls=1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "openDb, one connection and the token in the query X14 the trimmed token reaches the server :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s loopback any query but literal authtoken",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s only loopback",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"libsql://db.example\" and returns \"libsql://db.example\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://db.example:443/\" and returns \"libsql://db.example:443\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"libsql://db.example?tls=1\" and returns \"libsql://db.example?tls=1\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s fragment ok on loopback",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "s no !ok",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the URL \"http://example.com:8080\" with the fixed message, without the URL :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "openDb URL checks refuses a token in the URL \"libsql://db.example?authToken=SECRET\" and never prints it :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "openDb URL checks refuses a token in the URL \"libsql://db.example?AUTHTOKEN=SECRET\" and never prints it :: AssertionError: expected 'URL_PARAM_NOT_SUPPORTED: Unsupported …' to be 'Unsupported database URL. Use file:<p…' // Obje",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.1.evil.example:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?authToken=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?%61uthToken=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?auth%54oken=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example#authToken=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?tls=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?jwt=SECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://h/%zzSECRET\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example?tls=0\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"libsql://db.example/path\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://localhost:8080#\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://localhost:8080/x\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.2:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://127.0.0.2:8080?tls=0\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the server URL \"http://0.0.0.0:8080\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the loopback query \"http://127.0.0.1:1?authToken=SECRET\" with the server message :: AssertionError: expected undefined to be an instance of Error",
+   "canonicalDbUrl refuses the loopback query \"http://127.0.0.1:1?tls=SECRET\" with the server message :: AssertionError: expected undefined to be an instance of Error",
+   "openDb, one connection and the token in the query Y3 a token in the fragment is refused without printing it :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "openDb, one connection and the token in the query Y4 a percent-encoded authToken parameter is refused with the fixed message :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s return url",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://127.0.0.1:80\" and returns \"http://127.0.0.1\" :: AssertionError: expected 'http://127.0.0.1:80' to be 'http://127.0.0.1' // Object.is equality",
+   "canonicalDbUrl accepts \"http://LOCALHOST:8080\" and returns \"http://localhost:8080\" :: AssertionError: expected 'http://LOCALHOST:8080' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://127.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'http://127.1:8080' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://0x7f.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'http://0x7f.1:8080' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080/\" and returns \"http://localhost:8080\" :: AssertionError: expected 'http://localhost:8080/' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?\" and returns \"http://localhost:8080\" :: AssertionError: expected 'http://localhost:8080?' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"libsql://db.example:443/\" and returns \"libsql://db.example:443\" :: AssertionError: expected 'libsql://db.example:443/' to be 'libsql://db.example:443' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s return href",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://127.0.0.1:80\" and returns \"http://127.0.0.1\" :: AssertionError: expected 'http://127.0.0.1/' to be 'http://127.0.0.1' // Object.is equality",
+   "canonicalDbUrl accepts \"http://127.0.0.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'http://127.0.0.1:8080/' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://LOCALHOST:8080\" and returns \"http://localhost:8080\" :: AssertionError: expected 'http://localhost:8080/' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://127.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'http://127.0.0.1:8080/' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://0x7f.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'http://127.0.0.1:8080/' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://[::1]:8080\" and returns \"http://[::1]:8080\" :: AssertionError: expected 'http://[::1]:8080/' to be 'http://[::1]:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080/\" and returns \"http://localhost:8080\" :: AssertionError: expected 'http://localhost:8080/' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?\" and returns \"http://localhost:8080\" :: AssertionError: expected 'http://localhost:8080/?' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=0\" and returns \"http://localhost:8080?tls=0\" :: AssertionError: expected 'http://localhost:8080/?tls=0' to be 'http://localhost:8080?tls=0' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=1\" and returns \"http://localhost:8080?tls=1\" :: AssertionError: expected 'http://localhost:8080/?tls=1' to be 'http://localhost:8080?tls=1' // Object.is equality",
+   "canonicalDbUrl accepts \"libsql://db.example:443/\" and returns \"libsql://db.example:443\" :: AssertionError: expected 'libsql://db.example:443/' to be 'libsql://db.example:443' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s return no search",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=0\" and returns \"http://localhost:8080?tls=0\" :: AssertionError: expected 'http://localhost:8080' to be 'http://localhost:8080?tls=0' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=1\" and returns \"http://localhost:8080?tls=1\" :: AssertionError: expected 'http://localhost:8080' to be 'http://localhost:8080?tls=1' // Object.is equality",
+   "canonicalDbUrl accepts \"libsql://db.example?tls=1\" and returns \"libsql://db.example?tls=1\" :: AssertionError: expected 'libsql://db.example' to be 'libsql://db.example?tls=1' // Object.is equality",
+   "canonicalDbUrl accepts \"libsql://127.0.0.1:8080?tls=0\" and returns \"libsql://127.0.0.1:8080?tls=0\" :: AssertionError: expected 'libsql://127.0.0.1:8080' to be 'libsql://127.0.0.1:8080?tls=0' // Object.is equality",
+   "canonicalDbUrl accepts \"libsql://localhost:8080?tls=0\" and returns \"libsql://localhost:8080?tls=0\" :: AssertionError: expected 'libsql://localhost:8080' to be 'libsql://localhost:8080?tls=0' // Object.is equality",
+   "canonicalDbUrl accepts \"libsql://[::1]:8080?tls=0\" and returns \"libsql://[::1]:8080?tls=0\" :: AssertionError: expected 'libsql://[::1]:8080' to be 'libsql://[::1]:8080?tls=0' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s return hostname",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://127.0.0.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'http://127.0.0.1' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://LOCALHOST:8080\" and returns \"http://localhost:8080\" :: AssertionError: expected 'http://localhost' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://127.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'http://127.0.0.1' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://0x7f.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'http://127.0.0.1' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://[::1]:8080\" and returns \"http://[::1]:8080\" :: AssertionError: expected 'http://[::1]' to be 'http://[::1]:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080/\" and returns \"http://localhost:8080\" :: AssertionError: expected 'http://localhost' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?\" and returns \"http://localhost:8080\" :: AssertionError: expected 'http://localhost' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=0\" and returns \"http://localhost:8080?tls=0\" :: AssertionError: expected 'http://localhost?tls=0' to be 'http://localhost:8080?tls=0' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=1\" and returns \"http://localhost:8080?tls=1\" :: AssertionError: expected 'http://localhost?tls=1' to be 'http://localhost:8080?tls=1' // Object.is equality",
+   "canonicalDbUrl accepts \"libsql://db.example:443/\" and returns \"libsql://db.example:443\" :: AssertionError: expected 'libsql://db.example' to be 'libsql://db.example:443' // Object.is equality",
+   "canonicalDbUrl accepts \"libsql://127.0.0.1:8080?tls=0\" and returns \"libsql://127.0.0.1:8080?tls=0\" :: AssertionError: expected 'libsql://127.0.0.1?tls=0' to be 'libsql://127.0.0.1:8080?tls=0' // Object.is equality",
+   "canonicalDbUrl accepts \"libsql://localhost:8080?tls=0\" and returns \"libsql://localhost:8080?tls=0\" :: AssertionError: expected 'libsql://localhost?tls=0' to be 'libsql://localhost:8080?tls=0' // Object.is equality",
+   "canonicalDbUrl accepts \"libsql://[::1]:8080?tls=0\" and returns \"libsql://[::1]:8080?tls=0\" :: AssertionError: expected 'libsql://[::1]?tls=0' to be 'libsql://[::1]:8080?tls=0' // Object.is equality",
+   "openDb, one connection and the token in the query X14 the trimmed token reaches the server :: AssertionError: expected 0 to be greater than 0"
+  ],
+  "n": 208
+ },
+ {
+  "id": "s return proto libsql",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl accepts \"http://127.0.0.1:80\" and returns \"http://127.0.0.1\" :: AssertionError: expected 'libsql://127.0.0.1' to be 'http://127.0.0.1' // Object.is equality",
+   "canonicalDbUrl accepts \"http://127.0.0.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'libsql://127.0.0.1:8080' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://LOCALHOST:8080\" and returns \"http://localhost:8080\" :: AssertionError: expected 'libsql://localhost:8080' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://127.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'libsql://127.0.0.1:8080' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://0x7f.1:8080\" and returns \"http://127.0.0.1:8080\" :: AssertionError: expected 'libsql://127.0.0.1:8080' to be 'http://127.0.0.1:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://[::1]:8080\" and returns \"http://[::1]:8080\" :: AssertionError: expected 'libsql://[::1]:8080' to be 'http://[::1]:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080/\" and returns \"http://localhost:8080\" :: AssertionError: expected 'libsql://localhost:8080' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?\" and returns \"http://localhost:8080\" :: AssertionError: expected 'libsql://localhost:8080' to be 'http://localhost:8080' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=0\" and returns \"http://localhost:8080?tls=0\" :: AssertionError: expected 'libsql://localhost:8080?tls=0' to be 'http://localhost:8080?tls=0' // Object.is equality",
+   "canonicalDbUrl accepts \"http://localhost:8080?tls=1\" and returns \"http://localhost:8080?tls=1\" :: AssertionError: expected 'libsql://localhost:8080?tls=1' to be 'http://localhost:8080?tls=1' // Object.is equality",
+   "openDb, one connection and the token in the query X14 the trimmed token reaches the server :: AssertionError: expected 0 to be greater than 0"
+  ],
+  "n": 208
+ },
+ {
+  "id": "c no typeof",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the non-string 5 with a TypeError :: AssertionError: expected 'url.startsWith is not a function' to be 'The database URL must be a string.' // Object.is equa",
+   "canonicalDbUrl refuses the non-string null with a TypeError :: AssertionError: expected 'Cannot read properties of null (readi…' to be 'The database URL must be a string.' // Object.i",
+   "canonicalDbUrl refuses the non-string undefined with a TypeError :: AssertionError: expected 'Cannot read properties of undefined (…' to be 'The database URL must be a string.' // Object.i",
+   "canonicalDbUrl refuses the non-string {} with a TypeError :: AssertionError: expected 'url.startsWith is not a function' to be 'The database URL must be a string.' // Object.is equa",
+   "canonicalDbUrl refuses the non-string \"file:SECRET\" with a TypeError :: AssertionError: expected 'url.startsWith is not a function' to be 'The database URL must be a string.' // Object.is equa",
+   "canonicalDbUrl refuses the non-string \"https://u:SECRET@h/\" with a TypeError :: AssertionError: expected 'url.startsWith is not a function' to be 'The database URL must be a string.' // Object.is equa",
+   "openDb checks, through the public entry point throws the non-string message from openDb for a number URL :: AssertionError: expected a thrown error to be TypeError: The database URL must be a str…",
+   "openDb, one connection and the token in the query Y5 a URL that is not a string is refused with the non-string message :: AssertionError: expected a thrown error to be TypeError: The database URL must be a str…"
+  ],
+  "n": 208
+ },
+ {
+  "id": "c Error class",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the non-string 5 with a TypeError :: AssertionError: expected Error: The database URL must be a string. to be an instance of TypeError",
+   "canonicalDbUrl refuses the non-string null with a TypeError :: AssertionError: expected Error: The database URL must be a string. to be an instance of TypeError",
+   "canonicalDbUrl refuses the non-string undefined with a TypeError :: AssertionError: expected Error: The database URL must be a string. to be an instance of TypeError",
+   "canonicalDbUrl refuses the non-string {} with a TypeError :: AssertionError: expected Error: The database URL must be a string. to be an instance of TypeError",
+   "canonicalDbUrl refuses the non-string \"file:SECRET\" with a TypeError :: AssertionError: expected Error: The database URL must be a string. to be an instance of TypeError",
+   "canonicalDbUrl refuses the non-string \"https://u:SECRET@h/\" with a TypeError :: AssertionError: expected Error: The database URL must be a string. to be an instance of TypeError",
+   "openDb checks, through the public entry point throws the non-string message from openDb for a number URL :: AssertionError: expected a thrown error to be TypeError: The database URL must be a str…",
+   "openDb, one connection and the token in the query Y5 a URL that is not a string is refused with the non-string message :: AssertionError: expected a thrown error to be TypeError: The database URL must be a str…"
+  ],
+  "n": 208
+ },
+ {
+  "id": "c null only",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the non-string {} with a TypeError :: AssertionError: expected 'url.startsWith is not a function' to be 'The database URL must be a string.' // Object.is equa",
+   "canonicalDbUrl refuses the non-string \"file:SECRET\" with a TypeError :: AssertionError: expected 'url.startsWith is not a function' to be 'The database URL must be a string.' // Object.is equa",
+   "canonicalDbUrl refuses the non-string \"https://u:SECRET@h/\" with a TypeError :: AssertionError: expected 'url.startsWith is not a function' to be 'The database URL must be a string.' // Object.is equa"
+  ],
+  "n": 208
+ },
+ {
+  "id": "c String()",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the non-string 5 with a TypeError :: AssertionError: expected 'The database URL must be a string.5' to be 'The database URL must be a string.' // Object.is e",
+   "canonicalDbUrl refuses the non-string null with a TypeError :: AssertionError: expected 'The database URL must be a string.null' to be 'The database URL must be a string.' // Object.i",
+   "canonicalDbUrl refuses the non-string undefined with a TypeError :: AssertionError: expected 'The database URL must be a string.und…' to be 'The database URL must be a string.' // Object.i",
+   "canonicalDbUrl refuses the non-string {} with a TypeError :: AssertionError: expected 'The database URL must be a string.SEC…' to be 'The database URL must be a string.' // Object.i",
+   "canonicalDbUrl refuses the non-string \"file:SECRET\" with a TypeError :: AssertionError: expected 'The database URL must be a string.fil…' to be 'The database URL must be a string.' // Object.i",
+   "canonicalDbUrl refuses the non-string \"https://u:SECRET@h/\" with a TypeError :: AssertionError: expected 'The database URL must be a string.htt…' to be 'The database URL must be a string.' // Object.i",
+   "openDb checks, through the public entry point throws the non-string message from openDb for a number URL :: AssertionError: expected a thrown error to be TypeError: The database URL must be a str…",
+   "openDb, one connection and the token in the query Y5 a URL that is not a string is refused with the non-string message :: AssertionError: expected a thrown error to be TypeError: The database URL must be a str…"
+  ],
+  "n": 208
+ },
+ {
+  "id": "c no :memory:",
+  "f": "open.ts",
+  "fails": [
+   "openDb URL checks refuses the in-memory URL \":memory:\" with its exact message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \":memory:\" with the in-memory message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje"
+  ],
+  "n": 208
+ },
+ {
+  "id": "c file prefix",
+  "f": "open.ts",
+  "fails": [
+   "openDb throws a clear error for file::memory:, which two connections cannot share :: AssertionError: expected [Function] to throw error matching /in-memory/ but got 'Unsupported database URL. Use file:<p…'",
+   "openDb URL checks refuses the in-memory URL \"file::memory:\" with its exact message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "openDb URL checks refuses the in-memory URL \"file::memory:?cache=shared\" with its exact message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "openDb URL checks refuses the in-memory URL \"file:%3Amemory%3A\" with its exact message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "openDb URL checks refuses the in-memory URL \"file:\" with its exact message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "openDb URL checks refuses the in-memory URL \"file:x.db?mode=memory\" with its exact message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file::memory:\" with the in-memory message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:?mode=memory\" with the in-memory message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:x1?MODE=memory\" with the in-memory message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:%3amemory%3a\" with the in-memory message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:\" with the in-memory message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:   \" with the in-memory message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:\\t\" with the in-memory message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file:%20\" with the in-memory message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the in-memory URL \"file::MEMORY:\" with the in-memory message :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'In-memory databases are not supported…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:file:%253amemory%253a\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:file:x2%3fmode=%256demory\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:?tls=0\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:#\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:file:\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:FILE:x\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:file:%3fcache=shared\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:?authToken=a\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:file:/x5%3fvfs=memdb\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:x6.db?mode=ro\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:x7?\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:x3%00.db\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:x%1f.db\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:x%7f.db\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:x.db?authToken=SECRET\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:x.db?tls=SECRET\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:x.db?SECRET\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:x.db#SECRET\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:%zzSECRET\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl refuses the file URL \"file:x?mode=SECRET\" with the file message, without the input :: AssertionError: expected 'Unsupported database URL. Use file:<p…' to be 'Unsupported file: database URL. Use f…' // Obje",
+   "canonicalDbUrl accepts \"file:./x4.db\" and returns \"file:./x4.db\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"file:c%20d.db\" and returns \"file:c%20d.db\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "canonicalDbUrl accepts \"file:%253amemory%253a\" and returns \"file:%253amemory%253a\" :: Error: Unsupported database URL. Use file:<path>, libsql://<host>, or http:// on 127.0.0.1, localhost or [::1] for a loc",
+   "openDb checks, through the public entry point throws the fixed message for \"file::memory:\" from openDb :: AssertionError: expected a thrown error to be Error: In-memory databases are not suppor…"
+  ],
+  "n": 208
+ },
+ {
+  "id": "c file ci",
+  "f": "open.ts",
+  "fails": [
+   "canonicalDbUrl refuses the server URL \"FILE:x.db\" with the fixed message, without the input :: AssertionError: expected undefined to be an instance of Error"
+  ],
+  "n": 208
+ },
+ {
+  "id": "t no typeof",
+  "f": "open.ts",
+  "fails": [
+   "openDb checks, through the public entry point refuses the non-string authToken 5 with a TypeError that never prints it :: AssertionError: expected 'token.trim is not a function' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken null with a TypeError that never prints it :: AssertionError: expected 'Cannot read properties of null (readi…' to be 'authToken must be a string.' // Object.is equal",
+   "openDb checks, through the public entry point refuses the non-string authToken {\"a\":\"SECRET\"} with a TypeError that never prints it :: AssertionError: expected 'token.trim is not a function' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken \"SECRET\" with a TypeError that never prints it :: AssertionError: expected 'token.trim is not a function' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken {} with a TypeError that never prints it :: AssertionError: expected undefined to be an instance of TypeError",
+   "openDb checks, through the public entry point refuses the non-string authToken {\"type\":\"Buffer\",\"data\":[83,69,67,82,69,84]} with a TypeError that never prints it :: AssertionError: expected 'token.trim is not a function' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken true with a TypeError that never prints it :: AssertionError: expected 'token.trim is not a function' to be 'authToken must be a string.' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "t object ok",
+  "f": "open.ts",
+  "fails": [
+   "openDb checks, through the public entry point refuses the non-string authToken {} with a TypeError that never prints it :: AssertionError: expected undefined to be an instance of TypeError"
+  ],
+  "n": 208
+ },
+ {
+  "id": "t echo",
+  "f": "open.ts",
+  "fails": [
+   "openDb checks, through the public entry point refuses the non-string authToken 5 with a TypeError that never prints it :: AssertionError: expected 'authToken must be a string.5' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken null with a TypeError that never prints it :: AssertionError: expected 'authToken must be a string.null' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken {\"a\":\"SECRET\"} with a TypeError that never prints it :: AssertionError: expected 'authToken must be a string.[object Ob…' to be 'authToken must be a string.' // Object.is equal",
+   "openDb checks, through the public entry point refuses the non-string authToken \"SECRET\" with a TypeError that never prints it :: AssertionError: expected 'authToken must be a string.SECRET' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken {} with a TypeError that never prints it :: AssertionError: expected 'authToken must be a string.[object Ob…' to be 'authToken must be a string.' // Object.is equal",
+   "openDb checks, through the public entry point refuses the non-string authToken {\"type\":\"Buffer\",\"data\":[83,69,67,82,69,84]} with a TypeError that never prints it :: AssertionError: expected 'authToken must be a string.SECRET' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken true with a TypeError that never prints it :: AssertionError: expected 'authToken must be a string.true' to be 'authToken must be a string.' // Object.is equality"
+  ],
+  "n": 208
+ },
+ {
+  "id": "t Error",
+  "f": "open.ts",
+  "fails": [
+   "openDb checks, through the public entry point refuses the non-string authToken 5 with a TypeError that never prints it :: AssertionError: expected Error: authToken must be a string. to be an instance of TypeError",
+   "openDb checks, through the public entry point refuses the non-string authToken null with a TypeError that never prints it :: AssertionError: expected Error: authToken must be a string. to be an instance of TypeError",
+   "openDb checks, through the public entry point refuses the non-string authToken {\"a\":\"SECRET\"} with a TypeError that never prints it :: AssertionError: expected Error: authToken must be a string. to be an instance of TypeError",
+   "openDb checks, through the public entry point refuses the non-string authToken \"SECRET\" with a TypeError that never prints it :: AssertionError: expected Error: authToken must be a string. to be an instance of TypeError",
+   "openDb checks, through the public entry point refuses the non-string authToken {} with a TypeError that never prints it :: AssertionError: expected Error: authToken must be a string. to be an instance of TypeError",
+   "openDb checks, through the public entry point refuses the non-string authToken {\"type\":\"Buffer\",\"data\":[83,69,67,82,69,84]} with a TypeError that never prints it :: AssertionError: expected Error: authToken must be a string. to be an instance of TypeError",
+   "openDb checks, through the public entry point refuses the non-string authToken true with a TypeError that never prints it :: AssertionError: expected Error: authToken must be a string. to be an instance of TypeError"
+  ],
+  "n": 208
+ },
+ {
+  "id": "t return untrimmed",
+  "f": "open.ts",
+  "fails": [
+   "openDb, one connection and the token in the query X14 the trimmed token reaches the server :: AssertionError: expected Set{ 'Bearer  tok' } to deeply equal Set{ 'Bearer tok' }"
+  ],
+  "n": 208
+ },
+ {
+  "id": "o no canonical",
+  "f": "open.ts",
+  "fails": [
+   "openDb throws a clear error for file::memory:, which two connections cannot share :: AssertionError: expected [Function] to throw an error",
+   "openDb URL checks refuses the in-memory URL \"file::memory:\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "openDb URL checks refuses the in-memory URL \":memory:\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "openDb URL checks refuses the in-memory URL \"file::memory:?cache=shared\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "openDb URL checks refuses the in-memory URL \"file:%3Amemory%3A\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "openDb URL checks refuses the in-memory URL \"file:///:memory:\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "openDb URL checks refuses the in-memory URL \"file:\" with its exact message :: AssertionError: expected undefined to be 'In-memory databases are not supported…' // Object.is equality",
+   "openDb URL checks refuses the in-memory URL \"file:x.db?mode=memory\" with its exact message :: AssertionError: expected 'URL_PARAM_NOT_SUPPORTED: Unsupported …' to be 'In-memory databases are not supported…' // Obje",
+   "openDb URL checks refuses the URL \"https://db.example/?authToken=SECRET\" with the fixed message, without the URL :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "openDb URL checks refuses the URL \"postgres://u:SECRET@h/db\" with the fixed message, without the URL :: AssertionError: expected 'URL_SCHEME_NOT_SUPPORTED: The client …' to be 'Unsupported database URL. Use file:<p…' // Obje",
+   "openDb URL checks refuses the URL \"x\" with the fixed message, without the URL :: AssertionError: expected 'URL_INVALID: The URL \\'x\\' is not in …' to be 'Unsupported database URL. Use file:<p…' // Obje",
+   "openDb URL checks refuses the URL \"http://example.com:8080\" with the fixed message, without the URL :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "openDb URL checks refuses a token in the URL \"libsql://db.example?authToken=SECRET\" and never prints it :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "openDb URL checks refuses a token in the URL \"libsql://db.example?AUTHTOKEN=SECRET\" and never prints it :: AssertionError: expected 'URL_PARAM_NOT_SUPPORTED: Unsupported …' to be 'Unsupported database URL. Use file:<p…' // Obje",
+   "openDb checks, through the public entry point throws the fixed message for \"https://db.example\" from openDb :: AssertionError: expected function to throw an error, but it didn't",
+   "openDb checks, through the public entry point throws the fixed message for \"file::memory:\" from openDb :: AssertionError: expected function to throw an error, but it didn't",
+   "openDb checks, through the public entry point throws the fixed message for \"file://x@h/y\" from openDb :: AssertionError: expected a thrown error to be Error: Unsupported file: database URL. Us…",
+   "openDb checks, through the public entry point throws the non-string message from openDb for a number URL :: AssertionError: expected a thrown error to be TypeError: The database URL must be a str…",
+   "openDb, one connection and the token in the query Y3 a token in the fragment is refused without printing it :: AssertionError: expected 'URL_INVALID: URL fragments are not su…' to be 'Unsupported database URL. Use file:<p…' // Obje",
+   "openDb, one connection and the token in the query Y4 a percent-encoded authToken parameter is refused with the fixed message :: AssertionError: expected undefined to be 'Unsupported database URL. Use file:<p…' // Object.is equality",
+   "openDb, one connection and the token in the query Y5 a URL that is not a string is refused with the non-string message :: AssertionError: expected a thrown error to be TypeError: The database URL must be a str…",
+   "openDb, one connection and the token in the query Y6 userinfo in the URL never reaches an error message :: AssertionError: expected 'Request cannot be constructed from a …' to be 'Unsupported database URL. Use file:<p…' // Obje"
+  ],
+  "n": 208
+ },
+ {
+  "id": "o null token = none",
+  "f": "open.ts",
+  "fails": [
+   "openDb checks, through the public entry point refuses the non-string authToken null with a TypeError that never prints it :: AssertionError: expected undefined to be an instance of TypeError"
+  ],
+  "n": 208
+ },
+ {
+  "id": "o falsy token = none",
+  "f": "open.ts",
+  "fails": [
+   "openDb checks, through the public entry point refuses the non-string authToken null with a TypeError that never prints it :: AssertionError: expected undefined to be an instance of TypeError"
+  ],
+  "n": 208
+ },
+ {
+  "id": "o token unchecked",
+  "f": "open.ts",
+  "fails": [
+   "openDb authToken checks refuses the token \"a b\" with the whitespace message, without the value :: AssertionError: expected undefined to be 'authToken contains whitespace or cont…' // Object.is equality",
+   "openDb authToken checks refuses the token \"a\\nb\" with the whitespace message, without the value :: AssertionError: expected undefined to be 'authToken contains whitespace or cont…' // Object.is equality",
+   "openDb authToken checks refuses the token \"\\u0000\" with the whitespace message, without the value :: AssertionError: expected undefined to be 'authToken contains whitespace or cont…' // Object.is equality",
+   "openDb authToken checks refuses the token \"   \" with the whitespace message, without the value :: AssertionError: expected undefined to be 'authToken contains whitespace or cont…' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken 5 with a TypeError that never prints it :: AssertionError: expected 'failed to downcast any to string' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken null with a TypeError that never prints it :: AssertionError: expected undefined to be an instance of TypeError",
+   "openDb checks, through the public entry point refuses the non-string authToken {\"a\":\"SECRET\"} with a TypeError that never prints it :: AssertionError: expected 'failed to downcast any to string' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken \"SECRET\" with a TypeError that never prints it :: AssertionError: expected 'failed to downcast any to string' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken {} with a TypeError that never prints it :: AssertionError: expected 'failed to downcast any to string' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken {\"type\":\"Buffer\",\"data\":[83,69,67,82,69,84]} with a TypeError that never prints it :: AssertionError: expected 'failed to downcast any to string' to be 'authToken must be a string.' // Object.is equality",
+   "openDb checks, through the public entry point refuses the non-string authToken true with a TypeError that never prints it :: AssertionError: expected 'failed to downcast any to string' to be 'authToken must be a string.' // Object.is equality",
+   "openDb, one connection and the token in the query X13 refuses the control character in \"a\\u001fb\" :: AssertionError: expected undefined to be 'authToken contains whitespace or cont…' // Object.is equality",
+   "openDb, one connection and the token in the query X13 refuses the control character in \"ab\" :: AssertionError: expected undefined to be 'authToken contains whitespace or cont…' // Object.is equality",
+   "openDb, one connection and the token in the query X14 the trimmed token reaches the server :: AssertionError: expected Set{ 'Bearer  tok' } to deeply equal Set{ 'Bearer tok' }"
+  ],
+  "n": 208
+ },
+ {
+  "id": "G22 options.url",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "G22b token branch only",
+  "f": "open.ts",
+  "fails": [],
+  "n": 66
+ },
+ {
+  "id": "m TA neg",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate lets two concurrent starts on separate connections apply a slow migration once :: LibsqlError: SQLITE_BUSY: database is locked",
+   "migrate old and new deploy start together on one file, and the new one applies only what is missing :: LibsqlError: SQLITE_BUSY: database is locked",
+   "migrate waits behind a raw write transaction held on another handle, then applies :: LibsqlError: SQLITE_BUSY: database is locked",
+   "migrate, review round 2 Y2 two migrate() calls on one Db both resolve :: AssertionError: expected [ 'fulfilled', 'rejected' ] to deeply equal [ 'fulfilled', 'fulfilled' ]",
+   "migrate, review round 2 E1 a waiter that skips while the holder is still migrating keeps a durable handle :: Error: STACK_TRACE_ERROR",
+   "migrate, review round 2 E4 two migrate() calls on one Db with three migrations both resolve :: LibsqlError: TRANSACTION_ACTIVE: This client has a single connection, which an open transaction is holding. In-memory da",
+   "migrate, review round 2 F a migrate waiting while the app runs Kysely transactions on the same Db takes the expired claim :: LibsqlError: TRANSACTION_ACTIVE: This client has a single connection, which an open transaction is holding. In-memory da",
+   "migrate, review round 2 X22 a claim statement that fails for another reason is thrown, not waited on :: Error: expected [Function] to throw error matching /disk gone/ but got 'Another run has held the migration cl…'"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m no TA",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 Y2 two migrate() calls on one Db both resolve :: AssertionError: expected [ 'fulfilled', 'rejected' ] to deeply equal [ 'fulfilled', 'fulfilled' ]",
+   "migrate, review round 2 E4 two migrate() calls on one Db with three migrations both resolve :: LibsqlError: TRANSACTION_ACTIVE: This client has a single connection, which an open transaction is holding. In-memory da",
+   "migrate, review round 2 F a migrate waiting while the app runs Kysely transactions on the same Db takes the expired claim :: LibsqlError: TRANSACTION_ACTIVE: This client has a single connection, which an open transaction is holding. In-memory da"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m TA true",
+  "f": "migrate.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "m TA heals",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 Y2 two migrate() calls on one Db both resolve :: Error: STACK_TRACE_ERROR",
+   "migrate, review round 2 E4 two migrate() calls on one Db with three migrations both resolve :: LibsqlError: TRANSACTION_CLOSED: The transaction is closed",
+   "migrate, review round 2 F a migrate waiting while the app runs Kysely transactions on the same Db takes the expired claim :: LibsqlError: TRANSACTION_CLOSED: The transaction is closed"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m TA any code",
+  "f": "migrate.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "m TA any error",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 X22 a claim statement that fails for another reason is thrown, not waited on :: Error: expected [Function] to throw error matching /disk gone/ but got 'Another run has held the migration cl…'"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m claim no heal",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate lets two concurrent starts on separate connections apply a slow migration once :: LibsqlError: SQLITE_BUSY: database is locked",
+   "migrate old and new deploy start together on one file, and the new one applies only what is missing :: LibsqlError: SQLITE_BUSY: database is locked",
+   "migrate waits behind a raw write transaction held on another handle, then applies :: LibsqlError: SQLITE_BUSY: database is locked",
+   "migrate, review round 2 E1 a waiter that skips while the holder is still migrating keeps a durable handle :: Error: STACK_TRACE_ERROR"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m rel no heal",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 Y1 a busy release heals the connection: a later write is not lost :: AssertionError: expected [] to deeply equal [ { key: 'later' } ]",
+   "migrate, review round 2 E1 a waiter that skips while the holder is still migrating keeps a durable handle :: AssertionError: expected [] to have a length of 1 but got +0"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m rel neg",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 Y1 a busy release heals the connection: a later write is not lost :: AssertionError: expected [] to deeply equal [ { key: 'later' } ]"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m rel always heal",
+  "f": "migrate.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "m rel no await",
+  "f": "migrate.ts",
+  "fails": [],
+  "n": 274
+ },
+ {
+  "id": "m rel throw nonbusy",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate a failed release does not replace the outcome of the run :: Error: release failed"
+  ],
+  "n": 274
+ },
+ {
+  "id": "m rel throw busy",
+  "f": "migrate.ts",
+  "fails": [
+   "migrate, review round 2 Y1 a busy release heals the connection: a later write is not lost :: LibsqlError: SQLITE_BUSY: database is locked",
+   "migrate, review round 2 E1 a waiter that skips while the holder is still migrating keeps a durable handle :: LibsqlError: SQLITE_BUSY: database is locked"
+  ],
+  "n": 274
+ }
+]

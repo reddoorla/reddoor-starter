@@ -1,0 +1,7 @@
+// deploy-like: 3 handles, one migrate each, no app traffic. args: control -> 1 handle
+import {openDb,migrate,sql,dir,sleep,settle} from "./lib.mjs";
+const k={};let n=+process.argv[2],left=0,lost=0;for(let i=0;i<60;i++){const url=`file:${dir()}/a.db`;const ms=[1,2,3].map(j=>({id:`${j}`,up:async t=>{await sql.raw(`CREATE TABLE m${j}(x)`).execute(t);await sleep([0,30,110][(i+j)%3]);}}));
+ const hs=Array.from({length:n},()=>openDb({url}));const rs=await Promise.all(hs.map(async(h,q)=>{await sleep(q*(i%7)*9);const r=await settle(migrate(h,q===n-1&&n>1?ms.slice(0,1):ms,{claimMs:3000}));const w=await settle(h.kysely.insertInto("m1").values({x:q}).execute());if(w.err)k["w "+w.err]=(k["w "+w.err]??0)+1;else r.a=1;return r}));
+ for(const r of rs){const s=r.err??"ok";k[s]=(k[s]??0)+1}
+ const f=openDb({url});if((await f.client.execute("select count(*) c from cms_migration_claim")).rows[0].c)left++;const g=await settle(f.client.execute("select count(*) c from m1"));if(g.ok&&g.ok.rows[0].c!==rs.filter(r=>r.a).length)lost++;}
+console.log(process.env.SRC_BEFORE?"before":"after","handles",n,{left,lost},k);process.exit(0)

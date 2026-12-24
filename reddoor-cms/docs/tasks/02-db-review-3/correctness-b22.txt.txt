@@ -1,0 +1,30 @@
+6 {"rel":["TRANSACTION_ACTIVE","TRANSACTION_ACTIVE","TRANSACTION_ACTIVE"],"cl":[],"durs":[0,0,400],"fail":0,"dead":true,"probs":["migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con","migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con","migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con"],"res":[[300,285,"LibsqlError/TRANSACTION_ACTIVE: TRANSACT"],[300,228,"LibsqlError/TRANSACTION_ACTIVE: TRANSACT"],[20000,131,"LibsqlError/TRANSACTION_ACTIVE: TRANSACT"],[300,364,"MigrationClaimError/undefined: Another r"]]}
+39 {"rel":[],"cl":[],"durs":[150,0],"fail":0,"dead":true,"probs":["migrate HANG","migrate HANG","migrate HANG"],"res":[[100,15000,"HANG"],[100,14999,"HANG"],[1,102,"MigrationClaimError/undefined: Another r"],[1,102,"MigrationClaimError/undefined: Another r"],[100,14999,"HANG"]]}
+47 {"rel":["TRANSACTION_ACTIVE","SQLITE_BUSY"],"cl":[],"durs":[20,150],"fail":0,"dead":false,"probs":["migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con"],"res":[[100,102,"MigrationClaimError/undefined: Another r"],[1,22,null],[300,123,"LibsqlError/TRANSACTION_ACTIVE: TRANSACT"],[100,175,null]]}
+55 {"rel":[],"cl":[],"durs":[0],"fail":0,"dead":true,"probs":["migrate HANG","migrate HANG"],"res":[[1,101,"MigrationClaimError/undefined: Another r"],[100,15001,"HANG"],[300,15001,"HANG"]]}
+{
+ "before": true,
+ "remote": false,
+ "N": 60,
+ "wrong": 4,
+ "why": {
+  "migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con": 2,
+  "migrate HANG": 2
+ },
+ "kinds": {
+  "app:undefined": 246,
+  "Error/undefined: PLANNED": 38,
+  "relfail:SQLITE_BUSY": 14,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 1 ms": 13,
+  "app:LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked": 1,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 100 ": 7,
+  "relfail:TRANSACTION_ACTIVE,SQLITE_BUSY": 3,
+  "LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con": 4,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 300 ": 7,
+  "relfail:TRANSACTION_ACTIVE,TRANSACTION_ACTIVE,TRANSACTION_ACTIVE": 1,
+  "relfail:SQLITE_BUSY,SQLITE_BUSY": 7,
+  "relfail:TRANSACTION_ACTIVE": 3,
+  "relfail:SQLITE_BUSY,TRANSACTION_ACTIVE": 1,
+  "HANG": 5
+ }
+}

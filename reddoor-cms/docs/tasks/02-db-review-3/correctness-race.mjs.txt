@@ -1,0 +1,10 @@
+// B migrates while A holds the write lock; B's app also reads via Kysely. Reads in rollback-journal are fine beside a RESERVED lock.
+import {openDb,migrate,sql,dir,sleep,settle} from "./lib.mjs";
+let bad={},n=0; const mode=process.argv[2]??"read";
+for(let i=0;i<40;i++){ const url=`file:${dir()}/a.db`,a=openDb({url}),b=openDb({url});
+ await sql`CREATE TABLE t(x)`.execute(a.kysely); await migrate(a,[{id:"1",up:async()=>{}}]);
+ const tx=mode==="control"?null:await a.client.transaction("write");
+ let stop=false; const p=settle(migrate(b,[{id:"1",up:async()=>{}},{id:"2",up:async()=>{}}],{claimMs:600}));
+ const app=(async()=>{let k=0;while(!stop){n++;k++;const r=await settle(mode==="tx"?b.kysely.transaction().execute(async t=>{await sql`INSERT INTO t VALUES(${k})`.execute(t)}):sql`SELECT count(*) c FROM t`.execute(b.kysely));if(r.err)bad[r.err]=(bad[r.err]??0)+1; if(k%50===0)await sleep(0);}})();
+ await sleep(350); if(tx)await tx.commit(); const r=await p; stop=true; await app; if(r.err)bad["MIGRATE "+r.err]=(bad["MIGRATE "+r.err]??0)+1; await a.close();await b.close();}
+console.log(mode,{ops:n,bad});

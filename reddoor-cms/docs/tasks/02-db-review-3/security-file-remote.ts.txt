@@ -1,0 +1,12 @@
+// file:http://host reaches the native REMOTE client: does the authToken go out in clear?
+import { createServer } from "node:http"; import { spawn } from "node:child_process"; import { inspect } from "node:util";
+const mod = process.argv[2] === "before" ? "../reddoor-cms/packages/core/src/db-before/open.ts" : "../reddoor-cms/packages/core/src/db/open.ts";
+if (process.argv[3]) { const { openDb } = await import(mod);
+  try { const db = openDb({ url: process.argv[3], authToken: "TOKTOK" }); console.log("opened, protocol", db.client.protocol);
+    try { console.log((await db.client.execute("select 1")).rows); } catch (e) { console.log(inspect(e, { showHidden: true }).slice(0, 300)); } await db.close();
+  } catch (e) { const s = inspect(e, { showHidden: true }); console.log("openErr", s.slice(0, 200), s.includes("SECRET") ? "<<SECRET" : ""); }
+} else { const log: any[] = []; const srv = createServer((q, r) => { log.push([q.method, q.url, q.headers.authorization]); r.statusCode = 401; r.end("no"); });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r())); const P = (srv.address() as any).port;
+  for (const u of [`file:ok-remote-ctl.db`, `file:http://127.0.0.1:${P}`, `file:HTTP://127.0.0.1:${P}`, `file:http://u:SECRET@127.0.0.1:${P}`, `file:%68ttp%3a//127.0.0.1:${P}`, `file:///http://127.0.0.1:${P}`]) { log.length = 0;
+    await new Promise<void>((res) => { const k = spawn(process.execPath, [import.meta.filename, process.argv[2] ?? "after", u], { stdio: ["ignore", "pipe", "inherit"] }); k.stdout.on("data", (d) => process.stdout.write("   " + d)); const t = setTimeout(() => k.kill("SIGKILL"), 10000); k.on("exit", (c, s) => { clearTimeout(t); console.log(u, "exit", c, s, "server saw", JSON.stringify(log)); res(); }); }); }
+  srv.close(); }

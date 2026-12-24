@@ -1,0 +1,31 @@
+import { inspect } from "node:util";
+import { createServer } from "node:http";
+import { openDb } from "../reddoor-cms/packages/core/src/db-before/open.ts";
+// never leave the machine: fetch is stubbed, and records the target
+const seen: string[] = [];
+const real = globalThis.fetch;
+globalThis.fetch = (async (i: any, init: any) => {
+  const r = i instanceof Request ? i : new Request(i, init); // throws on credentials, as the real one does
+  seen.push(r.url);
+  throw new Error("stub: no network");
+}) as any;
+const urls = process.argv[2] ? [process.argv[2]] : [
+ "libsql://db.example",
+ "libsql://SECRET%40evil.example","libsql://u%3ASECRET%40evil.example","libsql://SECRET%2540evil.example","libsql://db.example%2FSECRET","libsql://db.example%3FauthToken=SECRET",
+ "libsql://db.example%23SECRET","libsql://db.example%5CSECRET","libsql://db.example%3A80","libsql://evil.example%2F.db.example",
+ "libsql://db.example%09x","libsql://db.example%0d%0ax","libsql://%zzSECRET","libsql://%ffSECRET","libsql://SECRET%20x","libsql://%00SECRET",
+ "libsql://127.0.0.1%2F:80?tls=0","libsql://127.0.0.1%40evil:80?tls=0","libsql://localhost?tls=0","libsql://127.1:80?tls=0","libsql://localhost.:80?tls=0",
+ "http://localhost.:80","http://127.0.0.1.:80","http://[::ffff:127.0.0.1]:80","http://[::]:80","http://0:80","http://0.0.0.0:80","http://127.0.0.2","http://2130706433:80","http://%6cocalhost:80","http://ⓛocalhost:80","http://127。0。0。1:80","http://localhost%2f.evil:80","http://localhost:80%40evil","http:///localhost:80","http://local\thost:80","http://localhost:0","http://localhost:65535?tls=1",
+ "libsql://db.exa\tmple","libsql://ex\u00a0ample","libsql://münchen.example","libsql://[::1]","libsql://[::1%25eth0]","libsql://x:99999","libsql://db.example:0","libsql://db.example:","libsql://db.example?tls=1\n","libsql://db.example\u3000"," libsql://a","libsql://a?t\tls=1",
+];
+for (const url of urls) {
+  seen.length = 0;
+  let c = "", out = "";
+  try { c = url; } catch (e: any) { console.log("REFUSED ", JSON.stringify(url), e.message.slice(0,24)); continue; }
+  let where = "open";
+  try { const db = openDb({ url, authToken: "TOKTOK" }); where = "query";
+    try { await db.kysely.selectFrom("settings").selectAll().execute(); } catch (e) { out = inspect(e,{depth:9,showHidden:true}) + String((e as any)?.stack); }
+    await db.close();
+  } catch (e) { out = inspect(e,{depth:9,showHidden:true}); }
+  console.log("ACCEPTED", JSON.stringify(url), "->", c, "| fetch:", seen.join(",") , "|", where, out.split("\n")[0].slice(0,170), out.includes("SECRET") ? "<<SECRET" : "", out.includes("TOKTOK") ? "<<TOKEN":"");
+}

@@ -1,0 +1,10 @@
+// usage: samedb.mjs held|control reads|migrate ; B does migrate([1 applied]) plus, in the same tick, more work on the same Db.
+import {openDb,migrate,sql,dir,sleep,settle} from "./lib.mjs";
+const held=process.argv[2]==="held",kind=process.argv[3];const off=[],errs={};let runs=0;
+for(let o=0;o<140;o++){runs++;const url=`file:${dir()}/a.db`,a=openDb({url}),b=openDb({url});await a.client.execute("CREATE TABLE t(x)");const ms=[{id:"1",up:async()=>{}}];await migrate(a,ms);
+ const tx=held?await a.client.transaction("write"):null;
+ const p=settle(migrate(b,ms));for(let i=0;i<o;i++)await null;
+ const q=settle(kind==="migrate"?migrate(b,ms):sql`SELECT count(*) c FROM t`.execute(b.kysely));
+ const rs=[await p,await q];if(tx)await settle(tx.rollback());
+ const e=rs.filter(r=>r.err);if(e.length){off.push(o);for(const r of e)errs[r.err.slice(0,90)]=(errs[r.err.slice(0,90)]??0)+1}await a.close();await b.close();}
+console.log(process.env.TRIED?"tried":process.env.SRC_BEFORE?"before":"after",held?"held":"control",kind,"runs",runs,"bad",off.length,"offsets",off.join(),errs);process.exit(0)

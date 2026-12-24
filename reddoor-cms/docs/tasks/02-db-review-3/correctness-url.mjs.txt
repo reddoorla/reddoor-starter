@@ -1,0 +1,13 @@
+import {openDb,canonicalDbUrl,dir,err,sleep} from "./lib.mjs";
+import {existsSync,mkdirSync,readdirSync} from "node:fs";
+import http from "node:http";
+const D=dir();process.chdir(D);mkdirSync("sub dir");
+const F=[["file:rel.db","rel.db"],["file:./r2.db","r2.db"],["file:sub dir/a b.db","sub dir/a b.db"],["file:sub%20dir/c%20d.db","sub dir/c d.db"],[`file:${D}/abs.db`,"abs.db"],[`file://${D}/abs2.db`,"abs2.db"],[`file://localhost${D}/abs3.db`,"abs3.db"],["file:q%3Fx.db","q?x.db"],["file:h%23x.db","h#x.db"],["file:pc%2541.db","pc%41.db"],["file:pl+us.db","pl+us.db"],["file:%C3%A9.db","é.db"],["file:é2.db","é2.db"],["file:a%2Fb.db",null],["file: lead.db"," lead.db"],["file:trail.db ","trail.db "],["file:a:b@c.db","a:b@c.db"],["file:q%3Fmode=ro.db","q?mode=ro.db"],["file:back\\slash.db","back\\slash.db"],["file:..%2F"+D.split("/").pop()+"/up.db","up.db"],["file:%2F"+D.slice(1)+"/enc.db","enc.db"],["file:%2F%2F"+D.slice(1)+"/enc2.db","enc2.db"]];
+for(const [u,f] of F){let r;try{const d=openDb({url:u});await d.client.execute("CREATE TABLE x(a)");await d.close();r=f===null?"opened":existsSync(D+"/"+f)?"ok":"WRONG PLACE"}catch(e){r=err(e)}console.log(JSON.stringify(u),r)}
+console.log(readdirSync(D));
+// where does a server URL go? fake fetch
+const seen=[];const of=globalThis.fetch;
+const hs=["libsql://Host.EXAMPLE","libsql://h.example:8443","libsql://h.example:443","libsql://h.example:80/?tls=1","libsql://h.example/","libsql://h.example?","libsql://[2001:db8::1]:99","libsql://127.0.0.1:8080?tls=0","libsql://localhost:80?tls=0","libsql://[::1]:8080?tls=0","http://localhost","http://localhost:80","http://LOCALHOST:0080","http://127.1:9","http://[::1]:9","http://[0:0::1]:9","http://127.0.0.1:443","libsql://SECRET%40evil.example","libsql://good.example%2Fx","libsql://good.example%2F.evil.example","libsql://good.example%3Fq","libsql://good.example%23q","libsql://good.example%3A99","libsql://u%3ASECRET%40evil.example","libsql://evil%2eexample","libsql://bücher.example","libsql://a%2540b.example","libsql://127.0.0.1%40evil.example?tls=1","http://local\thost:9"];
+globalThis.fetch=async(q)=>{seen.push(q.url??String(q));throw new Error("stub")};
+for(const u of hs){seen.length=0;let c="",r="";try{c=canonicalDbUrl(u);const d=openDb({url:u,authToken:"TOK"});await d.client.execute("select 1").catch(e=>{r=String(e.message)+" | cause "+String(e.cause?.message)});}catch(e){r="THROW "+err(e)}console.log(JSON.stringify(u),"->",c,"->",[...new Set(seen)].join(","),"|",r.slice(0,200))}
+process.exit(0)

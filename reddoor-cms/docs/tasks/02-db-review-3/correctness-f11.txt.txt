@@ -1,0 +1,22 @@
+{
+ "before": false,
+ "remote": false,
+ "N": 60,
+ "wrong": 5,
+ "why": {
+  "deadline 2024 vs 1": 1,
+  "migrate LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked": 4,
+  "claim left": 1
+ },
+ "kinds": {
+  "app:undefined": 189,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 100 ": 24,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 1 ms": 22,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 300 ": 18,
+  "Error/undefined: PLANNED": 26,
+  "app:LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked": 10,
+  "w:LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked": 1,
+  "LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked": 4,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 1000": 1
+ }
+}

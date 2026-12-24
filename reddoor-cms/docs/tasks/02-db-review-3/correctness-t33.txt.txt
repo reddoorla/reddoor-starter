@@ -1,0 +1,17 @@
+{
+ "before": false,
+ "remote": false,
+ "N": 40,
+ "wrong": 0,
+ "why": {},
+ "kinds": {
+  "app:undefined": 102,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 300 ": 4,
+  "relfail:SQLITE_BUSY": 13,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 1 ms": 11,
+  "Error/undefined: PLANNED": 31,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 100 ": 4,
+  "relfail:SQLITE_BUSY,SQLITE_BUSY": 2,
+  "relfail:SQLITE_BUSY,SQLITE_BUSY,SQLITE_BUSY": 1
+ }
+}

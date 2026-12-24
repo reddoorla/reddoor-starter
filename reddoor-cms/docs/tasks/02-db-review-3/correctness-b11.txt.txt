@@ -1,0 +1,38 @@
+2 {"rel":[],"cl":[],"durs":[400,0],"fail":0,"dead":true,"probs":["migrate HANG"],"res":[[100,125,"MigrationClaimError/undefined: Another r"],[1,15001,"HANG"]]}
+16 {"rel":["TRANSACTION_ACTIVE"],"cl":[],"durs":[400],"fail":0,"dead":true,"probs":["migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con"],"res":[[1000,615,null],[1000,621,null],[100,107,"LibsqlError/TRANSACTION_ACTIVE: TRANSACT"]]}
+25 {"rel":["TRANSACTION_ACTIVE"],"cl":[],"durs":[150],"fail":1,"dead":true,"probs":["migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con"],"res":[[20000,361,"Error/undefined: PLANNED"],[1,102,"MigrationClaimError/undefined: Another r"],[20000,838,"Error/undefined: PLANNED"],[20000,581,"Error/undefined: PLANNED"],[300,429,"LibsqlError/TRANSACTION_ACTIVE: TRANSACT"],[100,104,"MigrationClaimError/undefined: Another r"]]}
+27 {"rel":["SQLITE_BUSY"],"cl":["0876f6de-2986-4ff8-8482-600994063a80"],"durs":[0,0,20],"fail":0,"dead":false,"probs":["migrate LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked","migrate HANG","migrate HANG","claim left"],"res":[[1000,47,"LibsqlError/SQLITE_BUSY: SQLITE_BUSY: da"],[20000,15000,"HANG"],[300,333,"MigrationClaimError/undefined: Another r"],[100,15000,"HANG"],[300,332,"MigrationClaimError/undefined: Another r"]]}
+36 {"rel":["TRANSACTION_ACTIVE"],"cl":[],"durs":[150,400],"fail":0,"dead":true,"probs":["migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con"],"res":[[100,942,null],[1000,916,null],[1000,831,null],[100,108,"MigrationClaimError/undefined: Another r"],[1,117,"LibsqlError/TRANSACTION_ACTIVE: TRANSACT"]]}
+38 {"rel":["SQLITE_BUSY","TRANSACTION_ACTIVE"],"cl":["ae7cc2ca-d62d-4045-a39d-0df1766505e6"],"durs":[20,20,150],"fail":0,"dead":false,"probs":["migrate HANG","migrate HANG","migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con","migrate LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked","migrate HANG","claim left"],"res":[[300,15001,"HANG"],[300,15001,"HANG"],[20000,535,"LibsqlError/TRANSACTION_ACTIVE: TRANSACT"],[1,89,"LibsqlError/SQLITE_BUSY: SQLITE_BUSY: da"],[300,15002,"HANG"]]}
+42 {"rel":["TRANSACTION_ACTIVE","SQLITE_BUSY","SQLITE_BUSY"],"cl":[],"durs":[150,150],"fail":0,"dead":false,"probs":["migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con"],"res":[[1000,448,null],[300,448,null],[1000,369,null],[1000,292,"LibsqlError/TRANSACTION_ACTIVE: TRANSACT"],[1000,453,null],[1,463,null]]}
+44 {"rel":["SQLITE_BUSY","SQLITE_BUSY"],"cl":["6676e768-1ccb-4538-844d-b701ab4f84e1"],"durs":[0,20],"fail":0,"dead":false,"probs":["migrate HANG","migrate HANG","migrate LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked","claim left"],"res":[[300,15001,"HANG"],[300,15000,"HANG"],[1000,23,null],[100,277,"MigrationClaimError/undefined: Another r"],[300,34,"LibsqlError/SQLITE_BUSY: SQLITE_BUSY: da"]]}
+46 {"rel":["TRANSACTION_ACTIVE"],"cl":[],"durs":[150,20],"fail":0,"dead":true,"probs":["migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con","migrate HANG"],"res":[[1000,218,"LibsqlError/TRANSACTION_ACTIVE: TRANSACT"],[300,325,"MigrationClaimError/undefined: Another r"],[1,122,"MigrationClaimError/undefined: Another r"],[100,15000,"HANG"]]}
+{
+ "before": true,
+ "remote": false,
+ "N": 60,
+ "wrong": 9,
+ "why": {
+  "migrate HANG": 5,
+  "migrate LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con": 6,
+  "migrate LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked": 3,
+  "claim left": 3
+ },
+ "kinds": {
+  "app:undefined": 217,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 100 ": 18,
+  "HANG": 9,
+  "relfail:SQLITE_BUSY": 18,
+  "Error/undefined: PLANNED": 18,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 1 ms": 10,
+  "MigrationClaimError/undefined: Another run has held the migration claim for 300 ": 5,
+  "LibsqlError/TRANSACTION_ACTIVE: TRANSACTION_ACTIVE: This client has a single con": 6,
+  "relfail:TRANSACTION_ACTIVE": 5,
+  "relfail:SQLITE_BUSY,SQLITE_BUSY": 4,
+  "app:LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked": 3,
+  "LibsqlError/SQLITE_BUSY: SQLITE_BUSY: database is locked": 3,
+  "relfail:SQLITE_BUSY,TRANSACTION_ACTIVE": 1,
+  "relfail:TRANSACTION_ACTIVE,SQLITE_BUSY,SQLITE_BUSY": 1,
+  "relfail:SQLITE_BUSY,SQLITE_BUSY,SQLITE_BUSY": 2
+ }
+}

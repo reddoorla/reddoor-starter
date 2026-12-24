@@ -1,0 +1,8 @@
+// B: migrate([already applied]) beside a plain sequential loop of 60 reads on the same Db, while A holds the write lock (or not: control).
+import {openDb,migrate,sql,dir,settle} from "./lib.mjs";
+const held=process.argv[2]==="held";let runs=20,bad=0,tot=0,ex=[],mig=0;
+for(let o=0;o<runs;o++){const url=`file:${dir()}/a.db`,a=openDb({url}),b=openDb({url});await a.client.execute("CREATE TABLE t(x)");const ms=[{id:"1",up:async()=>{}}];await migrate(a,ms);
+ const tx=held?await a.client.transaction("write"):null;
+ const p=settle(migrate(b,ms));let e=0;for(let i=0;i<60;i++){const r=await settle(sql`SELECT count(*) c FROM t`.execute(b.kysely));if(r.err){e++;ex=[i,...ex].slice(0,3)}}
+ if((await p).err)mig++;if(tx)await settle(tx.rollback());if(e)bad++;tot+=e;await a.close();await b.close();}
+console.log(process.env.TRIED?"tried":process.env.SRC_BEFORE?"before":"after",held?"held":"control",{runs,runsWithError:bad,failedReads:tot,migrateErr:mig,ex});process.exit(0)

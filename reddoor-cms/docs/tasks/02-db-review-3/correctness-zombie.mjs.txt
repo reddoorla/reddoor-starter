@@ -1,0 +1,11 @@
+// A holds a write tx. B hits BUSY via migrate / raw insert+reconnect; then A commits.
+import {openDb,migrate,sql,dir,sleep,settle} from "./lib.mjs";
+for(const kind of ["nothing","busy+heal","busy-no-heal","kysely insert","kysely tx","migrate-applied","migrate-pending"]){let bad=0;for(let i=0;i<20;i++){
+ const url=`file:${dir()}/a.db`,a=openDb({url}),b=openDb({url});await a.client.execute("CREATE TABLE t(x)");await migrate(a,[{id:"1",up:async()=>{}}]);
+ const tx=await a.client.transaction("write");await tx.execute("INSERT INTO t VALUES(1)");let p;
+ if(kind.startsWith("busy")){await settle(b.client.execute("INSERT INTO t VALUES(2)"));if(kind==="busy+heal")await b.client.reconnect();}
+ if(kind==="kysely insert")p=settle(sql`INSERT INTO t VALUES(3)`.execute(b.kysely));
+ if(kind==="kysely tx")p=settle(b.kysely.transaction().execute(t=>sql`INSERT INTO t VALUES(3)`.execute(t)));
+ if(kind.startsWith("migrate"))p=settle(migrate(b,kind==="migrate-applied"?[{id:"1",up:async()=>{}}]:[{id:"1",up:async()=>{}},{id:"2",up:async()=>{}}],{claimMs:500}));
+ await sleep(130);const r=await settle(tx.commit());if(r.err)bad++;await p;await a.close();await b.close();}
+ console.log(process.env.SRC_BEFORE?"before":"after",kind,"commit BUSY",bad,"of 20");}
