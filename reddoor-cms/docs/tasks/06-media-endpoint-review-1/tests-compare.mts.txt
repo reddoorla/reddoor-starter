@@ -1,0 +1,15 @@
+// old against cut: planPicture and snapParams on random input
+import * as oP from "../packages/core/src/media/picture.ts";import * as oS from "../packages/core/src/media/params.ts";import {imageSignature} from "../packages/core/src/media/sign.ts";
+const b=process.argv[2]!;const nP=await import(b+"picture.ts"),nS=await import(b+"params.ts");
+let seed=99;const u=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/2**32};const bt=(l:number,h:number)=>l+Math.floor(u()*(h-l+1));
+let bad=0,moved=0,rects=0;
+for(let i=0;i<500000;i++){const M=[20,300,9000,60000][bt(0,3)]!;const s={width:bt(1,M),height:bt(1,M)};
+ const q:any={width:u()<.7?oS.WIDTHS[bt(0,14)]:bt(1,3840),height:u()<.3?undefined:bt(1,9000),quality:75,rect:u()<.5?undefined:{x:bt(0,M),y:bt(0,M),width:bt(1,M),height:bt(1,M)},focal:u()<.4?undefined:{x:bt(0,10000)/10000,y:bt(0,10000)/10000}};
+ const f=(["avif","webp","jpeg","png"] as const)[bt(0,3)]!;const a=oP.planPicture(s,q,f),c=nP.planPicture(s,q,f);if(a.variant.includes("fp-x"))moved++;if(a.signed)rects++;
+ if(JSON.stringify(a)!==JSON.stringify(c)){if(!bad++)console.log(s,q,f,a,c)}}
+console.log("plan bad",bad,"moved",moved,"signed",rects);
+bad=0;const K="k".repeat(32),T=["","0,0,9,9","1,2,3","0.4","0","1","2"];let hon=0;
+for(let i=0;i<200000;i++){const p=new URLSearchParams();const g:any={rect:"",x:"",y:""};if(u()<.6)p.set("rect",g.rect=T[bt(0,2)]!);if(u()<.6)p.set("fp-x",g.x=["","0.4","0","1","2"][bt(0,4)]);if(u()<.6)p.set("fp-y",g.y=["","0.4","0","1","2"][bt(0,4)]);
+ if(u()<.9)p.set("sig",imageSignature(K,{id:"a",rect:g.rect,fpX:g.x,fpY:g.y}));for(const n of ["width","w","height","h","q","dpr","fit"])if(u()<.3)p.set(n,["640","60","0","x","300.5","max"][bt(0,5)]!);
+ const a=oS.snapParams("a",p,K),c=nS.snapParams("a",p,K);if(a.query.includes("sig"))hon++;if(JSON.stringify(a)!==JSON.stringify(c)){if(!bad++)console.log(p.toString(),a,c)}}
+console.log("snap bad",bad,"honoured",hon);

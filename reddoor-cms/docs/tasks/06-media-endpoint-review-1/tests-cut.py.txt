@@ -1,0 +1,50 @@
+import sys
+d=sys.argv[1]
+def sub(f,prs):
+    s=open(d+f).read()
+    for a,b in prs:
+        assert s.count(a)==1,(f,a); s=s.replace(a,b)
+    open(d+f,"w").write(s)
+sub("params.ts",[
+('  if (hasFocal && !(params.has("fp-x") && params.has("fp-y"))) return undefined;\n',''),
+('  hasRequestedWidth: boolean,\n',''),
+('hasRequestedWidth || ','width !== undefined || '),
+(', quality, asked !== undefined);',', quality);'),
+])
+sub("picture.ts",[
+('''    const cutWidth = clamp(
+      Math.round(Math.min(area.width, area.height * finalShape)),
+      1,
+      area.width,
+    );
+    const cutHeight = clamp(Math.round(cutWidth / finalShape), 1, area.height);
+    const centredLeft = Math.round(area.left + area.width / 2 - cutWidth / 2);
+    const centredTop = Math.round(area.top + area.height / 2 - cutHeight / 2);
+    const place = (low: number, span: number, cutSpan: number, centre: number) =>
+      clamp(Math.round(centre - cutSpan / 2), low, low + span - cutSpan);
+    const focal = request.focal;
+    const left = focal
+      ? place(area.left, area.width, cutWidth, area.left + focal.x * area.width)
+      : centredLeft;
+    const top = focal
+      ? place(area.top, area.height, cutHeight, area.top + focal.y * area.height)
+      : centredTop;
+    focalMoved = focal !== undefined && (left !== centredLeft || top !== centredTop);
+    cut = { left, top, width: cutWidth, height: cutHeight };
+''','''    const cutWidth = Math.round(Math.min(area.width, area.height * finalShape));
+    const cutHeight = Math.min(Math.round(cutWidth / finalShape), area.height);
+    const place = (low: number, span: number, cutSpan: number, share: number) =>
+      clamp(Math.round(low + share * span - cutSpan / 2), low, low + span - cutSpan);
+    const at = ({ x, y }: { x: number; y: number }) => ({
+      left: place(area.left, area.width, cutWidth, x),
+      top: place(area.top, area.height, cutHeight, y),
+    });
+    const centred = at({ x: 0.5, y: 0.5 });
+    const placed = request.focal ? at(request.focal) : centred;
+    focalMoved = placed.left !== centred.left || placed.top !== centred.top;
+    cut = { ...placed, width: cutWidth, height: cutHeight };
+'''),
+('MAX_SIDE / width, ',''),
+('  const rectUsed = area.fromRect;\n  if (rectUsed && request.rect)','  if (area.fromRect && request.rect)'),
+('signed: rectUsed ||','signed: area.fromRect ||'),
+])

@@ -1,0 +1,52 @@
+import { snapParams, WIDTHS } from "../packages/core/src/media/params.ts";
+import { planPicture } from "../packages/core/src/media/picture.ts";
+import { imageSignature } from "../packages/core/src/media/sign.ts";
+const K="test-image-key-0123456789abcdefghij";
+const s=(q:string)=>snapParams("a",new URLSearchParams(q),K);
+const sg=(r="",x="",y="")=>imageSignature(K,{id:"a",rect:r,fpX:x,fpY:y});
+let bad=0; const say=(...a:unknown[])=>{ if(bad++<25) console.log("BAD",...a); };
+let n=0;
+// independent model of rules 7-10
+const num=(v:string|null)=> v!==null&&/^\d{1,9}(\.\d{1,9})?$/.test(v)&&Number(v)>0?Number(v):undefined;
+const SH=[[16,9],[3,2],[4,3],[1,1],[3,4],[9,16]];
+function model(q:string, rect?:number[]){const p=new URLSearchParams(q);
+ const a=num(p.get("width"))??num(p.get("w")); const d=Math.min(5,num(p.get("dpr"))??1);
+ let W=a===undefined?undefined:WIDTHS.find(w=>w>=Math.round(a*d))??3840;
+ let H=num(p.get("height"))??num(p.get("h")); let o:number|undefined;
+ if(W&&H&&!["max","clip"].includes(p.get("fit")??"")){const want=W*H/a!; o=[...SH,...(rect?[rect]:[])].map(([w,h])=>Math.max(1,Math.round(W!*h/w))).sort((x,y)=>Math.abs(Math.log(x/want))-Math.abs(Math.log(y/want)))[0];}
+ const qq=num(p.get("q")); return {W,H:o,Q:qq!==undefined&&qq<67.5?60:75};}
+const V=["","0","1","00","007","1e3","+5","-5"," 5","5 ","5.","5.0",".5","NaN","Infinity","0x40","67","67.4","67.5","67.499999999","68","60","60.0","060","75","999999999","1000000000","0.000000001","٣","1,5"];
+for(const w of WIDTHS)for(const e of [-1,-0.51,-0.5,-0.49,0,0.49,0.5,0.51,1])V.push(String(w+e));
+const names=["width","height","w","h","fit","q","dpr","auto","fm","WIDTH","Q"];
+let seed=5;const R=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/2**32};const pick=<T,>(a:T[])=>a[Math.floor(R()*a.length)]!;
+const rects=[undefined,"0,49,1200,630","0,0,1,99999","0,0,99999,1","00,01,007,00005","99999,99999,3,5"];
+for(let i=0;i<300000;i++){
+ const rt=pick(rects), fp=R()<.3?[pick(["0","1","0.5","1.0000","0.0001"]),pick(["0","1","0.25"])]:undefined;
+ const pre=[...(rt?[`rect=${rt}`]:[]),...(fp?[`fp-x=${fp[0]}`,`fp-y=${fp[1]}`]:[]),...(rt||fp?[`sig=${sg(rt,fp?.[0],fp?.[1])}`]:[])];
+ const extra:string[]=[];const c=Math.floor(R()*6);for(let j=0;j<c;j++){const m=pick(names);extra.push(m+"="+encodeURIComponent(m==="fit"?pick(["max","clip","crop","MAX",""]):pick(V)));}
+ const q=[...extra,...pre].join("&"); const r=s(q); n++;
+ const m=model(q,rt?rt.split(",").slice(2).map(Number):undefined);
+ const e=[...pre,...(m.W?[`width=${m.W}`]:[]),...(m.H?[`height=${m.H}`]:[]),...(m.Q===60&&(m.W||rt)?["q=60"]:[])].join("&");
+ if(r.query!==e) say(q,"->",r.query,"want",e);
+ const t=s(r.query); if(!t.snapped||t.query!==r.query||JSON.stringify(t.picture)!==JSON.stringify(r.picture)) say("not final",q,r.query,t);
+}
+console.log("snap",n,"bad",bad);
+for(const q of ["q=60%01width%00640","width=640%01q%0060","width=640&q=60%01","width=&w=640","width=640&w=","width=640&q=","width=640&fm","width=640&sig=","width=640&rect=","WIDTH=640","width=%36%34%30","width=6+4","&&width=640&&","width=640&%77=1"]) console.log(q,"=>",JSON.stringify(s(q)));
+for(const [x,y] of [["0","0"],["1","1"],["1.0","0.9999"],["1.0001","0"],["0.12345","0"],["00","0"],["NaN","0"],["1e0","0"],["-0","0"],["",""],["0.",".5"]]) console.log("fp",x,y,s(`fp-x=${encodeURIComponent(x)}&fp-y=${y}&sig=${sg("",x,y)}`).query);
+// plan
+bad=0;let worst:unknown[]=[],wl=0,cuts=0,off=0,ladder=0;
+for(let i=0;i<400000;i++){
+ const S={width:1+Math.floor(R()*(R()<.3?20:6000)),height:1+Math.floor(R()*(R()<.3?20:6000))};
+ const W=pick([...WIDTHS]); const sh=pick(SH); const H=R()<.2?undefined:Math.max(1,Math.round(W*sh[1]!/sh[0]!));
+ const rect=R()<.4?{x:Math.floor(R()*S.width*1.2),y:Math.floor(R()*S.height*1.2),width:1+Math.floor(R()*S.width),height:1+Math.floor(R()*S.height)}:undefined;
+ const focal=R()<.4?{x:Math.round(R()*1e4)/1e4,y:Math.round(R()*1e4)/1e4}:undefined;
+ const p=planPicture(S,{width:W,height:H,quality:75,rect,focal},"webp");
+ const A=!rect||rect.x>=S.width||rect.y>=S.height?{l:0,t:0,w:S.width,h:S.height}:{l:rect.x,t:rect.y,w:Math.min(rect.width,S.width-rect.x),h:Math.min(rect.height,S.height-rect.y)};
+ const c=p.cut;
+ if(c.left<A.l||c.top<A.t||c.left+c.width>A.l+A.w||c.top+c.height>A.t+A.h) say("outside area",S,W,H,rect,p);
+ if(p.width>c.width||p.height>c.height){ off++; if(off<4)console.log("ENLARGED",JSON.stringify([S,W,H,rect,p]));}
+ if(H!==undefined){cuts++;const f=p.width/p.height;const ew=Math.max(1,Math.round(Math.min(A.w,A.h*f))),eh=Math.max(1,Math.round(Math.min(A.h,A.w/f)));
+  if(ew!==c.width||eh!==c.height){ladder++;const l=Math.max(1-c.width/ew,1-c.height/eh);if(l>wl){wl=l;worst=[S,W,H,rect,p,ew,eh]}; if(ladder<4)console.log("CUT",JSON.stringify([S,W,H,rect,c,ew,eh]));}}
+}
+console.log("plan bad",bad,"enlarged",off,"cut differs from rule",ladder,"of",cuts,"worst",wl,JSON.stringify(worst));
+for(const S of [{width:0,height:10},{width:0,height:0},{width:10.5,height:10},{width:-5,height:5}]) for(const H of [undefined,64]) console.log(JSON.stringify(S),H,JSON.stringify(planPicture(S,{width:64,height:H,quality:75,rect:undefined,focal:undefined},"webp")));

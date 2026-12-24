@@ -1,0 +1,18 @@
+import { createRequire } from "node:module";
+const sharp = createRequire(new URL("../packages/core/package.json", import.meta.url))("sharp");
+import { planPicture, makePicture } from "../packages/core/src/media/picture.ts";
+const req=(o:any)=>({width:640,height:undefined,quality:75,rect:undefined,focal:undefined,...o});
+let seed=42;const u=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/2**32};
+async function noise(w:number,h:number,g:boolean){const raw=Buffer.alloc(w*h*3);for(let i=0;i<raw.length;i++)raw[i]=g?Math.min(255,Math.max(0,Math.round(128+60*Math.sqrt(-2*Math.log(u()+1e-12))*Math.cos(2*Math.PI*u())))):Math.floor(u()*256);return new Uint8Array(await sharp(raw,{raw:{width:w,height:h,channels:3}}).png().toBuffer())}
+for(const g of [false,true]){const s=await noise(200,200,g);for(const f of ["avif","webp","jpeg"] as const){const a=(await makePicture(s,planPicture({width:200,height:200},req({width:200}),f)))!.length,b=(await makePicture(s,planPicture({width:200,height:200},req({width:200,quality:60}),f)))!.length;console.log(g?"gauss":"uniform",f,(b/a).toFixed(3))}}
+// fit: how far do the other fits differ over many sizes
+const r:any={cover:{size:0,max:0},contain:{size:0,max:0,n:0},inside:{size:0,max:0}};let ex:any={};
+for(let i=0;i<150;i++){const sw=1+Math.floor(u()*400),sh=1+Math.floor(u()*400);const W=[64,128,160][i%3];const H=i%2?undefined:[36,43,48,64,85,114][i%6];
+ const p=planPicture({width:sw,height:sh},req({width:W,height:H}),"png");const src=await sharp({create:{width:sw,height:sh,channels:3,background:"#ffffff"}}).png().toBuffer();
+ for(const fit of ["cover","contain","inside"]){const o=await sharp(src).extract(p.cut).resize(p.width,p.height,{fit}).raw().toBuffer({resolveWithObject:true});
+  if(o.info.width!==p.width||o.info.height!==p.height){r[fit].size++;ex[fit+"size"]??=[sw,sh,W,H,p.width,p.height,o.info.width,o.info.height]}
+  else{const m=o.data.reduce((a:number,b:number)=>Math.min(a,b),255);if(m<250){r[fit].max++;ex[fit+"dark"]??=[sw,sh,W,H,p.width,p.height,m]}}}}
+console.log(JSON.stringify(r),JSON.stringify(ex));
+const red=await sharp({create:{width:4,height:3,channels:3,background:"#f00"}}).png().toBuffer(),gr=await sharp({create:{width:4,height:3,channels:3,background:"#0f0"}}).png().toBuffer();
+for(const f of ["webp","gif"]){const b=await sharp([red,gr],{join:{animated:true}})[f]().toBuffer();console.log(f,"pages without animated:",(await sharp(b).metadata()).pages)}
+// quality of cost: size of quality 95 against 75
