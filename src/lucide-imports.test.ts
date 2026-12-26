@@ -43,33 +43,20 @@ function lucideImports(): Array<[file: string, specifier: string]> {
   return found;
 }
 
-/** The first non-test file that imports a deep icon, found by a plain text match. */
-function firstDeepIconImporter(): string | undefined {
-  for (const dir of SCANNED) {
-    for (const rel of files(dir)) {
-      if (/\.test\./.test(rel)) continue;
-      if (
-        /^[ \t]*import\b[^;]*\bfrom\s*["']@lucide\/svelte\/icons\//m.test(
-          readFileSync(join(ROOT, rel), "utf8"),
-        )
-      )
-        return rel;
-    }
-  }
-  return undefined;
-}
-
 describe("@lucide/svelte imports", () => {
   const found = lucideImports();
 
   it("sees an icon import that exists — the scan is not blind", () => {
-    // A literal always proves the matcher, so a site with no icon import still
-    // checks something. The repo's own importer, when it has one, must come out
-    // of the scan too.
+    // A literal proves the matcher, so a site with no icon import still checks
+    // something. The walk is proved by a listing of its own: every component
+    // that names a deep icon must have come out of the scan.
     const literal = `<script>\n  import X from "@lucide/svelte/icons/x";\n</script>`;
     expect([...literal.matchAll(SPECIFIER)].map((m) => m[2])).toEqual(["@lucide/svelte/icons/x"]);
-    const importer = firstDeepIconImporter();
-    if (importer) expect(found.map(([file]) => file)).toContain(importer);
+    const importers = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".svelte"))
+      .map((f) => `src/${f}`)
+      .filter((f) => readFileSync(join(ROOT, f), "utf8").includes(' from "@lucide/svelte/icons/'));
+    expect(found.map(([file]) => file)).toEqual(expect.arrayContaining(importers));
   });
 
   it("takes every icon by its deep path, never the barrel", () => {

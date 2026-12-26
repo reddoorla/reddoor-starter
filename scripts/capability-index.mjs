@@ -101,20 +101,24 @@ function propsOf(code) {
   const { statements } = parse(code);
   const declared = statements
     .filter((n) => ts.isInterfaceDeclaration(n) && n.name.text.endsWith("Props"))
-    .flatMap((n) => n.members.flatMap((m) => (m.name ? [m.name.text] : [])));
+    .flatMap((n) => n.members.map((m) => m.name?.text));
   const taken = statements
     .filter(ts.isVariableStatement)
     .flatMap((n) => [...n.declarationList.declarations])
-    .filter(
-      (d) =>
+    .filter((d) => {
+      // `$props() as Props` and its like wrap the call.
+      const value = d.initializer && ts.skipOuterExpressions(d.initializer);
+      return (
         ts.isObjectBindingPattern(d.name) &&
-        d.initializer &&
-        ts.isCallExpression(d.initializer) &&
-        d.initializer.expression.getText() === "$props",
-    )
+        value &&
+        ts.isCallExpression(value) &&
+        value.expression.getText() === "$props"
+      );
+    })
     .flatMap((d) => d.name.elements.filter((e) => !e.dotDotDotToken))
     .map((e) => (e.propertyName ?? e.name).text);
-  return [...declared, ...taken];
+  // A computed name has no text to list.
+  return [...declared, ...taken].filter(Boolean);
 }
 
 /**

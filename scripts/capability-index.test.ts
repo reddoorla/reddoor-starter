@@ -222,13 +222,12 @@ describe("surfaceOf", () => {
     expect(surfaceOf(src, "X.svelte")).toEqual(["animateInOnScroll", "onclick", "href", "label"]);
   });
 
-  it("reads the real ContentWidth and TransitionOverlay surfaces", () => {
-    // Through buildIndex(), so a regressed surfaceOf fails here and not only
-    // after the committed index is regenerated.
-    const surface = (name: string) => buildIndex().find((e) => e.name === name)!.surface;
-    expect(surface("ContentWidth.svelte")).toContain("animateInOnScroll");
-    expect(surface("ContentWidth.svelte")).not.toContain("reveals");
-    expect(surface("TransitionOverlay.svelte")).not.toContain("so");
+  it("reads a wrapped $props() call, and lists no prop for a computed name", () => {
+    for (const call of ["$props() as Props", "$props() satisfies Props", "$props()!", "($props())"])
+      expect(
+        surfaceOf(`<script lang="ts">\n  let { open, [k]: v } = ${call};\n</script>`, "X.svelte"),
+        call,
+      ).toEqual(["open"]);
   });
 
   it("reads exports from a plain module", () => {

@@ -48,12 +48,21 @@ async function main() {
     const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
     const errors = [];
     page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-    const response = await page.goto(base + route, { waitUntil: "networkidle" });
-    const problem = routeProblem({
-      route,
-      status: response ? response.status() : null,
-      sections: await page.locator("section[data-slice-type]").count(),
-    });
+    const slug = route === "/" ? "home" : route.replace(/^\//, "").replace(/\//g, "-");
+    const files = { dom: `${out}/${slug}.dom.json`, shot: `${out}/${slug}.site.png` };
+    // An earlier run's files would be compared as if this run had measured them.
+    for (const file of Object.values(files)) fs.rmSync(file, { force: true });
+    let problem;
+    try {
+      const response = await page.goto(base + route, { waitUntil: "networkidle" });
+      problem = routeProblem({
+        route,
+        status: response ? response.status() : null,
+        sections: await page.locator("section[data-slice-type]").count(),
+      });
+    } catch (error) {
+      problem = `${route}: ${error.message.split("\n")[0]}`;
+    }
     if (problem) {
       console.error(`FAILED ${problem}`);
       failed = true;
@@ -133,9 +142,8 @@ async function main() {
       return { height: document.documentElement.scrollHeight, sections, texts, images };
     });
 
-    const slug = route === "/" ? "home" : route.replace(/^\//, "").replace(/\//g, "-");
-    fs.writeFileSync(`${out}/${slug}.dom.json`, JSON.stringify(data, null, 1));
-    await page.screenshot({ path: `${out}/${slug}.site.png`, fullPage: true });
+    fs.writeFileSync(files.dom, JSON.stringify(data, null, 1));
+    await page.screenshot({ path: files.shot, fullPage: true });
     console.log(
       `${route}: height ${data.height}, ${data.sections.length} sections, ${data.texts.length} text runs, ${data.images.length} images` +
         (errors.length ? `, console errors: ${errors.join(" | ")}` : ""),
