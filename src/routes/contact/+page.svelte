@@ -32,15 +32,17 @@
    *  proxy's own error page. Applying that result would swap the page, and the
    *  typed message with it, for the site's error page. */
   let sendError = $state("");
-  const error = $derived(sendError || form?.error);
+  const error = $derived(submitting ? "" : sendError || form?.error);
 
   /** Focused on a failed send. The error sits just above the submit button, so
    *  focus there shows the explanation without moving the visitor far. `form`
-   *  is a new object per result, so a repeat of the same message focuses again;
-   *  the effect reads it directly because `error` is an equal string then. */
+   *  is a new object per result, so a repeat of the same message focuses again.
+   *  The alert is gone while a send is in flight, so an old failure is neither
+   *  shown nor announced during the retry. */
   let errorEl = $state<HTMLElement | null>(null);
   $effect(() => {
-    if (form?.error || sendError) errorEl?.focus();
+    void form;
+    if (error) errorEl?.focus();
   });
 </script>
 
@@ -72,7 +74,7 @@
       id={STATUS_ID}
       role="status"
       tabindex="-1"
-      class="border-2 border-green-600 bg-green-50 rounded p-4 text-green-900"
+      class="scroll-mt-20 border-2 border-green-600 bg-green-50 rounded p-4 text-green-900"
     >
       Thanks — your message is on its way. We'll be in touch soon.
     </p>
@@ -147,7 +149,7 @@
           bind:this={errorEl}
           role="alert"
           tabindex="-1"
-          class="border-2 border-red-600 bg-red-50 rounded p-4 text-red-900"
+          class="scroll-mt-20 border-2 border-red-600 bg-red-50 rounded p-4 text-red-900"
         >
           {error}
         </p>

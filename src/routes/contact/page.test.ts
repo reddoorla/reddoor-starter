@@ -168,6 +168,27 @@ describe("the contact page's failure", () => {
     );
   });
 
+  it("focuses a dropped send that follows a refused one, and shows neither during a retry", async () => {
+    const { container } = render(ContactPage, props({ error: ERROR }));
+    const alert = () => container.querySelector('[role="alert"]');
+    await vi.waitFor(() => expect(document.activeElement).toBe(alert()));
+
+    container.querySelector<HTMLInputElement>('[name="name"]')!.focus();
+    const send = async () => {
+      let settle!: Settle;
+      await act(() => {
+        settle = enhanced.submit!({ cancel: vi.fn() })!;
+      });
+      expect(alert()).toBeNull();
+      return settle;
+    };
+    const settle = await send();
+    await act(() => settle({ result: { type: "error" }, update: vi.fn(async () => {}) }));
+    expect(alert()!.textContent).not.toContain(ERROR);
+    await vi.waitFor(() => expect(document.activeElement).toBe(alert()));
+    await send();
+  });
+
   // With scripting off nothing moves focus: the browser follows the fragment
   // of the form's own action, so it must name whichever message came back.
   it.each([{ error: ERROR }, { success: true }])(
@@ -210,8 +231,9 @@ describe("the contact page's failure", () => {
   });
 });
 
-// What createIngestAction and the fleet's form-e2e probe read. None of this is
-// the page's to change; a redesign is exactly when it gets changed by accident.
+// What createIngestAction and the fleet's form-e2e probe read. A redesign is
+// exactly when it gets changed by accident. A site that changes the field set
+// changes +page.server.ts's buildPayload and the field list here with it.
 describe("the contact form's contract with the ingest action", () => {
   it("posts, natively validated", () => {
     const { container } = render(ContactPage, props());
@@ -244,6 +266,7 @@ describe("the contact form's contract with the ingest action", () => {
       form.querySelector(`[name="${name}"]`) as HTMLInputElement | HTMLTextAreaElement;
     const shape = (name: string) => {
       const el = field(name);
+      expect(el, `the form has no "${name}" field`).not.toBeNull();
       return {
         tag: el.tagName,
         type: el.getAttribute("type"),
