@@ -36,7 +36,8 @@ most classes that do.
   reduced-motion reset and rich text from the CMS, in `src/app.css`.
 - **What was in `src/app.css` before this standard:** the slices' layout hooks
   (`.mt-media`, `.hero-band`, `.richtext-block`), the image blur-up and the noise
-  texture. Leave them, and add no more like them.
+  texture. Leave them, and add no more like them. The same goes for the raw
+  colour in `ScreenWidthMedia`'s darkening layer.
 - **CSS that no class can spell** may stay in a component's `<style>`. It needs a
   line in `EXCEPTIONS` in `src/styling-rules.test.ts` that says why.
 

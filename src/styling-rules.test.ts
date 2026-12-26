@@ -31,7 +31,8 @@ function textOf(value: unknown): string {
     .map((part) => {
       if (part.type === "Text") return part.data as string;
       const e = part.expression as Node;
-      if (e.type === "Literal") return typeof e.value === "string" ? e.value : RUNTIME;
+      if (e.type === "Literal")
+        return /string|number/.test(typeof e.value) ? String(e.value) : RUNTIME;
       if (e.type === "TemplateLiteral")
         return (e.quasis as { value: { cooked: string } }[])
           .map((q) => q.value.cooked)
@@ -96,6 +97,7 @@ describe("the reader", () => {
     [`<p style={"color: red"}>a</p>`, ["color: red"]],
     [`<p style={\`width: \${w}px; color: red\`}>a</p>`, ["color: red"]],
     [`<p style:color="red">a</p>`, ["color: red"]],
+    [`<p style:z-index={2}>a</p>`, ["z-index: 2"]],
     [`<svelte:element this={t} style="color: red" />`, ["color: red"]],
     [`<Map style="mapbox://styles/a" />`, []],
     [`<p style={null} style:color={undefined} style:top={null}>a</p>`, []],

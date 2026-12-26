@@ -909,7 +909,7 @@ The operator chose "Tailwind first, with named exceptions", for the starters and
 
 **Measured.** The darken gradient, rewritten as classes, differs from the old one by at most 2 of 255 on any channel at 1280, 900 and 390. The video frame's width is the same at all three.
 
-**The motion defaults are Roalson's**, from roalson-interests#443, including its 8 second dwell, which the operator set for that site. Nothing in the starter uses them yet. The stagger's times are worked out from the tokens, so changing the dissolve cannot leave the last line landing early or late.
+**The motion defaults are Roalson's**, from roalson-interests#443, including its 8 second dwell, which the operator set for that site. Nothing in the starter uses them yet. The stagger's times are worked out from the tokens, so a changed dissolve moves the last line with it, as long as it stays longer than the delays (at 300ms four lines no longer fit).
 
 **The review found the revived entrance broke a browser test.** The reduced-motion reset shortens an animation to 0.01 ms, so its first frame still paints, 10px low, and the modal centring spec measured that frame. The class is `motion-safe:` now, and reduced motion gets no animation at all.
 
