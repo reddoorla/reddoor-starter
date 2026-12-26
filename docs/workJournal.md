@@ -865,6 +865,8 @@ FIT Health Club went live with "© 2026 Company Name" on `/privacy` and its 404 
 
 `organizationJsonLd` and the `jsonLd` prop on `<Seo>` had shipped here with a comment asking each site to wire them, and none of the six sites checked on 12-26 sent any structured data. `siteJsonLd` now sends the name and URL as an `Organization` on the home page only, because Google asks for one page. The logo is its own setting, `ORGANIZATION_LOGO`, not `nav.logo`: Google's minimum is 112x112, and FIT's nav logo is 600x99. It ships empty, so a clone never sends Reddoor's.
 
+The review found the first version of the layout test would go red on ordinary site edits (footer columns, another copyright holder, a more specific organization type), so the test now gives the layout a footer config of its own. An empty `footer.owner` falls back too.
+
 Sites already generated do not get this; each would need its own PR.
 
 Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26), because one session did two repos.

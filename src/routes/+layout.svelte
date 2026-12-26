@@ -72,7 +72,7 @@
   <Footer
     columns={footerColumns(page.data.footerColumns, siteConfig)}
     socials={siteConfig.footer.socials}
-    owner={siteConfig.footer.owner ?? SITE_NAME}
+    owner={siteConfig.footer.owner || SITE_NAME}
     text={siteConfig.footer.text}
   />
 </div>
