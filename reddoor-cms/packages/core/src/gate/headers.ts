@@ -1,0 +1,64 @@
+// The headers of everything under /cms and /preview. Rules 6 to 9 of docs/tasks/08-gate.md.
+
+/** What a handler's own answer may carry. Every other header it sets is dropped. */
+const KEPT = ["content-type", "location", "allow", "retry-after"];
+
+const COMMON = {
+  "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "same-origin",
+};
+
+function cmsPolicy(nonce: string, publicOrigin: string): string {
+  return [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}'`,
+    `style-src 'self' 'nonce-${nonce}'`,
+    `img-src 'self' ${publicOrigin}`,
+    "font-src 'self'",
+    "connect-src 'self'",
+    "frame-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+// 'unsafe-inline' is for styles alone: the site's own components write style attributes.
+function previewPolicy(nonce: string, publicOrigin: string): string {
+  return [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}'`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src 'self' data: ${publicOrigin}`,
+    `media-src 'self' ${publicOrigin}`,
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+  ].join("; ");
+}
+
+export type Area = "cms" | "preview";
+
+/** The headers of one answer: the kept ones of `from`, the cookies, then the area's own. */
+export function gateHeaders(
+  area: Area,
+  nonce: string,
+  publicOrigin: string,
+  from: Headers,
+  cookies: readonly string[],
+): Headers {
+  const headers = new Headers();
+  for (const name of KEPT) {
+    const value = from.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+  for (const [name, value] of Object.entries(COMMON)) headers.set(name, value);
+  const policy = area === "cms" ? cmsPolicy : previewPolicy;
+  headers.set("Content-Security-Policy", policy(nonce, publicOrigin));
+  return headers;
+}

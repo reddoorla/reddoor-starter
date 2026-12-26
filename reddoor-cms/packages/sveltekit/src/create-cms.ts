@@ -1,6 +1,7 @@
 import type { Handle } from "@sveltejs/kit/hooks";
 import {
   createClient,
+  createGate,
   createMediaHandler,
   type CmsDocument,
   type ContentClient,
@@ -12,6 +13,7 @@ import {
   type Schema,
 } from "@reddoorla/cms-core";
 import { isUnder } from "./editor-host.ts";
+import { cmsRoutes } from "./routes.ts";
 
 export interface CmsOptions {
   db: Db;
@@ -35,25 +37,7 @@ export interface Cms {
 const EDITOR_MESSAGE =
   "editorOrigin must be an https origin with nothing after the host, such as https://example.netlify.app.";
 const SAME_HOST = "editorOrigin and publicOrigin must be on different hosts.";
-const HEALTH = "/cms/api/v1/health";
 const NETLIFY_VARY = "query=rect|fp-x|fp-y|sig|width|height|w|h|q|dpr|fit|auto|fm,header=Accept";
-const NOT_FOUND_BODY = JSON.stringify({
-  error: { code: "not_found", message: "There is nothing at this address." },
-});
-const METHOD_BODY = JSON.stringify({
-  error: { code: "method_not_allowed", message: "Only GET and HEAD are answered here." },
-});
-
-// Rule 8: the headers of the health and not-found answers.
-function plainHeaders(extra?: Record<string, string>): Record<string, string> {
-  return {
-    "Content-Type": "application/json",
-    "Cache-Control": "no-store",
-    "X-Content-Type-Options": "nosniff",
-    "X-Robots-Tag": "noindex",
-    ...extra,
-  };
-}
 
 // Rule 9: an onError that throws, or returns a rejecting promise, is ignored.
 function reporter(onError: ((error: unknown) => void) | undefined): (error: unknown) => void {
@@ -105,48 +89,24 @@ export function createCms(options: CmsOptions): Cms {
   const editorHost = new URL(editorOrigin).host;
   if (editorHost === publicHost) throw new Error(SAME_HOST);
 
-  // Rule 5: one row of documents is read; the answer says only whether that worked.
-  async function health(method: string): Promise<Response> {
-    if (method !== "GET" && method !== "HEAD") {
-      return new Response(METHOD_BODY, {
-        status: 405,
-        headers: plainHeaders({ Allow: "GET, HEAD" }),
-      });
-    }
-    let database = true;
-    try {
-      await db.kysely.selectFrom("documents").select("id").limit(1).execute();
-    } catch (error) {
-      database = false;
-      report(error);
-    }
-    return new Response(method === "HEAD" ? null : JSON.stringify({ database }), {
-      status: database ? 200 : 503,
-      headers: plainHeaders(),
-    });
-  }
-
-  // Rule 7.
-  function notFound(method: string): Response {
-    return new Response(method === "HEAD" ? null : NOT_FOUND_BODY, {
-      status: 404,
-      headers: plainHeaders(),
-    });
-  }
+  // Task 08. Nobody is signed in until the sign-in task gives the gate its `identify`.
+  const gate = createGate({
+    routes: cmsRoutes({ db, report }),
+    editorOrigin,
+    publicOrigin,
+    identify: async () => null,
+    report,
+  });
 
   // Rule 4, in this order.
   const handle: Handle = async ({ event, resolve }) => {
     const { url, request } = event;
-    const onEditor = url.host === editorHost;
-    const onMediaHost = onEditor || url.host === publicHost;
+    const onMediaHost = url.host === editorHost || url.host === publicHost;
     const path = url.pathname;
-    if (isUnder(path, "/cms/media")) {
-      return onMediaHost
-        ? withNetlifyVary(await media(request), url.search)
-        : notFound(request.method);
+    if (isUnder(path, "/cms/media") && onMediaHost) {
+      return withNetlifyVary(await media(request), url.search);
     }
-    if (path === HEALTH && onEditor) return health(request.method);
-    if (isUnder(path, "/cms") || isUnder(path, "/preview")) return notFound(request.method);
+    if (isUnder(path, "/cms") || isUnder(path, "/preview")) return gate(request, url);
     return resolve(event);
   };
 

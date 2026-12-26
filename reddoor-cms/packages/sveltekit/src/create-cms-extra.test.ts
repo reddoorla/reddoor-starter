@@ -27,7 +27,10 @@ const NOT_FOUND = JSON.stringify({
 });
 const RULE_8 = {
   "cache-control": "no-store",
+  "content-security-policy":
+    "default-src 'none'; script-src 'nonce-N'; style-src 'self' 'nonce-N'; img-src 'self' https://www.example.com; font-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "content-type": "application/json",
+  "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
   "x-robots-tag": "noindex",
 };
@@ -311,7 +314,13 @@ describe("createCms: rule 8 on every health and not-found answer", () => {
     const add = async (address: string, method: string) => {
       const response = await ask(cms, address, { method });
       const text = await response.text();
-      got.push([response.status, Object.fromEntries(response.headers), text === ""]);
+      const headers = Object.fromEntries(response.headers);
+      const policy = headers["content-security-policy"] ?? "";
+      headers["content-security-policy"] = policy.replaceAll(
+        /nonce-[A-Za-z0-9+/]{22}==/g,
+        "nonce-N",
+      );
+      got.push([response.status, headers, text === ""]);
     };
     await add(HEALTH, "GET");
     await add(HEALTH, "HEAD");
