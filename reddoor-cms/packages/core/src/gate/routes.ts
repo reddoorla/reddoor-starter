@@ -1,4 +1,4 @@
-// The table of routes, and how a path finds its rows. Rules 10 to 13 of docs/tasks/08-gate.md.
+// The table of routes, and how a path finds its rows. Rules 5 to 7 of docs/tasks/08-gate.md.
 import type { Access, Who } from "./roles.ts";
 
 export const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
@@ -21,6 +21,7 @@ export interface GateRoute {
   access: Access;
   /** What a write's body is. Left out: "json". */
   body?: "json" | "bytes";
+  /** Gives a new Response each time: a body can be sent once. */
   handler: (context: GateContext) => Response | Promise<Response>;
 }
 
@@ -61,17 +62,26 @@ function overlap(one: string, two: string): boolean {
     const [x, y] = [a[index], b[index]];
     if (x === undefined || y === undefined) return false;
     if (x === "*" || y === "*") return true;
-    if (x !== y && !x.startsWith(":") && !y.startsWith(":")) return false;
+    // A `:name` meets another, or a plain segment that it could take: never `a.js`.
+    const met = x.startsWith(":")
+      ? y.startsWith(":") || VALUE.test(y)
+      : y.startsWith(":") && VALUE.test(x);
+    if (x !== y && !met) return false;
   }
   return true;
 }
 
 function checkPath(path: string): void {
   const [area, ...parts] = segments(path);
+  // A name given twice, or `:rest` beside a `*`, would lose the first value without a word.
+  const names = parts.flatMap((part) =>
+    part === "*" ? ["rest"] : part.startsWith(":") ? [part.slice(1)] : [],
+  );
   const ok =
     path.startsWith("/") &&
     (area === "cms" || area === "preview") &&
     !(area === "cms" && parts[0] === "media") &&
+    new Set(names).size === names.length &&
     parts.every(
       (part, index) =>
         LITERAL.test(part) || NAME.test(part) || (part === "*" && index === parts.length - 1),

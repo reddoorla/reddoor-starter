@@ -575,3 +575,71 @@ describe("errorResponse", () => {
     ]);
   });
 });
+
+// Review round 1.
+describe("what identify and a handler can get wrong", () => {
+  it.each(["s=secret\n; Path=/", "s=secret€"])("answers 500 to the cookie %j", async (bad) => {
+    const signedIn = async (credential: Credential) => {
+      const identity = await identify(credential);
+      return identity && { ...identity, setCookie: ["t=1", bad, "u=1"] };
+    };
+    for (const [line, policy] of [
+      ["GET /cms/pages/a", cmsPolicy],
+      ["GET /preview/a", previewPolicy],
+    ] as const) {
+      reported = [];
+      const { response, status, text } = await gateOf(TABLE, { identify: signedIn })(line, {
+        Cookie: "s=admin",
+      });
+      expect(short(status, text)).toStrictEqual([
+        500,
+        "server_error",
+        "Something went wrong. Try again.",
+      ]);
+      expect(plain(response).headers).toStrictEqual({
+        ...headersOf(policy),
+        "content-type": "application/json",
+      });
+      expect(reported).toStrictEqual([new Error("identify gave a cookie that cannot be sent.")]);
+      expect(reported).not.toHaveProperty("0.cause");
+    }
+    expect(ran).toStrictEqual([]);
+  });
+
+  it.each(["service", undefined, "Person", "token"])("knows no cookie of kind %s", async (kind) => {
+    const odd = { who: { kind, id: "x", role: "admin", scope: "full" } } as unknown as Identity;
+    const ask = gateOf(TABLE, { identify: async () => odd });
+    const { status, text } = await ask("GET /cms/pages/a", { Cookie: "s=admin" });
+    expect(short(status, text)).toStrictEqual(NOBODY);
+    expect(ran).toStrictEqual([]);
+  });
+
+  it("answers a HEAD whose GET has no body", async () => {
+    const handler = () => new Response(null, { status: 302, headers: { Location: "/cms/open" } });
+    const ask = gateOf([route("GET", "/cms/go", "open", { handler })]);
+    expect((await ask("HEAD /cms/go")).status).toBe(302);
+    expect(reported).toStrictEqual([]);
+  });
+
+  it("lets go of what a HEAD does not read, and reads it for a GET", async () => {
+    let cancelled = 0;
+    const handler = () => {
+      const start = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+        controller.enqueue(new TextEncoder().encode("done"));
+        if (cancelled === 0) return;
+        controller.close();
+      };
+      const cancel = () => {
+        cancelled += 1;
+        return Promise.reject(new Error("the source is stuck"));
+      };
+      return new Response(new ReadableStream({ start, cancel }));
+    };
+    const ask = gateOf([route("GET", "/cms/file", "open", { handler })]);
+    expect(await ask("HEAD /cms/file")).toMatchObject({ status: 200, text: "" });
+    expect(cancelled).toBe(1);
+    expect(await ask("GET /cms/file")).toMatchObject({ status: 200, text: "done" });
+    expect(cancelled).toBe(1);
+    expect(reported).toStrictEqual([]);
+  });
+});

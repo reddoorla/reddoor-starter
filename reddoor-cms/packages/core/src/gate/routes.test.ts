@@ -51,6 +51,13 @@ describe("checkRoutes", () => {
     [["GET /cms/x/:id", "PUT /cms/x/:id", "GET /cms/x", "GET /cms/x/:id/y"]],
     [["GET /cms/x/:id/y", "GET /cms/x/:id/z", "GET /cms/xy/a"]],
     [["GET /cms/x.json", "GET /cms/api/v1/sign-in"]],
+    // No `:name` takes a dot, or more than 64 characters, on either side.
+    [["GET /cms/app/:id", "GET /cms/app/index.html"]],
+    [["GET /cms/app/index.html", "GET /cms/app/:id"]],
+    // A plain segment may come twice, and names differ by case.
+    [["GET /cms/x/y/x", "GET /cms/z/:id/:iD"]],
+    [["GET /cms/app/:id", `GET /cms/app/${"a".repeat(65)}`]],
+    [["GET /cms/app/:id/versions/:n", "GET /cms/app/:id"]],
   ])("takes %j", (lines) => {
     expect(check(lines)).toBe("");
   });
@@ -61,6 +68,7 @@ describe("checkRoutes", () => {
     ["GET /cms/x/new", "PUT /cms/x/:id"],
     ["GET /cms/x/:id", "GET /cms/x/:name"],
     ["GET /cms/*", "GET /cms/x"],
+    ["GET /cms/*", "GET /cms/x.json"],
     ["GET /cms/x/:id/y", "GET /cms/x/*"],
     ["GET /cms/x/:id/y", "GET /cms/:a/b/y"],
   ])("refuses %s beside %s", (one, two) => {
@@ -86,6 +94,9 @@ describe("checkRoutes", () => {
     "/cms/..",
     "/cms/media",
     "/cms/media/*",
+    "/cms/x/:id/y/:id",
+    "/cms/:a/:b/:a",
+    "/cms/x/:rest/*",
   ])("refuses the path %s", (path) => {
     expect(check([`GET ${path}`])).toBe(`Not a path the gate can serve: ${path}`);
   });

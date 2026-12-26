@@ -1,4 +1,4 @@
-// The headers of everything under /cms and /preview. Rules 6 to 9 of docs/tasks/08-gate.md.
+// The headers of everything under /cms and /preview. Rules 14 and 15 of docs/tasks/08-gate.md.
 
 /** What a handler's own answer may carry. Every other header it sets is dropped. */
 const KEPT = ["content-type", "location", "allow", "retry-after"];
