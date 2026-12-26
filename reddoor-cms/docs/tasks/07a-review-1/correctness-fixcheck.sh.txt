@@ -1,0 +1,10 @@
+cd /tmp/claude-0/s/595327065861/scratchpad/a1/correctness/reddoor-cms
+F=packages/sveltekit/src/create-cms.ts; cp $F ../review/create-cms.orig.ts
+m(){ cp ../review/create-cms.orig.ts $F; perl -0pi -e "$2" $F; if cmp -s $F ../review/create-cms.orig.ts; then echo "$1: NOT APPLIED"; else pnpm exec vitest run packages/sveltekit/src/zz-review/fix.test.ts >../review/m.log 2>&1 && echo "$1: GREEN" || echo "$1: red ($(grep -c '×' ../review/m.log))"; fi; cp ../review/create-cms.orig.ts $F; }
+pnpm exec vitest run packages/sveltekit/src/zz-review/fix.test.ts 2>&1 | grep "Tests \|Error"
+m buffer 's/new Response\(response\.body,/new Response(response.body === null ? null : await response.arrayBuffer(),/'
+m dropHeaders 's/const headers = new Headers\(response\.headers\);/const headers = new Headers(response.headers); headers.delete("Content-Length"); headers.delete("Content-Security-Policy"); headers.delete("Content-Disposition");/'
+m resolveCopy 's/return resolve\(event\);/return resolve({ ...event });/'
+m resolveNewResponse 's/return resolve\(event\);/const r = await resolve(event); return new Response(r.body, { status: r.status });/'
+m allDropped 's/new Headers\(response\.headers\)/new Headers(["content-type","vary","cache-control","x-content-type-options","location"].flatMap((n) => { const v = response.headers.get(n); return v === null ? [] : [[n, v] as [string, string]]; }))/'
+cmp $F ../review/create-cms.orig.ts && echo restored

@@ -1,0 +1,21 @@
+// Model edge: key = path + selected query (parsed as the function parses it / raw names / Go-style) + Accept
+import { setup, PUBLIC } from "./setup-fixed.mts";
+import { createHash } from "node:crypto";
+const s=await setup();const NAMES="rect|fp-x|fp-y|sig|width|height|w|h|q|dpr|fit|auto|fm".split("|");const B="/cms/media/a_-1/x.png";
+const vals=["640","700","768","0","60","75","2","abc","","0,0,100,100","max","clip","0.5","crop","format"];const acc=["","image/avif","image/webp","*/*","image/avif;q=0,image/webp"];
+const keys:Record<string,(q:string)=>string>={
+ asWhatwg:q=>JSON.stringify([...new URLSearchParams(q)].filter(([n])=>NAMES.includes(n)).sort()),
+ sameButFirstValueOnly:q=>{const p=new URLSearchParams(q);return JSON.stringify(NAMES.filter(n=>p.has(n)).map(n=>[n,p.get(n)]))},
+ rawNames:q=>JSON.stringify(q.split("&").map(x=>x.split("=")).filter(([n])=>NAMES.includes(n!)).sort()),
+};
+const seen:any={};const clash:any={};for(const k in keys){seen[k]=new Map();clash[k]=[]}
+const R=(n:number)=>Math.floor(Math.random()*n);const memo=new Map<string,string>();
+const enc=(n:string)=>"%"+n.charCodeAt(0).toString(16)+n.slice(1);
+const T0=Date.now();let n=0;
+const run=async(q:string,a:string)=>{const u=PUBLIC+B+(q?"?"+q:"");const r=await s.cms.handle({event:{url:new URL(u),request:new Request(u,{headers:a?{accept:a}:{}})},resolve:()=>{throw 1}} as any);n++;
+ if(r.headers.get("netlify-vary")===null)return;const sig=r.status+" "+(r.headers.get("location")??r.headers.get("content-type")+" "+createHash("md5").update(new Uint8Array(await r.arrayBuffer())).digest("hex").slice(0,6));
+ for(const k in keys){const key=keys[k]!(q)+"|"+a;const o=seen[k].get(key);if(o&&o.sig!==sig)clash[k].push({a:[o.q,o.sig],b:[q,sig]});else if(!o)seen[k].set(key,{q,sig})}};
+for(const q of ["","width=768","w=700","%77idth=768","width=768&width=768","w%69dth=640","width=640","x=1&width=640","WIDTH=640","width=640;x"])await run(q,"image/webp");
+while(Date.now()-T0<40000){const m=R(4);const ps:string[]=[];for(let i=0;i<m;i++){let name=R(5)===0?["x","Width","sig2"][R(3)]!:["w","width","h","height","q","dpr","fit","rect","sig","fp-x"][R(10)]!;if(R(6)===0)name=enc(name);ps.push(name+"="+vals[R(vals.length)])}await run(ps.join("&"),acc[R(5)]!)}
+console.log("requests",n);for(const k in keys)console.log(k,"keys",seen[k].size,"clashes",clash[k].length,JSON.stringify(clash[k].slice(0,3)));
+await s.db.close();

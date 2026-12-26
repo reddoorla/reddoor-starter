@@ -8,7 +8,9 @@ describe("@reddoorla/cms-sveltekit exports", () => {
       "NotFoundError",
       "QueryError",
       "createClient",
+      "createCms",
       "createMediaHandler",
+      "editorHostRedirect",
     ]);
   });
 

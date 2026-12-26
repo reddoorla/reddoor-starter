@@ -1,0 +1,15 @@
+import { mkdtemp } from "node:fs/promises"; import { join } from "node:path";
+import { directoryStore, loadSchema, migrate, migrations, openDb } from "../reddoor-cms/packages/core/src/index.ts";
+import { createCms } from "../reddoor-cms/packages/sveltekit/src/create-cms.ts";
+import { createRequire } from "node:module";
+const sharp=createRequire(new URL("../reddoor-cms/packages/sveltekit/package.json",import.meta.url))("sharp");
+export const PUBLIC="https://www.example.com",EDITOR="https://demo.example.app",KEY="test-image-key-0123456789abcdefghij";
+export async function setup(over:any={}){
+ const dir=await mkdtemp(join(import.meta.dirname,"db-"));const db=openDb({url:`file:${dir}/c.db`});await migrate(db,migrations);
+ const originals=directoryStore(dir+"/o");const png=new Uint8Array(await sharp({create:{width:1000,height:500,channels:3,background:"#f00"}}).png().toBuffer());
+ await originals.put("originals/a-1",png);
+ await db.kysely.insertInto("assets").values({id:"a_-1",filename:"x.png",mime:"image/png",size:png.length,width:1000,height:500,sha256:"0".repeat(64),alt:null,credit:null,store_key:"originals/a-1",replaced_by:null,created_by:"t",created_at:"2026-12-24T00:00:00.000Z",hidden_at:null} as any).execute();
+ const errors:any[]=[];
+ const options={db,schema:loadSchema({customTypes:[],slices:[]}),originals,imageKey:KEY,publicOrigin:PUBLIC,editorOrigin:EDITOR,onError:(e:any)=>errors.push(e),...over};
+ return {dir,db,errors,options,cms:createCms(options)};
+}

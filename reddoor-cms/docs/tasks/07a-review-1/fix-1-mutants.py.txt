@@ -1,0 +1,20 @@
+import subprocess,shutil
+F="packages/sveltekit/src/create-cms.ts"; o=open(F).read()
+M=[("base","",""),
+("semi",'!search.includes(";") && ',''),("pct","/[%+]/","/[+]/"),("plus","/[%+]/","/[%]/"),
+("dup"," && new Set(names).size === names.length",""),("slice",".slice(1)",".slice(0)"),
+("val",'pair.split("=", 1)[0]','pair'),("whole","test(names.join())","test(search)"),
+("nostore",'  else keyed.headers.set("Cache-Control", "no-store");\n',""),("always","if (plainQuery(search)) keyed","keyed"),
+("st302"," && response.status !== 302",""),("init","new Response(response.body, response)","new Response(response.body, { status: response.status })"),
+("sample","throw new Error(EDITOR_MESSAGE, { cause })","throw cause"),("edopt","{ ...options, publicOrigin: editorOrigin }","options"),
+("req","media(request), url.search","media(request), new URL(request.url).pathname"),
+("opts","createMediaHandler(options)","createMediaHandler({ db, originals: options.originals, imageKey: options.imageKey })")]
+for n,a,b in M:
+    if n=="always":
+        t=o.replace(a,b).replace('  else keyed.headers.set("Cache-Control", "no-store");\n',"")
+    else: t=o.replace(a,b,1) if a else o
+    if a and o.count(a)!=1: print(n,"COUNT",o.count(a)); continue
+    open(F,"w").write(t)
+    p=subprocess.run("pnpm exec vitest run --bail=1 packages/sveltekit/src/create-cms",shell=True,capture_output=True,text=True)
+    print(n,"green" if p.returncode==0 else "red",flush=True)
+open(F,"w").write(o)

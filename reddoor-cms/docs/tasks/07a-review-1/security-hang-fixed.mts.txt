@@ -1,0 +1,5 @@
+import { setup, EDITOR } from "./setup-fixed.mts";import { createCms } from "./create-cms-fixed.ts";import { openDb } from "../reddoor-cms/packages/core/src/index.ts";import net from "node:net";
+const un:any[]=[];process.on("unhandledRejection",e=>un.push(e));const s=await setup();
+const socks:any[]=[];const srv=net.createServer(x=>{socks.push(x)}).listen(0,"127.0.0.1");await new Promise(f=>srv.once("listening",f));
+const db=openDb({url:`http://127.0.0.1:${(srv.address() as any).port}`});const t=Date.now();const u=EDITOR+"/cms/api/v1/health";
+const r=await createCms({...s.options,db}).handle({event:{url:new URL(u),request:new Request(u)},resolve:()=>new Response()} as any);console.log(r.status,await r.text(),Date.now()-t,"ms");socks.forEach(x=>x.destroy());await new Promise(f=>setTimeout(f,200));console.log("unhandled",un.length);process.exit(0);

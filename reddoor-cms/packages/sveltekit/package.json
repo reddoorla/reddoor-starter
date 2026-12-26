@@ -8,5 +8,9 @@
   },
   "dependencies": {
     "@reddoorla/cms-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@sveltejs/kit": "^3.7.0",
+    "sharp": "^0.35.6"
   }
 }

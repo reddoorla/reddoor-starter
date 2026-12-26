@@ -1,0 +1,17 @@
+import { editorHostRedirect as r } from "../reddoor-cms/packages/sveltekit/src/editor-host.ts";
+const P="https://www.example.com",E="https://demo.example.app";
+const toks=["/","//","\\","%5c","%5C","%2f","%2F","..","%2e%2e","%2e",".","@","evil.example",":","8443","?","#","%0d%0a","\r\n","\t"," ","%00","cms","CMS","%63ms","preview","_app","%5fapp",".netlify","user:pw@","https:","javascript:","é","\u2028","\ud800",";","%25","%252f","&","=","x"];
+let seed=7;const rnd=(n:number)=>Math.floor(Math.random()*n);
+let n=0,passed=0,bad:string[]=[],loops=0;const through=new Set<string>();
+for(let i=0;i<400000;i++){let s="/";const k=1+rnd(8);for(let j=0;j<k;j++)s+=toks[rnd(toks.length)];
+ let u:URL;try{u=new URL(E+s)}catch{continue} if(u.host!==new URL(E).host)continue;n++;
+ const out=r(u,E,P);
+ if(out===undefined){passed++;if(!/^\/(cms|preview|_app|\.netlify)(\/|$)/.test(u.pathname))bad.push("THRU "+u.href);else if(/%2f|%5c/i.test(u.pathname)&&through.size<6)through.add(u.pathname);continue}
+ const o=new URL(out);if(o.origin!==P||o.username||/[\r\n\t ]/.test(out)||!out.startsWith(P+"/"))bad.push(out);
+ if(o.pathname!==u.pathname||o.search!==u.search)bad.push("CHG "+out);
+ if(r(o,E,P)!==undefined)loops++;}
+console.log({n,passed,bad:bad.length,loops,first:bad.slice(0,5),through:[...through]});
+for(const [u,e,p] of [
+ ["https://user:pw@demo.example.app/a",E,P],["https://demo.example.app./a",E,P],["https://DEMO.example.app/a",E,P],["https://demo.example.app:443/a",E,P],["https://demo.example.app:8443/a",E,P],["http://demo.example.app/a",E,P],
+ ["https://demo.example.app//evil.example/x",E,""],["https://demo.example.app/.evil.example/",E,P],["https://demo.example.app/a",E,"https://demo.example.app."],["https://demo.example.app/a",E,E],
+ ["https://demo.example.app/contact","undefined",P]] as const){let v;try{v=r(new URL(u),e,p)}catch(x){v="THROWS "+(x as Error).message}console.log(u,"|",e,"|",p,"=>",v)}
