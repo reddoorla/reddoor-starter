@@ -54,6 +54,7 @@ source. It is the fastest way to recognise what a thing does.
 | [`VimeoBanner.svelte`](../src/lib/components/VimeoBanner.svelte) | `vimeoId`, `poster`, `alt`, `label` | 12 | Full-bleed background-video banner. A static poster sits underneath; the muted/looping Vimeo iframe is layered on top and only revealed while playback is actually progressing. The gate, the playback heartbeat and the pause control live in $lib/utils/vimeoBackground.svelte (shared with ScreenWidthMedia) |
 | [`index.ts`](../src/lib/index.ts) | — | — | place files you want to import through the `$lib` alias in this folder |
 | [`indexability.ts`](../src/lib/indexability.ts) | `MIRROR_ROBOTS_TAG`, `isNetlifyMirrorHost` | 6 | Which HOST a request arrived on decides whether it may be indexed (#140) |
+| [`motion.ts`](../src/lib/motion.ts) | `DWELL`, `DISSOLVE`, `KEN_BURNS` | 2 | The motion numbers JavaScript reads: a clock's length, and arithmetic inside a computed `transform`. Anything CSS can hold is a `--motion-*` token in app.css instead. They are Roalson Interests' values, the Reddoor default until a site's design names its own (roalson-interests#145) |
 | [`page-load.ts`](../src/lib/page-load.ts) | `PageClient`, `loadPage` | 8 |  |
 | [`page-meta.ts`](../src/lib/page-meta.ts) | `pageMeta` | 2 |  |
 | [`prismicio.ts`](../src/lib/prismicio.ts) | `repositoryName`, `isPlaceholderRepo`, `linkResolver`, `createClient` | 4 |  |
@@ -75,4 +76,4 @@ source. It is the fastest way to recognise what a thing does.
 | [`vimeo.ts`](../src/lib/utils/vimeo.ts) | `checkVimeoVideo` | 5 | True when the Vimeo video exists and is embeddable (oEmbed responds 200) |
 | [`vimeoBackground.svelte.ts`](../src/lib/utils/vimeoBackground.svelte.ts) | `VIMEO_PLAYER_ORIGIN`, `backgroundEmbedSrc`, `VimeoBackground` | 8 | The gate, the heartbeat and the pause flag behind the chrome-less Vimeo background embeds (VimeoBanner, ScreenWidthMedia). Shared so the two cannot drift on the reveal rules or the pause control |
 
-57 modules, 425 tests behind them.
+58 modules, 427 tests behind them.
