@@ -235,3 +235,88 @@ describe("VimeoBanner", () => {
     expect(wrapper.className).toContain("opacity-0");
   });
 });
+
+// WCAG 2.2.2 (#81). The embed is `loop=1`, so a pause mechanism is required.
+describe("VimeoBanner pause control", () => {
+  const toggle = (c: HTMLElement) =>
+    c.querySelector<HTMLButtonElement>("[data-vimeo-banner-toggle]");
+
+  it("offers none until the video has proved it moves", async () => {
+    const { container } = render(VimeoBanner, props);
+    await engageAndIntersect();
+    expect(toggle(container)).toBeNull();
+
+    window.dispatchEvent(vimeoMessage("playProgress", { source: sourceOf(container) }));
+    await tick();
+    expect(toggle(container)).toBeTruthy();
+  });
+
+  it("pauses on press: posts `pause` AND hides the video, then offers Play", async () => {
+    const { container } = render(VimeoBanner, props);
+    await engageAndIntersect();
+    window.dispatchEvent(vimeoMessage("playProgress", { source: sourceOf(container) }));
+    await tick();
+
+    const iframe = container.querySelector("iframe")!;
+    const posted: string[] = [];
+    Object.defineProperty(iframe, "contentWindow", {
+      configurable: true,
+      value: { postMessage: (data: string) => posted.push(data) },
+    });
+
+    const button = toggle(container)!;
+    expect(button.getAttribute("aria-label")).toBe("Pause the background video");
+    button.click();
+    await tick();
+    expect(posted.map((p) => JSON.parse(p).method)).toContain("pause");
+    expect(iframe.parentElement!.className).toContain("opacity-0");
+    expect(toggle(container)!.getAttribute("aria-label")).toBe("Play the background video");
+  });
+
+  it("names the clip in the control's label when given one", async () => {
+    const { container } = render(VimeoBanner, { ...props, label: "hero reel" });
+    await engageAndIntersect();
+    window.dispatchEvent(vimeoMessage("playProgress", { source: sourceOf(container) }));
+    await tick();
+    expect(toggle(container)!.getAttribute("aria-label")).toBe("Pause the hero reel");
+  });
+
+  it("Play after Pause posts `play` and shows the video again on the next heartbeat", async () => {
+    const { container } = render(VimeoBanner, props);
+    await engageAndIntersect();
+    const source = sourceOf(container);
+    window.dispatchEvent(vimeoMessage("playProgress", { source }));
+    await tick();
+
+    const iframe = container.querySelector("iframe")!;
+    const posted: string[] = [];
+    Object.defineProperty(iframe, "contentWindow", {
+      configurable: true,
+      value: { postMessage: (data: string) => posted.push(data) },
+    });
+    toggle(container)!.click(); // Pause
+    await tick();
+    toggle(container)!.click(); // Play
+    await tick();
+    expect(posted.map((p) => JSON.parse(p).method)).toContain("play");
+
+    window.dispatchEvent(vimeoMessage("playProgress", { source }));
+    await tick();
+    expect(iframe.parentElement!.className).toContain("opacity-100");
+  });
+
+  it("a heartbeat that arrives after Pause does not reveal the video", async () => {
+    const { container } = render(VimeoBanner, props);
+    await engageAndIntersect();
+    const source = sourceOf(container);
+    window.dispatchEvent(vimeoMessage("playProgress", { source }));
+    await tick();
+    toggle(container)!.click(); // Pause
+    await tick();
+
+    window.dispatchEvent(vimeoMessage("playProgress", { source }));
+    window.dispatchEvent(vimeoMessage("timeupdate", { source }));
+    await tick();
+    expect(container.querySelector("iframe")!.parentElement!.className).toContain("opacity-0");
+  });
+});

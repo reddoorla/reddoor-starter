@@ -208,3 +208,125 @@ describe("ScreenWidthMedia quality reveal", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+// WCAG 2.2.2 (#81): the embed loops, so the control is offered once the
+// video's own player has proved it moves.
+describe("ScreenWidthMedia pause control", () => {
+  const toggle = (c: HTMLElement) =>
+    c.querySelector<HTMLButtonElement>("[data-screen-media-toggle]");
+
+  function beat(iframe: HTMLIFrameElement) {
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        origin: "https://player.vimeo.com",
+        source: iframe.contentWindow as unknown as MessageEventSource,
+        data: JSON.stringify({ event: "playProgress" }),
+      }),
+    );
+  }
+
+  it("offers none until its own player has sent a heartbeat", async () => {
+    const { container } = render(ScreenWidthMedia, props);
+    await advancePastDefer();
+    const iframe = container.querySelector("iframe")!;
+    expect(toggle(container)).toBeNull();
+
+    beat(iframe);
+    await tick();
+    expect(toggle(container)).toBeTruthy();
+  });
+
+  it("pauses on press: posts `pause` AND hides a revealed video", async () => {
+    window.Vimeo = { Player: MockPlayer };
+    const { container } = render(ScreenWidthMedia, props);
+    await advancePastDefer();
+    const iframe = container.querySelector("iframe")!;
+    // Revealed the real way: 1080p accepted, then buffered.
+    const player = MockPlayer.instances[0]!;
+    player.resolveQuality();
+    await Promise.resolve();
+    await tick();
+    player.handlers.get("bufferend")!();
+    beat(iframe);
+    await tick();
+    expect(iframe.className).not.toContain("opacity-0");
+
+    const posted: string[] = [];
+    Object.defineProperty(iframe, "contentWindow", {
+      configurable: true,
+      value: { postMessage: (data: string) => posted.push(data) },
+    });
+    const button = toggle(container)!;
+    expect(button.getAttribute("aria-label")).toBe("Pause the background video");
+    button.click();
+    await tick();
+    expect(posted.map((p) => JSON.parse(p).method)).toContain("pause");
+    expect(iframe.className).toContain("opacity-0");
+    expect(toggle(container)!.getAttribute("aria-label")).toBe("Play the background video");
+  });
+
+  it("Play after Pause posts `play` and shows the video again", async () => {
+    window.Vimeo = { Player: MockPlayer };
+    const { container } = render(ScreenWidthMedia, props);
+    await advancePastDefer();
+    const iframe = container.querySelector("iframe")!;
+    const player = MockPlayer.instances[0]!;
+    player.resolveQuality();
+    await Promise.resolve();
+    await tick();
+    player.handlers.get("bufferend")!();
+    beat(iframe);
+    await tick();
+
+    const posted: string[] = [];
+    Object.defineProperty(iframe, "contentWindow", {
+      configurable: true,
+      value: { postMessage: (data: string) => posted.push(data) },
+    });
+    toggle(container)!.click(); // Pause
+    await tick();
+    toggle(container)!.click(); // Play
+    await tick();
+    expect(posted.map((p) => JSON.parse(p).method)).toContain("play");
+    expect(iframe.className).not.toContain("opacity-0");
+  });
+
+  it("a heartbeat that arrives after Pause does not reveal the video", async () => {
+    window.Vimeo = { Player: MockPlayer };
+    const { container } = render(ScreenWidthMedia, props);
+    await advancePastDefer();
+    const iframe = container.querySelector("iframe")!;
+    const player = MockPlayer.instances[0]!;
+    player.resolveQuality();
+    await Promise.resolve();
+    await tick();
+    player.handlers.get("bufferend")!();
+    beat(iframe);
+    await tick();
+    toggle(container)!.click(); // Pause
+    await tick();
+
+    beat(iframe);
+    await tick();
+    expect(iframe.className).toContain("opacity-0");
+  });
+
+  it("names the clip in the control's label when given one", async () => {
+    const { container } = render(ScreenWidthMedia, { ...props, label: "hero reel" });
+    await advancePastDefer();
+    beat(container.querySelector("iframe")!);
+    await tick();
+    expect(toggle(container)!.getAttribute("aria-label")).toBe("Pause the hero reel");
+  });
+
+  // A backdrop is `fixed -z-10`, under the page: a control inside it would be
+  // painted beneath whatever covers it and never take a click.
+  it("seats a backdrop's control outside the backdrop", async () => {
+    const { container } = render(ScreenWidthMedia, { ...props, backdrop: true });
+    await advancePastDefer();
+    beat(container.querySelector("iframe")!);
+    await tick();
+    const seat = toggle(container)!.parentElement!;
+    expect(seat.closest("section")).toBeNull();
+  });
+});
