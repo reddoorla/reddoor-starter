@@ -78,12 +78,16 @@
     const body = document.body;
     const previousOverflow = body.style.overflow;
     const previousPaddingRight = body.style.paddingRight;
-    // Classic-scrollbar environments lose the scrollbar's width when the
-    // document stops scrolling; pay it back as padding so the page behind
-    // doesn't jump sideways as the modal opens.
-    const gutter = window.innerWidth - document.documentElement.clientWidth;
+    // Classic scrollbars give their width back to the layout when the document
+    // stops scrolling; pay it back as padding so the page behind doesn't jump
+    // sideways. Pay what <html>'s box gained, never the scrollbar's own width:
+    // under app.css's `scrollbar-gutter: stable` the box gains nothing, while
+    // `clientWidth` still grows by the 15px (measured in Chromium, #160).
+    const pageWidth = () => document.documentElement.getBoundingClientRect().width;
+    const before = pageWidth();
     body.style.overflow = "hidden";
-    if (gutter > 0) body.style.paddingRight = `${gutter}px`;
+    const gained = pageWidth() - before;
+    if (gained > 0) body.style.paddingRight = `${gained}px`;
     return () => {
       body.style.overflow = previousOverflow;
       body.style.paddingRight = previousPaddingRight;
