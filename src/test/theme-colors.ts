@@ -22,7 +22,7 @@ export const tailwindCss = read("node_modules/tailwindcss/theme.css");
 export function themeColors(css: string, base: Record<string, string> = {}) {
   let out = { ...base };
   for (const [, body] of css.matchAll(/@theme[^{]*\{([\s\S]*?)\n\}/g)) {
-    for (const [, token, value] of body.matchAll(/--color-([a-z0-9-]+|\*):\s*([^;]+);/gi)) {
+    for (const [, token, value] of body.matchAll(/--color-([\w-]+|\*):\s*([^;]+);/g)) {
       if (token === "*") out = {};
       else out[token] = value.trim();
     }
@@ -85,7 +85,7 @@ export function contrast(a: string, b: string): number {
 
 /** A CSS value as #rrggbb, through any `var(--color-*)` alias it names. */
 function resolved(value: string, seen: string[] = []): string | undefined {
-  const token = /^var\(\s*--color-([a-z0-9-]+)\s*\)$/.exec(value.trim())?.[1];
+  const token = /^var\(\s*--color-([\w-]+)\s*\)$/.exec(value.trim())?.[1];
   if (!token) return toHex(value);
   return seen.includes(token) ? undefined : resolved(THEME[token] ?? "", [...seen, token]);
 }
@@ -110,7 +110,7 @@ const NOT_A_COLOUR =
  * The colour an element's own resting `<prefix>-*` class paints, with its
  * `/opacity`: a theme token, an arbitrary value or a `(--variable)`. Undefined
  * when no class names a colour: `bg-cover` and `text-[14px]` do not, and
- * `transparent`, `current` and `inherit` show what is behind them.
+ * `transparent` and `inherit` show what is behind them.
  *
  * Everything else counts as a colour, so one this cannot read is unmeasured.
  * So are two on one element: the stylesheet's order picks the winner, not the
@@ -118,24 +118,30 @@ const NOT_A_COLOUR =
  */
 export function ownColor(el: Element, prefix: string): (Paint & { alpha: number }) | undefined {
   const utility = new RegExp(
-    `^${prefix}-(?:([a-z0-9-]+)|\\[(.+?)\\]|\\((.+?)\\))(?:/(?:(\\d+(?:\\.\\d+)?)|[[(].*))?$`,
+    `^${prefix}-(?:([\\w-]+)|\\[(.+?)\\]|\\((.+?)\\))(?:/(?:(\\d+(?:\\.\\d+)?)|\\[(\\d*\\.?\\d+%?)\\]|[[(].*))?$`,
   );
   const found = new Map<string, Paint & { alpha: number }>();
   for (const name of (el.getAttribute("class") ?? "").split(/\s+/)) {
     const m = utility.exec(name.replace(/^!|!$/g, ""));
     if (!m) continue;
-    const [, token, arbitrary, variable, percent] = m;
+    const [, token, arbitrary, variable, percent, ratio] = m;
+    if (prefix === "bg" && token === "current") {
+      // Paints the text's colour, not what is behind it.
+      found.set(name, { label: name, hex: undefined, alpha: 1 });
+      continue;
+    }
     if (token && (!(token in THEME) || /^(transparent|current|inherit)$/.test(token))) continue;
     const raw = (arbitrary ?? variable ?? "").replace(/_/g, " ");
     if (!token && NOT_A_COLOUR.test(raw)) continue;
     const value = raw.replace(/^color:/, "");
-    const known = !name.includes("/") || percent !== undefined;
+    const alpha = percent ?? (ratio?.endsWith("%") ? ratio.slice(0, -1) : ratio && +ratio * 100);
+    const known = !name.includes("/") || alpha !== undefined;
     found.set(name, {
       label: name,
       hex: known
         ? resolved(token ? `var(--color-${token})` : variable ? `var(${value})` : value)
         : undefined,
-      alpha: percent === undefined ? 1 : Number(percent) / 100,
+      alpha: alpha === undefined ? 1 : Number(alpha) / 100,
     });
   }
   if (found.size < 2) return [...found.values()][0];
@@ -153,51 +159,88 @@ export function over(top: Paint & { alpha: number }, base: Paint): Paint {
 
 /** What app.css's `body` rules paint, or the browser's own default. */
 function bodyColor(property: "color" | "background", fallback: string): Paint {
-  const rules = [...appCss.matchAll(/(?<![\w.#-])body\s*\{([^{}]*)\}/g)].map(([, b]) => b);
+  const css = [...appCss.matchAll(/(?<![\w.#-])body\s*\{([^{}]*)\}/g)].map(([, b]) => b).join(";");
   const name = property === "color" ? "color" : "background(?:-color)?";
-  const set = [...rules.join(";").matchAll(new RegExp(`(?:^|[;\\s])${name}:\\s*([^;]+)`, "g"))];
-  const value = set.pop()?.[1].trim() ?? fallback;
-  return { label: `body ${property} ${value}`, hex: resolved(value) };
+  const set = [...css.matchAll(new RegExp(`(?:^|[;\\s])${name}:\\s*([^;]+)`, "g"))].pop();
+  if (set) return { label: `body ${property} ${set[1].trim()}`, hex: resolved(set[1]) };
+  const applied = document.createElement("body");
+  applied.className = [...css.matchAll(/@apply\s+([^;]+)/g)].map(([, c]) => c.trim()).join(" ");
+  return (
+    ownColor(applied, property === "color" ? "text" : "bg") ?? {
+      label: `body ${property} ${fallback}`,
+      hex: resolved(fallback),
+    }
+  );
 }
 
-/** The ground an element sits on: the nearest painted background, itself included. */
-export function groundOf(el: Element | null): Paint {
-  if (!el) return bodyColor("background", "white");
+const GRADIENT = /^bg-(?:gradient-to-|linear-|radial|conic|\[[a-z-]*gradient\()/;
+
+/**
+ * What an element sits on: the nearest painted background, itself included. A
+ * gradient gives each of its stops, so a pair is legible only if it is legible
+ * on all of them; one with no stop to read is unmeasured.
+ */
+export function groundsOf(el: Element | null): Paint[] {
+  if (!el) return [bodyColor("background", "white")];
+  const behind = () => groundsOf(el.parentElement);
+  const paint = (top: Paint & { alpha: number }) => behind().map((base) => over(top, base));
+  const gradient = [...el.classList].find((name) => GRADIENT.test(name));
+  if (gradient) {
+    const stops = ["from", "via", "to"].flatMap((stop) => {
+      if (el.classList.contains(`${stop}-transparent`)) return behind();
+      const color = ownColor(el, stop);
+      return color ? paint(color) : [];
+    });
+    return stops.length ? stops : [{ label: gradient, hex: undefined }];
+  }
   const own = ownColor(el, "bg");
-  return own ? over(own, groundOf(el.parentElement)) : groundOf(el.parentElement);
+  return own ? paint(own) : behind();
 }
 
-/** The CSS rules that set `--focus-ring`, and the token each one sets. */
+/** The lowest contrast of a colour on any of the grounds, and the pair it is. */
+export function worstOn(top: Paint & { alpha?: number }, grounds: Paint[]) {
+  return grounds
+    .map((ground) => {
+      const paint = over({ alpha: 1, ...top }, ground);
+      const pair = `${top.label} on ${ground.label}`;
+      if (!paint.hex || !ground.hex) return { pair: `${pair}, which is unmeasured`, ratio: 0 };
+      return { pair, ratio: contrast(paint.hex, ground.hex) };
+    })
+    .sort((a, b) => a.ratio - b.ratio)[0];
+}
+
+/** The colour an element's text is painted in, before what is behind it. */
+export function inkOf(el: Element): Paint & { alpha: number } {
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    const own = ownColor(at, "text");
+    if (own) return own;
+  }
+  return { alpha: 1, ...bodyColor("color", "black") };
+}
+
+/** The CSS rules that set `--focus-ring`, and the ring each one sets. */
 export const FOCUS_RINGS = [...appCss.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(
   ([, prelude, body]) => {
-    const token = /--focus-ring:\s*var\(--color-([a-z0-9-]+)\)/.exec(body)?.[1];
-    return token ? [{ selector: prelude.trim(), token }] : [];
+    const value = /--focus-ring:\s*([^;]+)/.exec(body)?.[1].trim();
+    return value
+      ? [{ selector: prelude.trim(), ring: { label: value, hex: resolved(value) } }]
+      : [];
   },
 );
 
+/** The ring where no rule sets one: the fallback in the floor's own `var()`. */
+const FLOOR_RING = (/var\(--focus-ring,\s*(var\([^)]*\)|[^)]+)\)/.exec(appCss)?.[1] ?? "").trim();
+
 /**
- * The focus floor's ring on an element, and the ground the ring is drawn on,
- * which is the container's: the outline sits outside the element. The nearest
- * ancestor a `--focus-ring` rule matches hands its value down; the last such
- * rule wins, as in the cascade, because every one is `:where()`.
+ * The focus floor's ring on an element. The nearest ancestor a `--focus-ring`
+ * rule matches hands its value down; the last such rule wins, as in the
+ * cascade, because every one is `:where()`. It is drawn on the container's
+ * ground: the outline sits outside the element.
  */
-export function focusRingOf(el: Element): { ring: Paint; ground: Paint } {
-  let token = "primary";
+export function focusRingOf(el: Element): Paint {
   for (let at: Element | null = el; at; at = at.parentElement) {
     const rule = FOCUS_RINGS.filter(({ selector }) => at!.matches(selector)).pop();
-    if (rule) {
-      token = rule.token;
-      break;
-    }
+    if (rule) return rule.ring;
   }
-  return { ring: { label: token, hex: hexOf(token) }, ground: groundOf(el.parentElement) };
-}
-
-/** The colour an element's text is painted in, over its ground. */
-export function inkOf(el: Element): Paint {
-  for (let at: Element | null = el; at; at = at.parentElement) {
-    const own = ownColor(at, "text");
-    if (own) return over(own, groundOf(el));
-  }
-  return bodyColor("color", "black");
+  return { label: `the floor's ${FLOOR_RING}`, hex: resolved(FLOOR_RING) };
 }

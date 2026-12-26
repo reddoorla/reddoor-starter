@@ -1,12 +1,11 @@
 import { describe, expect, it, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/svelte";
 import {
-  contrast,
   focusRingOf,
-  groundOf,
+  groundsOf,
   inkOf,
-  over,
   ownColor,
+  worstOn,
   type Paint,
 } from "../../../test/theme-colors";
 import CtaBanner from "./index.svelte";
@@ -55,25 +54,22 @@ describe("CtaBanner slice", () => {
       });
       const heading = getByRole("heading", { level: 2 });
       const cta = getByRole("link", { name: "Talk with us" });
-      const ground = groundOf(cta.parentElement);
-      grounds[background] = ground.hex;
-      const pairs: [string, Paint, Paint, number][] = [
-        ["heading", inkOf(heading), groundOf(heading), 4.5],
-        ["CTA label", inkOf(cta), groundOf(cta), 4.5],
-        ["CTA focus ring", focusRingOf(cta).ring, ground, 3],
+      const band = groundsOf(cta.parentElement);
+      grounds[background] = band.map(({ hex }) => hex).join();
+      const pairs: [string, Paint & { alpha?: number }, Paint[], number][] = [
+        ["heading", inkOf(heading), groundsOf(heading), 4.5],
+        ["CTA label", inkOf(cta), groundsOf(cta), 4.5],
+        ["CTA focus ring", focusRingOf(cta), band, 3],
       ];
       // WCAG 1.4.11: the outline, or the CTA's own fill, is what draws the
       // button. With neither it is a text link, and its label is the measure.
       const outline =
         ownColor(cta, "border") ??
         (cta.classList.contains("border-current") ? inkOf(cta) : ownColor(cta, "bg"));
-      if (outline) {
-        pairs.push(["CTA outline", over({ alpha: 1, ...outline }, ground), ground, 3]);
-      }
-      for (const [what, fg, bg, floor] of pairs) {
-        const pair = `${what} on the ${background} ground: ${fg.label} on ${bg.label}`;
-        expect(fg.hex && bg.hex, `${pair} is unmeasured`).toBeTruthy();
-        expect(contrast(fg.hex!, bg.hex!), pair).toBeGreaterThanOrEqual(floor);
+      if (outline) pairs.push(["CTA outline", outline, band, 3]);
+      for (const [what, top, on, floor] of pairs) {
+        const { pair, ratio } = worstOn(top, on);
+        expect(ratio, `${what} on the ${background} ground: ${pair}`).toBeGreaterThanOrEqual(floor);
       }
       unmount();
     }

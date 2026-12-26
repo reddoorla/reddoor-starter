@@ -51,7 +51,7 @@ Automated tooling (axe, the fleet a11y audit, the Svelte compiler) catches the b
 ## Adding new accessible components
 
 1. **Start from a native element** when one exists (`<button>`, `<dialog>`, `<details>`). Re-implementing them in `<div>`s is the #1 source of a11y bugs.
-2. **Add the component to `/dev/a11y-fixtures`** so the axe gate covers it.
+2. **Add the component to `/dev/a11y-fixtures`** so the axe gate covers it. [focus-floor.test.ts](../src/focus-floor.test.ts) renders that page in jsdom to measure the focus rings; mock there anything the component cannot mount without.
 3. **Pair label + input** with `for`/`id` on every form control (Field handles this).
 4. **Don't trap focus accidentally** — only modals/popovers should trap. Everything else should let Tab continue out.
 5. **Mark errors with `role="alert"` and `aria-live="polite"`** so screen readers announce them when they appear.

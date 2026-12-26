@@ -1,14 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   contrast,
-  groundOf,
-  inkOf,
+  groundsOf,
+  inkOf as ink,
+  over,
   ownColor,
   tailwindCss,
   themeColors,
   THEME,
   toHex,
+  worstOn,
 } from "./theme-colors";
+
+/** The one ground of an element with no gradient under it, and its text on it. */
+const groundOf = (el: Element) => groundsOf(el)[0];
+const inkOf = (el: Element) => over(ink(el), groundOf(el));
 
 /** The innermost element of nested divs, one per class list. */
 function nested(...classLists: string[]): Element {
@@ -128,6 +134,23 @@ describe("what an element is painted in", () => {
   ])("passes over %s, which is not a colour", (cls) =>
     expect(groundOf(nested("bg-black", cls)).hex).toBe("#000000"),
   );
+
+  it("gives every stop of a gradient, and holds a pair to the worst of them", () => {
+    const hex = (cls: string) => groundsOf(nested("bg-white", cls)).map((g) => g.hex);
+    expect(hex("bg-linear-to-b from-black to-[#333]")).toEqual(["#000000", "#333333"]);
+    expect(hex("bg-gradient-to-b from-black to-transparent")).toEqual(["#000000", "#ffffff"]);
+    expect(hex("bg-[linear-gradient(#000,#fff)]")).toEqual([undefined]);
+    const grounds = groundsOf(nested("bg-linear-to-b from-black to-white"));
+    expect(worstOn({ label: "white", hex: "#ffffff" }, grounds).ratio).toBe(1);
+    expect(worstOn({ label: "white", hex: undefined }, grounds).ratio).toBe(0);
+  });
+
+  it("reads a bracketed opacity, and leaves bg-current unmeasured", () => {
+    for (const cls of ["bg-black/[0.5]", "bg-black/[50%]"]) {
+      expect(groundOf(nested("bg-white", cls)).hex).toBe("#808080");
+    }
+    expect(groundOf(nested("bg-white", "bg-current")).hex).toBeUndefined();
+  });
 
   it("does not take a variant's colour for the resting one", () => {
     expect(ownColor(nested("hover:bg-black"), "bg")).toBeUndefined();

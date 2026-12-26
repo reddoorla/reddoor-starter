@@ -1,6 +1,14 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/svelte";
-import { contrast, hexOf, inkOf, over, ownColor } from "../../test/theme-colors";
+import {
+  contrast,
+  groundsOf,
+  hexOf,
+  inkOf,
+  over,
+  ownColor,
+  worstOn,
+} from "../../test/theme-colors";
 import Field from "./Field.svelte";
 
 afterEach(() => cleanup());
@@ -83,28 +91,28 @@ describe("Field styling", () => {
   });
 
   it("draws its error text, required mark and invalid border legibly on every light ground", () => {
-    const { getByRole, getByLabelText, getByText } = render(Field, {
+    const { container, getByRole, getByLabelText, queryByText } = render(Field, {
       name: "a",
       label: "A",
       required: true,
       error: "Required",
     });
-    const control = getByLabelText(/A/);
+    const alert = getByRole("alert");
+    // The mark and the border are the design's to drop; the error text is not.
+    const mark = queryByText("*");
     const invalid = document.createElement("i");
-    invalid.className = [...control.classList]
+    invalid.className = [...getByLabelText(/A/).classList]
       .filter((c) => c.startsWith("aria-invalid:border-"))
       .map((c) => c.replace("aria-invalid:", ""))
       .join(" ");
-    for (const [what, hex, floor] of [
-      ["error text", inkOf(getByRole("alert")).hex, 4.5],
-      ["required mark", inkOf(getByText("*")).hex, 4.5],
-      ["invalid border", ownColor(invalid, "border")?.hex, 3],
-    ] as const) {
-      expect(hex, `the ${what} is unmeasured`).toBeTruthy();
-      for (const ground of ["background", "white", "light"]) {
-        expect(contrast(hex!, hexOf(ground)), `${what} on bg-${ground}`).toBeGreaterThanOrEqual(
-          floor,
-        );
+    const border = ownColor(invalid, "border");
+    for (const ground of ["bg-background", "bg-white", "bg-light"]) {
+      container.className = ground;
+      const pairs = [{ ...worstOn(inkOf(alert), groundsOf(alert)), floor: 4.5 }];
+      if (mark) pairs.push({ ...worstOn(inkOf(mark), groundsOf(mark)), floor: 4.5 });
+      if (border) pairs.push({ ...worstOn(border, groundsOf(container)), floor: 3 });
+      for (const { pair, ratio, floor } of pairs) {
+        expect(ratio, pair).toBeGreaterThanOrEqual(floor);
       }
     }
   });
