@@ -234,6 +234,26 @@ describe("Modal scroll lock", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
+  // The browser half, with a real scrollbar, is tests/interaction/modal-page-shift.spec.ts.
+  it.each([
+    ["nothing when the page's box does not grow (stable gutter)", 1425, ""],
+    ["what the page's box gained", 1440, "15px"],
+  ])("pays back %s", (_, locked, padding) => {
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(1440);
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockImplementation(() =>
+      document.body.style.overflow === "hidden" ? 1440 : 1425,
+    );
+    vi.spyOn(document.documentElement, "getBoundingClientRect").mockImplementation(
+      () => ({ width: document.body.style.overflow === "hidden" ? locked : 1425 }) as DOMRect,
+    );
+    try {
+      render(Modal, { open: true, children: body() });
+      expect(document.body.style.paddingRight).toBe(padding);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("restores whatever was on <body> rather than clearing it", () => {
     // A page that legitimately owns body.overflow must get its value back, not
     // an empty string.

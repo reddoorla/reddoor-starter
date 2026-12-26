@@ -18,7 +18,7 @@
   // content max-width changes so the edge fade math stays in sync.
   const CONTAINER_MAX_MD = 1220;
   const CONTAINER_MAX_XL = 1440;
-  const XL_BREAKPOINT = 1340;
+  const XL_BREAKPOINT = 1280; // Tailwind's --breakpoint-xl, where the `xl:` classes switch
   const SIDE_MARGIN_RATIO = 0.04;
 
   // Note: keep these as literal strings — Tailwind's JIT doesn't scan template
