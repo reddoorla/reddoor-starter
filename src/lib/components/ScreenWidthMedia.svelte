@@ -113,9 +113,9 @@
       } catch {
         return; // SDK init failed — the hard cap still reveals
       }
-      player.on("error", ({ method }) => {
+      player.on("error", (refused?: { method?: string }) => {
         // A pause that overtakes a play rejects the play; the video is fine.
-        if (method !== "play" && method !== "pause") videoError = true;
+        if (refused?.method !== "play" && refused?.method !== "pause") videoError = true;
       });
       player.ready().catch(() => {
         videoError = true;
