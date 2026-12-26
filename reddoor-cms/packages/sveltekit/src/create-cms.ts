@@ -67,16 +67,15 @@ function reporter(onError: ((error: unknown) => void) | undefined): (error: unkn
   };
 }
 
-// Rule 6: true when no name in the query is encoded or written twice. Otherwise the edge cache may
-// read other names than the media handler does, and keep one picture under another's key.
+// Rule 6: true when any parser reads the query as the media handler does: each pair is a plain
+// lower-case name, one "=" and a value, and no name comes twice. For any other, the edge cache might
+// keep one picture, or a redirect, under another's address.
+const PLAIN_PAIR = /^[a-z\d_-]+=(?:[^%=;]|%[\da-fA-F]{2})+$/;
 function plainQuery(search: string): boolean {
-  const names = search
-    .slice(1)
-    .split("&")
-    .map((pair) => pair.split("=", 1)[0]);
-  return (
-    !search.includes(";") && !/[%+]/.test(names.join()) && new Set(names).size === names.length
-  );
+  if (search === "") return true;
+  const pairs = search.slice(1).split("&");
+  const names = new Set(pairs.map((pair) => pair.split("=", 1)[0]));
+  return names.size === pairs.length && pairs.every((pair) => PLAIN_PAIR.test(pair));
 }
 
 // Rule 6: a media answer of 200 or 302 gains the cache key, on a new Response around the same body.
@@ -89,7 +88,7 @@ function withNetlifyVary(response: Response, search: string): Response {
 }
 
 export function createCms(options: CmsOptions): Cms {
-  const { db, publicOrigin, editorOrigin } = options;
+  const { db, schema, imageKey, publicOrigin, editorOrigin } = options;
   const report = reporter(options.onError);
   const media = createMediaHandler(options);
   const client = createClient(options);
@@ -97,7 +96,7 @@ export function createCms(options: CmsOptions): Cms {
   // Rule 1: task 05's origin check (its rule 9) is private to packages/core, so the editor's
   // origin goes through createClient. The other options have just passed, so only it can fail.
   try {
-    createClient({ ...options, publicOrigin: editorOrigin });
+    createClient({ db, schema, imageKey, publicOrigin: editorOrigin });
   } catch (cause) {
     throw new Error(EDITOR_MESSAGE, { cause });
   }

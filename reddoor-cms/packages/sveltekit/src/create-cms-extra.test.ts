@@ -171,12 +171,12 @@ describe("createCms: a media answer is task 06's, whole", () => {
   });
 
   it("does not read the body into memory", async () => {
-    const readers = (["arrayBuffer", "blob", "bytes", "text"] as const).map((name) =>
-      vi.spyOn(Response.prototype, name),
+    const taken = (["getReader", "values", "tee", Symbol.asyncIterator] as const).map((name) =>
+      vi.spyOn(ReadableStream.prototype, name),
     );
     const response = await ask(createCms(options()), PICTURE);
-    const calls = readers.map((reader) => reader.mock.calls.length);
-    expect([response.status, ...calls]).toStrictEqual([200, 0, 0, 0, 0]);
+    const calls = taken.map((spy) => spy.mock.calls.length);
+    expect([response.status, response.bodyUsed, ...calls]).toStrictEqual([200, false, 0, 0, 0, 0]);
   });
 
   it("leaves an unknown id's 404 as it came", async () => {
@@ -199,33 +199,55 @@ describe("createCms: a media answer is task 06's, whole", () => {
 });
 
 describe("createCms: a query the edge cache may read another way (rule 6)", () => {
-  const cached = async (query: string) => {
-    const response = await ask(createCms(options()), `${PICTURE}${query}`);
-    return [
-      response.status,
-      response.headers.get("Netlify-Vary"),
-      response.headers.get("Cache-Control") === "no-store",
-    ];
+  // The media handler's own answer with the one header changed, on both hosts, GET and HEAD.
+  const compare = async (query: string, status: number, name: string, value: string) => {
+    const media = createMediaHandler({ db, originals, imageKey: KEY });
+    const cms = createCms(options());
+    for (const origin of [PUBLIC, EDITOR]) {
+      for (const method of ["GET", "HEAD"]) {
+        const address = `${origin}/cms/media/a_-1/x.png${query}`;
+        const init = { method, headers: { Accept: "image/webp" } };
+        const expected = await whole(await media(new Request(address, init)));
+        expect(expected.status).toBe(status);
+        expected.headers[name] = value;
+        expect(await whole(await ask(cms, address, init))).toStrictEqual(expected);
+      }
+    }
   };
 
   it.each([
     ["an encoded name", "?%77idth=768", 200],
+    ["an encoded name, not the last", "?wid%74h=768&q=75", 302],
     ["a plus in a name", "?width=768&+h=3", 200],
     ["a name twice", "?width=768&width=768", 302],
     ["a name twice, apart", "?width=768&q=75&width=64", 302],
+    ["a name twice, once with no value", "?width&width=768", 302],
+    ["another name twice", "?note=1&note=2", 200],
     ["a semicolon", "?width=768;h=3", 302],
+    ["a semicolon in another value", "?width=768&note=a;b", 200],
+    ["an empty value", "?width=", 302],
+    ["an empty value after a full one", "?width=768&h=", 302],
+    ["a name with no value", "?width", 302],
+    ["a value that is not well encoded", "?width=%zz", 302],
+    ["a second equals sign", "?width=768=1", 302],
+    ["a capital in a name", "?Width=768", 200],
+    ["brackets in a name", "?width[]=768", 200],
+    ["an empty pair", "?width=768&", 200],
+    ["a value with no name", "?width=768&=1", 200],
   ])("%s: kept nowhere, with no cache key", async (_name, query, status) => {
-    expect(await cached(query)).toStrictEqual([status, null, true]);
+    await compare(query, status, "cache-control", "no-store");
   });
 
   it.each([
     ["no query", "", 200],
-    ["a question mark alone", "?", 200],
     ["two names", "?width=768&height=384", 302],
+    ["a tag of someone else's", "?width=768&utm_source=x2", 200],
+    ["a focal point", "?width=768&fp-x=0.5&fp-y=0.5", 302],
+    ["a digit in a name, and small hex", "?width=768&a1=%2c", 200],
     ["an encoded value", "?width=768&rect=0%2C0%2C5%2C5", 302],
     ["a percent and a plus in a value", "?width=768&note=a+b%20c", 200],
   ])("%s: kept, under the cache key", async (_name, query, status) => {
-    expect(await cached(query)).toStrictEqual([status, NETLIFY_VARY, false]);
+    await compare(query, status, "netlify-vary", NETLIFY_VARY);
   });
 });
 
@@ -370,6 +392,14 @@ describe("createCms: each option reaches the part that uses it", () => {
   it("makes one client", () => {
     const cms = createCms(options());
     expect(cms.createClient()).toBe(cms.createClient());
+  });
+});
+
+describe("createCms: options a caller inherits", () => {
+  it("reads them, as it reads own ones", async () => {
+    const given = options();
+    const cms = createCms(Object.create(given) as CmsOptions);
+    expect((await ask(cms, PICTURE)).status).toBe(200);
   });
 });
 

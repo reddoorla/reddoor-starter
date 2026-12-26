@@ -154,10 +154,12 @@ export function editorHostRedirect(
    `Netlify-Vary: query=rect|fp-x|fp-y|sig|width|height|w|h|q|dpr|fit|auto|fm,header=Accept`.
    Those are the names of task 06's rule 5. Any other status is returned as it came. Without this
    header Netlify puts the whole query in the key [M, `verification.md` claim 18] and could give a
-   browser an AVIF it cannot read [I]. **But a query with a `;`, or with a name that is encoded (a `%`
-   or a `+` in it) or written twice, gets `Cache-Control: no-store` instead and no `Netlify-Vary`**:
-   the edge may read such names another way than our handler does, and would then keep
-   `?%77idth=768`'s picture as the plain address's [I; round 1 of 07a's review]. Make a new `Response` around the same body stream: never read
+   browser an AVIF it cannot read [I]. **That
+   is for a plain query only**: none at all, or pairs of a lower-case name, one `=` and a value, no
+   name twice. A 200 or 302 for any other query gets `Cache-Control: no-store` and no `Netlify-Vary`.
+   The edge may read an encoded, repeated, empty or capital name another way than our handler does. It
+   would then keep `?%77idth=768`'s picture as the plain address's, or `?width=`'s redirect under the
+   address it points to, which is a loop [I; rounds 1 and 2 of 07a's review]. Make a new `Response` around the same body stream: never read
    the body into memory.
 7. **Nothing here:** 404, JSON `{ "error": { "code": "not_found", "message": "There is nothing at
 this address." } }`.
@@ -529,8 +531,10 @@ and answers 200 `page`.
 5. **The media answers.** `?width=640`, `Accept: image/webp`: 200, `image/webp`, `Vary: Accept`, and
    `Netlify-Vary` exactly rule 6's text. `?w=700`: 302 to `/cms/media/a_-1/x.png?width=768`, with it
    too. An unknown id: 404 without it, `no-store`. Each keeps every header task 06 set, and its bytes,
-   which are not read into memory. `?%77idth=768`, `?width=768&+h=3`, `?width=768&width=768` and
-   `?width=768;h=3`: `no-store` and no `Netlify-Vary`; an encoded value keeps both.
+   which are not read into memory. `?%77idth=768`, `?width=768&width=768`,
+   `?width=`, `?width=768;h=3`, `?Width=768` and their like: `no-store` and no `Netlify-Vary`; those rows are the media handler's
+   own answers but for that, on both hosts, `GET` and `HEAD`. An encoded value does not count as odd: it gets
+   `Netlify-Vary` and keeps task 06's `Cache-Control`.
 6. **The client.** `createClient().getSingle(…)` gives the row, and a picture's address begins with
    `PUBLIC`.
 7. **Refusals**, whole messages: an `editorOrigin` of `""`, `http://demo.example.app`,

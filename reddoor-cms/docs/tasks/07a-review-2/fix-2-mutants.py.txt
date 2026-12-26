@@ -1,0 +1,21 @@
+import subprocess
+F="packages/sveltekit/src/create-cms.ts"; o=open(F).read()
+NS='  else keyed.headers.set("Cache-Control", "no-store");\n'; W="withNetlifyVary(await media(request), url.search)"; PV='if (plainQuery(search)) keyed.headers.set("Netlify-Vary", NETLIFY_VARY);'
+M=[("base","",""),
+("empty",'  if (search === "") return true;\n',''),("dup","names.size === pairs.length && ",""),("dupval",'pair.split("=", 1)[0]','pair'),
+("some","pairs.every","pairs.some"),("slice",".slice(1)",".slice(0)"),
+("start","/^[a-z","/[a-z"),("end",")+$/;",")+/;"),("caps","/^[a-z\\d_-]","/^[a-zA-Z\\d_-]"),("anyname","/^[a-z\\d_-]+","/^[^%=]+"),("noname","_-]+=","_-]*="),
+("nodash","\\d_-]","\\d_]"),("nounder","\\d_-]","\\d-]"),("nodigit","\\d_-]","_-]"),
+("emptyval",")+$/;",")*$/;"),("pct","[^%=;]","[^=;]"),("eq","[^%=;]","[^%;]"),("semi","[^%=;]","[^%=]"),("noenc","|%[\\da-fA-F]{2}",""),("lowhex","\\da-fA-F","\\da-f"),("uphex","\\da-fA-F","\\dA-F"),
+("nostore",NS,""),("always",PV,PV.replace("if (plainQuery(search)) ","")),
+("noloc",NS,'  else { keyed.headers.set("Cache-Control", "no-store"); keyed.headers.delete("Location"); }\n'),
+("body",NS,'  else return new Response(null, { status: response.status, headers: { ...Object.fromEntries(response.headers), "Cache-Control": "no-store" } });\n'),
+("headskip",W,'request.method === "HEAD" ? await media(request) : '+W),("edskip",W,'onEditor ? await media(request) : '+W),
+("read","new Response(response.body, response)","new Response(response.clone().body, response)"),
+("spread","{ db, schema, imageKey, publicOrigin: editorOrigin }","{ ...options, publicOrigin: editorOrigin }")]
+for n,a,b in M:
+    if a and o.count(a)!=1: print(n,"COUNT",o.count(a)); continue
+    open(F,"w").write(o.replace(a,b) if a else o)
+    p=subprocess.run("pnpm exec vitest run --bail=1 packages/sveltekit/src/create-cms",shell=True,capture_output=True,text=True)
+    print(n,"green" if p.returncode==0 else "red",flush=True)
+open(F,"w").write(o)

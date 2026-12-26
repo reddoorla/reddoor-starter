@@ -1,0 +1,28 @@
+import { snapParams } from "/tmp/claude-0/s/595327065861/scratchpad/a2/source/reddoor-cms/packages/core/src/media/params.ts";
+import { imageSignature } from "/tmp/claude-0/s/595327065861/scratchpad/a2/source/reddoor-cms/packages/core/src/media/sign.ts";
+const KEY="test-image-key-0123456789abcdefghij";
+const KN="rect|fp-x|fp-y|sig|width|height|w|h|q|dpr|fit|auto|fm".split("|");
+const plainNow=(s:string)=>{const n=s.slice(1).split("&").map(p=>p.split("=",1)[0]);return !s.includes(";")&&!/[%+]/.test(n.join())&&new Set(n).size===n.length};
+const plainFix=(s:string)=>plainNow(s)&&s.slice(1).split("&").every(p=>p===""||(/^[^=]+=./.test(p)&&!/%(?![0-9a-f]{2})/i.test(p)));
+const sig=imageSignature(KEY,{id:"a",rect:"0,0,9,9",fpX:"",fpY:""});
+const T=["","width=768","width=700","w=768","width=","width","Width=768","WIDTH","width[]=768","[]=1","=768","=","x=1","x","x=1=2","width=768=1","width=76%38","width=%zz","width=768%","%77idth=768","+h=3","h=3","h=","height=432","q=60","q=","fit=max","fit=","auto=format","auto=","rect=0,0,9,9","rect=0%2C0%2C9%2C9","sig="+sig,"sig=","dpr=2","é=1","width=é","width=+768","width=%FF","a;b=1","fp-x=0.5","fp-y=0.5","??width=768","width=768?"];
+const qs=new Set<string>();
+for(const a of T)for(const b of [null,...T])for(const c of [null,...T]){ if(b===null&&c!==null)continue; const q=[a,b,c].filter(x=>x!==null).join("&"); qs.add(new URL("https://x.test/p?"+q).search);}
+const ans=(s:string)=>{const r=snapParams("a",new URL("https://x.test/p"+s).searchParams,KEY);return r.snapped?"200 "+JSON.stringify([r.picture]):"302 ?"+r.query};
+const lenient=(t:string)=>{try{return decodeURIComponent(t.replace(/\+/g," "))}catch{return t}};
+type P=[string,string][];
+const split=(s:string):P=>s.slice(1).split("&").filter(Boolean).map(p=>{const i=p.indexOf("=");return i<0?[p,""]:[p.slice(0,i),p.slice(i+1)]});
+const parsers:Record<string,(s:string)=>P>={raw:split,rawNameDecodedValue:s=>split(s).map(([n,v])=>[n,lenient(v)]),decoded:s=>split(s).map(([n,v])=>[lenient(n),lenient(v)]),whatwg:s=>[...new URLSearchParams(s)],
+ dropsMalformed:s=>split(s).filter(([n,v])=>![n,v].some(t=>/%(?![0-9a-f]{2})/i.test(t)||t.includes(";"))).map(([n,v])=>[lenient(n),lenient(v)]),
+ caseless:s=>split(s).map(([n,v])=>[lenient(n).toLowerCase(),lenient(v)]),brackets:s=>split(s).map(([n,v])=>[lenient(n).replace(/\[\]$/,""),lenient(v)]),splitAllEq:s=>s.slice(1).split("&").filter(Boolean).map(p=>{const a=p.split("=");return [a[0]!,a[1]??""]})};
+for(const [pn,plain] of [["now",plainNow],["fix",plainFix]] as const){
+ let sent=0; for(const s of qs) if(plain(s))sent++;
+ console.log("==",pn,"queries",qs.size,"keyed",sent);
+ for(const [name,parse] of Object.entries(parsers))for(const pick of ["first","last"])for(const empty of [false,true]){
+  const g=new Map<string,[string,string]>();let bad=0,ex="",loops=0,lx="";
+  for(const s of [...qs].sort((a,b)=>a.length-b.length)){ if(!plain(s))continue; const ps=parse(s);
+   const key=JSON.stringify(KN.map(k=>{const v=ps.filter(([n])=>n===k).map(p=>p[1]);const x=pick==="first"?v[0]:v.at(-1);return x===undefined||(empty&&x==="")?null:x}));
+   const a=ans(s),o=g.get(key); if(!o)g.set(key,[s,a]); else if(o[1]!==a){bad++; if(!ex)ex=o[0]+" ["+o[1]+"] vs "+s+" ["+a+"]";}
+  }
+  console.log(name,pick,empty?"empty=absent":"empty kept","conflicts",bad,ex);
+ }}

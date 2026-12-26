@@ -1,0 +1,8 @@
+import {readFileSync,writeFileSync,copyFileSync} from "node:fs";import {spawnSync} from "node:child_process";
+const R="/tmp/claude-0/s/595327065861/scratchpad/a2/tests/",S=R+"reddoor-cms/packages/sveltekit/src/create-cms.ts",O=R+"review/orig/create-cms.ts";
+const src=readFileSync(R+"review/mutate.mjs","utf8");const C="c",H="h";
+const M=eval("["+src.slice(src.indexOf("const M=[")+9,src.indexOf("];\nconst [a,b,x]"))+"]");
+for(const id of [null,"R01","R03","R04","R05","R06","R17"]){const m=M.find(m=>id&&m[0].startsWith(id));
+ try{if(m)writeFileSync(S,readFileSync(O,"utf8").replace(m[2],()=>m[3]));
+ const r=spawnSync("pnpm",["exec","vitest","run","packages/sveltekit/src/probe.test.ts"],{cwd:R+"reddoor-cms",encoding:"utf8"});
+ console.log("==",m?m[0]:"source");console.log((r.stdout+r.stderr).split("\n").filter(l=>l.startsWith("PROBE")).join("\n"));}finally{copyFileSync(O,S)}}
