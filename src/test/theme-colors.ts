@@ -71,14 +71,16 @@ export function toHex(value: string): string | undefined {
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
+/** WCAG 2.x relative luminance of a #rrggbb value. */
+function luminance(hex: string): number {
+  const [r, g, b] = channels(hex).map((c) =>
+    c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 /** WCAG 2.x contrast between two #rrggbb values. */
 export function contrast(a: string, b: string): number {
-  const luminance = (hex: string) => {
-    const [r, g, bl] = channels(hex).map((c) =>
-      c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
-    );
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
@@ -125,8 +127,9 @@ export function ownColor(el: Element, prefix: string): (Paint & { alpha: number 
     const m = utility.exec(name.replace(/^!|!$/g, ""));
     if (!m) continue;
     const [, token, arbitrary, variable, percent, ratio] = m;
-    if (prefix === "bg" && token === "current") {
-      // Paints the text's colour, not what is behind it.
+    const isStop = /^(from|via|to)$/.test(prefix);
+    if ((token === "current" && (isStop || prefix === "bg")) || (token === "inherit" && isStop)) {
+      // Paints another property's colour, not what is behind it.
       found.set(name, { label: name, hex: undefined, alpha: 1 });
       continue;
     }
@@ -173,40 +176,50 @@ function bodyColor(property: "color" | "background", fallback: string): Paint {
   );
 }
 
-const GRADIENT = /^bg-(?:gradient-to-|linear-|radial|conic|\[[a-z-]*gradient\()/;
+const GRADIENT = /^[!-]*bg-(?:gradient-to-|linear-|radial|conic|\[.*gradient\()/;
 
 /**
- * What an element sits on: the nearest painted background, itself included. A
- * gradient gives each of its stops, so a pair is legible only if it is legible
- * on all of them; one with no stop to read is unmeasured.
+ * What an element sits on: the nearest painted background, itself included.
+ * A gradient gives one ground per stop, each laid over the element's own colour
+ * and then its ancestors'. A `from` or `to` with no class is transparent, as
+ * Tailwind paints it. A gradient with no stop class is unmeasured. A picture
+ * (`bg-[url(…)]`, `bg-(image:--x)`) is not read: the answer is the colour under
+ * it, so text on a picture needs an eye.
  */
 export function groundsOf(el: Element | null): Paint[] {
   if (!el) return [bodyColor("background", "white")];
-  const behind = () => groundsOf(el.parentElement);
-  const paint = (top: Paint & { alpha: number }) => behind().map((base) => over(top, base));
-  const gradient = [...el.classList].find((name) => GRADIENT.test(name));
-  if (gradient) {
-    const stops = ["from", "via", "to"].flatMap((stop) => {
-      if (el.classList.contains(`${stop}-transparent`)) return behind();
-      const color = ownColor(el, stop);
-      return color ? paint(color) : [];
-    });
-    return stops.length ? stops : [{ label: gradient, hex: undefined }];
-  }
+  const behind = groundsOf(el.parentElement);
   const own = ownColor(el, "bg");
-  return own ? paint(own) : behind();
+  const base = own ? behind.map((ground) => over(own, ground)) : behind;
+  const gradient = [...el.classList].find((name) => GRADIENT.test(name));
+  if (!gradient) return base;
+  const [from, via, to] = ["from", "via", "to"].map((stop) => ownColor(el, stop));
+  if (!from && !via && !to) return [{ label: gradient, hex: undefined }];
+  return [from, ...(via ? [via] : []), to].flatMap((stop) =>
+    stop ? base.map((ground) => over(stop, ground)) : base,
+  );
 }
 
-/** The lowest contrast of a colour on any of the grounds, and the pair it is. */
+/**
+ * The lowest contrast of a colour on any of the grounds, and the pair it is. A
+ * colour whose lightness lies between two stops meets its own on the way from
+ * one to the other, so it is 1:1.
+ */
 export function worstOn(top: Paint & { alpha?: number }, grounds: Paint[]) {
-  return grounds
+  const pairs = grounds
     .map((ground) => {
       const paint = over({ alpha: 1, ...top }, ground);
       const pair = `${top.label} on ${ground.label}`;
-      if (!paint.hex || !ground.hex) return { pair: `${pair}, which is unmeasured`, ratio: 0 };
-      return { pair, ratio: contrast(paint.hex, ground.hex) };
+      if (!paint.hex || !ground.hex) {
+        return { pair: `${pair}, which is unmeasured`, ratio: 0, lighter: false };
+      }
+      const lighter = luminance(paint.hex) > luminance(ground.hex);
+      return { pair, ratio: contrast(paint.hex, ground.hex), lighter };
     })
-    .sort((a, b) => a.ratio - b.ratio)[0];
+    .sort((a, b) => a.ratio - b.ratio);
+  const [{ pair, ratio }] = pairs;
+  const crosses = ratio > 0 && pairs.some(({ lighter }) => lighter !== pairs[0].lighter);
+  return crosses ? { pair: `${pair}, between two gradient stops`, ratio: 1 } : { pair, ratio };
 }
 
 /** The colour an element's text is painted in, before what is behind it. */

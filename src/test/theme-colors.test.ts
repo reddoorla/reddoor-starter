@@ -138,11 +138,27 @@ describe("what an element is painted in", () => {
   it("gives every stop of a gradient, and holds a pair to the worst of them", () => {
     const hex = (cls: string) => groundsOf(nested("bg-white", cls)).map((g) => g.hex);
     expect(hex("bg-linear-to-b from-black to-[#333]")).toEqual(["#000000", "#333333"]);
-    expect(hex("bg-gradient-to-b from-black to-transparent")).toEqual(["#000000", "#ffffff"]);
-    expect(hex("bg-[linear-gradient(#000,#fff)]")).toEqual([undefined]);
+    // A stop with no class is transparent, and an element's own colour is under both.
+    for (const cls of ["from-black", "from-black to-transparent!", "from-black md:to-black"]) {
+      expect(hex(`!bg-linear-to-b ${cls}`), cls).toEqual(["#000000", "#ffffff"]);
+    }
+    expect(hex("bg-black bg-linear-to-b from-white/50 to-transparent")).toEqual([
+      "#808080",
+      "#000000",
+    ]);
+    for (const cls of [
+      "bg-[linear-gradient(#000,#fff)]",
+      "bg-[image:linear-gradient(#000,#fff)]",
+    ]) {
+      expect(hex(cls), cls).toEqual([undefined]);
+    }
+    expect(hex("-bg-linear-45")).toEqual([undefined]);
+    expect(hex("bg-linear-to-b from-current to-black")).toEqual([undefined, "#000000"]);
     const grounds = groundsOf(nested("bg-linear-to-b from-black to-white"));
     expect(worstOn({ label: "white", hex: "#ffffff" }, grounds).ratio).toBe(1);
     expect(worstOn({ label: "white", hex: undefined }, grounds).ratio).toBe(0);
+    // 4.5:1 on both ends, and the same colour as the ground part-way.
+    expect(worstOn({ label: "grey", hex: "#767676" }, grounds).ratio).toBe(1);
   });
 
   it("reads a bracketed opacity, and leaves bg-current unmeasured", () => {

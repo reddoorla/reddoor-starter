@@ -122,8 +122,10 @@ describe("the focus ring on each ground", () => {
     );
     expect(named.length, "no --focus-ring rule names a ground").toBeGreaterThan(0);
     for (const cls of named) {
-      // `.from-dark` names a gradient by its first stop.
-      const link = linkOn(/^(from|via|to)-/.test(cls) ? `bg-linear-to-b ${cls}` : cls);
+      // `.from-dark` names a gradient by one stop. The band's other stops are its
+      // own, and are measured where it is rendered.
+      const stop = /^(?:from|via|to)-(.+)/.exec(cls)?.[1];
+      const link = linkOn(stop ? `bg-linear-to-b ${cls} from-${stop} to-${stop}` : cls);
       const { pair, ratio } = worstOn(focusRingOf(link), groundsOf(link.parentElement));
       expect(ratio, pair).toBeGreaterThanOrEqual(3);
     }
