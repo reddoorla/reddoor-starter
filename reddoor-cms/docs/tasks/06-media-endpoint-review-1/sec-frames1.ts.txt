@@ -1,0 +1,16 @@
+import { setup, sharp } from "./setup.ts"; import { cleanOriginal } from "../packages/core/src/media/clean.ts";
+const t = await setup(); const u24 = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255];
+const ch = (id: string, b: Buffer) => { const h = Buffer.alloc(8); h.write(id); h.writeUInt32LE(b.length, 4); return Buffer.concat([h, b, b.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
+const one = async (c: string) => (await sharp({ create: { width: 1, height: 1, channels: 3, background: c } }).webp({ lossless: true }).toBuffer()).subarray(12);
+const a = await one("#f00"), b = await one("#00f");
+for (const N of [+process.argv[2]!]) {
+  const fr = [a, b].map((x) => ch("ANMF", Buffer.concat([Buffer.from([...u24(0), ...u24(0), ...u24(0), ...u24(0), ...u24(50), 0]), x])));
+  const body = Buffer.concat([Buffer.from("WEBP"), ch("VP8X", Buffer.from([2, 0, 0, 0, ...u24(0), ...u24(0)])), ch("ANIM", Buffer.alloc(6)), ...Array.from({ length: N }, (_, i) => fr[i % 2]!)]);
+  const h = Buffer.alloc(8); h.write("RIFF"); h.writeUInt32LE(body.length, 4); const file = new Uint8Array(Buffer.concat([h, body]));
+  let s = performance.now(); const m = await sharp(file, { animated: true, limitInputPixels: false }).metadata().catch((e: any) => ({ err: e.message })); const mt = performance.now() - s;
+  s = performance.now(); const c = await Promise.race([cleanOriginal(file), new Promise<any>((r) => setTimeout(() => r({ code: "TIMEOUT 540s" }), 540000))]); const ct = performance.now() - s;
+  const bytes = c.ok ? c.original.bytes : file; await t.add("f" + N, "image/webp", 1, 1, bytes);
+  s = performance.now(); const p1 = await sharp(bytes, { limitInputPixels: false }).metadata(); console.log("probe without animated: pages", p1.pages, (performance.now() - s) | 0, "ms");
+  s = performance.now(); const r = await t.get(`/cms/media/f${N}/a.jpg?width=64`); console.log(N, file.length, "pages", (m as any).pages ?? m, "meta ms", mt | 0, "clean", c.ok ? "ok " + bytes.length : c.code, ct | 0, "handler", r.status, r.headers.get("content-type"), (performance.now() - s) | 0, "ms");
+}
+process.exit(0);

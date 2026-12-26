@@ -1,0 +1,35 @@
+import { readFileSync } from "node:fs";
+import { snapParams, WIDTHS } from "../packages/core/src/media/params.ts";
+import { planPicture } from "../packages/core/src/media/picture.ts";
+import { imageSignature } from "../packages/core/src/media/sign.ts";
+const t=readFileSync(new URL("../packages/core/src/media/params.test.ts",import.meta.url),"utf8");
+const names=eval(t.match(/const names = (\[[\s\S]*?\]);/)![1]);
+const KEY="test-image-key-0123456789abcdefghij",ID="a_-1";
+const sig=(rect="",fpX="",fpY="")=>imageSignature(KEY,{id:ID,rect,fpX,fpY});
+const RR="0,49,1200,630",SIG_R=sig(RR),SIG_F=sig("","0.4","0.25"),SIG_RF=sig(RR,"0.4","0.25");
+const values=eval(t.match(/const values = (\[[\s\S]*?\]);/)![1]);
+const bases=["",`rect=${RR}&sig=${SIG_R}`,`fp-x=0.4&fp-y=0.25&sig=${SIG_F}`,`rect=${RR}&fp-x=0.4&fp-y=0.25&sig=${SIG_RF}`];
+let seed=20_241_224;const random=()=>{seed=(seed*1_664_525+1_013_904_223)>>>0;return seed/2**32};
+const pick=(v:any[])=>v[Math.floor(random()*v.length)];
+const c:Record<string,number>={};const inc=(k:string,b:any)=>{c[k]=(c[k]??0)+(b?1:0)};
+const uniq=new Set();
+for(let i=0;i<20000;i++){const parts:string[]=[];const n=Math.floor(random()*7);for(let p=0;p<n;p++)parts.push(`${pick(names)}=${encodeURIComponent(pick(values))}`);
+ const base=pick(bases);const q=[base,...parts].filter(x=>x!=="").join("&");const r=snapParams(ID,new URLSearchParams(q),KEY);uniq.add(r.query);
+ const h=r.query.includes("sig=");inc("honoured",h);inc("honoured rect",r.picture?.rect);inc("honoured focal in query",r.query.includes("fp-x"));inc("width",r.query.includes("width="));inc("height",r.query.includes("height="));inc("height+rect",r.picture?.rect&&r.picture.height);inc("q60",r.query.includes("q=60"));inc("snapped first time",r.snapped);inc("empty",r.query==="");inc("dpr with width",r.query.includes("width=")&&Number(new URLSearchParams(q).get("dpr"))>0)}
+console.log("P4",c,"distinct",uniq.size);
+const g:Record<string,number>={};const ing=(k:string,b:any)=>{g[k]=(g[k]??0)+(b?1:0)};
+seed=7_123_456;const between=(l:number,h:number)=>l+Math.floor(random()*(h-l+1));const formats=["avif","webp","jpeg","png"];
+for(let i=0;i<20000;i++){const sw=random()<.3?between(1,20):between(1,9000);const sh=random()<.3?between(1,20):between(1,9000);
+const a=random()<.5?(WIDTHS[between(0,WIDTHS.length-1)]??3840):between(1,4000);const height=random()<.5?undefined:between(1,9000);const f=formats[between(0,3)] as any;random();
+const p=planPicture({width:sw,height:sh},{width:a,height,quality:75,rect:undefined,focal:undefined},f);
+const ratio=height===undefined?sw/sh:a/height;const w=Math.min(a,sw,sh*ratio),h=w/ratio;
+ing("avif->webp",f==="avif"&&p.format==="webp");ing("side limit",h>16383);const L={avif:8294400,webp:24e6,jpeg:24e6,png:49e5}[p.format];
+ing("pixel limit "+p.format,w*h>L);ing("height asked",height);ing("a side of 1",p.width===1||p.height===1);ing("rect/focal",0)}
+console.log("G2",g);
+// exhaustive equivalence for cut clamps, tie search
+let bad=0,hi=0,lo=0,N=0;
+for(let sw=1;sw<=60;sw++)for(let sh=1;sh<=60;sh++)for(const W of [1,5,64,128,160])for(const H of [1,3,36,43,48,64,85,114,1138,9000]){const r=W/H;let w=Math.min(W,sw,sh*r),h=w/r;const fw=Math.max(1,Math.round(w)),fh=Math.max(1,Math.round(h));const s=fw/fh;const raw=Math.round(Math.min(sw,sh*s));N++;if(raw<1||raw>sw)bad++;const ch=Math.round(raw/s);if(ch<1)lo++;if(ch>sh)hi++}
+console.log("cutWidth clamp needed",bad,"cutHeight low needed",lo,"high needed",hi,"of",N);
+let ties=0;const sh=[[16,9],[3,2],[4,3],[1,1],[3,4],[9,16]];
+for(const W of WIDTHS)for(let H=1;H<=9000;H++){const ds=sh.map(([a,b])=>{const h=Math.max(1,Math.round(W*b/a));return [Math.abs(Math.log(h/H)),h]}).sort((a,b)=>a[0]-b[0]);if(ds[0][0]===ds[1][0]&&ds[0][1]!==ds[1][1]){ties++;console.log("tie",W,H,ds[0],ds[1])}}
+console.log("ties",ties);

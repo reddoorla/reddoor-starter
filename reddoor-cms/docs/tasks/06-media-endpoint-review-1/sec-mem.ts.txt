@@ -1,0 +1,9 @@
+import { setup, sharp } from "./setup.ts"; import { readFileSync } from "node:fs"; import { join } from "node:path";
+const [f, mime, W, H, conc, accept, q] = process.argv.slice(2) as string[];
+const t = await setup(); await t.add("B", mime!, +W!, +H!, new Uint8Array(readFileSync(join(import.meta.dirname, "fix", f!))));
+const hwm = () => Math.round(+/VmHWM:\s+(\d+)/.exec(readFileSync("/proc/self/status", "utf8"))![1]! / 1024);
+const base = hwm(); const a = performance.now();
+const paths = q ? [q] : [3840, 2560, 2048, 1920, 1440, 1200, 1024, 828].slice(0, +conc!).map((w) => `width=${w}`);
+const rs = await Promise.all((q ? Array(+conc!).fill(q) : paths).map(async (p) => { const r = await t.get(`/cms/media/B/a.jpg?${p}`, accept); const b = await r.arrayBuffer(); return `${r.status} ${r.headers.get("content-type")} ${b.byteLength} ${r.headers.get("cache-control")}`; }));
+console.log(f, accept, q ?? "", "conc", conc, "s", ((performance.now() - a) / 1000).toFixed(1), "baseMB", base, "peakMB", hwm(), rs[0], "distinct", new Set(rs.map((x) => x.slice(0, 3))).size, "rows", (await t.rows()).length, JSON.stringify(t.n), t.errors.map((e) => String(e).slice(0, 90)).slice(0, 1));
+await t.db.close();

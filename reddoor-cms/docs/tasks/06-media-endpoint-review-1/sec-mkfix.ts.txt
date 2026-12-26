@@ -1,0 +1,19 @@
+import { sharp } from "./setup.ts"; import { writeFileSync, mkdirSync } from "node:fs"; import { join } from "node:path"; import { cleanOriginal } from "../packages/core/src/media/clean.ts"; import { randomBytes } from "node:crypto";
+const d = join(import.meta.dirname, "fix"); mkdirSync(d, { recursive: true });
+const photo = (w: number, h: number) => { const b = Buffer.allocUnsafe(w * h * 3); let i = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const n = Math.random() * 24; b[i++] = 100 + 60 * Math.sin(x / 90) + n; b[i++] = 100 + 60 * Math.cos(y / 70) + n; b[i++] = 120 + 50 * Math.sin((x + y) / 200) + n; } return sharp(b, { raw: { width: w, height: h, channels: 3 }, limitInputPixels: false }); };
+const W = 5300, H = 9400; // 49.8 MP, 9:16
+for (const [n, f] of [["avif", (s: any) => s.avif({ quality: 40, effort: 0 })], ["jpg", (s: any) => s.jpeg({ quality: 80 })], ["webp", (s: any) => s.webp({ quality: 60, effort: 0 })], ["png", (s: any) => s.png({ palette: true, colours: 32 })]] as const) {
+  const src = new Uint8Array(await f(photo(W, H)).toBuffer()); let out = src; let note = "raw";
+  const c = await cleanOriginal(src); if (c.ok) { out = c.original.bytes; note = `cleaned ${c.original.width}x${c.original.height}`; } else note = c.code;
+  writeFileSync(join(d, "big." + n), out); console.log(n, src.length, out.length, note);
+}
+// bombs and oddities
+writeFileSync(join(d, "bomb.png"), await sharp({ create: { width: 30000, height: 30000, channels: 3, background: "#000" }, limitInputPixels: false }).png().toBuffer());
+const noise = randomBytes(6000 * 6 * 0 + 3000 * 3000 * 4);
+writeFileSync(join(d, "noise16.png"), await sharp(noise, { raw: { width: 3000, height: 1500, channels: 4, depth: "ushort" } as any }).toColourspace("rgb16").png({ compressionLevel: 1 }).toBuffer());
+const nj = Buffer.concat([randomBytes(2 ** 26), randomBytes(2 ** 26)]).subarray(0, 6000 * 7000 * 3);
+writeFileSync(join(d, "noise.jpg"), await sharp(nj, { raw: { width: 6000, height: 7000, channels: 3 } }).jpeg({ quality: 40 }).toBuffer());
+// animated webp, many frames
+const frames = 5000, fw = 100, fh = 100; const raw = Buffer.alloc(fw * fh * frames * 3); for (let f = 0; f < frames; f++) raw.fill(f % 251, f * fw * fh * 3, (f + 1) * fw * fh * 3);
+const an = new Uint8Array(await sharp(raw, { raw: { width: fw, height: fh * frames, channels: 3, pageHeight: fh } as any, limitInputPixels: false }).webp({ effort: 0, quality: 20 }).toBuffer());
+writeFileSync(join(d, "anim.webp"), an); console.log("anim", an.length);

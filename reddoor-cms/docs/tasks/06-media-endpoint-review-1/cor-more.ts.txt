@@ -1,0 +1,18 @@
+import { createRequire } from "node:module";
+import { makePicture, planPicture } from "../packages/core/src/media/picture.ts";
+import { snapParams } from "../packages/core/src/media/params.ts";
+import { createMediaHandler } from "../packages/core/src/media/handler.ts";
+const sharp = createRequire(new URL("../packages/core/package.json", import.meta.url))("sharp");
+// departure 1: uniform noise
+const raw=Buffer.alloc(120000);for(let i=0;i<raw.length;i++)raw[i]=Math.floor(Math.random()*256);
+const src=new Uint8Array(await sharp(raw,{raw:{width:200,height:200,channels:3}}).png().toBuffer());
+for(const f of ["avif","webp","jpeg"] as const){const s:number[]=[];for(const q of [60,75] as const)s.push((await makePicture(src,planPicture({width:200,height:200},{width:200,height:undefined,quality:q,rect:undefined,focal:undefined},f)))!.length);console.log("uniform",f,(s[0]!/s[1]!).toFixed(3))}
+// departure 4: is sidesFit ever false?
+let seed=7123456;const r=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/2**32};const b=(l:number,h:number)=>l+Math.floor(r()*(h-l+1));
+let no=0,lim=0;for(let i=0;i<20000;i++){const w=r()<.3?b(1,20):b(1,9000),h=r()<.3?b(1,20):b(1,9000);const a=r()<.5?[64,128,160,320,480,640,768,828,1024,1200,1440,1920,2048,2560,3840][b(0,14)]!:b(1,4000);const H=r()<.5?undefined:b(1,9000);const f=b(0,3);r();const ra=H===undefined?w/h:a/H;const W=Math.min(a,w,h*ra);if(W>16383||W/ra>16383)no++;if(W*W/ra>4900000&&f===3)lim++}
+console.log("sides over 16383:",no,"png over limit:",lim);
+// departure 3: fixed heights
+for(const step of [1,50,100,360,400]){const s=new Set<string>();for(let w=1;w<=4200;w++)for(const q of ["","&q=60"]){s.add(snapParams("a",new URLSearchParams(`width=${w}${q}`),"k".repeat(32)).query);for(let k=1;k<=25;k++)s.add(snapParams("a",new URLSearchParams(`width=${w}&height=${k*step}${q}`),"k".repeat(32)).query)}console.log("fixed heights step",step,s.size)}
+// async onError with no listener
+const h=createMediaHandler({db:undefined as any,imageKey:"k".repeat(32),originals:undefined as any,onError:async()=>{throw new Error("log service down")}});
+console.log((await h(new Request("https://m/cms/media/a/b"))).status);await new Promise(r=>setTimeout(r,50));console.log("still alive");

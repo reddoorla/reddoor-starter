@@ -1,0 +1,2 @@
+import { planPicture } from "../packages/core/src/media/picture.ts";
+console.log(JSON.stringify(planPicture({width:1317,height:122},{width:64,height:114,quality:75,rect:undefined,focal:undefined},"webp").cut));

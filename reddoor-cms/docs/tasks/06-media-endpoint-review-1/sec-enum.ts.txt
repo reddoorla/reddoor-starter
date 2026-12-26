@@ -1,0 +1,52 @@
+import { setup, sharp, sig, KEY } from "./setup.ts";
+import { snapParams } from "../packages/core/src/media/params.ts";
+import { planPicture } from "../packages/core/src/media/picture.ts";
+// 1. unsigned queries: snapped forms reachable, fuzz
+const queries = new Set<string>(); let nonIdem = 0, total = 0;
+const rnd = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]!;
+const nums = () => rnd([String(Math.floor(Math.random() * 5000)), "0", "00064", "1e3", "640.5", "-5", "0x40", " 640", "６４０", "999999999", "0.0001", "", "1000000000", "+640", "640\u0000", "640\u0001height\u0000360", "NaN", "Infinity"]);
+for (let i = 0; i < 1_000_000; i++) {
+  const p = new URLSearchParams();
+  for (let k = 0; k < 1 + Math.random() * 6; k++) p.append(rnd(["width", "height", "w", "h", "q", "dpr", "fit", "fm", "auto", "rect", "fp-x", "fp-y", "sig", "WIDTH", "__proto__", "x"]), rnd([nums(), nums(), nums(), "max", "clip", "crop", "0,0,10,10", "0.5", "A".repeat(22)]));
+  const s = snapParams("A1", p, KEY); total++;
+  queries.add(s.query);
+  const again = snapParams("A1", new URLSearchParams(s.query), KEY);
+  if (!again.snapped || again.query !== s.query) nonIdem++;
+  if (s.snapped && [...p.keys()].filter((x) => ["width","height","w","h","q","dpr","fit","fm","auto","rect","fp-x","fp-y","sig"].includes(x)).length !== [...new URLSearchParams(s.query).keys()].length) console.log("COLLISION", p.toString(), s.query);
+}
+for (let w = 1; w <= 3900; w += 1) for (const r of [.3,.4,.5,.55,.6,.65,.7,.75,.8,.9,1,1.1,1.2,1.3,1.4,1.6,1.8,2,3]) for (const q of ["60","75"]) queries.add(snapParams("A1", new URLSearchParams(`width=${w}&height=${Math.max(1,Math.round(w*r))}&q=${q}`), KEY).query);
+console.log({ total, distinctQueries: queries.size, nonIdem });
+let max = 0, at = ""; 
+for (const [W, H] of [[1000,500],[8000,6000],[4000,12500],[6123,8011],[3840,2160],[7000,7000],[50000,1000],[65,65000]]) {
+  const vs = new Set<string>();
+  for (const q of queries) { const s = snapParams("A1", new URLSearchParams(q), KEY); if (s.picture) for (const f of ["avif","webp","jpeg","png"] as const) { if (f==="jpeg") continue; vs.add(planPicture({ width: W!, height: H! }, s.picture, f).variant); } }
+  console.log(`${W}x${H}`, vs.size); if (vs.size > max) max = vs.size;
+}
+console.log("max plan variants", max);
+// through handler: all queries x accepts on a small png
+const t = await setup();
+const png = new Uint8Array(await sharp({ create: { width: 90, height: 67, channels: 3, background: "#123456" } }).png().toBuffer());
+await t.add("S", "image/png", 90, 67, png);
+const accepts = ["*/*", "image/avif", "image/webp", "IMAGE/AVIF;q=0.1", "image/avif;q=0", "image/avif;q=0.000,image/webp", "image/jxl", "", "image/avif;q=0;q=1", ",,,", "image/webp;level=1", "image/png", "image/jpeg"];
+const st: any = {};
+for (const q of queries) for (const a of accepts) { const r = await t.get(`/cms/media/S/a.jpg?${q}`, a); st[r.status + " " + r.headers.get("content-type") + " vary=" + r.headers.get("vary")] = (st[r.status + " " + r.headers.get("content-type") + " vary=" + r.headers.get("vary")] ?? 0) + 1; }
+console.log(st, "rows", (await t.rows()).length, t.n, t.errors.length);
+// 2. work before refusal
+const L: any[] = [];
+const probe = async (label: string, p: string, init: any = {}, acc = "*/*") => { const b = { ...t.n }; const r = await t.get(p, acc, init); const body = await r.text(); L.push([label, r.status, "db" + (t.n.q - b.q), "o" + (t.n.oget - b.oget), "v" + (t.n.vget - b.vget), "put" + (t.n.vput - b.vput), r.headers.get("cache-control"), r.headers.get("location"), body.slice(0, 60)].join(" | ")); };
+await probe("unknown id", "/cms/media/NOPE/a.jpg?width=640"); await probe("wrong name", "/cms/media/S/b.jpg?width=640"); await probe("name case", "/cms/media/S/A.jpg?width=640"); await probe("id case", "/cms/media/s/a.jpg?width=640");
+await probe("bad sig", `/cms/media/S/a.jpg?rect=0,0,10,10&sig=${"A".repeat(22)}&width=640`); await probe("bad sig unk id", `/cms/media/NOPE/a.jpg?rect=0,0,10,10&sig=x`);
+await probe("post", "/cms/media/S/a.jpg?width=640", { method: "POST", body: "x" }); await probe("unsnapped", "/cms/media/S/a.jpg?w=641");
+for (const p of ["/cms/media/S/a.jpg/", "//cms/media/S/a.jpg", "/cms/media/S/a%2ejpg", "/cms/media/%53/a.jpg", "/cms/media/S/%2e%2e%2f", "/cms/media/S/../S/a.jpg?w=9", "/cms/media/S/%2e%2e/S/a.jpg?width=64", "/cms/media/S\\a.jpg?w=5", "/cms/media/S/a.jpg;x?w=5", "/CMS/media/S/a.jpg", "/cms/media/S/a.jpg%0d%0aX:1?w=5", "/cms/media/S/a.jpg%0a", "/cms/media//evil.com/a.jpg?w=5", "/cms/media/S/..?w=5", "/cms/media/S/...?w=5", "/cms/media/evil/evil.com?w=5", "/cms/media/S/a.jpg?w=5&sig=%0d%0aX-A:1&rect=%0d%0a&fp-x=//evil"]) await probe(p, p);
+// 3. signature
+const R = sig("S", "0,0,10,10"), F = sig("S", "", "0.4", "0.5");
+for (const [l, q] of [["good rect", `rect=0,0,10,10&sig=${R}&width=64`], ["00", `rect=00,0,10,10&sig=${R}&width=64`], ["ws", `rect=0,0,10,10%20&sig=${R}&width=64`], ["+", `rect=+0,0,10,10&sig=${R}`], ["empty fp", `rect=0,0,10,10&fp-x=&fp-y=&sig=${R}&width=64`], ["empty fp-x", `rect=0,0,10,10&fp-x=&sig=${R}&width=64`], ["swap", `fp-x=0.5&fp-y=0.4&sig=${F}&width=64`], ["nl", `rect=%0A0.4&fp-x=0.5&sig=${F}&width=64`], ["nl2", `fp-x=0.4%0A0.5&sig=${F}&width=64`], ["sig case", `rect=0,0,10,10&sig=${R.toLowerCase()}&width=64`], ["sig =", `rect=0,0,10,10&sig=${R}%3D&width=64`], ["sig 21", `rect=0,0,10,10&sig=${R.slice(0,21)}&width=64`], ["sig uni 22b", `rect=0,0,10,10&sig=${encodeURIComponent("é".repeat(11))}&width=64`], ["dup rect", `rect=0,0,10,10&rect=0,0,10,10&sig=${R}&width=64`], ["dup sig", `rect=0,0,10,10&sig=${R}&sig=${R}&width=64`], ["other asset", `rect=0,0,10,10&sig=${sig("T","0,0,10,10")}&width=64`]] as const) await probe("sig " + l, `/cms/media/S/a.jpg?${q}`);
+console.log(L.join("\n"));
+for (const k of [undefined, "", "x".repeat(31), 5, null, " ".repeat(32), "é".repeat(31)]) { try { const { createMediaHandler } = await import("../packages/core/src/media/handler.ts"); createMediaHandler({ db: t.db, imageKey: k as any, originals: {} as any }); console.log("key ok", JSON.stringify(k)); } catch (e: any) { console.log("key", JSON.stringify(k), e.message); } }
+// growth on a signed one
+const before = (await t.rows()).length; 
+for (const w of [64,128]) for (const h of [36,43,48,64,85,114]) await t.get(`/cms/media/S/a.jpg?rect=0,0,10,10&sig=${R}&width=${w}&height=${h}`);
+console.log("signed extra", (await t.rows()).length - before);
+const bytes = 14000; for (const s of ["width=640&".repeat(1400), "a&".repeat(8000), "sig=" + "x".repeat(15000)]) { const a = performance.now(); snapParams("S", new URLSearchParams(s), KEY); console.log("long query ms", (performance.now() - a).toFixed(1)); }
+{ const a = performance.now(); await t.get("/cms/media/S/a.jpg?width=64", "a;q=" + " ".repeat(60000) + "x"); await t.get("/cms/media/S/a.jpg?width=64", ("a;q=1" + "1".repeat(50) + " ;").repeat(1200)); console.log("long accept ms", (performance.now() - a).toFixed(1)); }
+await t.db.close();

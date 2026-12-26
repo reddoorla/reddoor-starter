@@ -18,6 +18,11 @@ export * from "./media/store.ts";
 export * from "./client/index.ts";
 export * from "./media/sign.ts";
 export * from "./media/clean.ts";
+export {
+  createMediaHandler,
+  type MediaHandler,
+  type MediaHandlerOptions,
+} from "./media/handler.ts";
 export * from "./import/fetch.ts";
 export * from "./import/prepare.ts";
 export * from "./import/run.ts";

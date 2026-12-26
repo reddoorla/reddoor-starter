@@ -1,0 +1,26 @@
+import { setup, sharp, KEY, sig } from "./setup.ts"; import { openDb } from "../packages/core/src/db/open.ts"; import { createMediaHandler } from "../packages/core/src/media/handler.ts"; import { join } from "node:path"; import { writeFileSync, mkdirSync } from "node:fs"; import { directoryStore } from "../packages/core/src/media/store.ts";
+const t = await setup(); const enc = new TextEncoder();
+const show = async (l: string, p: string, a = "image/avif", init: any = {}) => { const n = t.errors.length; const r = await t.get(p, a, init); const b = new Uint8Array(await r.arrayBuffer()); console.log(l, r.status, JSON.stringify(Object.fromEntries(r.headers)), b.length, r.status >= 400 ? new TextDecoder().decode(b) : "", t.errors.slice(n).map((e) => String(e) + " cause=" + String((e as any).cause)).join(";").slice(0, 200)); };
+const html = enc.encode("<html><script>alert(1)</script></html>"); const svg = enc.encode('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><script>alert(1)</script><rect width="300" height="200" fill="red"/></svg>');
+await t.add("svg", "image/svg+xml", 300, 200, svg); await t.add("html", "image/png", 100, 100, html); await t.add("svgpng", "image/png", 300, 200, svg); await t.add("pdf", "application/pdf", null, null, enc.encode("%PDF-1")); await t.add("unk", "text/html", 1, 1, html);
+const big = enc.encode('<svg xmlns="http://www.w3.org/2000/svg" width="30000" height="30000"><rect width="30000" height="30000" fill="red"/></svg>'); await t.add("svgbig", "image/png", 7000, 7000, big);
+for (const i of ["svg", "html", "svgpng", "pdf", "unk", "svgbig"]) { await show(i, `/cms/media/${i}/a.jpg?width=64`); await show(i + " orig", `/cms/media/${i}/a.jpg`); }
+for (const [i, k] of [["t1", "../../etc/passwd"], ["t2", "/etc/passwd"], ["t3", "a/../b"]]) { await t.kys.insertInto("assets").values({ id: i, filename: "a.jpg", mime: "image/png", size: 1, width: 10, height: 10, sha256: "x".repeat(64), store_key: k, created_by: "t", created_at: "x" } as any).execute().catch((e: any) => console.log("ins", e.message)); await show(i!, `/cms/media/${i}/a.jpg`); }
+// wrong size row
+const png = new Uint8Array(await sharp({ create: { width: 90, height: 67, channels: 3, background: "#123456" } }).png().toBuffer());
+for (const [i, w, h] of [["d1", 900, 670], ["d2", 0, 0], ["d3", -5, 10], ["d4", 1.5, 2]] as const) { await t.add(i, "image/png", w, h, png).catch((e) => console.log("add", i, e.message)); await show(i, `/cms/media/${i}/a.jpg?width=64&height=64`); }
+// hostile variant row, lost file; signed out-of-area rect
+await t.add("ok", "image/png", 90, 67, png); await show("ok", "/cms/media/ok/a.jpg?width=64"); await show("ok HEAD", "/cms/media/ok/a.jpg?width=64", "image/avif", { method: "HEAD" });
+await t.kys.updateTable("asset_variants").set({ store_key: "../../x" }).where("asset_id", "=", "ok").execute(); await show("bad variant key", "/cms/media/ok/a.jpg?width=64");
+const Rr = "500,500,7,3"; await show("rect past edge", `/cms/media/ok/a.jpg?rect=${Rr}&sig=${sig("ok", Rr)}&width=64&height=27`);
+console.log((await t.rows()).map((r: any) => [r.asset_id, r.variant, r.signed].join(" ")));
+// repeated picture failure: work each time
+{ const n = t.n.oget; for (let i = 0; i < 5; i++) await t.get("/cms/media/html/a.jpg?width=64"); console.log("5 failing requests, original reads", t.n.oget - n); }
+// SQL in id/accept, methods, bodies
+for (const m of ["OPTIONS", "DELETE", "PUT"]) await show(m, "/cms/media/ok/a.jpg", "*/*", { method: m });
+// readonly db
+const ro = openDb({ url: `file:${join(t.dir, "cms.db")}`, readOnly: true } as any); const errs: any[] = []; let puts = 0; const o = directoryStore(join(t.dir, "o")), v = directoryStore(join(t.dir, "v"));
+const h = createMediaHandler({ db: ro, imageKey: KEY, originals: o, variants: { get: v.get, put: async () => { puts++; } }, onError: (e) => { errs.push(e); } }); const r = await h(new Request("https://x/cms/media/ok/a.jpg?width=64&height=64")); console.log("readonly", ro.readOnly, r.status, puts, errs.length); 
+await t.db.close(); await show("closed db", "/cms/media/ok/a.jpg?width=64"); await show("closed db redirect", "/cms/media/ok/a.jpg?width=65");
+console.log("key in errors:", t.errors.concat(errs).some((e) => (String(e?.stack) + JSON.stringify(e) + String(e?.cause?.stack)).includes(KEY)));
+await ro.close();

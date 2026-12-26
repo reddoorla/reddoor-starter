@@ -1,0 +1,33 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { migrate } from "../packages/core/src/db/migrate.ts";
+import { migrations } from "../packages/core/src/db/migrations.ts";
+import { openDb } from "../packages/core/src/db/open.ts";
+import { createMediaHandler } from "../packages/core/src/media/handler.ts";
+import { imageSignature } from "../packages/core/src/media/sign.ts";
+import { directoryStore } from "../packages/core/src/media/store.ts";
+export const sharp = createRequire(join(import.meta.dirname, "../packages/core/package.json"))("sharp");
+export const KEY = "test-image-key-0123456789abcdefghij";
+export const sig = (id: string, rect = "", fpX = "", fpY = "") => imageSignature(KEY, { id, rect, fpX, fpY });
+export async function setup(opts: any = {}) {
+  const dir = await mkdtemp(join(process.env.RT ?? tmpdir(), "sec06-"));
+  const db = openDb({ url: `file:${join(dir, "cms.db")}` });
+  await migrate(db, migrations);
+  const o = directoryStore(join(dir, "o")), v = directoryStore(join(dir, "v"));
+  const n = { oget: 0, vget: 0, vput: 0, q: 0 }; const errors: any[] = [];
+  const originals = { put: o.put, get: (k: string) => (n.oget++, o.get(k)) };
+  const variants = { put: (k: string, b: Uint8Array) => (n.vput++, v.put(k, b)), get: (k: string) => (n.vget++, v.get(k)) };
+  const kys = db.kysely;
+  const counted: any = new Proxy(db, { get(t: any, p) { if (p === "kysely") { n.q++; return kys; } const x = t[p]; return typeof x === "function" ? x.bind(t) : x; } });
+  const h = createMediaHandler({ db: counted, imageKey: KEY, originals, variants, onError: (e) => { errors.push(e); }, ...opts });
+  const get = (p: string, accept = "*/*", init: any = {}) => h(new Request(`https://m.example${p}`, { headers: { Accept: accept }, ...init }));
+  async function add(id: string, mime: string, width: number | null, height: number | null, bytes: Uint8Array, filename = "a.jpg", key = `originals/${id.toLowerCase()}`) {
+    try { await o.put(key, bytes); } catch {}
+    await kys.insertInto("assets").values({ id, filename, mime, size: bytes.byteLength, width, height, sha256: createHash("sha256").update(bytes).digest("hex"), alt: null, credit: null, store_key: key, replaced_by: null, created_by: "t", created_at: "2026-12-24T00:00:00.000Z", hidden_at: null } as any).execute();
+  }
+  const rows = () => kys.selectFrom("asset_variants").selectAll().execute();
+  return { db, kys, n, errors, get, add, rows, dir, h };
+}

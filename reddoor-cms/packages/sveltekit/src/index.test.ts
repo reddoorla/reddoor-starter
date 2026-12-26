@@ -4,7 +4,12 @@ import * as site from "./index.ts";
 
 describe("@reddoorla/cms-sveltekit exports", () => {
   it("exports exactly NotFoundError, QueryError and createClient at runtime", () => {
-    expect(Object.keys(site).sort()).toStrictEqual(["NotFoundError", "QueryError", "createClient"]);
+    expect(Object.keys(site).sort()).toStrictEqual([
+      "NotFoundError",
+      "QueryError",
+      "createClient",
+      "createMediaHandler",
+    ]);
   });
 
   it("hands out the same objects as @reddoorla/cms-core", () => {

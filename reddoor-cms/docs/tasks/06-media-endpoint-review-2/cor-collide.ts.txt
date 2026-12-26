@@ -1,0 +1,12 @@
+import { planPicture } from "../reddoor-cms/packages/core/src/media/picture.ts";
+import { snapParams, WIDTHS } from "../reddoor-cms/packages/core/src/media/params.ts";
+import { imageSignature } from "../reddoor-cms/packages/core/src/media/sign.ts";
+const KEY="test-image-key-0123456789abcdefghij";
+const src:[number,number,string][]=[[1000,560,""],[1600,900,""],[2000,1335,""],[1200,801,""],[90,51,""],[3000,2001,""],[3840,40,"0,0,3840,20"],[1000,23,"0,0,1000,23"],[2400,80,"0,0,2400,80"],[2000,300,"0,0,2000,300"],[4000,3000,"0,0,1500,843"]];
+for(let i=0;i<4000;i++)src.push([50+(i*7919)%4000,50+(i*104729)%4000,""]);
+let same=0,diff=0,worst=0,big=0;const out:any[]=[];
+for(const [w,h,rect] of src){const seen=new Map<string,any>();const sig=rect?`rect=${rect}&sig=${imageSignature(KEY,{id:"a",rect,fpX:"",fpY:""})}&`:"";
+ const qs=new Set<string>();for(const W of WIDTHS)for(const H of [0,1,W/8,W*9/16,W*2/3,W*3/4,W,W*4/3,W*16/9])qs.add(snapParams("a",new URLSearchParams(`${sig}width=${W}${H?`&height=${H.toFixed(3)}`:""}`),KEY).query);
+ for(const q of qs){const s=snapParams("a",new URLSearchParams(q),KEY);if(!s.snapped)throw q;const p=planPicture({width:w,height:h},s.picture!,"webp");const o=seen.get(p.variant);
+  if(o){same++;const a=o.p.cut,b=p.cut;if(JSON.stringify(a)!==JSON.stringify(b)){diff++;const d=Math.max(Math.abs(a.width-b.width)*p.width/Math.max(a.width,b.width),Math.abs(a.height-b.height)*p.height/Math.max(a.height,b.height));if(d>.75){big++;out.push([w,h,o.q,q,a,b,p.variant,d])}if(d>worst)worst=d}}else seen.set(p.variant,{p,q})}}
+console.log({same,diff,worst,big});out.slice(0,8).forEach(x=>console.log(JSON.stringify(x)));

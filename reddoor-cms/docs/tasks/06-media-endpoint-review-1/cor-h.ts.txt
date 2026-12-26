@@ -1,0 +1,64 @@
+import { createRequire } from "node:module";
+import { mkdtemp, rm, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os"; import { join } from "node:path"; import { createHash } from "node:crypto";
+import { migrate } from "../packages/core/src/db/migrate.ts"; import { migrations } from "../packages/core/src/db/migrations.ts";
+import { openDb } from "../packages/core/src/db/open.ts";
+import { createMediaHandler } from "../packages/core/src/media/handler.ts";
+import { directoryStore } from "../packages/core/src/media/store.ts";
+import { imageSignature } from "../packages/core/src/media/sign.ts";
+import { cleanOriginal } from "../packages/core/src/media/clean.ts";
+import { makePicture, planPicture } from "../packages/core/src/media/picture.ts";
+const sharp = createRequire(new URL("../packages/core/package.json", import.meta.url))("sharp");
+const K="test-image-key-0123456789abcdefghij";
+process.on("unhandledRejection",(e:any)=>console.log("!! UNHANDLED REJECTION",String(e)));
+const dir=await mkdtemp(join(tmpdir(),"rev-")); const url=`file:${join(dir,"c.db")}`;
+const db=openDb({url}); await migrate(db,migrations);
+const originals=directoryStore(join(dir,"o")), variants=directoryStore(join(dir,"v"));
+let errs:any[]=[]; const mk=(o:any={})=>createMediaHandler({db,imageKey:K,originals,variants,onError:(e:any)=>{errs.push(e)},...o});
+let k=0;
+async function add(id:string,mime:string,w:any,h:any,bytes:Uint8Array|undefined,fn="a.jpg"){const key=`originals/k${k++}`; if(bytes)await originals.put(key,bytes);
+ try{await db.client.execute({sql:"insert into assets(id,filename,mime,size,width,height,sha256,store_key,created_by,created_at) values(?,?,?,?,?,?,?,?,?,?)",args:[id,fn,mime,1,w,h,createHash("sha256").update(id).digest("hex"),key,"t","2026-12-24T00:00:00.000Z"]});return key}catch(e){console.log("insert refused",id,w,h,String(e).slice(0,120));return undefined}}
+async function go(h:any,p:string,init?:any){errs=[];let r:Response;try{r=await h(new Request("https://m.example"+p,init))}catch(e){console.log("!! REJECTED",p,e);return undefined as any}
+ const b=new Uint8Array(await r.arrayBuffer());return{s:r.status,h:Object.fromEntries(r.headers),b,errs:[...errs].map(String)}}
+const show=(l:string,r:any)=>console.log(l,r.s,JSON.stringify(r.h),r.b.length,r.s>=400?Buffer.from(r.b).toString():"",r.errs.join("|").slice(0,160));
+const J=new Uint8Array(await sharp({create:{width:300,height:200,channels:3,background:"#f00"}}).jpeg().toBuffer());
+await add("J","image/jpeg",300,200,J); const H=mk();
+// rows
+for(const [id,w,h] of [["w0",0,200],["h0",300,0],["neg",-3,200],["flt",300.5,200],["txt","abc",200],["big",9e15,200],["nw",null,200]] as any){const key=await add(id,"image/jpeg",w,h,J); if(key!==undefined)for(const q of ["","?width=64","?width=64&height=64"])show(`row ${id} ${w}x${h} ${q}`,await go(H,`/cms/media/${id}/a.jpg${q}`));}
+await add("gone","image/jpeg",300,200,undefined); show("gone",await go(H,"/cms/media/gone/a.jpg?width=64"));show("gone HEAD",await go(H,"/cms/media/gone/a.jpg?width=64",{method:"HEAD"}));
+await add("fn","image/jpeg",300,200,J,"a b&é.jpg"); show("odd fn",await go(H,"/cms/media/fn/a%20b&%C3%A9.jpg"));
+for(const m of ["GET","HEAD","get","POST","OPTIONS","PROPFIND","patch"])for(const p of ["/cms/media/J/a.jpg","/cms/media/J/a.jpg?w=64","/nope"])show(m+" "+p,await go(H,p,{method:m}));
+// follow redirect once
+const rs=imageSignature(K,{id:"J",rect:"10,10,100,150",fpX:"0.1",fpY:"0.9"});
+for(const q of [`rect=10%2C10%2C100%2C150&fp-x=0.1&fp-y=0.9&sig=${rs}&w=77&h=60&q=3`,"w=77&h=1&dpr=9","rect=1,2,3,4&width=99","q=60","height=5"]){const a=await go(H,"/cms/media/J/a.jpg?"+q);const b=await go(H,a.h.location,{headers:{accept:"image/webp"}});console.log("redir",a.s,a.h.location,"->",b.s,b.h["content-type"],(await sharp(b.b).metadata()).width,(await sharp(b.b).metadata()).height)}
+// accept
+for(const a of ["image/avif;q=0.0","image/avif;Q=0","image/avif;q=0;x=1","image/avif;x=1;q=0","image/avif; q = 0 ,image/webp","image/avif;q=0,image/avif","image/avif;q=","image/avif;q=0.","image/webp;q=0,image/*","\timage/webp","image/avif;q=1.5","image/webp;q=.0","image/avif;x=\",image/webp\"","image/avif;q=0e5","image/webp;q=-0"]){const r=await go(H,"/cms/media/J/a.jpg?width=64",{headers:{accept:a}});console.log("accept",JSON.stringify(a),r.h["content-type"],r.h.vary)}
+// concurrency different formats
+const P=new Uint8Array(await sharp({create:{width:800,height:600,channels:3,background:"#0f0",noise:{type:"gaussian",mean:128,sigma:50}}}).png().toBuffer()); await add("P","image/png",800,600,P);
+const rr=await Promise.all([...Array(24)].map((_,i)=>H(new Request("https://m/cms/media/P/a.jpg?width="+[640,800,1024][i%3]!.toString().replace("800","828"),{headers:{accept:["image/webp","image/avif"][i%2]!}}))));
+console.log("conc",rr.map((r:any)=>r.status).join(","),errs.length,JSON.stringify((await db.client.execute("select variant,store_key from asset_variants where asset_id='P'")).rows.map((r:any)=>r.variant)));
+// read-only db
+const before=(await readdir(join(dir,"v","variants"))).length; const ro=openDb({url,readOnly:true});
+show("ro",await go(mk({db:ro}),"/cms/media/P/a.jpg?width=128"));console.log("ro files",(await readdir(join(dir,"v","variants"))).length-before,(await db.client.execute("select count(*) c from asset_variants where asset_id='P'")).rows[0]!.c);await ro.close();
+// lost + bad key variants
+await db.client.execute("update asset_variants set store_key='../../x' where asset_id='P'"); show("badkey",await go(H,"/cms/media/P/a.jpg?width=640",{headers:{accept:"image/webp"}}));show("badkey2",await go(H,"/cms/media/P/a.jpg?width=640",{headers:{accept:"image/webp"}}));
+// variant put then asset replaced/deleted mid-way
+const slow={get:variants.get,put:async(a:string,b:Uint8Array)=>{await db.client.execute("pragma foreign_keys=on").catch(()=>0);await db.client.execute("delete from asset_variants where asset_id='J'");await db.client.execute("delete from assets where id='J'").catch(e=>console.log("del",String(e)));await variants.put(a,b)}};
+show("asset deleted while made",await go(mk({variants:slow}),"/cms/media/J/a.jpg?width=128")); console.log((await db.client.execute("select * from asset_variants where asset_id='J'")).rows.length,"rows for J");
+// onError async
+show("async onError",await go(mk({onError:async()=>{throw new Error("async boom")}}),"/cms/media/gone/a.jpg")); await new Promise(r=>setTimeout(r,20));
+// store returning null / Buffer
+show("null store",await go(mk({originals:{get:async()=>null,put:async()=>{}}}),"/cms/media/P/a.jpg"));
+show("buffer variants",await go(mk({variants:{get:async(a:string)=>{const b=await variants.get(a);return b&&Buffer.from(b)},put:variants.put}}),"/cms/media/P/a.jpg?width=640",{headers:{accept:"image/webp"}}));
+// makePicture vs plan
+const noise=(w:number,h:number,c:number)=>sharp({create:{width:w,height:h,channels:c,background:c===4?{r:200,g:10,b:10,alpha:.5}:"#c81414"}});
+const src:[string,Uint8Array][]=[];const put=async(n:string,p:any)=>src.push([n,new Uint8Array(await p.toBuffer())]);
+await put("1x1 png",noise(1,1,3).png());await put("1x5000 png",noise(1,5000,3).png());await put("5000x1 jpg",noise(5000,1,3).jpeg());await put("3x16383 webp",noise(3,16383,3).webp());await put("2x20000 png",noise(2,20000,3).png());
+await put("exif6 jpg",noise(301,199,3).jpeg().withMetadata({orientation:6}));await put("cmyk jpg",noise(301,199,3).toColourspace("cmyk").jpeg());await put("16bit png",noise(301,199,3).toColourspace("rgb16").png());await put("palette png",noise(301,199,4).png({palette:true}));await put("grey jpg",noise(301,199,3).greyscale().jpeg());await put("alpha avif",noise(301,199,4).avif());await put("grey16 png",noise(301,199,3).toColourspace("grey16").png());await put("prog jpg",noise(2999,1777,3).jpeg({progressive:true}));await put("lossless webp a",noise(2001,1501,4).webp({lossless:true}));
+let c=0,b=0;
+for(const [n,by] of src){const cl=await cleanOriginal(by);if(!cl.ok){console.log("clean refused",n,cl);continue}const o=cl.original;
+ for(const f of ["avif","webp","jpeg","png"] as const)for(const [w,h] of [[64,undefined],[64,114],[640,360],[1200,900],[3840,undefined]] as any)for(const rect of [undefined,{x:0,y:0,width:99,height:7}]){c++;const p=planPicture({width:o.width!,height:o.height!},{width:w,height:h,quality:75,rect,focal:{x:.9,y:.1}},f);
+ try{const m=await sharp(await makePicture(o.bytes,p)).metadata();if(m.width!==p.width||m.height!==p.height||(f===p.format&&m.format!==(p.format==="avif"?"heif":p.format))||m.space!=="srgb"&&m.space!=="b-w"){b++;if(b<12)console.log("MADE",n,p.variant,m.width,m.height,m.format,m.space)}}catch(e){b++;if(b<12)console.log("MADE THROW",n,p.variant,JSON.stringify(p.cut),String(e))}}}
+console.log("made",c,"bad",b);
+const a4=src.find(x=>x[0]==="alpha avif")![1];const m=await sharp(await makePicture(a4,planPicture({width:301,height:199},{width:64,height:undefined,quality:75,rect:undefined,focal:undefined},"jpeg"))).raw().toBuffer();console.log("alpha to jpeg px",m[0],m[1],m[2]);
+await db.close();await rm(dir,{recursive:true,force:true});
