@@ -2,8 +2,11 @@
 # Netlify never builds this site from git: the folder apps/demo/content (the seeded database and its
 # pictures) is not in git, so only a checkout that holds it can build and deploy the site. The lead
 # builds that checkout and uploads the result.
+#
+# There is no base line on purpose. The build runs in a copy of reddoor-cms/ that is its own git root
+# (in the starter's checkout Netlify reads the starter's netlify.toml instead), and every path here
+# counts from it. With base = "." the build passes and leaves the edge function out, without a word.
 [build]
-  base = "reddoor-cms"
   command = "pnpm --filter @reddoorla/cms-demo build"
   publish = "apps/demo/build"
 [build.environment]

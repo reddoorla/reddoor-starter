@@ -414,8 +414,7 @@ text.
 
     ```toml
     [build]
-      base = "reddoor-cms"
-      command = "pnpm --filter @reddoorla/cms-demo build"
+        command = "pnpm --filter @reddoorla/cms-demo build"
       publish = "apps/demo/build"
     [build.environment]
       NODE_VERSION = "24"
@@ -430,10 +429,11 @@ text.
         X-Frame-Options = "SAMEORIGIN"
     ```
 
-    Paths count from `base`. `included_files` is not optional: without it the function has no content
+    There is no `base`: the build runs in a copy of `reddoor-cms/` that is its own git root, and paths
+    count from it. With `base = "."` Netlify's build leaves the edge function out without an error [M]. `included_files` is not optional: without it the function has no content
     at all [M]. It takes the files from the disk of the checkout that builds, which is the lead's:
     **Netlify never builds this site from git**, where there is no content. Say so in a comment.
-    `base` changes when the folder moves to its own repo. No variable of rule 13 is in
+    No variable of rule 13 is in
     this file: Netlify does not give `[build.environment]` to a function at run time [I].
 
 23. **`netlify/edge-functions/editor-host.ts`** imports `editorHostRedirect` from
