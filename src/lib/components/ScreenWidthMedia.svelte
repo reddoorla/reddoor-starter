@@ -230,7 +230,13 @@
 
 {#snippet control(position: "absolute" | "fixed")}
   {#if vimeoId}
-    <div data-screen-media-controls class="{position} right-5 bottom-5 z-10 flex">
+    <!-- A backdrop shorter than the window ends above the window's bottom edge,
+         and its control stays on it. -->
+    <div
+      data-screen-media-controls
+      class="{position} right-5 bottom-5 z-10 flex"
+      style:bottom={backdrop ? `max(1.25rem, 100% - ${percentHeight}lvh + 1.25rem)` : undefined}
+    >
       {#if playable}
         <VideoToggle
           data-screen-media-toggle=""
