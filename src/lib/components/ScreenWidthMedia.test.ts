@@ -223,15 +223,18 @@ describe("ScreenWidthMedia quality reveal", () => {
     expect(container.querySelector("[data-screen-media-toggle]")).toBeTruthy();
   });
 
-  it("keeps the video when only a play or pause command is refused", async () => {
-    const { container } = render(ScreenWidthMedia, props);
-    await advancePastDefer();
-    container.querySelector("iframe")!.dispatchEvent(new Event("load"));
-    await vi.waitFor(() => expect(MockPlayer.instances).toHaveLength(1));
-    MockPlayer.instances[0].handlers.get("error")!({ method: "play" });
-    await tick();
-    expect(container.querySelector("iframe")).not.toBeNull();
-  });
+  it.each(["play", "pause"])(
+    "keeps the video when only a %s command is refused",
+    async (method) => {
+      const { container } = render(ScreenWidthMedia, props);
+      await advancePastDefer();
+      container.querySelector("iframe")!.dispatchEvent(new Event("load"));
+      await vi.waitFor(() => expect(MockPlayer.instances).toHaveLength(1));
+      MockPlayer.instances[0].handlers.get("error")!({ method });
+      await tick();
+      expect(container.querySelector("iframe")).not.toBeNull();
+    },
+  );
 
   it("falls back to the poster and destroys the player on error", async () => {
     const { container, iframe, player } = await renderWithPlayer();
