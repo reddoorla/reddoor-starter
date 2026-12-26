@@ -134,10 +134,14 @@ describe("animateIn — viewport mode", () => {
     animateIn(together, { delayMax: 0 });
     expect(parseFloat(together.style.transitionDelay)).toBe(0);
 
-    // A positive delayMax bounds the delay, below the default's.
-    const bounded = placed();
+    // A positive delayMax bounds the delay, below the default's. Placed at the
+    // right edge: the midpoint would read half of delayMax and let a formula
+    // that doubles the delay pass.
+    const bounded = placed(999);
     animateIn(bounded, { delayMax: 100 });
-    expect(parseFloat(bounded.style.transitionDelay)).toBeLessThanOrEqual(100);
+    const boundedDelay = parseFloat(bounded.style.transitionDelay);
+    expect(boundedDelay).toBeGreaterThan(0);
+    expect(boundedDelay).toBeLessThanOrEqual(100);
 
     // The delay follows position: further right reveals later.
     const near = placed(200);
