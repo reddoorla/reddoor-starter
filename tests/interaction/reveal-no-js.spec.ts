@@ -226,6 +226,78 @@ test.describe("with scripting on and no working bundle", () => {
   }
 });
 
+test.describe("with no working bundle, on markup edited in flight", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  /** Serves `path` with its HTML passed through `edit`, its scripts held until
+   *  the returned function is called, and its images never finishing. */
+  async function open(page: Page, path: string, edit: (html: string) => string) {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/*", async (route) => {
+      const type = route.request().resourceType();
+      if (type === "script") await held;
+      // An image that never finishes, as on the slow line that held the bundle.
+      if (type === "image") return;
+      if (type !== "document") return route.continue();
+      const response = await route.fetch();
+      await route.fulfill({ response, body: edit(await response.text()) });
+    });
+    await page.goto(path, { waitUntil: "commit" });
+    return release;
+  }
+
+  test("an image keeps its own opacity and animation; only the blur is lifted", async ({
+    page,
+  }) => {
+    await open(page, "/dev/a11y-fixtures", (html) =>
+      html.replaceAll(
+        'class="progressive-img',
+        'style="opacity: 0.4" class="animate-fade-in progressive-img',
+      ),
+    );
+    const img = page.locator(".progressive-img").first();
+    const read = () =>
+      img.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { opacity: s.opacity, filter: s.filter, animation: s.animationName };
+      });
+    await expect.poll(read, { timeout: 12_000 }).toEqual({
+      opacity: "0.4",
+      filter: "blur(0px)",
+      animation: "fade-in",
+    });
+  });
+
+  test("an image still loading when the bundle arrives late is not blurred again", async ({
+    page,
+  }) => {
+    const release = await open(page, "/dev/a11y-fixtures", (html) =>
+      html.replaceAll(/src="data:image[^"]*"/g, 'src="/held.png"'),
+    );
+    const img = page.locator(".progressive-img").first();
+    const filter = () => img.evaluate((el) => getComputedStyle(el).filter);
+    await expect.poll(filter, { timeout: 12_000 }).toBe("blur(0px)");
+    release();
+    await page.waitForFunction(() => document.documentElement.hasAttribute("data-reveal-ready"));
+    await page.waitForTimeout(500);
+    await expect(img, "still loading").not.toHaveClass(/progressive-img--loaded/);
+    expect(await filter()).toBe("blur(0px)");
+  });
+
+  test("a page with no marked block stays shown when the bundle arrives late", async ({ page }) => {
+    const release = await open(page, FIXTURE, (html) => html.replaceAll(/ data-reveal(="")?/g, ""));
+    const block = page.locator("section > div").first().locator("> div");
+    await expect(block).toBeAttached();
+    expect(await page.locator("[data-reveal]").count(), "the marker is edited out").toBe(0);
+    await page.waitForTimeout(6_000);
+    release();
+    await page.waitForFunction(() => document.documentElement.hasAttribute("data-reveal-ready"));
+    await page.waitForTimeout(500);
+    expect(await block.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  });
+});
+
 test.describe("with a working bundle", () => {
   test.use({ reducedMotion: "no-preference" });
 

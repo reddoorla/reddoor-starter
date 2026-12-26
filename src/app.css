@@ -252,7 +252,7 @@ main > section.hero-band:first-child {
 /* Blur-up companion to $lib/components/Img.svelte. Outside @layer base so it
    wins over utility resets without needing !important. */
 .progressive-img {
-  filter: blur(40px);
+  filter: blur(var(--blur-up, 40px));
   transition: filter 1500ms cubic-bezier(0.5, 0, 0, 1);
 }
 
@@ -264,31 +264,6 @@ main > section.hero-band:first-child {
   .progressive-img {
     filter: none;
     transition: none;
-  }
-}
-
-/* Scripting is on but the app never ran: a blocked or failed bundle, or an
-   error before hydration. Only JS lifts the blur above and the `[data-reveal]`
-   hidden state below, and app.html's <noscript> style does not apply, so after
-   5s the page shows its content without them (reddoorla/hedloc#66). The root
-   layout sets `data-reveal-ready` once it has hydrated, which takes this rule
-   away. If the page was already showing by then, it sets `data-reveal-shown`
-   as well, and everything stays shown, blocks hydration puts in included:
-   content the reader is looking at must not hide. */
-@keyframes show-without-js {
-  to {
-    opacity: 1;
-    transform: none;
-    filter: none;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  html:not([data-reveal-ready]) :is([data-reveal], .progressive-img) {
-    animation: show-without-js 600ms ease 5s forwards;
-  }
-  html[data-reveal-shown] :is([data-reveal], .progressive-img) {
-    animation: show-without-js 0s forwards;
   }
 }
 
@@ -353,9 +328,9 @@ main > section.hero-band:first-child {
      either half — it records why the guard is a style and not an inline
      `html.js` class script.
 
-     An element whose SSR markup carries `data-reveal` depends on JS to ever
-     appear — pair it with animateIn's `failSafe` option, which is what that
-     option is for. */
+     An element whose SSR markup carries `data-reveal` waits for JS to appear,
+     or for the 5s fallback below when no JS arrives. Once the page has hydrated
+     only animateIn can show it, so pair it with that action's `failSafe`. */
   @media (prefers-reduced-motion: no-preference) {
     [data-reveal] {
       opacity: 0;
@@ -438,5 +413,44 @@ main > section.hero-band:first-child {
     pointer-events: none;
     will-change: transform;
     filter: blur(0.5px);
+  }
+}
+
+/* Scripting is on but the app never ran: a blocked or failed bundle, or an
+   error before hydration. Only JS lifts the `.progressive-img` blur and the
+   `[data-reveal]` hidden state above, and app.html's <noscript> style does not apply, so after
+   5s the page shows its content without them (reddoorla/hedloc#66). The root
+   layout sets `data-reveal-ready` once it has hydrated, which takes this away.
+   If the 5s had passed when the layout started, it sets `data-reveal-shown` as
+   well, and everything stays shown for the visit: content the reader is looking
+   at must not hide.
+
+   The clock runs on <html>, so the layout can read it on every page, and an
+   image only has its blur lifted: its own opacity and animations are its own. */
+@keyframes without-js {
+  to {
+    --blur-up: 0px;
+  }
+}
+
+@keyframes show-without-js {
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reveal-ready]) {
+    animation: without-js 0s 5s forwards;
+  }
+  html:not([data-reveal-ready]) [data-reveal] {
+    animation: show-without-js 600ms ease 5s forwards;
+  }
+  html[data-reveal-shown] {
+    --blur-up: 0px;
+  }
+  html[data-reveal-shown] [data-reveal] {
+    animation: show-without-js 0s forwards;
   }
 }

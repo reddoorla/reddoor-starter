@@ -32,16 +32,15 @@
   beforeNavigate(disableSmoothScroll);
   afterNavigate(restoreSmoothScroll);
 
-  // Whether app.css's `show-without-js` has already started showing the page.
-  // Asked here, before the page below hydrates: hydration may swap out the
-  // blocks it was showing.
+  // Whether app.css's 5s fallback has already shown the page. Asked here, before
+  // the page below hydrates and hides its blocks for the scroll reveal.
   const shownWithoutJs =
     typeof document !== "undefined" &&
     // jsdom has no getAnimations.
     (document.getAnimations?.() ?? []).some(
       (a) =>
         a instanceof CSSAnimation &&
-        a.animationName === "show-without-js" &&
+        a.animationName === "without-js" &&
         a.effect?.getComputedTiming().progress != null,
     );
   if (shownWithoutJs) document.documentElement.dataset.revealShown = "";
