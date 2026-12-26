@@ -7,6 +7,7 @@ import {
   writeFileSync,
   rmSync,
   copyFileSync,
+  symlinkSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -128,6 +129,7 @@ describe("the command line", () => {
       join(ROOT, "scripts/capability-index.mjs"),
       join(dir, "scripts/capability-index.mjs"),
     );
+    symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
     writeFileSync(
       join(dir, "src/lib/tool.ts"),
       "// A tool that does one thing.\nexport const tool = 1;\n",
@@ -246,6 +248,16 @@ describe("surfaceOf", () => {
       `export const f = (x, y) => x;`,
     ].join("\n");
     expect(surfaceOf(src, "x.ts")).toEqual(["A", "B", "C", "S", "T", "M", "N", "a", "c", "d", "f"]);
+  });
+
+  it("is not confused by a quote or a comment marker inside a regex", () => {
+    const src = `export const a = /["'\\/*]/, b = 1;\nexport const c = 2;\n`;
+    expect(surfaceOf(src, "x.ts")).toEqual(["a", "b", "c"]);
+  });
+
+  it("names a renamed prop as the caller writes it", () => {
+    const src = `<script lang="ts">\n  let { class: klass, open: isOpen = false } = $props();\n</script>`;
+    expect(surfaceOf(src, "X.svelte")).toEqual(["open"]);
   });
 
   it("reads export lists by exported name, and skips default", () => {

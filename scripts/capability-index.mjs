@@ -29,6 +29,7 @@
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname, basename, extname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -66,188 +67,54 @@ export function listModules(root = ROOT, sources = SOURCES, exclude = EXCLUDE) {
   return [...out].sort();
 }
 
-const OPEN = "([{";
-const CLOSE = ")]}";
+/** A script's syntax tree. TypeScript's own parser, so comments, strings and
+ *  every export form are read the way the compiler reads them. */
+const parse = (code) => ts.createSourceFile("x.ts", code, ts.ScriptTarget.Latest, true);
 
-/** Index just past the string literal that opens at `i`. */
-function endOfString(s, i) {
-  let j = i + 1;
-  while (j < s.length && s[j] !== s[i]) j += s[j] === "\\" ? 2 : 1;
-  return j + 1;
+/** Names bound by a declaration: `a`, `{ a, b: c }`, `[x]`. */
+function boundNames(name) {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((e) => (ts.isBindingElement(e) ? boundNames(e.name) : []));
 }
 
-/**
- * `code` without its comments. Newlines survive a block comment, so line
- * endings still mean what they meant. Strings are kept whole: `"https://x"` is
- * not a comment.
- */
-function stripComments(code) {
-  let out = "";
-  for (let i = 0; i < code.length;) {
-    const c = code[i];
-    if (c === '"' || c === "'" || c === "`") {
-      const end = endOfString(code, i);
-      out += code.slice(i, end);
-      i = end;
-    } else if (c === "/" && code[i + 1] === "/") {
-      const nl = code.indexOf("\n", i);
-      i = nl < 0 ? code.length : nl;
-    } else if (c === "/" && code[i + 1] === "*") {
-      const end = code.indexOf("*/", i + 2);
-      const stop = end < 0 ? code.length : end + 2;
-      out += code.slice(i, stop).replace(/[^\n]/g, " ");
-      i = stop;
-    } else {
-      out += c;
-      i++;
+/** The names a module exports, types included. A default export names nothing. */
+function exportsOf(code) {
+  return parse(code).statements.flatMap((node) => {
+    if (ts.isExportDeclaration(node)) {
+      const clause = node.exportClause;
+      if (!clause) return [];
+      const names = ts.isNamedExports(clause) ? clause.elements.map((e) => e.name) : [clause.name];
+      return names.map((n) => n.text).filter((n) => n !== "default");
     }
-  }
-  return out;
+    const kinds = ts.canHaveModifiers(node) ? (ts.getModifiers(node) ?? []).map((m) => m.kind) : [];
+    if (!kinds.includes(ts.SyntaxKind.ExportKeyword)) return [];
+    if (kinds.includes(ts.SyntaxKind.DefaultKeyword)) return [];
+    if (ts.isVariableStatement(node))
+      return node.declarationList.declarations.flatMap((d) => boundNames(d.name));
+    return node.name ? [node.name.text] : [];
+  });
 }
 
-/** Index of the bracket that closes the one opening at `open`, or the end. */
-function closeOf(s, open) {
-  let depth = 0;
-  for (let i = open; i < s.length;) {
-    const c = s[i];
-    if (c === '"' || c === "'" || c === "`") {
-      i = endOfString(s, i);
-      continue;
-    }
-    if (OPEN.includes(c)) depth++;
-    else if (CLOSE.includes(c) && --depth === 0) return i;
-    i++;
-  }
-  return s.length;
-}
-
-/**
- * Splits at the commas that sit outside every bracket and string. `typed` is for
- * a declarator list: before its first `=` the head may hold a generic, and the
- * comma in `Record<K, V>` is not a separator.
- */
-function splitTop(s, typed = false) {
-  const parts = [];
-  let depth = 0;
-  let angle = 0;
-  let head = typed;
-  let start = 0;
-  for (let i = 0; i < s.length;) {
-    const c = s[i];
-    if (c === '"' || c === "'" || c === "`") {
-      i = endOfString(s, i);
-      continue;
-    }
-    if (OPEN.includes(c)) depth++;
-    else if (CLOSE.includes(c)) depth--;
-    else if (head && c === "<" && /\w/.test(s[i - 1] ?? "")) angle++;
-    else if (head && c === ">" && angle > 0 && s[i - 1] !== "=") angle--;
-    else if (
-      head &&
-      c === "=" &&
-      depth === 0 &&
-      angle === 0 &&
-      !/[=!<>]/.test(s[i - 1] ?? "") &&
-      !/[=>]/.test(s[i + 1] ?? "")
+/** The props a component script declares: the members of each `interface …Props`,
+ *  then the names in each `let { … } = $props()`, as a caller writes them. */
+function propsOf(code) {
+  const { statements } = parse(code);
+  const declared = statements
+    .filter((n) => ts.isInterfaceDeclaration(n) && n.name.text.endsWith("Props"))
+    .flatMap((n) => n.members.flatMap((m) => (m.name ? [m.name.text] : [])));
+  const taken = statements
+    .filter(ts.isVariableStatement)
+    .flatMap((n) => [...n.declarationList.declarations])
+    .filter(
+      (d) =>
+        ts.isObjectBindingPattern(d.name) &&
+        d.initializer &&
+        ts.isCallExpression(d.initializer) &&
+        d.initializer.expression.getText() === "$props",
     )
-      head = false;
-    else if (c === "," && depth === 0 && angle === 0) {
-      parts.push(s.slice(start, i));
-      start = i + 1;
-    }
-    i++;
-  }
-  parts.push(s.slice(start));
-  return parts.map((p) => p.trim()).filter(Boolean);
-}
-
-/**
- * The text of one `const`/`let`/`var` statement, from `i` to its end: a `;`, or
- * a newline that does not continue the expression (after a comma, `=`, an
- * operator or an arrow, or before a leading `.`).
- */
-function declaration(code, i) {
-  let depth = 0;
-  let last = "";
-  let j = i;
-  while (j < code.length) {
-    const c = code[j];
-    if (c === '"' || c === "'" || c === "`") {
-      j = endOfString(code, j);
-      last = c;
-      continue;
-    }
-    if (OPEN.includes(c)) depth++;
-    else if (CLOSE.includes(c)) {
-      if (depth === 0) break;
-      depth--;
-    } else if (depth === 0 && c === ";") break;
-    else if (
-      depth === 0 &&
-      c === "\n" &&
-      !/[-+*/%&|^?:,=<>!(]$/.test(last) &&
-      !/\s*[.?:+\-*/&|,]/y.test(code.slice(j + 1, j + 80))
-    )
-      break;
-    if (!/\s/.test(c)) last = c;
-    j++;
-  }
-  return code.slice(i, j);
-}
-
-/** Names bound by one declarator or pattern entry: `a`, `a = 1`, `{ a, b: c }`, `[x]`. */
-function boundNames(piece, names) {
-  const head = piece.replace(/^\.\.\./, "").trim();
-  if (head[0] === "{" || head[0] === "[") {
-    const inner = head.slice(1, closeOf(head, 0));
-    for (const entry of splitTop(inner)) {
-      // `key: local` binds `local`, and that is what the module exports.
-      const renamed = /^(?:[a-zA-Z_$][\w$]*|'[^']*'|"[^"]*")\s*:\s*([\s\S]*)$/.exec(entry);
-      boundNames(head[0] === "{" && renamed ? renamed[1] : entry, names);
-    }
-    return;
-  }
-  const id = /^[a-zA-Z_$][\w$]*/.exec(head);
-  if (id) names.add(id[0]);
-}
-
-/**
- * `export`ed names in a script. `indented` for one inside a <script> tag.
- *
- * Comments are removed first, so a commented-out export is not an export.
- * Every form a caller can reach is read: declarator lists, destructuring,
- * `as` renames and `type` modifiers in an export list, and the type-level
- * declarations. `export default` names nothing, and `as default` is skipped.
- */
-function exportsOf(source, names, indented = false) {
-  const code = stripComments(source);
-  const starts = new RegExp(`${indented ? "^\\s*" : "^"}export\\b`, "gm");
-  for (const m of code.matchAll(starts)) {
-    const at = m.index + m[0].length;
-    const rest = code.slice(at).replace(/^\s*(?:type\s+)?(?=\{)/, "");
-    if (rest.startsWith("{")) {
-      for (const entry of splitTop(rest.slice(1, closeOf(rest, 0)))) {
-        const name = entry
-          .replace(/^type\s+/, "")
-          .split(/\s+as\s+/)
-          .pop();
-        if (name !== "default") names.add(name);
-      }
-      continue;
-    }
-    const kw =
-      /^\s*(?:(?:declare|abstract|async)\s+)*(function|class|enum|interface|type|const|let|var)\b\*?\s*/.exec(
-        rest,
-      );
-    if (!kw) continue;
-    if (/^(const|let|var)$/.test(kw[1])) {
-      const from = at + kw[0].length;
-      for (const piece of splitTop(declaration(code, from), true)) boundNames(piece, names);
-    } else {
-      const id = /^[a-zA-Z_$][\w$]*/.exec(rest.slice(kw[0].length));
-      if (id) names.add(id[0]);
-    }
-  }
+    .flatMap((d) => d.name.elements.filter((e) => !e.dotDotDotToken))
+    .map((e) => (e.propertyName ?? e.name).text);
+  return [...declared, ...taken];
 }
 
 /**
@@ -262,40 +129,19 @@ function exportsOf(source, names, indented = false) {
  * roalson-interests#59.
  */
 export function surfaceOf(source, file) {
-  const names = new Set();
-  const scripts = [...source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)];
+  let names;
   if (extname(file) === ".svelte") {
-    for (const m of scripts)
-      if (/(?:^|\s)module(?=[\s=]|$)/.test(m[1])) exportsOf(m[2], names, true);
-    for (const m of source.matchAll(/interface\s+\w*Props\b[^{]*\{([\s\S]*?)\n\s*\}/g))
-      for (const p of m[1].matchAll(/^\s*(?:\/\*[\s\S]*?\*\/\s*)?([a-zA-Z_$][\w$]*)\??\s*:/gm))
-        names.add(p[1]);
-    for (const m of scripts) for (const n of propsDestructure(m[2])) names.add(n);
+    const scripts = [...source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)];
+    names = [
+      ...scripts
+        .filter((m) => /(?:^|\s)module(?=[\s=]|$)/.test(m[1]))
+        .flatMap((m) => exportsOf(m[2])),
+      ...scripts.flatMap((m) => propsOf(m[2])),
+    ];
   } else {
-    exportsOf(source, names);
+    names = exportsOf(source);
   }
-  names.delete("class");
-  return [...names];
-}
-
-/**
- * The names in each `let { … } [: T] = $props()` of a script. Comments go
- * first, so a `}` or a name inside one cannot end or extend the destructure.
- */
-function propsDestructure(script) {
-  const code = stripComments(script);
-  const names = [];
-  for (const m of code.matchAll(/\blet\s*\{/g)) {
-    const open = m.index + m[0].length - 1;
-    const close = closeOf(code, open);
-    if (!/^\s*(?::[\s\S]*?)?=\s*\$props\(/.test(code.slice(close + 1))) continue;
-    for (const entry of splitTop(code.slice(open + 1, close))) {
-      if (entry.startsWith("...")) continue;
-      const id = /^[a-zA-Z_$][\w$]*/.exec(entry);
-      if (id) names.push(id[0]);
-    }
-  }
-  return names;
+  return [...new Set(names)].filter((n) => n !== "class");
 }
 
 /**
