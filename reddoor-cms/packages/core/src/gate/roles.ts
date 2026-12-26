@@ -1,4 +1,4 @@
-// Who may do what: the table of spec section 7, as data. Rules 1 to 5 of docs/tasks/08-gate.md.
+// Who may do what: the table of spec section 7, as data. Rules 1 to 4 of docs/tasks/08-gate.md.
 
 import type { Role } from "../db/schema.ts";
 

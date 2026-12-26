@@ -1,5 +1,5 @@
 // Every route the hook answers under /cms and /preview, but for /cms/media. A route that is not
-// in this list is not served. Rule 32 of docs/tasks/08-gate.md.
+// in this list is not served. Rules 19 and 20 of docs/tasks/08-gate.md.
 import type { Db, GateRoute } from "@reddoorla/cms-core";
 
 export interface RouteParts {

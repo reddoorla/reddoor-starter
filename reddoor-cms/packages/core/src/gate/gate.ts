@@ -1,4 +1,4 @@
-// The one way into /cms and /preview. Rules 14 to 24 of docs/tasks/08-gate.md.
+// The one way into /cms and /preview. Rules 8 to 18 of docs/tasks/08-gate.md.
 import { randomBytes } from "node:crypto";
 import { gateHeaders, type Area } from "./headers.ts";
 import { refusal, type Who } from "./roles.ts";
@@ -64,6 +64,17 @@ function credentialOf(headers: Headers): Credential | undefined {
   return cookie === null ? undefined : { kind: "cookie", cookie };
 }
 
+// A value no header can hold would otherwise stop the 500 as well. The error does not repeat it.
+function sendable(cookies: readonly string[]): readonly string[] {
+  try {
+    const headers = new Headers();
+    for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+    return cookies;
+  } catch {
+    throw new Error("identify gave a cookie that cannot be sent.");
+  }
+}
+
 /** Answers one request. `url` is SvelteKit's `event.url`, and it never rejects. */
 export type Gate = (request: Request, url: URL) => Promise<Response>;
 
@@ -120,8 +131,8 @@ export function createGate(options: GateOptions): Gate {
     const identity = await identify(credential);
     if (identity === null) return notSignedIn();
     const { who } = identity;
-    if ((who.kind === "token") !== (credential.kind === "token")) return notSignedIn();
-    cookies.push(...(identity.setCookie ?? []));
+    if (who.kind !== (credential.kind === "token" ? "token" : "person")) return notSignedIn();
+    cookies.push(...sendable(identity.setCookie ?? []));
     const refused = refusal(who, route.access);
     if (refused !== undefined) return errorResponse(403, "not_allowed", refused);
     return route.handler({ ...context, who });
@@ -136,7 +147,10 @@ export function createGate(options: GateOptions): Gate {
     const finish = (from: Response): Response => {
       // The handler's cookies come last, so that signing out beats a session's new expiry.
       const all = [...cookies, ...from.headers.getSetCookie()];
-      return new Response(request.method === "HEAD" ? null : from.body, {
+      const head = request.method === "HEAD";
+      // Nobody will read it, so what it streams from is let go.
+      if (head) from.body?.cancel().catch(() => undefined);
+      return new Response(head ? null : from.body, {
         status: from.status,
         headers: gateHeaders(area, nonce, publicOrigin, from.headers, all),
       });
