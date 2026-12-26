@@ -92,6 +92,28 @@ test(
   },
 );
 
+test(
+  "with scripting off, a progressive image is not left blurred",
+  { tag: "@smoke" },
+  async ({ browser }) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      reducedMotion: "no-preference",
+    });
+    try {
+      const page = await context.newPage();
+      await page.goto("/dev/a11y-fixtures", { waitUntil: "domcontentloaded" });
+      const filters = await page
+        .locator(".progressive-img")
+        .evaluateAll((els) => els.map((el) => getComputedStyle(el).filter));
+      expect(filters.length, "the page ships a progressive image").toBeGreaterThan(0);
+      for (const filter of filters) expect(filter).toBe("none");
+    } finally {
+      await context.close();
+    }
+  },
+);
+
 test("with scripting on, it is hidden on the first frame and never flashes", async ({
   browser,
 }) => {
