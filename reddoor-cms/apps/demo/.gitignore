@@ -1,0 +1,5 @@
+# The seeded site and its pictures: made by `pnpm seed` or by the lead's `prismic` run, never
+# committed. A client's photographs and the database made from them stay out of this public repo.
+content/
+# The licensed font: named by fonts.css, not in this repository.
+static/fonts/

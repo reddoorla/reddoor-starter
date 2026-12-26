@@ -5,3 +5,8 @@ build
 .svelte-kit
 .netlify
 *.db
+apps/demo/content
+.content-*
+apps/demo/customtypes
+apps/demo/src/lib/slices/*/model.json
+apps/demo/prismicio-types.d.ts
