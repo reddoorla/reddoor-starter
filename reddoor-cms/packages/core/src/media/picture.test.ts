@@ -189,9 +189,36 @@ describe("the limits (G2)", () => {
       jpeg: 24_000_000,
       png: 4_900_000,
     };
+    let bySide = 0;
+    let byPixels = 0;
     for (let index = 0; index < 20_000; index++) {
-      const sourceWidth = random() < 0.3 ? between(1, 20) : between(1, 9000);
-      const sourceHeight = random() < 0.3 ? between(1, 20) : between(1, 9000);
+      // One in ten is a strip taller than the longest side a format takes.
+      const strip = random() < 0.1;
+      const sourceWidth = random() < 0.3 ? between(1, 20) : between(1, strip ? 1200 : 9000);
+      const sourceHeight = strip
+        ? between(16_384, 40_000)
+        : random() < 0.3
+          ? between(1, 20)
+          : between(1, 9000);
+      const rect =
+        random() < 0.5
+          ? undefined
+          : rectOf(
+              between(0, Math.round(sourceWidth * 1.1)),
+              between(0, Math.round(sourceHeight * 1.1)),
+              between(1, 9000),
+              between(1, 40_000),
+            );
+      const focal = random() < 0.5 ? undefined : { x: between(0, 10) / 10, y: between(0, 10) / 10 };
+      const inside = rect !== undefined && rect.x < sourceWidth && rect.y < sourceHeight;
+      const area = inside
+        ? rectOf(
+            rect.x,
+            rect.y,
+            Math.min(rect.width, sourceWidth - rect.x),
+            Math.min(rect.height, sourceHeight - rect.y),
+          )
+        : rectOf(0, 0, sourceWidth, sourceHeight);
       const asked =
         random() < 0.5 ? (WIDTHS[between(0, WIDTHS.length - 1)] ?? 3840) : between(1, 4000);
       const height = random() < 0.5 ? undefined : between(1, 9000);
@@ -199,7 +226,7 @@ describe("the limits (G2)", () => {
       const quality = random() < 0.5 ? 60 : 75;
       const plan = planPicture(
         { width: sourceWidth, height: sourceHeight },
-        request({ width: asked, height, quality }),
+        request({ width: asked, height, quality, rect, focal }),
         format,
       );
       const { width, height: planHeight, cut } = plan;
@@ -208,28 +235,52 @@ describe("the limits (G2)", () => {
       }
       expect(width).toBeGreaterThanOrEqual(1);
       expect(planHeight).toBeGreaterThanOrEqual(1);
-      expect(width).toBeLessThanOrEqual(Math.min(sourceWidth, asked));
-      expect(planHeight).toBeLessThanOrEqual(sourceHeight);
+      expect(width).toBeLessThanOrEqual(Math.min(area.width, asked));
+      expect(planHeight).toBeLessThanOrEqual(area.height);
       expect(Math.max(width, planHeight)).toBeLessThanOrEqual(16_383);
-      expect(cut.left).toBeGreaterThanOrEqual(0);
-      expect(cut.top).toBeGreaterThanOrEqual(0);
-      expect(cut.left + cut.width).toBeLessThanOrEqual(sourceWidth);
-      expect(cut.top + cut.height).toBeLessThanOrEqual(sourceHeight);
+      expect(cut.left).toBeGreaterThanOrEqual(area.x);
+      expect(cut.top).toBeGreaterThanOrEqual(area.y);
+      expect(cut.left + cut.width).toBeLessThanOrEqual(area.x + area.width);
+      expect(cut.top + cut.height).toBeLessThanOrEqual(area.y + area.height);
       expect(cut.width).toBeGreaterThanOrEqual(1);
       expect(cut.height).toBeGreaterThanOrEqual(1);
 
+      // The largest part of the final shape: it reaches both edges of the area on one side.
+      expect(cut.width === area.width || cut.height === area.height).toBe(true);
+      if (height === undefined) {
+        expect([cut.width, cut.height]).toStrictEqual([area.width, area.height]);
+      } else if (focal) {
+        const [x, y] = [area.x + focal.x * area.width, area.y + focal.y * area.height];
+        expect(x).toBeGreaterThanOrEqual(cut.left - 1);
+        expect(x).toBeLessThanOrEqual(cut.left + cut.width + 1);
+        expect(y).toBeGreaterThanOrEqual(cut.top - 1);
+        expect(y).toBeLessThanOrEqual(cut.top + cut.height + 1);
+      }
+      if (inside) expect(plan.signed).toBe(true);
+      if (!inside && !focal) expect(plan.signed).toBe(false);
+
       // Within 1% of the limit when the limit was the thing that made it smaller.
-      const ratio = height === undefined ? sourceWidth / sourceHeight : asked / (height as number);
-      const wanted = Math.min(asked, sourceWidth, sourceHeight * ratio);
+      const ratio = height === undefined ? area.width / area.height : asked / height;
+      const wanted = Math.min(asked, area.width, area.height * ratio);
       const wantedHeight = wanted / ratio;
       const sidesFit = wanted <= 16_383 && wantedHeight <= 16_383;
       const pixelsWanted = wanted * wantedHeight;
       const afterConversion = format === "avif" && pixelsWanted > limits.avif ? "webp" : format;
+      if (!sidesFit) {
+        bySide++;
+        if (width * planHeight < limits[plan.format] * 0.98) {
+          expect(Math.max(width, planHeight)).toBe(16_383);
+        }
+      }
       if (sidesFit && pixelsWanted > limits[afterConversion]) {
+        byPixels++;
         expect(width * planHeight).toBeGreaterThanOrEqual(limits[plan.format] * 0.99);
       }
-      expect(width * planHeight).toBeLessThanOrEqual(limits[plan.format] * 1.001);
+      // The limit holds before both sides are rounded.
+      expect((width - 0.5) * (planHeight - 0.5)).toBeLessThanOrEqual(limits[plan.format]);
     }
+    expect(bySide).toBeGreaterThan(100);
+    expect(byPixels).toBeGreaterThan(100);
   }, 120_000);
 });
 

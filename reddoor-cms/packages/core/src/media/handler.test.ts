@@ -859,6 +859,73 @@ describe("when something fails (H7)", () => {
     );
     expect(absent.status).toBe(503);
   });
+
+  test("onError returns a promise that rejects: 503, and nothing is left unhandled", async () => {
+    const broken: OriginalsStore = {
+      put: originals.put.bind(originals),
+      get: () => Promise.reject(failure()),
+    };
+    const unhandled: unknown[] = [];
+    const listen = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", listen);
+    try {
+      let calls = 0;
+      const response = await get(
+        handler({
+          originals: broken,
+          onError: async () => {
+            calls++;
+            await Promise.resolve();
+            throw new Error("log down");
+          },
+        }),
+        "/cms/media/P1/a.jpg",
+      );
+      expect(response.status).toBe(503);
+      expect(calls).toBe(1);
+      // Node reports an unhandled rejection after the microtasks are done.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toStrictEqual([]);
+    } finally {
+      process.off("unhandledRejection", listen);
+    }
+  });
+
+  test("a row whose file is gone, and variants.put rejects: 200, the row is as it was", async () => {
+    await db.kysely
+      .insertInto("asset_variants")
+      .values({
+        asset_id: "P1",
+        variant: "width=64&height=32&fm=webp&q=75",
+        signed: 0,
+        store_key: "variants/old",
+        created_at: "2020-01-01T00:00:00.000Z",
+      })
+      .execute();
+    const before = await variantRows();
+    const error = failure();
+    const broken = { get: variants.get.bind(variants), put: () => Promise.reject(error) };
+    const response = await get(handler({ variants: broken }), "/cms/media/P1/a.jpg?width=64", {
+      headers: { Accept: "image/webp" },
+    });
+    expect(response.status).toBe(200);
+    expect(before).toHaveLength(1);
+    expect(await variantRows()).toStrictEqual(before);
+    expect(errors).toStrictEqual([error]);
+  });
+
+  test.each([
+    [0, 500],
+    [1000, 0],
+  ])("a row that says %i by %i is sent as its original", async (width, height) => {
+    await addAsset("M-none", { mime: "image/jpeg", width, height, bytes: jpeg });
+    const response = await get(handler(), "/cms/media/M-none/a.jpg?width=64");
+    expect(response.status).toBe(200);
+    expect(await bytesOf(response)).toStrictEqual(jpeg);
+    expect(errors).toStrictEqual([]);
+  });
 });
 
 describe("HEAD (H8)", () => {

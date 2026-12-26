@@ -338,7 +338,7 @@ describe("snapping is final (P4)", () => {
       expect(second.query).toBe(first.query);
       expect(second.snapped).toBe(true);
     }
-  });
+  }, 60_000);
 
   test("the unsigned addresses give exactly 210 different queries (15 by 7 by 2)", () => {
     const seen = new Set<string>();

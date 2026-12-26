@@ -86,7 +86,11 @@ export function planPicture(
       1,
       area.width,
     );
-    const cutHeight = clamp(Math.round(cutWidth / finalShape), 1, area.height);
+    const cutHeight = clamp(
+      Math.round(Math.min(area.height, area.width / finalShape)),
+      1,
+      area.height,
+    );
     const centredLeft = Math.round(area.left + area.width / 2 - cutWidth / 2);
     const centredTop = Math.round(area.top + area.height / 2 - cutHeight / 2);
     const place = (low: number, span: number, cutSpan: number, centre: number) =>

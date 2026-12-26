@@ -135,10 +135,11 @@ export function createMediaHandler(options: MediaHandlerOptions): MediaHandler {
   if (typeof imageKey !== "string" || imageKey.length < 32) {
     throw new Error("imageKey must be a string of at least 32 characters.");
   }
-  // Rule 28: a throwing onError is ignored.
+  // Rule 28: an onError that throws, or whose promise rejects, is ignored.
   const report = (error: unknown): void => {
     try {
-      onError?.(error);
+      const returned: unknown = onError?.(error);
+      Promise.resolve(returned).catch(() => undefined);
     } catch {
       // ignored
     }
@@ -183,12 +184,14 @@ export function createMediaHandler(options: MediaHandlerOptions): MediaHandler {
       if (!bytes) throw new Error(`${row.store_key} is not in the store.`);
       return bytes;
     };
-    if (picture === undefined || own === undefined || row.width === null || row.height === null) {
+    const { width, height } = row;
+    const sized = width !== null && height !== null && width >= 1 && height >= 1;
+    if (picture === undefined || own === undefined || !sized) {
       return originalResponse(head, row.mime, await original());
     }
 
     const asked = chooseFormat(request.headers.get("Accept") ?? "", own);
-    const plan = planPicture({ width: row.width, height: row.height }, picture, asked);
+    const plan = planPicture({ width, height }, picture, asked);
 
     if (variants) {
       let stored: Uint8Array | undefined;
