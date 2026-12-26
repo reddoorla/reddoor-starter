@@ -55,7 +55,9 @@ describe("@lucide/svelte imports", () => {
     const importers = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".svelte"))
       .map((f) => `src/${f}`)
-      .filter((f) => readFileSync(join(ROOT, f), "utf8").includes(' from "@lucide/svelte/icons/'));
+      .filter((f) =>
+        /^\s*import\b.* from "@lucide\/svelte\/icons\//m.test(readFileSync(join(ROOT, f), "utf8")),
+      );
     expect(found.map(([file]) => file)).toEqual(expect.arrayContaining(importers));
   });
 

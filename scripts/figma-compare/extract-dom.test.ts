@@ -7,28 +7,26 @@ const SCRIPT = join(import.meta.dirname, "extract-dom.mjs");
 
 describe("routeProblem", () => {
   it("passes a route that answered 2xx and rendered at least one slice section", () => {
-    expect(routeProblem({ route: "/", status: 200, sections: 3 })).toBeNull();
-    expect(routeProblem({ route: "/about", status: 299, sections: 1 })).toBeNull();
+    expect(routeProblem({ status: 200, sections: 3 })).toBeNull();
+    expect(routeProblem({ status: 299, sections: 1 })).toBeNull();
   });
 
-  it("fails a 404, naming the route and the status", () => {
+  it("fails a 404, naming the status", () => {
     // The roalson-interests case: a 404 page still has nav and footer, so it
     // reported a success-shaped line before this check existed.
-    const problem = routeProblem({ route: "/", status: 404, sections: 0 });
-    expect(problem).toContain("/");
+    const problem = routeProblem({ status: 404, sections: 0 });
     expect(problem).toContain("404");
   });
 
-  it("fails a navigation that returned no response, naming the route", () => {
-    const problem = routeProblem({ route: "/donate", status: null, sections: 0 });
-    expect(problem).toContain("/donate");
+  it("fails a navigation that returned no response", () => {
+    const problem = routeProblem({ status: null, sections: 0 });
+    expect(problem).toContain("no response");
   });
 
-  it("fails a 2xx page with no slice section, naming the route", () => {
+  it("fails a 2xx page with no slice section", () => {
     // A page that answered 200 but rendered no slices is not the comp; the
     // section count is the positive artifact only a rendering page produces.
-    const problem = routeProblem({ route: "/about", status: 200, sections: 0 });
-    expect(problem).toContain("/about");
+    const problem = routeProblem({ status: 200, sections: 0 });
     expect(problem).toContain("section[data-slice-type]");
   });
 });
