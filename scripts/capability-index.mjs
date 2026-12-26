@@ -29,6 +29,7 @@
 import { readFileSync, readdirSync, writeFileSync, existsSync } from "node:fs";
 import { join, dirname, basename, extname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -66,18 +67,58 @@ export function listModules(root = ROOT, sources = SOURCES, exclude = EXCLUDE) {
   return [...out].sort();
 }
 
-/** `export`ed names in a script. `indented` for one inside a <script> tag. */
-function exportsOf(source, names, indented = false) {
-  const at = indented ? "^\\s*" : "^";
-  for (const m of source.matchAll(
-    new RegExp(
-      `${at}export\\s+(?:async\\s+)?(?:function|const|let|class)\\s+([a-zA-Z_$][\\w$]*)`,
-      "gm",
-    ),
-  ))
-    names.add(m[1]);
-  for (const m of source.matchAll(new RegExp(`${at}export\\s+\\{([^}]*)\\}`, "gm")))
-    for (const p of m[1].matchAll(/([a-zA-Z_$][\w$]*)/g)) names.add(p[1]);
+/** A script's syntax tree. TypeScript's own parser, so comments, strings and
+ *  every export form are read the way the compiler reads them. */
+const parse = (code) => ts.createSourceFile("x.ts", code, ts.ScriptTarget.Latest, true);
+
+/** Names bound by a declaration: `a`, `{ a, b: c }`, `[x]`. */
+function boundNames(name) {
+  if (ts.isIdentifier(name)) return [name.text];
+  return name.elements.flatMap((e) => (ts.isBindingElement(e) ? boundNames(e.name) : []));
+}
+
+/** The names a module exports, types included. A default export names nothing. */
+function exportsOf(code) {
+  return parse(code).statements.flatMap((node) => {
+    if (ts.isExportDeclaration(node)) {
+      const clause = node.exportClause;
+      if (!clause) return [];
+      const names = ts.isNamedExports(clause) ? clause.elements.map((e) => e.name) : [clause.name];
+      return names.map((n) => n.text).filter((n) => n !== "default");
+    }
+    const kinds = ts.canHaveModifiers(node) ? (ts.getModifiers(node) ?? []).map((m) => m.kind) : [];
+    if (!kinds.includes(ts.SyntaxKind.ExportKeyword)) return [];
+    if (kinds.includes(ts.SyntaxKind.DefaultKeyword)) return [];
+    if (ts.isVariableStatement(node))
+      return node.declarationList.declarations.flatMap((d) => boundNames(d.name));
+    return node.name ? [node.name.text] : [];
+  });
+}
+
+/** The props a component script declares: the members of each `interface …Props`,
+ *  then the names in each `let { … } = $props()`, as a caller writes them. */
+function propsOf(code) {
+  const { statements } = parse(code);
+  const declared = statements
+    .filter((n) => ts.isInterfaceDeclaration(n) && n.name.text.endsWith("Props"))
+    .flatMap((n) => n.members.map((m) => m.name?.text));
+  const taken = statements
+    .filter(ts.isVariableStatement)
+    .flatMap((n) => [...n.declarationList.declarations])
+    .filter((d) => {
+      // `$props() as Props` and its like wrap the call.
+      const value = d.initializer && ts.skipOuterExpressions(d.initializer);
+      return (
+        ts.isObjectBindingPattern(d.name) &&
+        value &&
+        ts.isCallExpression(value) &&
+        value.expression.getText() === "$props"
+      );
+    })
+    .flatMap((d) => d.name.elements.filter((e) => !e.dotDotDotToken))
+    .map((e) => (e.propertyName ?? e.name).text);
+  // A computed name has no text to list.
+  return [...declared, ...taken].filter(Boolean);
 }
 
 /**
@@ -92,20 +133,19 @@ function exportsOf(source, names, indented = false) {
  * roalson-interests#59.
  */
 export function surfaceOf(source, file) {
-  const names = new Set();
+  let names;
   if (extname(file) === ".svelte") {
-    for (const m of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi))
-      if (/(?:^|\s)module(?=[\s=]|$)/.test(m[1])) exportsOf(m[2], names, true);
-    for (const m of source.matchAll(/interface\s+\w*Props\b[^{]*\{([\s\S]*?)\n\s*\}/g))
-      for (const p of m[1].matchAll(/^\s*(?:\/\*[\s\S]*?\*\/\s*)?([a-zA-Z_$][\w$]*)\??\s*:/gm))
-        names.add(p[1]);
-    for (const m of source.matchAll(/let\s*\{([^}]*)\}\s*(?::[^=]*)?=\s*\$props\(\)/g))
-      for (const p of m[1].matchAll(/(?:^|,)\s*([a-zA-Z_$][\w$]*)/g)) names.add(p[1]);
+    const scripts = [...source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)];
+    names = [
+      ...scripts
+        .filter((m) => /(?:^|\s)module(?=[\s=]|$)/.test(m[1]))
+        .flatMap((m) => exportsOf(m[2])),
+      ...scripts.flatMap((m) => propsOf(m[2])),
+    ];
   } else {
-    exportsOf(source, names);
+    names = exportsOf(source);
   }
-  names.delete("class");
-  return [...names];
+  return [...new Set(names)].filter((n) => n !== "class");
 }
 
 /**
@@ -240,8 +280,18 @@ ${entries.length} modules, ${entries.reduce((n, e) => n + e.tests, 0)} tests beh
 
 export const OUT = "docs/COMPONENTS.md";
 
+const USAGE = "usage: node scripts/capability-index.mjs [--check | --help]";
+
 function main(argv) {
-  const check = argv.includes("--check");
+  if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
+    console.log(USAGE);
+    return 0;
+  }
+  if (argv.length > 1 || (argv.length === 1 && argv[0] !== "--check")) {
+    console.error(USAGE);
+    return 2;
+  }
+  const check = argv.length === 1;
   const want = renderIndex(buildIndex());
   const path = join(ROOT, OUT);
   const have = existsSync(path) ? readFileSync(path, "utf8") : "";

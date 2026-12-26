@@ -1,7 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import {
+  readFileSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+  copyFileSync,
+  symlinkSync,
+} from "node:fs";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, extname, join } from "node:path";
 import {
   SOURCES,
   EXCLUDE,
@@ -16,6 +26,9 @@ import {
 } from "./capability-index.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
+
+/** `it(` and `test(` calls in a suite's source. */
+const countTests = (src: string) => (src.match(/^\s*(it|test)\(/gm) ?? []).length;
 
 describe("the capability index", () => {
   it("is committed and current", () => {
@@ -104,6 +117,70 @@ describe("the portability caveat", () => {
   });
 });
 
+describe("the command line", () => {
+  // The script resolves ROOT from its own location, so the tests run a COPY of
+  // it in a temp dir with its own docs/ — a run can never rewrite the real index.
+  const sandbox = () => {
+    const dir = mkdtempSync(join(tmpdir(), "capability-cli-"));
+    mkdirSync(join(dir, "scripts"));
+    mkdirSync(join(dir, "src/lib"), { recursive: true });
+    mkdirSync(join(dir, "docs"));
+    copyFileSync(
+      join(ROOT, "scripts/capability-index.mjs"),
+      join(dir, "scripts/capability-index.mjs"),
+    );
+    symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
+    writeFileSync(
+      join(dir, "src/lib/tool.ts"),
+      "// A tool that does one thing.\nexport const tool = 1;\n",
+    );
+    writeFileSync(join(dir, "docs/COMPONENTS.md"), "SENTINEL\n");
+    return dir;
+  };
+  const run = (dir: string, ...args: string[]) =>
+    spawnSync(process.execPath, [join(dir, "scripts/capability-index.mjs"), ...args], {
+      encoding: "utf8",
+    });
+  const indexOf = (dir: string) => readFileSync(join(dir, OUT), "utf8");
+
+  it("--help prints the usage line and writes nothing", () => {
+    const dir = sandbox();
+    try {
+      const r = run(dir, "--help");
+      expect(r.status).toBe(0);
+      expect(r.stdout).toMatch(/usage/i);
+      expect(indexOf(dir)).toBe("SENTINEL\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("an unknown argument exits 2 with the usage line and writes nothing", () => {
+    const dir = sandbox();
+    try {
+      const r = run(dir, "--chek");
+      expect(r.status).toBe(2);
+      expect(r.stderr).toMatch(/usage/i);
+      expect(indexOf(dir)).toBe("SENTINEL\n");
+      // An extra argument after a valid one is an unknown argument too.
+      expect(run(dir, "--check", "--help").status).toBe(2);
+      expect(indexOf(dir)).toBe("SENTINEL\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("with no argument it writes the index (the control: the copy really writes)", () => {
+    const dir = sandbox();
+    try {
+      expect(run(dir).status).toBe(0);
+      expect(indexOf(dir)).toContain("tool.ts");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("surfaceOf", () => {
   it("reads a named Props interface", () => {
     const src = `<script lang="ts">
@@ -128,9 +205,78 @@ describe("surfaceOf", () => {
     expect(surfaceOf(src, "X.svelte")).toEqual(["open", "onclose", "children"]);
   });
 
+  it("ignores identifiers inside comments in a $props() destructure", () => {
+    // A JSDoc'd prop that says "reveals" and a `}` in a comment both used to
+    // leak into the surface, and the real prop after them was lost.
+    const src = `<script lang="ts">
+  let {
+    /** When true, reveals the content block. Note the } here. */
+    animateInOnScroll = false,
+    // onclose = () => {} is only a comment
+    onclick = () => {},
+    href = "https://reddoor.example",
+    /* a note, with a comma */ label = "a, b",
+    ...rest
+  }: Props = $props();
+</script>`;
+    expect(surfaceOf(src, "X.svelte")).toEqual(["animateInOnScroll", "onclick", "href", "label"]);
+  });
+
+  it("reads a wrapped $props() call, and lists no prop for a computed name", () => {
+    for (const call of ["$props() as Props", "$props() satisfies Props", "$props()!", "($props())"])
+      expect(
+        surfaceOf(`<script lang="ts">\n  let { open, [k]: v } = ${call};\n</script>`, "X.svelte"),
+        call,
+      ).toEqual(["open"]);
+  });
+
   it("reads exports from a plain module", () => {
     const src = `export const trapFocus = () => {};\nexport function helper() {}\n`;
     expect(surfaceOf(src, "x.ts")).toEqual(["trapFocus", "helper"]);
+  });
+
+  it("reads every declarator of a const list, and destructured exports", () => {
+    const src = [
+      `export const A = 1, B = (1, 2), C = "x, y";`,
+      `export const S = "a;b", T = 1;`,
+      `export const M =`,
+      `  5,`,
+      `  N = 6;`,
+      `// export const Ghost = 1; a commented-out export`,
+      `export const { a, b: c = 2, ...d } = obj;`,
+      `export const f = (x, y) => x;`,
+    ].join("\n");
+    expect(surfaceOf(src, "x.ts")).toEqual(["A", "B", "C", "S", "T", "M", "N", "a", "c", "d", "f"]);
+  });
+
+  it("is not confused by a quote or a comment marker inside a regex", () => {
+    const src = `export const a = /["'\\/*]/, b = 1;\nexport const c = 2;\n`;
+    expect(surfaceOf(src, "x.ts")).toEqual(["a", "b", "c"]);
+  });
+
+  it("names a renamed prop as the caller writes it", () => {
+    const src = `<script lang="ts">\n  let { class: klass, open: isOpen = false } = $props();\n</script>`;
+    expect(surfaceOf(src, "X.svelte")).toEqual(["open"]);
+  });
+
+  it("reads export lists by exported name, and skips default", () => {
+    // `a as b` exports b, `type T` is a type-only export, and `as default` is
+    // not a named export.
+    const src = `const a = 1, x = 2, T = 3;\nexport { a as b, type T, x as default };\nexport type { T as U2 } from "./types";\n`;
+    expect(surfaceOf(src, "x.ts")).toEqual(["b", "T", "U2"]);
+  });
+
+  it("reads type, interface and the other declaration forms", () => {
+    const src = [
+      `export type Shape = { w: number };`,
+      `export interface Box { h: number }`,
+      `export async function load() {}`,
+      `export function* gen() {}`,
+      `export abstract class Base {}`,
+      `export enum Dir { Up }`,
+      `export default function main() {}`,
+    ].join("\n");
+    expect(surfaceOf(src, "x.ts")).toEqual(["Shape", "Box", "load", "gen", "Base", "Dir"]);
   });
 
   it("reads a component's <script module> exports, in either attribute order", () => {
@@ -154,13 +300,22 @@ describe("surfaceOf", () => {
     // junk before its `>` (CodeQL js/bad-tag-filter's own example).
     const d = `<SCRIPT module>\n  export const LOUD = 1;\n</SCRIPT\t\n bar>`;
     expect(surfaceOf(d, "X.svelte")).toEqual(["LOUD"]);
-    // The real rows: every `export const` in a module script.
-    const rows = readFileSync(join(ROOT, OUT), "utf8").split("\n");
-    const surface = (file: string) =>
-      rows.find((l) => l.startsWith(`| [\`${file}\`]`))?.split(" | ")[1];
-    for (const name of ["buttonBaseClasses", "buttonSkinClasses", "buttonSkinInverseClasses"])
-      expect(surface("DefaultButton.svelte")).toContain(`\`${name}\``);
-    expect(surface("ScreenWidthMedia.svelte")).toContain("`VIDEO_REVEAL_HARD_CAP_MS`");
+
+    // The real components, read through buildIndex(). The anchor is the first
+    // module script in the repo that exports, and its names are checked against
+    // an independent regex, so a regressed surfaceOf fails here.
+    const moduleExports = (src: string) =>
+      (src.match(/<script\b[^>]*\bmodule\b[^>]*>[\s\S]*?<\/script>/gi) ?? []).flatMap((s) =>
+        [...s.matchAll(/export\s+(?:const|let|function|class)\s+([\w$]+)/g)].map((m) => m[1]),
+      );
+    const anchor = buildIndex().find(
+      (e) =>
+        e.name.endsWith(".svelte") &&
+        moduleExports(readFileSync(join(ROOT, e.rel), "utf8")).length > 0,
+    );
+    if (anchor)
+      for (const name of moduleExports(readFileSync(join(ROOT, anchor.rel), "utf8")))
+        expect(anchor.surface, `${anchor.rel} row missing \`${name}\``).toContain(name);
   });
 });
 
@@ -195,11 +350,23 @@ describe("testCountFor", () => {
     }
   });
 
-  it("finds animateIn's split suite in this repo", () => {
-    expect(testFilesFor("src/lib/actions/animateIn.ts")).toEqual([
-      "src/lib/actions/animateIn.marker.test.ts",
-      "src/lib/actions/animateIn.test.ts",
-    ]);
+  it("counts a split suite in the repo's first module that has one", () => {
+    // Found by pattern, not by name: a site that dropped animateIn still runs
+    // this. The fixture above proves the split case when the repo has none.
+    const split = listModules().find((m) => {
+      const stem = basename(m, extname(m));
+      return testFilesFor(m).some(
+        (f) => basename(f).startsWith(`${stem}.`) && basename(f) !== `${stem}.test.ts`,
+      );
+    });
+    if (!split) return;
+    const row = buildIndex().find((e) => e.rel === split)!;
+    const suites = testFilesFor(split);
+    const independent = suites.reduce(
+      (n, f) => n + countTests(readFileSync(join(ROOT, f), "utf8")),
+      0,
+    );
+    expect(row.tests, `${split} row does not count its split suite`).toBe(independent);
   });
 });
 
