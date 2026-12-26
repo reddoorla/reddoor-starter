@@ -91,9 +91,13 @@ describe("ContentWidth's edge fade", () => {
       });
       await tick();
       const classes = getByText("Inner content").parentElement!.className;
-      const px = (re: RegExp) => Number(re.exec(classes)![1]);
-      const cap = px(width >= XL ? /xl:max-w-\[(\d+)px\]/ : /(?:^|\s)max-w-\[(\d+)px\]/);
-      const box = Math.min(cap, (width * px(/(?:^|\s)w-\[(\d+)%\]/)) / 100);
+      const size = (utility: string) => {
+        const m = classes.split(/\s+/).find((c) => c.startsWith(`${utility}-[`));
+        const [, n, unit] = /\[([\d.]+)(px|rem|%)\]/.exec(m ?? "") ?? [];
+        if (!unit) throw new Error(`no ${utility}-[…] in "${classes}"`);
+        return Number(n) * { px: 1, rem: 16, "%": width / 100 }[unit]!;
+      };
+      const box = Math.min(size(width >= XL ? "xl:max-w" : "max-w"), size("w"));
 
       const fades = [...container.querySelectorAll<HTMLElement>("[style*='linear-gradient']")];
       expect(fades).toHaveLength(2);

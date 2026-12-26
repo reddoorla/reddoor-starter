@@ -238,7 +238,7 @@ describe("Modal scroll lock", () => {
   it.each([
     ["nothing when the page's box does not grow (stable gutter)", 1425, ""],
     ["what the page's box gained", 1440, "15px"],
-  ])("pays back %s", (_, locked, padding) => {
+  ])("pays back %s, and takes it off on close", async (_, locked, padding) => {
     vi.spyOn(window, "innerWidth", "get").mockReturnValue(1440);
     vi.spyOn(document.documentElement, "clientWidth", "get").mockImplementation(() =>
       document.body.style.overflow === "hidden" ? 1440 : 1425,
@@ -247,8 +247,10 @@ describe("Modal scroll lock", () => {
       () => ({ width: document.body.style.overflow === "hidden" ? locked : 1425 }) as DOMRect,
     );
     try {
-      render(Modal, { open: true, children: body() });
+      const { rerender } = render(Modal, { open: true, children: body() });
       expect(document.body.style.paddingRight).toBe(padding);
+      await rerender({ open: false });
+      expect(document.body.style.paddingRight).toBe("");
     } finally {
       vi.restoreAllMocks();
     }
