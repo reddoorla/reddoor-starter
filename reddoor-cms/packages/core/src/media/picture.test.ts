@@ -309,19 +309,24 @@ describe("the limits (G2)", () => {
 });
 
 describe("one variant is one picture", () => {
-  test("a 2000 by 30 strip at 640 by 10, whole and cropped, is two variants", () => {
+  test.each(
+    (["avif", "webp", "jpeg", "png"] as const).flatMap((format) =>
+      ([75, 60] as const).map((quality) => [format, quality] as const),
+    ),
+  )("a 2000 by 30 strip at 640 by 10, %s at %i, whole and cropped, is two", (format, quality) => {
     const strip = { width: 2000, height: 30 };
     const rect = rectOf(0, 0, 2000, 30);
-    const base = { format: "webp", quality: 75, width: 640, height: 10, signed: true };
-    expect(planPicture(strip, request({ rect }), "webp")).toStrictEqual({
+    const base = { format, quality, width: 640, height: 10, signed: true };
+    const size = `width=640&height=10&fm=${format}&q=${quality}`;
+    expect(planPicture(strip, request({ rect, quality }), format)).toStrictEqual({
       ...base,
       cut: { left: 0, top: 0, width: 2000, height: 30 },
-      variant: "width=640&height=10&fm=webp&q=75&rect=0,0,2000,30",
+      variant: `${size}&rect=0,0,2000,30`,
     });
-    expect(planPicture(strip, request({ rect, height: 10 }), "webp")).toStrictEqual({
+    expect(planPicture(strip, request({ rect, quality, height: 10 }), format)).toStrictEqual({
       ...base,
       cut: { left: 40, top: 0, width: 1920, height: 30 },
-      variant: "width=640&height=10&fm=webp&q=75&fit=crop&rect=0,0,2000,30",
+      variant: `${size}&fit=crop&rect=0,0,2000,30`,
     });
   });
 
@@ -332,13 +337,14 @@ describe("one variant is one picture", () => {
       return seed / 0x1_0000_0000;
     };
     const shapes = [undefined, 9 / 16, 2 / 3, 3 / 4, 1, 4 / 3, 16 / 9, 1 / 60, 60];
-    let shared = 0;
+    let collisions = 0;
     for (let index = 0; index < 3000; index++) {
       const long = 1 + Math.floor(random() * 4000);
       const thin = 1 + Math.floor(random() * 40);
       const source = random() < 0.5 ? { width: long, height: thin } : { width: thin, height: long };
       const area = rectOf(0, 0, source.width, source.height);
       const seen = new Map<string, string>();
+      const sizes = new Map<string, string>();
       for (const width of [64, 128, 640, 3840]) {
         for (const shape of [...shapes, source.height / source.width]) {
           const height = shape === undefined ? undefined : Math.max(1, Math.round(width * shape));
@@ -346,16 +352,19 @@ describe("one variant is one picture", () => {
             const plan = planPicture(source, request({ width, height, rect: area, focal }), "png");
             const cut = JSON.stringify(plan.cut);
             const before = seen.get(plan.variant);
-            if (before !== undefined) {
-              shared++;
-              if (before !== cut) expect([source, width, height, cut]).toStrictEqual(before);
+            if (before !== undefined && before !== cut) {
+              expect({ source, width, height, focal, variant: plan.variant, cut }).toBe(before);
             }
+            // The case this is for: one size, and another cut under the name without its crop.
+            const size = plan.variant.replace("&fit=crop", "");
+            if ((sizes.get(size) ?? cut) !== cut) collisions++;
+            sizes.set(size, cut);
             seen.set(plan.variant, cut);
           }
         }
       }
     }
-    expect(shared).toBeGreaterThan(10_000);
+    expect(collisions).toBeGreaterThan(1000);
   }, 60_000);
 });
 

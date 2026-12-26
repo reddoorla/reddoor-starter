@@ -451,8 +451,15 @@ the format that was used.
 
 And 20,000 random sources (1 to 9,000 a side, many under 20), requests and formats, with a fixed
 seed. Every number is a whole one, no size or cut is under 1, the cut lies inside the source, the
-size is no larger than the source or the width asked, no side is over 16,383, and the pixels are
-within 1% of the limit.
+size is no larger than the source or the width asked, no side is over 16,383, the pixels are
+within 1% of the limit, and a cut that is not the whole area has the shape of the
+size as made, to the nearest pixel.
+
+**One variant is one picture.** A 2000×30 source with that whole `rect`, at 640 wide and at 640×10,
+in each format at qualities 75 and 60: two variants, the second with `&fit=crop`, and two cuts. And
+3,000 random thin areas (fixed seed) at four widths, ten shapes and two focal points: equal variants
+have equal cuts. Without `&fit=crop` in the names, over 1,000 of those plans share one with another
+cut.
 
 G3. **The picture made.** The source is a 1000×800 PNG whose red is `x` and green is `y`, each
 scaled to 0 to 255.
@@ -526,6 +533,7 @@ H6. **Keeping it**, at `width=64` with `image/webp`.
   signed `rect` 0,0,500,250; with a signed focal point 0.1, 0.5; with that and `height=64`. That is
   six rows, and only the `rect` one and the last say `signed` 1. The focal point with no height
   shares the first row.
+- That 2000×30 strip, asked both ways and in both orders of two visitors: the same two answers.
 - Widths 1024, 1200 and 3840 of `P1` share one row, `width=1000&height=500&fm=webp&q=75`.
 - A `readOnly` database, and apart a handler with no `variants`: 64 wide, no row, no file, nothing
   reported. A `readOnly` database still sends what is stored, with the original gone.
@@ -661,8 +669,9 @@ originals; a browser.
   they are.
 - **The store in Blobs** needs only `get` and `put` as `OriginalsStore` has them, read with strong
   consistency.
-- **Phase 3** adds the caps (200 a side, by `signed`), the nearest stored width past a cap (read
-  `width` and `height` from `variant`; the rest of the text must be equal), and the rate limit on
+- **Phase 3** adds the caps (200 a side, by `signed`), the nearest stored width past a cap (snap and plan
+  the same request at each other width of rule 8, and look those `variant`s up. Do not compare the
+  rest of the text: one shape's `&fit=crop` comes and goes with a pixel of rounding), and the rate limit on
   making. Until then one asset can be made to hold at most a few hundred uncropped pictures: 210
   addresses, each in up to three formats [M, test P4].
 - **`onError`** may log what it is given, and must not put an error's `cause` or message in any
