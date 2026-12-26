@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -12,7 +12,8 @@ import {
   type GateRoute,
 } from "@reddoorla/cms-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createCms, type Cms } from "./create-cms.ts";
+import { createCms, type Cms, type CmsOptions } from "./create-cms.ts";
+import * as site from "./index.ts";
 import { cmsRoutes } from "./routes.ts";
 
 const EDITOR = "https://demo.example.app";
@@ -21,7 +22,12 @@ const EDITOR = "https://demo.example.app";
 // cmsRoutes. Every task that adds a route adds its line here.
 const NAMED: Record<string, string> = {
   "GET /cms/api/v1/health": "open",
+  "GET /cms/api/v1/schema": "see",
+  "GET /cms/api/v1/documents": "see",
+  "GET /cms/api/v1/documents/:id": "see",
 };
+// A path of NAMED as PATHS writes it, with its ids filled in.
+const filled = (path: string) => path.replace(/:[a-z]+/gi, "a");
 
 // Every path the spec gives the CMS, with ids filled in, and a few beside them. A path that is not
 // in NAMED must answer 404 to every method.
@@ -42,20 +48,22 @@ const PATHS = [
 
 let dir: string;
 let db: Db;
+let options: CmsOptions;
 let cms: Cms;
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "cms-08-"));
   db = openDb({ url: `file:${join(dir, "cms.db")}` });
   await migrate(db, migrations);
-  cms = createCms({
+  options = {
     db,
     schema: loadSchema({ customTypes: [], slices: [] }),
     originals: directoryStore(join(dir, "originals")),
     imageKey: "test-image-key-0123456789abcdefghij",
     publicOrigin: "https://www.example.com",
     editorOrigin: EDITOR,
-  });
+  };
+  cms = createCms(options);
 });
 
 afterEach(async () => {
@@ -73,36 +81,86 @@ function wrong(routes: readonly GateRoute[]): string[] {
   );
 }
 
+async function ask(method: string, path: string, headers: Record<string, string>) {
+  const request = new Request(`${EDITOR}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Origin: EDITOR, ...headers },
+  });
+  const input = {
+    event: { url: new URL(request.url), request },
+    resolve: () => Promise.reject(new Error("resolve ran")),
+  } as unknown as Parameters<Cms["handle"]>[0];
+  return cms.handle(input);
+}
+
 describe("the routes the hook serves", () => {
   it("are the ones named, each with what it needs", () => {
-    const routes = cmsRoutes({ db, report: () => undefined });
+    const routes = cmsRoutes({ content: options, report: () => undefined });
     expect(wrong(routes)).toStrictEqual([]);
     // The check itself, on a table with one row too many, one too few, and one opened up.
     const [health] = routes as [GateRoute];
     const extra: GateRoute = { ...health, path: "/cms/api/v1/users", access: "people" };
     expect(wrong([...routes, extra])).toStrictEqual(["GET /cms/api/v1/users"]);
-    expect(wrong([])).toStrictEqual(["GET /cms/api/v1/health"]);
-    expect(wrong([{ ...health, access: "see" }])).toStrictEqual(["GET /cms/api/v1/health"]);
+    expect(wrong(routes.slice(1))).toStrictEqual(["GET /cms/api/v1/health"]);
+    expect(wrong([...routes.slice(1), { ...health, access: "see" }])).toStrictEqual([
+      "GET /cms/api/v1/health",
+    ]);
   });
 
   it("are all that answers: any other path of the spec is 404 to every method", async () => {
-    const named = new Set(Object.keys(NAMED).map((key) => key.split(" ")[1]));
+    const named = new Set(Object.keys(NAMED).map((key) => filled(key.split(" ")[1] ?? "")));
     const found: string[] = [];
     for (const path of PATHS) {
       for (const method of [...METHODS, "HEAD", "OPTIONS"]) {
-        const request = new Request(`${EDITOR}${path}`, {
-          method,
-          headers: { "Content-Type": "application/json", Origin: EDITOR, Cookie: "a=b" },
-        });
-        const input = {
-          event: { url: new URL(request.url), request },
-          resolve: () => Promise.reject(new Error("resolve ran")),
-        } as unknown as Parameters<Cms["handle"]>[0];
-        const { status } = await cms.handle(input);
+        const { status } = await ask(method, path, { Cookie: "a=b" });
         if (status !== 404) found.push(path);
       }
     }
     expect([...new Set(found)]).toStrictEqual([...named]);
     expect(found).toHaveLength(7 * named.size);
+  });
+  // S4 of docs/tasks/13-reading.md.
+  it("can be given to nobody by a site: buildCms is in no export of the package", async () => {
+    const file = await readFile(new URL("../package.json", import.meta.url), "utf8");
+    expect((JSON.parse(file) as { exports: unknown }).exports).toStrictEqual({
+      ".": "./src/index.ts",
+    });
+    expect(Object.keys(site)).not.toContain("buildCms");
+    expect(Object.keys(cms).sort()).toStrictEqual(["createClient", "handle"]);
+  });
+
+  // S3 of docs/tasks/13-reading.md. The routes are NAMED's, so each later one is asked too.
+  it("answer 401 through createCms to all but a person who is known, unless they are open", async () => {
+    const strangers: Record<string, string>[] = [
+      {},
+      { Cookie: "session=unknown" },
+      // What signs a test in on the tests' own server (apps/demo/tests/signed-in).
+      { Cookie: "cms-test-role=admin" },
+      { Authorization: "Bearer unknown" },
+      { Authorization: "Bearer cms-test-admin" },
+    ];
+    // createCms has no such option, and does not look at one either.
+    const who = { kind: "person", id: "p", role: "admin" };
+    const sneaked = { ...options, identify: async () => ({ who }) };
+    const answers: string[] = [];
+    for (const given of [options, sneaked]) {
+      cms = createCms(given);
+      for (const key of Object.keys(NAMED)) {
+        const [method = "", path = ""] = key.split(" ");
+        for (const headers of strangers) {
+          const answer = await ask(method, filled(path), headers);
+          answers.push(`${key} ${answer.status}`);
+          if (NAMED[key] === "open") continue;
+          expect(await answer.json()).toStrictEqual({
+            error: { code: "not_signed_in", message: "Sign in to do this." },
+          });
+        }
+      }
+    }
+    const times = (line: string) => Array.from({ length: strangers.length }, () => line);
+    const once = Object.entries(NAMED).flatMap(([key, access]) =>
+      times(`${key} ${access === "open" ? 200 : 401}`),
+    );
+    expect(answers).toStrictEqual([...once, ...once]);
   });
 });
