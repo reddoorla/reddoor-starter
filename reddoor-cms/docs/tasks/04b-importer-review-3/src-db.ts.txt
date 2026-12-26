@@ -1,0 +1,17 @@
+import {spawn} from "node:child_process";import {mkdtemp} from "node:fs/promises";import {tmpdir} from "node:os";import {join} from "node:path";
+import { openDb,migrate,migrations,importDocuments,directoryStore } from "../packages/core/src/index.ts";
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+const schema=loadSchema(caltexInput()), fx=readFixture("content/documents.json") as any[];
+const dir=await mkdtemp(join(tmpdir(),"r3-"));const port=18377;
+const kid=spawn(process.env.SQLD_BIN!,["--db-path",join(dir,"s"),"--http-listen-addr","127.0.0.1:"+port],{env:{PATH:process.env.PATH!},stdio:"ignore"});
+for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/health`)).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
+for(const url of ["file:"+join(dir,"a.db"),`http://127.0.0.1:${port}`]){
+ const db=openDb({url} as any);await migrate(db,migrations);
+ const d=structuredClone(fx.find((d)=>d.uid==="contact"));const p=d.data.slices[0].primary;const i=structuredClone(p.image);
+ p.image.thumb={...structuredClone(i),link_type:"Media",edit:{url:"//evil.example/view.jpg"}};
+ p.body=[{type:"image",...i,edit:{url:"https://evil.example/block.jpg"}, thumb:{url:"https://evil.example/t.jpg"}}];
+ try{const r=await importDocuments({db,schema,repository:"caltex-landing",documents:[d],store:directoryStore(join(dir,"st")),fetcher:{async fetch(){return{bytes:new TextEncoder().encode('<svg width="10" height="5"/>'),contentType:"image/svg+xml"}}}} as any);
+ console.log(url.slice(0,5),r.documents.imported.length,r.unknown,String((await db.client.execute("select data from revisions")).rows[0]!.data).match(/[^"]*evil[^"]*/g))}catch(e:any){console.log(e.name,JSON.stringify(e.issues)??e.message)}
+ await db.close();}
+kid.kill();process.exit(0);

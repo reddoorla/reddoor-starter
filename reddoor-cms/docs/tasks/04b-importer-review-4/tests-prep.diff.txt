@@ -1,0 +1,112 @@
+--- a/packages/core/src/import/prepare.ts
++++ b/packages/core/src/import/prepare.ts
+@@ -55,6 +55,7 @@ const STAND_IN_HOST = "cms.invalid";
+ const STAND_IN_ORIGIN = `https://${STAND_IN_HOST}`;
+ // What an address with no host of its own is read against.
+ const SITE = "https://site.invalid";
++const OTHER_SITE = "https://other.invalid";
+ // Prismic serves a handful of alternates; each one costs a query in the import.
+ export const MAX_ALTERNATES = 200;
+ // The validator's messages for these codes repeat text from the document (rule 11).
+@@ -166,6 +167,7 @@ interface Run {
+   repository: string;
+   assets: Map<string, { path: string; filename: string }>; // every document's
+   pictures: Map<string, PreparedAsset>; // this document's
++  foreign: Issue[]; // this document's addresses inside a file that leave the site: each is listed
+ }
+ 
+ const refusal = (code: string, path: string, message: string): Refused =>
+@@ -243,22 +245,22 @@ function fileObject(value: Obj, path: string, run: Run): Obj {
+   picture.uses.push({ path: urlPath, rect });
+ 
+   const newUrl = `/cms/media/${id}/${asset.filename}${rect ? `?rect=${rect.join(",")}` : ""}`;
+-  // A picture's own link (an image block's linkTo) may go anywhere a link may.
+-  const isPicture = value.link_type !== "Media";
+   return Object.fromEntries(
+     Object.entries(value).map(([key, child]) =>
+       key === "url"
+         ? [key, newUrl]
+-        : [key, rewrite(child, `${path}/${key}`, run, isPicture && key !== "linkTo")],
++        : // An image block's linkTo is a link, and may go anywhere a link may.
++          [key, rewrite(child, `${path}/${key}`, run, key !== "linkTo")],
+     ),
+   );
+ }
+ 
+ // Rules 17 to 19: the rewrite goes by shape. It returns new values and never changes its input.
+-// Inside a picture, an address that leaves the site is refused: stored, it would load from there.
+-function rewrite(value: unknown, path: string, run: Run, inPicture = false): unknown {
++// Inside a file, a file's own address is rewritten. Any other url there must stay on the site:
++// Prismic serves none, and stored it could load from anywhere.
++function rewrite(value: unknown, path: string, run: Run, inFile = false): unknown {
+   if (Array.isArray(value))
+-    return value.map((item, index) => rewrite(item, `${path}/${index}`, run, inPicture));
++    return value.map((item, index) => rewrite(item, `${path}/${index}`, run, inFile));
+   if (!isObject(value)) return value;
+   if (value.link_type === "Document") {
+     return Object.fromEntries(
+@@ -266,12 +268,14 @@ function rewrite(value: unknown, path: string, run: Run, inPicture = false): unk
+     );
+   }
+   if (isFile(value)) return fileObject(value, path, run);
+-  if (inPicture && typeof value.url === "string" && leavesSite(value.url))
+-    throw refusal("foreign_asset", `${path}/url`, "This address is not one a site can have.");
++  if (inFile && typeof value.url === "string" && !staysOnSite(value.url)) {
++    const message = "This address is not one a site can have.";
++    run.foreign.push({ path: `${path}/url`, code: "foreign_asset", message });
++  }
+   return Object.fromEntries(
+     Object.entries(value).map(([key, child]) => [
+       key,
+-      rewrite(child, `${path}/${key}`, run, inPicture),
++      rewrite(child, `${path}/${key}`, run, inFile),
+     ]),
+   );
+ }
+@@ -296,11 +300,12 @@ function isStandIn(url: string): boolean {
+   return address !== undefined && hostOf(address) === STAND_IN_HOST;
+ }
+ 
+-// Whether an address with no scheme of its own leaves the site (//host/x, and \\host\x).
+-function leavesSite(url: string): boolean {
++// Whether an address has no scheme and no host of its own: read against two sites, it is on each.
++function staysOnSite(url: string): boolean {
+   if (URL.canParse(url)) return false;
+-  const address = parsed(url);
+-  return address !== undefined && address.host !== new URL(SITE).host;
++  return [SITE, OTHER_SITE].every(
++    (site) => URL.canParse(url, site) && new URL(url, site).host === new URL(site).host,
++  );
+ }
+ 
+ // Rule 16 step 3: a copy in which each url of our own starts with the stand-in origin. A string
+@@ -418,7 +423,7 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
+     accepted.push({ outer, group });
+   }
+ 
+-  const run: Run = { repository, assets: new Map(), pictures: new Map() };
++  const run: Run = { repository, assets: new Map(), pictures: new Map(), foreign: [] };
+   const documents: PreparedDocument[] = [];
+   const leftovers: string[] = [];
+   const unknown: string[] = [];
+@@ -441,14 +446,19 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
+ 
+     // Step 2: the rewrite, and the copy with the stand-in origin.
+     run.pictures = new Map();
++    run.foreign = [];
+     let stored: unknown;
+     let checked: unknown;
+     try {
+       stored = rewrite(data, at(""), run);
++      if (run.foreign.length > 0) {
++        issues.push(...run.foreign);
++        continue;
++      }
+       checked = withOrigin(stored, at(""));
+     } catch (error) {
+       if (!(error instanceof Refused)) throw error;
+-      issues.push(error.issue);
++      issues.push(...run.foreign, error.issue);
+       if (error.issue.code === "too_many_assets") break;
+       continue;
+     }

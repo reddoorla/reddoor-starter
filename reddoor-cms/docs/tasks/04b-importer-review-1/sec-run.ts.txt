@@ -1,0 +1,23 @@
+import { mkdtemp, readdir } from "node:fs/promises"; import { tmpdir } from "node:os"; import { join } from "node:path";
+import { openDb,migrate,migrations,importDocuments,directoryStore,loadSchema } from "../packages/core/src/index.ts";
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+const schema=loadSchema(caltexInput());
+const contact=()=>structuredClone((readFixture("content/documents.json") as any[]).find(d=>d.uid==="contact"));
+async function go(name:string,mut:(d:any)=>void,opts:any={}){
+ const dir=await mkdtemp(join(tmpdir(),"rev-"));const db=openDb({url:"file:"+join(dir,"t.db")});await migrate(db,migrations);
+ const d=contact();d.data.slices=[];mut(d);let calls=0;
+ const o={db,schema,repository:"caltex-landing",documents:[d],store:directoryStore(join(dir,"s")),fetcher:{async fetch(){calls++;return opts.asset??{bytes:new TextEncoder().encode('<svg width="10" height="5"/>'),contentType:"image/svg+xml"}}}};
+ for(let i=0;i<2;i++)try{const r=await importDocuments(o as any);console.log(name,i,JSON.stringify(r.documents),"calls",calls)}catch(e:any){console.log(name,i,e.name,String(e.message).slice(0,300),JSON.stringify(e.issues)?.slice(0,300),"calls",calls)}
+ const a=await db.client.execute("select id,filename,mime,alt,length(alt) l,credit from assets");console.log("  assets",JSON.stringify(a.rows).slice(0,400));
+ const x=await db.client.execute("select count(*) n, max(length(data)) l from revisions");console.log("  revs",JSON.stringify(x.rows), await readdir(join(dir,"s/originals")).catch(()=>[]));
+ await db.close();}
+const img=(o:any)=>({id:"V1",url:"https://images.prismic.io/caltex-landing/V1_a.jpg",dimensions:{width:1,height:1},edit:{},copyright:null,alt:null,...o});
+await go("nul alt",d=>d.data.extra=img({alt:"a\u0000b",copyright:"c\u0000<x>"}));
+await go("lone surrogate",d=>{d.data.extra=img({alt:"a\ud800b"});d.tags=["\ud800"]});
+await go("nul in data",d=>{d.data.extra="a\u0000b";d.data["k\u0000"]="v";d.tags=["a\u0000"]});
+await go("lone in data",d=>{d.data.extra="a\ud800b"});
+await go("sql",d=>{d.data.extra=img({alt:"'); DROP TABLE assets;--"});d.tags=["'); DROP TABLE documents;--"]});
+await go("polyglot html svg",d=>d.data.extra=img({}),{asset:{bytes:new TextEncoder().encode("<svg onload=alert(1)><script>1</script></svg>"),contentType:"image/svg+xml"}});
+await go("pdf then html",d=>d.data.extra=img({}),{asset:{bytes:new TextEncoder().encode("%PDF-<html><script>1</script>"),contentType:"application/pdf"}});
+await go("deep60 proto",d=>{d.data.extra=JSON.parse('{"__proto__":{"a":1},"constructor":{"prototype":{"p":1}}}')});
+console.log("polluted",(({}) as any).p,(({}) as any).a);

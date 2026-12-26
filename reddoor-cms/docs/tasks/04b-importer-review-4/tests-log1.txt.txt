@@ -1,0 +1,82 @@
+worker 3 unmutated passes Tests  330 passed | 16 skipped (346)
+worker 0 unmutated passes Tests  330 passed | 16 skipped (346)
+worker 1 unmutated passes Tests  330 passed | 16 skipped (346)
+worker 2 unmutated passes Tests  330 passed | 16 skipped (346)
+O02 RED SITE is the stand-in | Tests 126 ⎯⎯⎯⎯⎯⎯ | ts to rows > holds the limits of 2,000 documents and 5,000 pictures, and ids of 64 letters
+O01 GREEN SITE over http (Y16 re-pointed) | Tests  330 passed | 16 skipped (346) | 
+O03 RED parsed: throws when nothing parses | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ |  the input > and no other: a relative address, another host, and one that cannot be parsed
+O04 RED isStandIn: unparseable address refused | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ |  the input > and no other: a relative address, another host, and one that cannot be parsed
+O05 GREEN r unparseable address stays | Tests  330 passed | 16 skipped (346) | 
+O06 GREEN r hostname, port ignored | Tests  330 passed | 16 skipped (346) | 
+O07 RED r only a leading // or a scheme is seen | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | > refuses an address inside a file that does not stay on the site: "/\\evil.example/x.jpg"
+O08 RED hostOf: one character too many kept | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | ess > refuses the stand-in host spelled "https://cms.invalid.", in a picture and in a link
+O09 RED hostOf: every dot dropped | Tests 27 ⎯⎯⎯⎯⎯⎯⎯ | s > refuses the stand-in host on any port, and with no slashes: https://cms.invalid:8443/x
+O10 RED r in a file by default | Tests 7 ⎯⎯⎯⎯⎯⎯⎯ |  documents to rows > keeps what is not a file, a link's own words, and every key of a file
+O12 RED r refusal before the file test | Tests 11 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//evil.example/x.jpg"
+O11 RED r refusal removed | Tests 13 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//evil.example/x.jpg"
+O13 RED r in a file only with no link_type | Tests 10 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//evil.example/x.jpg"
+O15 RED r carries only edit | Tests 11 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//evil.example/x.jpg"
+O14 GREEN r in a file by its dimensions | Tests  330 passed | 16 skipped (346) | 
+O16 GREEN alternates: limit after the ids | Tests  330 passed | 16 skipped (346) | 
+O17 RED MAX_ALTERNATES 2000 | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | rt-extra2.test.ts > fix 2: one parse for an address > takes 200 alternates and refuses 201
+O18 GREEN r a linkTo deeper in a file let past | Tests  330 passed | 16 skipped (346) | 
+V01 RED OTHER_SITE is SITE | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//site.invalid/x.jpg"
+V02 GREEN OTHER_SITE over http | Tests  330 passed | 16 skipped (346) | 
+V03 GREEN both sites over http | Tests  330 passed | 16 skipped (346) | 
+V04 GREEN canParse(url, site) guard dropped | Tests  330 passed | 16 skipped (346) | 
+V06 RED not judged when the object is a Web link | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | n address > refuses it in an object that calls itself a link, and in an image block's view
+V05 GREEN origin for host | Tests  330 passed | 16 skipped (346) | 
+V07 RED not judged when the object has any link_type | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | n address > refuses it in an object that calls itself a link, and in an image block's view
+V09 GREEN a Media link with dimensions is, a plain one is not | Tests  330 passed | 16 skipped (346) | 
+V08 RED a Media link is no file (fix 2's isPicture) | Tests 10 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//evil.example/x.jpg"
+V10 RED an image block is no file | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | n address > refuses it in an object that calls itself a link, and in an image block's view
+V11 RED carries all but mobile | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | n address > refuses it in an object that calls itself a link, and in an image block's view
+V12 RED carries all but thumb | Tests 10 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//evil.example/x.jpg"
+V14 GREEN linkTo let past only when it is a Web link | Tests  330 passed | 16 skipped (346) | 
+V13 GREEN any key starting link is let past | Tests  330 passed | 16 skipped (346) | 
+V15 GREEN a file beneath a linkTo is not judged | Tests  330 passed | 16 skipped (346) | 
+V16 RED throws at the first | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | uments to rows > lists every problem of every document, and returns no row beside an issue
+V17 RED does not look beneath a refused object | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | uments to rows > lists every problem of every document, and returns no row beside an issue
+V18 GREEN a list in the file: only its first item | Tests  330 passed | 16 skipped (346) | 
+V19 RED the later refusal first | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | 2: one parse for an address > lists each one of a document, and a later refusal after them
+V20 RED reported only from two | Tests 37 ⎯⎯⎯⎯⎯⎯⎯ | ress > refuses the stand-in host spelled "https://cms.invalid", in a picture and in a link
+V21 RED goes on after reporting | Tests 29 ⎯⎯⎯⎯⎯⎯⎯ | uments to rows > lists every problem of every document, and returns no row beside an issue
+V22 RED stops the import at such a document | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | uments to rows > lists every problem of every document, and returns no row beside an issue
+V23 RED only the first reported | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | uments to rows > lists every problem of every document, and returns no row beside an issue
+V24 RED another code | Tests 42 ⎯⎯⎯⎯⎯⎯⎯ | uments to rows > lists every problem of every document, and returns no row beside an issue
+V25 RED message repeats the address | Tests 10 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//evil.example/x.jpg"
+V26 GREEN scheme seen by a pattern, not a parse | Tests  330 passed | 16 skipped (346) | 
+V27 GREEN only http(s) schemes seen | Tests  330 passed | 16 skipped (346) | 
+{ run: 45, red: 28, green: 17 }
+worker 2 unmutated passes Tests  330 passed | 16 skipped (346)
+worker 0 unmutated passes Tests  330 passed | 16 skipped (346)
+worker 1 unmutated passes Tests  330 passed | 16 skipped (346)
+worker 3 unmutated passes Tests  330 passed | 16 skipped (346)
+Z01 RED parsed: always against the site | Tests 3 ⎯⎯⎯⎯⎯⎯⎯ | ddress > refuses the stand-in host spelled "https:cms.invalid", in a picture and in a link
+Z02 RED parsed: never against the site | Tests 4 ⎯⎯⎯⎯⎯⎯⎯ | an address > refuses the stand-in host spelled "//cms.invalid", in a picture and in a link
+Z03 RED hostOf: trailing dots kept | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | ess > refuses the stand-in host spelled "https://cms.invalid.", in a picture and in a link
+Z04 RED hostOf: one trailing dot dropped | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | ss > refuses the stand-in host spelled "https://cms.invalid..", in a picture and in a link
+Z14 RED alternates: 200 refused | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | rt-extra2.test.ts > fix 2: one parse for an address > takes 200 alternates and refuses 201
+Z05 RED isStandIn: host with its port | Tests 4 ⎯⎯⎯⎯⎯⎯⎯ | s > refuses the stand-in host on any port, and with no slashes: https://cms.invalid:8443/x
+Z16 RED span_range: the validator's message | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | fix 2: one parse for an address > gives a span outside its text the importer's own message
+Z15 RED alternates: no limit | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | rt-extra2.test.ts > fix 2: one parse for an address > takes 200 alternates and refuses 201
+Z17 RED isStandIn: host ends with the stand-in | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ |  address > takes an address that only looks like the stand-in host: https://xcms.invalid/x
+Z18 RED isStandIn: host holds the stand-in | Tests 3 ⎯⎯⎯⎯⎯⎯⎯ | s > takes an address that only looks like the stand-in host: https://cms.invalid.example/x
+R31 RED rect refusal at the first use | Tests 3 ⎯⎯⎯⎯⎯⎯⎯ | re rows: the rows and the run > a refused file > is named at the use whose crop is outside
+Z19 RED isStandIn: never | Tests 27 ⎯⎯⎯⎯⎯⎯⎯ | s > refuses the stand-in host on any port, and with no slashes: https://cms.invalid:8443/x
+R47 RED index among the new documents only | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | he run > tells a held address apart by type and language, and names its place in the input
+W01 RED staysOnSite: an address with a scheme passes | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | efuses an address inside a file that does not stay on the site: "https:evil.example/x.jpg"
+W03 RED staysOnSite: read against the other site only | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | > refuses an address inside a file that does not stay on the site: "//other.invalid/x.jpg"
+W02 RED staysOnSite: read against one site | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//site.invalid/x.jpg"
+W04 RED staysOnSite: on either site | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//site.invalid/x.jpg"
+W05 RED staysOnSite: any address with no scheme | Tests 8 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//evil.example/x.jpg"
+W06 RED rewrite: judged outside a file too | Tests 7 ⎯⎯⎯⎯⎯⎯⎯ |  documents to rows > keeps what is not a file, a link's own words, and every key of a file
+W07 RED rewrite: not carried below the first level | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | uments to rows > lists every problem of every document, and returns no row beside an issue
+W08 RED rewrite: not carried into a list | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | mport-extra2.test.ts > fix 2: one parse for an address > refuses it at any depth of a file
+W09 RED fileObject: linkTo judged as inside the file | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | : one parse for an address > takes the same address in a link, and in a picture's own link
+W10 RED fileObject: nothing is inside a file | Tests 13 ⎯⎯⎯⎯⎯⎯⎯ |  > refuses an address inside a file that does not stay on the site: "//evil.example/x.jpg"
+W11 RED the issue's path without /url | Tests 42 ⎯⎯⎯⎯⎯⎯⎯ | uments to rows > lists every problem of every document, and returns no row beside an issue
+W12 RED the listed issues are not reported | Tests 37 ⎯⎯⎯⎯⎯⎯⎯ | ress > refuses the stand-in host spelled "https://cms.invalid", in a picture and in a link
+W13 RED the list is not emptied for the next document | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | uments to rows > lists every problem of every document, and returns no row beside an issue
+W14 RED a later refusal drops the listed issues | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | 2: one parse for an address > lists each one of a document, and a later refusal after them
+{ run: 27, red: 27, green: 0 }

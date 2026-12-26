@@ -1,0 +1,32 @@
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { prepareDocuments } from "../packages/core/src/import/prepare.ts";
+const schema = loadSchema(caltexInput());
+const fx = readFixture("content/documents.json") as any[];
+const go = (name: string, change: (image: any) => void) => {
+  const doc = structuredClone(fx.find((d) => d.uid === "contact"));
+  change(doc.data.slices[0].primary.image);
+  const r = prepareDocuments(schema, "caltex-landing", [doc]);
+  console.log(name, JSON.stringify(r.issues), r.unknown, r.documents[0] ? JSON.stringify(JSON.parse(r.documents[0].data).slices[0].primary.image) : "");
+};
+const evil = { url: "//evil.example/x.jpg" };
+go("plain", () => {});
+go("edit", (i) => { i.edit = evil; });
+go("link_type Media", (i) => { i.link_type = "Media"; i.edit = evil; });
+go("link_type Web", (i) => { i.link_type = "Web"; i.edit = evil; });
+go("view Media", (i) => { i.mobile = { ...structuredClone(i), link_type: "Media", edit: evil }; });
+go("edit linkTo", (i) => { i.edit = { linkTo: evil }; });
+console.log("--- rich text image blocks");
+const zone = fx.map((d) => [d.uid, d.type, Object.keys(d.data)]);
+console.log(JSON.stringify(zone));
+const img = fx.find((d) => d.uid === "contact").data.slices[0].primary.image;
+for (const [n, extra] of Object.entries({
+  relative: { edit: evil },
+  relativeMedia: { link_type: "Media", edit: evil },
+  absolute: { edit: { url: "https://evil.example/x.jpg" } },
+})) {
+  const doc = structuredClone(fx.find((d) => d.uid === "contact"));
+  doc.data.title = [{ type: "image", ...structuredClone(img), ...extra }];
+  const r = prepareDocuments(schema, "caltex-landing", [doc]);
+  console.log(n, JSON.stringify(r.issues), r.unknown, r.documents[0] ? JSON.stringify(JSON.parse(r.documents[0].data).title) : "");
+}

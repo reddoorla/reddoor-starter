@@ -1,0 +1,20 @@
+{
+ "Y22": {
+  "killed": false,
+  "note": "leftovers read from the checked copy",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ },
+ "Y19": {
+  "killed": false,
+  "note": "calendar read at noon",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ },
+ "Y23": {
+  "killed": false,
+  "note": "stand-in test after the objects",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ }
+}

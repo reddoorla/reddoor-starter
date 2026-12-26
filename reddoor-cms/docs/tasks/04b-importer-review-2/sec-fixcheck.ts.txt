@@ -1,0 +1,3 @@
+// Candidate remedies, tried in the reviewer's copy only.
+const S="cms.invalid";const h=(u:string)=>[undefined,"https://base.invalid","http://base.invalid"].some(b=>{try{return new URL(u,b).hostname.replace(/\.$/,"")===S}catch{return false}});
+for(const u of ["https:cms.invalid/a","https:/cms.invalid/a","//cms.invalid/a","http:cms.invalid","https://cms.invalid./a","/cms/media/a/b","see cms.invalid"])console.log(u,h(u));

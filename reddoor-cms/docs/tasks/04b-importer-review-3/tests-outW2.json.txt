@@ -1,0 +1,50 @@
+{
+ "W01": {
+  "killed": false,
+  "note": "SITE over http (Y16 re-pointed)",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ },
+ "W06": {
+  "killed": false,
+  "note": "leavesSite: hostname, port ignored",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ },
+ "W05": {
+  "killed": false,
+  "note": "leavesSite: unparseable address refused",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ },
+ "W13": {
+  "killed": false,
+  "note": "isPicture: only with no link_type",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ },
+ "W12": {
+  "killed": false,
+  "note": "rewrite: refusal before the file test",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ },
+ "W15": {
+  "killed": false,
+  "note": "fileObject: carries only edit",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ },
+ "W16": {
+  "killed": false,
+  "note": "alternates: limit after the ids",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ },
+ "W18": {
+  "killed": false,
+  "note": "rewrite: a linkTo below a picture is let past too",
+  "fails": [],
+  "tests": "Tests  337 passed (337)"
+ }
+}

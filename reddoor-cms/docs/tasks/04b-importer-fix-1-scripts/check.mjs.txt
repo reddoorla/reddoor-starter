@@ -1,0 +1,7 @@
+import {readFileSync} from "node:fs";
+const {M}=await import(process.argv[2]);
+const D="/home/user/wt-04b/reddoor-cms/packages/core/src/import/";
+console.log(M.length);
+const ids=new Set();
+for(const x of M){ if(ids.has(x.id))console.log("DUP",x.id); ids.add(x.id);
+ let t=readFileSync(D+x.file,"utf8");for(const [a,b] of [[x.a,x.b],...(x.a2?[[x.a2,x.b2]]:[])]){const n=t.split(a).length-1;if(n!==1)console.log(x.id,n,x.note,"|",a.slice(0,160).replace(/\n/g,"\\n"));}}

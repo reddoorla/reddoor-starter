@@ -1,0 +1,11 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { M } from "./setW.mjs";
+const f = "review/work0/packages/core/src/import/prepare.ts", clean = readFileSync("packages/core/src/import/prepare.ts", "utf8");
+for (const x of M.filter((z) => ["W01","W05","W06","W12","W13","W15","W16","W18"].includes(z.id))) {
+  let t = clean.replace(x.a, () => x.b); if (x.a2) t = t.replace(x.a2, () => x.b2);
+  writeFileSync(f, t);
+  const r = spawnSync("pnpm", ["exec","vitest","run","packages/core/src/import/import-extra3.test.ts"], { cwd: "review/work0", encoding: "utf8" });
+  console.log(x.id, r.status ? "RED" : "GREEN");
+}
+writeFileSync(f, clean);

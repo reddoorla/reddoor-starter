@@ -1,0 +1,11 @@
+import http from "node:http";import {mkdtemp} from "node:fs/promises";import {tmpdir} from "node:os";import {join} from "node:path";
+import { openDb,migrate,migrations,importDocuments,createAssetFetcher } from "../packages/core/src/index.ts";
+import {schema,R,withX} from "./h.ts";
+const head=Buffer.from('<svg width="10" height="5"/>');const body=Buffer.concat([head,Buffer.alloc(19e6,32)]);
+if(process.argv[2]==="server"){http.createServer((q,r)=>{r.writeHead(200,{"content-type":"image/svg+xml"});r.end(body)}).listen(18099,"127.0.0.1")}
+else{const N=60;process.on("unhandledRejection",e=>console.log("UNHANDLED",e));
+const db=openDb({url:"file:"+join(await mkdtemp(join(tmpdir(),"rev-")),"t.db")});await migrate(db,migrations);
+const f=createAssetFetcher({repository:R,fetch:((u:any,o:any)=>fetch("http://127.0.0.1:18099/x",o)) as any});
+const t=Date.now();let n=0,peak=0;const store={async put(){n++;(globalThis as any).gc();const m=process.memoryUsage();peak=Math.max(peak,m.arrayBuffers);if(n%15===0)console.log(n,"puts",Date.now()-t+"ms arrayBuffers",Math.round(m.arrayBuffers/1e6)+"MB rss",Math.round(m.rss/1e6)+"MB")}};
+const doc=withX(Array.from({length:N},(_,i)=>({link_type:"Media",id:"V"+i,url:`https://images.prismic.io/${R}/V${i}_a.svg`})));doc.data.slices=[];
+const r=await importDocuments({db,schema,repository:R,documents:[doc],store:store as any,fetcher:f});console.log("imported",r.assets.imported.length,"peak",Math.round(peak/1e6)+"MB");process.exit(0)}

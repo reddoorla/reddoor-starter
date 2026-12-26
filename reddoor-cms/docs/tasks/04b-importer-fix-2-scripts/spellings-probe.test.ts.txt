@@ -1,0 +1,20 @@
+import { it } from "vitest";
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { prepareDocuments } from "../packages/core/src/import/prepare.ts";
+it("probe", () => {
+  const fx = readFixture("content/documents.json") as any[];
+  const s = loadSchema(caltexInput());
+  const held = "/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg";
+  const hosts = ["https://cms.invalid", "https:cms.invalid", "https:/cms.invalid", "HTTPS:\\cms.invalid", "https:///cms.invalid", "https://cms.invalid:8443", "https://cms.invalid.", "https://cms.invalid..", "\\\\cms.invalid", "//cms.invalid", "/\\cms.invalid", "\t//cms.invalid", "http:cms.invalid", "https://CMS.INVALID", "https://cms%2Einvalid", "https://cms\u3002invalid", "https://user@cms.invalid", " https://cms.invalid", "ht\ttps://cms.invalid", "https://cms\u0001.invalid", "ftp://cms.invalid", "//evil.example", "\\\\evil.example", "/\\evil.example", "\t//evil.example", "https:evil.example", "", "/local"];
+  for (const h of hosts) {
+    const url = h + held;
+    const doc = structuredClone(fx.find((d) => d.uid === "contact"));
+    doc.data.slices[0].primary.image.edit = { url };
+    const p = prepareDocuments(s, "caltex-landing", [doc]);
+    const link = structuredClone(fx.find((d) => d.uid === "contact"));
+    link.data.extra = { link_type: "Web", url };
+    const q = prepareDocuments(s, "caltex-landing", [link]);
+    process.stderr.write([JSON.stringify(h), "| edit:", p.issues.map((i) => i.code + "@" + i.path.split("/").slice(-2).join("/")).join(",") || "STORED", "| link:", q.issues.map((i) => i.code).join(",") || "STORED"].join(" ") + "\n");
+  }
+});

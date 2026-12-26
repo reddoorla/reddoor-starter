@@ -1,0 +1,26 @@
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { prepareDocuments as now } from "../packages/core/src/import/prepare.ts";
+import { prepareDocuments as old } from "./old/import/prepare.ts";
+import { importDocuments } from "../packages/core/src/import/run.ts";
+const fx = readFixture("content/documents.json") as any[];
+const s = loadSchema(caltexInput()); const R="caltex-landing";
+const H="https://images.prismic.io/caltex-landing";
+const pic=(id:string,x:any={})=>({url:`${H}/${id}_p.png`,id,dimensions:{width:4,height:4},alt:null,copyright:null,...x});
+const page=(id:string,data:any)=>{const d=structuredClone(fx.find(d=>d.uid==="contact"));Object.assign(d.data,{slices:[],meta_image:{}},data);return{...d,id,uid:id}};
+const same=JSON.stringify(old(s,R,fx))===JSON.stringify(now(s,R,fx)); console.log("caltex output identical to round 3",same);
+const block={type:"image",...pic("A",{edit:{link_type:"Document",id:"x",text:{url:"https://evil.example/x.jpg"}}})};
+console.log("old Document in block issues",old(s,R,[page("a",{title:[block]})]).issues.length);
+const T=(n:string,f:any)=>{const t=Date.now();let r;try{r=f().issues.length}catch(e:any){r="THROW "+e.message}console.log(n,r,Date.now()-t,"ms")};
+for(const u of ["/"+"a".repeat(2040)]){const d=[page("a",{extra:pic("A",{edit:Array.from({length:40000},()=>({url:u}))})})];T("old 40k",()=>old(s,R,d));T("now 40k",()=>now(s,R,d));}
+{const d=[page("a",{extra:pic("A",{edit:{url:"/"+"a".repeat(2e7)}})})];T("old long",()=>old(s,R,d));T("now long",()=>now(s,R,d));}
+const big=[page("a",{extra:pic("A",{edit:Array.from({length:99970},()=>({url:"//e/x"}))})})];
+T("max",()=>now(s,R,big));
+const deep=(n:number):any=>n?deep(n-1):now(s,R,big).issues.length;
+for(const n of [100,500,1000,2000,4000])try{console.log("caller depth",n,deep(n))}catch(e:any){console.log("caller depth",n,"THROW",e.message)}
+try{await importDocuments({schema:s,repository:R,documents:big,db:{},store:{},fetchAsset:async()=>{throw 1},actor:"x",now:()=>new Date()} as any)}catch(e:any){console.log("import:",e.name,e.message.slice(0,100),e.issues?.length)}
+// fuzz: anything stored under a file must resolve on-site on every base
+const pick=(a:any[])=>a[Math.floor(Math.random()*a.length)];
+const parts=["/","//","\\","\t","\n","\r","\u0000","\u001f"," ","\u00a0","\u007f","\ufeff",".","..","%2f","@",":","#","?","https:","http:","HTTP:","mailto:","evil.example","site.invalid","other.invalid",":443","cms.invalid","x","／","。"];
+let st=0,bad=0;for(let i=0;i<60000;i++){const u=Array.from({length:1+Math.floor(Math.random()*6)},()=>pick(parts)).join("");const p=now(s,R,[page("a",{slices:[],extra:pic("A",{edit:{url:u}})})]);if(p.issues.length)continue;st++;for(const b of ["https://real.example/","http://localhost:5173/a/b","https://real.example:8443/a?q"]){if(!URL.canParse(u,b))continue;if(new URL(u,b).host!==new URL(b).host){bad++;console.log("OFFSITE",JSON.stringify(u),b)}}}
+console.log("fuzz stored",st,"offsite",bad);

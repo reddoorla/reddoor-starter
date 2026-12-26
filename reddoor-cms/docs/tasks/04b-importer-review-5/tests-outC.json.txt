@@ -1,0 +1,129 @@
+{
+ "O06": {
+  "killed": false,
+  "note": "r hostname, port ignored",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "O01": {
+  "killed": false,
+  "note": "SITE over http (Y16 re-pointed)",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "O05": {
+  "killed": true,
+  "note": "r unparseable address stays",
+  "fails": [
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused, and does not throw, as \"//[x\"",
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused, and does not throw, as \"//evil.example:99999/x\""
+  ],
+  "tests": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "O18": {
+  "killed": false,
+  "note": "r a linkTo deeper in a file let past",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "O14": {
+  "killed": true,
+  "note": "r in a file by its dimensions",
+  "fails": [
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused in a Media link that has no dimensions",
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused in a file that a picture's own link points to"
+  ],
+  "tests": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "O16": {
+  "killed": false,
+  "note": "alternates: limit after the ids",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "V02": {
+  "killed": false,
+  "note": "OTHER_SITE over http",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "V03": {
+  "killed": false,
+  "note": "both sites over http",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "V04": {
+  "killed": true,
+  "note": "canParse(url, site) guard dropped",
+  "fails": [
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused, and does not throw, as \"//[x\"",
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused, and does not throw, as \"//evil.example:99999/x\""
+  ],
+  "tests": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "V05": {
+  "killed": false,
+  "note": "origin for host",
+  "fails": [],
+  "tests": "Tests  344 passed | 16 skipped (360)"
+ },
+ "V09": {
+  "killed": true,
+  "note": "a Media link with dimensions is, a plain one is not",
+  "fails": [
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused in a Media link that has no dimensions",
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused in a file that a picture's own link points to"
+  ],
+  "tests": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "V13": {
+  "killed": true,
+  "note": "any key starting link is let past",
+  "fails": [
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is let past under linkTo whatever that holds, and under no key like it"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "V14": {
+  "killed": true,
+  "note": "linkTo let past only when it is a Web link",
+  "fails": [
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is let past under linkTo whatever that holds, and under no key like it"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "V18": {
+  "killed": true,
+  "note": "a list in the file: only its first item",
+  "fails": [
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused in each item of a list, not only the first"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "V15": {
+  "killed": true,
+  "note": "a file beneath a linkTo is not judged",
+  "fails": [
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused in a file that a picture's own link points to"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "V26": {
+  "killed": true,
+  "note": "scheme seen by a pattern, not a parse",
+  "fails": [
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused, and does not throw, as \" https:evil.example/x.jpg\""
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "V27": {
+  "killed": true,
+  "note": "only http(s) schemes seen",
+  "fails": [
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused, and does not throw, as \" https:evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra4.test.ts > fix 3, more rows: an address inside a file > is refused, and does not throw, as \"HTTPS:evil.example/x.jpg\""
+  ],
+  "tests": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+ }
+}

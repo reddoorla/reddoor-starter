@@ -1,0 +1,4 @@
+import {T,prep,sum} from "./h.ts";
+const uniq=(n:number,b=0x4e00,m=20000)=>Array.from({length:n},(_,i)=>String.fromCodePoint(b+i%m)).join("");
+const kinds:any={uniq:(n:number)=>uniq(n),same:(n:number)=>"ü".repeat(n),astral:(n:number)=>uniq(n,0x20000,40000),comb:(n:number)=>"a"+"\u0301\u0316".repeat(n/2),mixed:(n:number)=>"a".repeat(n/2)+uniq(n/2), labels:(n:number)=>"ü.".repeat(n/2), hangul:(n:number)=>uniq(n,0xac00,11000)};
+for(const [k,f] of Object.entries(kinds) as any) for(const n of [10000,20000,40000]){ const s="//"+f(n)+"/x"; T(`${k} ${n} raw`,()=>{try{return new URL(s,"https://base.invalid").hostname.length}catch{return "invalid"}});}

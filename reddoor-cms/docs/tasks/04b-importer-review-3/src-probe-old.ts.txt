@@ -1,0 +1,71 @@
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { prepareDocuments } from "../packages/core/src/import/review_old_prepare.ts";
+const fx = readFixture("content/documents.json") as any[];
+const s = loadSchema(caltexInput());
+const all = prepareDocuments(s, "caltex-landing", fx);
+console.log("caltex issues", all.issues.length, "docs", all.documents.length, "assets", all.assets.length);
+const contact = () => structuredClone(fx.find((d) => d.uid === "contact"));
+const run = (f: (d: any) => void) => { const d = contact(); f(d); const p = prepareDocuments(s, "caltex-landing", [d]); return { r: p.issues.map((i) => i.code + "@" + i.path).join(",") || "STORED", p }; };
+const show = (n: string, f: (d: any) => void) => { const { r, p } = run(f); console.log(n.padEnd(56), r, "unknown", p.unknown.length); };
+const img = (d: any) => d.data.slices[0].primary.image;
+console.log(JSON.stringify(img(contact())), Object.keys(contact().data));
+console.log(JSON.stringify(Object.entries((s as any).types).map(([k, t]: any) => [k, Object.entries(t.fields).map(([a, b]: any) => a + ":" + b.type)])));
+// locate StructuredText in the slices
+for (const [n, sl] of Object.entries((s as any).slices) as any) for (const [v, x] of Object.entries(sl.variations) as any) for (const [k, f] of Object.entries(x.primary) as any) if (f.type === "StructuredText" ) console.log("RT", n, v, k);
+const E = "//evil.example/x.jpg", H = "https://evil.example/x.jpg";
+show("edit //", (d) => { img(d).edit = { url: E }; });
+show("edit https", (d) => { img(d).edit = { url: H }; });
+show("Image link_type Media, edit //", (d) => { img(d).link_type = "Media"; img(d).edit = { url: E }; });
+show("Image link_type Media, edit https", (d) => { img(d).link_type = "Media"; img(d).edit = { url: H }; });
+show("Image view link_type Media, view.edit //", (d) => { const i = img(d); i.thumb = { ...structuredClone(i), link_type: "Media", edit: { url: E } }; });
+show("Image view, legit", (d) => { const i = img(d); i.thumb = structuredClone(i); });
+show("edit list of list", (d) => { img(d).edit = [[{ a: { url: E } }]]; });
+show("edit.linkTo.url", (d) => { img(d).edit = { linkTo: { url: E } }; });
+show("edit url array", (d) => { img(d).edit = { url: [E] }; });
+show("edit src", (d) => { img(d).edit = { src: E }; });
+show("//site.invalid", (d) => { img(d).edit = { url: "//site.invalid/x.jpg" }; });
+show("edit Any link //", (d) => { img(d).edit = { link_type: "Web", url: E }; });
+const block = (d: any, extra: any) => { d.data.slices[0].primary; const i = structuredClone(img(d)); return { type: "image", ...i, ...extra }; };
+(globalThis as any).x = { fx, s, block, img };
+const rt = (extra: any) => (d: any) => {
+  const t = Object.entries((s as any).types).flatMap(([k, t]: any) => Object.entries(t.fields).filter(([, b]: any) => b.type === "StructuredText").map(([a]) => a));
+  const sl = d.data.slices[0]; const v = (s as any).slices[sl.slice_type].variations[sl.variation].primary;
+  const key = Object.keys(v).find((k) => v[k].type === "StructuredText");
+  if (!key) throw new Error("no rt " + sl.slice_type + t);
+  sl.primary[key] = [block(d, extra)];
+};
+show("block legit linkTo Web", rt({ linkTo: { link_type: "Web", url: "https://x.example/" } }));
+show("block linkTo //", rt({ linkTo: { link_type: "Web", url: E } }));
+show("block edit //", rt({ edit: { url: E } }));
+show("block edit https", rt({ edit: { url: H } }));
+show("block edit https cms.invalid", rt({ edit: { url: "https://cms.invalid/x" } }));
+show("block Media edit //", rt({ link_type: "Media", edit: { url: E } }));
+show("block view https no dims", rt({ thumb: { url: H } }));
+show("block real edit", rt({ edit: { x: 0, y: 0, zoom: 1, background: "transparent" } }));
+// fuzz stand-in spellings in 5 places
+const HELD = "/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg";
+const pick = (a: any[]) => a[Math.floor(Math.random() * a.length)];
+const enc = (c: string) => pick([c, c, c, c, c.toUpperCase(), "%" + c.charCodeAt(0).toString(16), /[a-z]/.test(c) ? String.fromCodePoint(c.charCodeAt(0) - 97 + 0xff41) : pick(["\u3002", "\uff0e", "\uff61"]), c + "\u00ad", c + "\t", c + "\n", /[a-z]/.test(c) ? String.fromCodePoint(c.charCodeAt(0) - 97 + 0x24d0) : ".", "\ufe0f" + c]);
+const bases = ["https://real.example", "http://localhost:5173", "https://cms-site.netlify.app/a/b"];
+let hits = 0, stored: Record<string, Set<string>> = {}, n = 0, asym = new Set<string>();
+const places: [string, (d: any, u: string) => void][] = [
+  ["edit", (d, u) => { img(d).edit = { url: u }; }], ["weblink", (d, u) => { d.data.extra = { link_type: "Web", url: u }; }],
+  ["span", (d, u) => rt({ })(d) as any || (() => { const p = d.data.slices[0].primary; const k = Object.keys(p).find((k) => Array.isArray(p[k]) && p[k][0]?.type === "image")!; p[k] = [{ type: "paragraph", text: "abc", spans: [{ type: "hyperlink", start: 0, end: 2, data: { link_type: "Web", url: u } }] }]; })()],
+  ["blockurl", (d, u) => rt({ url: u })(d)], ["blockedit", (d, u) => rt({ edit: { url: u } })(d)], ["bare", (d, u) => { d.data.extra = u; }]];
+for (let i = 0; i < 25000; i++) {
+  const u = pick(["", "", " ", "\t", "\u0001", "\u001f ", "\u00a0", "\ufeff"]) + pick(["https:", "http:", "HTTPS:", "hTtp:", "ht\ntps:", "ftp:", "ws:", "", "", "wss:", "foo:"]) + pick(["", "/", "//", "\\", "/\\", "\\\\", "///", "/\t/", "////"]) + pick(["", "", "", "u@", "u:p@", "a@b@", "@", ":@"]) + [..."cms.invalid"].map(enc).join("") + pick(["", "", ".", "..", "%2e", "\u3002", "...."]) + pick(["", "", ":", ":443", ":80", ":0443", ":8443", ":99999"]) + pick([HELD, "?x", "#x", "\\x", ""]);
+  const on = [undefined, ...bases].some((b) => { if (!URL.canParse(u, b as any)) return false; const h = new URL(u, b as any); return h.hostname.toLowerCase().replace(/\.+$/, "") === "cms.invalid"; });
+  if (on) hits++;
+  const [name, put] = pick(places);
+  const { r } = run((d) => put(d, u)); n++;
+  if (on && r === "STORED") (stored[name] ??= new Set()).add(JSON.stringify(u));
+  if (!on && r.includes("foreign_asset") && (name === "weblink" || name === "bare" || name === "span")) asym.add(JSON.stringify(u));
+}
+console.log("fuzz", n, "on standin", hits, "stored", Object.entries(stored).map(([k, v]) => [k, v.size, [...v].slice(0, 6)]), "refused though not", [...asym].slice(0, 6));
+// time
+const time = (l: string, f: () => void) => { const t = performance.now(); f(); console.log(l, Math.round(performance.now() - t) + "ms"); };
+for (const [l, u] of [["path", "https://x.example/" + "a".repeat(2020)], ["dots host", "https://" + ".".repeat(2030)], ["//dots", "//" + ".".repeat(2040)], ["labels", "https://" + "a.".repeat(1000)], ["idna", "https://" + "é.".repeat(1000)], ["idna one", "//" + "é".repeat(2000)]] as const)
+  time("40000 " + l, () => { console.log(run((d) => { d.data.extra = Array.from({ length: 40000 }, () => ({ url: u })); }).r.slice(0, 80)); });
+for (const [l, u] of [["dots 5M", ".".repeat(5e6)], ["https dots 5M", "https://" + ".".repeat(5e6)], ["https a+dots", "https://a" + ".".repeat(5e6)], ["é 1M", "https://" + "é".repeat(1e6)], ["é. 1M", "https://" + "é.".repeat(5e5)], ["xn-- 1M", "https://xn--" + "a".repeat(1e6)]] as const)
+  time(l, () => { console.log(run((d) => { d.data.extra = u; }).r.slice(0, 80)); });

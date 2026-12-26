@@ -1,0 +1,305 @@
+// [id, file, old text (must occur exactly once), new text, class, note]
+// class: S = safety line (a refusal, a bound, the all-or-nothing), E = elsewhere, Q = expected equivalent
+const u = "urls.ts", f = "fetch.ts", p = "prepare.ts", r = "run.ts";
+const M = [];
+const m = (id, file, a, b, cls, note = "") => M.push({ id, file, a, b, cls, note });
+
+// urls.ts
+m("U01", u, "+(-[a-z0-9]+)*$/;", "+(-[a-z0-9]+)*/;", "S", "repository pattern not anchored at the end");
+m("U02", u, `typeof repository === "string" && repository.length`, `(repository as string).length`, "S", "repository type check");
+m("U03", u, `!isRepository(repository) || typeof raw`, `typeof raw`, "S", "parseAssetUrl's own repository check");
+m("U04", u, ` || typeof raw !== "string"`, ``, "S", "raw type check");
+m("U05", u, `parsed.protocol !== "https:"`, `parsed.protocol === "http:"`, "S", "refuse http only");
+m("U06", u, `parsed.host !== "images.prismic.io"`, `!parsed.host.endsWith("images.prismic.io")`, "S", "suffix host");
+m("U07", u, "parsed.host !== `${repository}.cdn.prismic.io`", "!parsed.host.endsWith(`${repository}.cdn.prismic.io`)", "S", "suffix cdn host");
+m("U08", u, `parsed.username !== "" || `, ``, "S", "username check only");
+m("U09", u, ` || parsed.password !== ""`, ``, "S", "password check only");
+m("U10", u, `segment === "" || `, ``, "S", "empty part");
+m("U11", u, `!parsed.pathname.startsWith(prefix)`, `!parsed.pathname.includes(prefix)`, "S", "path includes repository anywhere");
+m("U12", u, "path: parsed.pathname,", "path: parsed.host + parsed.pathname,", "S", "conflict compared with the host");
+m("U13", u, "text = segment;\n  }", "text = \"\";\n  }", "E", "undecodable name");
+m("U14", u, "if (text.startsWith(`${id}_`)) text = text.slice(id.length + 1);", "text = text.replace(`${id}_`, \"\");", "E", "id dropped anywhere");
+m("U15", u, "._-]+/g", "._-]/g", "E", "each unsafe character, not each run");
+m("U16", u, "/^[.-]+|[.-]+$/g", "/^[.-]+/g", "E", "end not trimmed");
+m("U17", u, "/^[.-]+|[.-]+$/g", "/[.-]+$/g", "E", "start not trimmed");
+m("U18", u, "/^[.-]+|[.-]+$/g", "/^[.]+|[.]+$/g", "E", "hyphens not trimmed");
+m("U19", u, "text.length > 100", "text.length > 101", "E", "101 characters pass");
+m("U20", u, " && text.length - dot < 50", "", "E", "long extension bound");
+m("U21", u, "text.length - dot < 50", "text.length - dot < 5", "E", "short extension bound");
+m("U22", u, "dot > 0", "dot >= 0", "Q", "trimmed text never starts with a dot");
+m("U23", u, "._-]+/g", "._~-]+/g", "E", "tilde kept");
+m("U24", u, "text.length > 100", "text.length > 1000", "E", "bound raised (300 row)");
+
+// fetch.ts
+m("F01", f, "send(address.url,", "send(url,", "S", "raw address sent");
+m("F02", f, "DEFAULT_TIMEOUT_MS = 30_000", "DEFAULT_TIMEOUT_MS = 2_000_000_000", "S", "default time-out");
+m("F03", f, "options.timeoutMs ?? DEFAULT_TIMEOUT_MS", "DEFAULT_TIMEOUT_MS", "S", "option ignored");
+m("F04", f, "options.fetch ?? globalThis.fetch", "options.fetch ?? (undefined as unknown as typeof globalThis.fetch)", "E", "no default fetch");
+m("F05", f, `credentials: "omit",`, `credentials: "omit",\n          headers: { accept: "image/*" },`, "E", "own header sent");
+m("F06", f, `      } catch {
+        throw new AssetFetchError("asset_fetch", "The file could not be fetched.");`, `      } catch (error) {
+        throw new AssetFetchError("asset_fetch", String(error));`, "E", "cause in the message");
+m("F07", f, "        await cancel(response.body);\n", "", "E", "refused body not cancelled");
+m("F08", f, "response.status !== 200", "response.status !== 200 && response.status !== 203", "S", "203 accepted");
+m("F09", f, `?? "").split`, `?? "image/jpeg").split`, "S", "absent header taken for a JPEG");
+m("F10", f, "contentType.trim().toLowerCase()", "contentType.toLowerCase()", "E", "not trimmed");
+m("F11", f, "contentType.trim().toLowerCase()", "contentType.trim()", "E", "not lower-cased");
+m("F12", f, "        offset += chunk.byteLength;\n", "", "S", "pieces overwrite each other");
+m("F13", f, `throw new AssetFetchError("asset_fetch", "The file could not be read.");`, `throw error;`, "S", "read error unwrapped");
+m("F14", f, `"The file could not be read."`, `String(error)`, "E", "read cause in the message");
+m("F15", f, "await body?.cancel().catch(() => undefined);", "await body?.cancel();", "E", "a failing cancel hides asset_status");
+m("F16", f, "await reader?.cancel().catch(() => undefined);", "await reader?.cancel();", "E", "a failing cancel hides asset_size");
+m("F17", f, "        response = await send(address.url,", "        const again = send;\n        response = await again(address.url, { redirect: \"manual\", credentials: \"omit\", signal: AbortSignal.timeout(timeoutMs) }).catch(() => send(address.url,", "E", "retry: rewritten below");
+M.pop();
+m("F17", f, `      } catch {
+        throw new AssetFetchError("asset_fetch", "The file could not be fetched.");
+      }`, `      } catch {
+        try {
+          response = await send(address.url, { redirect: "manual", credentials: "omit", signal: AbortSignal.timeout(timeoutMs) });
+        } catch {
+          throw new AssetFetchError("asset_fetch", "The file could not be fetched.");
+        }
+      }`, "E", "a second call after a failure");
+m("F18", f, `"The file was not served with status 200."`, "`${address.url} was not served with status 200.`", "E", "address in a message");
+m("F19", f, "chunks.push(next.value);", "chunks.unshift(next.value);", "S", "pieces reversed");
+m("F20", f, "if (error instanceof AssetFetchError) throw error;\n", "", "S", "asset_size becomes asset_fetch");
+
+// prepare.ts: bounds and patterns
+m("P01", p, "MAX_DOCUMENTS = 2_000", "MAX_DOCUMENTS = 2_500", "S", "limit value");
+m("P02", p, "MAX_ASSETS = 5_000", "MAX_ASSETS = 6_000", "S", "limit value");
+m("P03", p, "run.assets.size > MAX_ASSETS", "run.assets.size >= MAX_ASSETS", "S", "exactly 5,000 refused");
+m("P04", p, "const ID = /^[A-Za-z0-9_-]{1,64}$/;", "const ID = /^[A-Za-z0-9_-]{1,63}$/;", "S", "64-letter id refused");
+m("P05", p, "const LANG = /^[A-Za-z0-9-]{1,64}$/;", "const LANG = /^[^]*$/;", "S", "any lang text");
+m("P06", p, "const LANG = /^[A-Za-z0-9-]{1,64}$/;", "const LANG = /^[A-Za-z0-9-]{1,65}$/;", "S", "65-letter lang");
+m("P07", p, "const LANG = /^[A-Za-z0-9-]{1,64}$/;", "const LANG = /^[A-Za-z0-9-]{0,64}$/;", "S", "empty lang");
+m("P08", p, "return Number.isNaN(time) ? undefined : new", "return new", "S", "a date that is no date throws");
+m("P09", p, `if (typeof value !== "string") return undefined;`, "", "S", "date type check");
+m("P10", p, "const ZONED = /^(", "const ZONED = /(", "S", "text before a date");
+m("P11", p, `:?\\d{2})$/;`, `:?\\d{2})/;`, "S", "text after a date");
+m("P12", p, `.replace(/^([+-]\\d{2})(\\d{2})$/, "$1:$2")`, "", "Q", "V8 also reads +0000");
+m("P13", p, `match[2] === "Z" ? "Z" : (match[2]`, `(match[2]`, "Q", "the replace leaves Z alone");
+m("P14", p, "isObject(alternate) && typeof alternate.id", "typeof (alternate as Obj).id", "S", "null alternate throws");
+m("P15", p, ` && ID.test(alternate.id)`, ``, "S", "alternate id pattern: goes to locale_group");
+m("P16", p, `typeof id !== "string" || !ID.test(id)) return bad("id")`, `!ID.test(String(id))) return bad("id")`, "S", "numeric document id");
+m("P17", p, `typeof lang !== "string" || !LANG.test(lang)`, `!LANG.test(String(lang ?? "_"))`, "S", "numeric lang");
+m("P18", p, `!Array.isArray(tags) || !tags.every((tag) => typeof tag === "string")`, `!Array.isArray(tags) || !tags.some((tag) => typeof tag === "string") && tags.length > 0`, "S", "one string is enough");
+m("P19", p, `  if (typeof id !== "string" || !ID.test(id)) return bad("id");
+  if (typeof type !== "string") return bad("type");`, `  if (typeof type !== "string") return bad("type");
+  if (typeof id !== "string" || !ID.test(id)) return bad("id");`, "E", "order id, type");
+m("P20", p, `  const first = utcTime(first_publication_date);
+  if (first === undefined) return bad("first_publication_date");
+  const last = utcTime(last_publication_date);
+  if (last === undefined) return bad("last_publication_date");`, `  const last = utcTime(last_publication_date);
+  if (last === undefined) return bad("last_publication_date");
+  const first = utcTime(first_publication_date);
+  if (first === undefined) return bad("first_publication_date");`, "E", "order of the dates");
+m("P21", p, `"rect", "auto", "w", "h"]`, `"rect", "auto", "w", "h", "fit", "q", "dpr", "crop"]`, "S", "more parameters allowed");
+m("P22", p, `!PARAMETERS.has(key)`, `!PARAMETERS.has(key.toLowerCase())`, "S", "upper-case parameter; RECT= would be dropped unseen");
+m("P23", p, `value.url !== "" &&`, ``, "E", "empty Media url refused");
+m("P24", p, `isObject(value.dimensions)`, `"dimensions" in value`, "E", "null dimensions");
+m("P25", p, `typeof value.url === "string" &&
+    value.url`, `value.url !== undefined && value.url !== null &&
+    value.url`, "E", "an object url");
+m("P26", p, `if (value.link_type !== "Media") {`, `{`, "E", "alt and credit from Media links");
+m("P27", p, "asset.credit === null && usable(value.copyright)", `asset.credit === null && typeof value.copyright === "string"`, "E", "blank credit counts");
+m("P28", p, "asset.credit === null && usable", "usable", "E", "last credit wins");
+m("P29", p, "asset.alt = value.alt;", "asset.alt = value.alt.trim();", "E", "alt trimmed");
+m("P30", p, "if (!run.docAssets.includes(id)) run", "run", "E", "a document's asset twice");
+m("P31", p, "    run.docAssets = [];\n", "", "E", "a document gets the assets of those before it");
+m("P32", p, "  asset.uses.push({", "  asset.url = address.url;\n  asset.uses.push({", "E", "address of the last use");
+m("P33", p, `"id", "key", "text", "variant"`, `"id", "key", "variant"`, "S", "a document link's text lost");
+m("P34", p, `"text", "variant", "target"`, `"text", "target"`, "S", "a document link's variant lost");
+m("P35", p, `child.startsWith("/cms/media/")`, `child.startsWith("/")`, "E", "stand-in before any path");
+m("P36", p, `      if (parsed.origin !== STAND_IN_ORIGIN) return false;\n`, ``, "S", "own asset on any origin");
+m("P37", p, `asset !== undefined && asset.filename === match?.[2]`, `asset !== undefined`, "S", "own asset with any name");
+m("P38", p, `asset !== undefined && asset.filename === match?.[2]`, `match !== null`, "S", "own asset not recorded");
+m("P39", p, `unknown.push(at(path))`, `unknown.push(path)`, "E", "unknown path without its document");
+m("P40", p, `for (const path of first.unknown) unknown.push(at(path));`, ``, "E", "unknown never filled");
+m("P41", p, "const LEFTOVER = /prismic(\\.|-)io/i", "const LEFTOVER = /prismic(\\.|-)io/", "E", "case");
+m("P42", p, "const LEFTOVER = /prismic(\\.|-)io/i", "const LEFTOVER = /prismic\\.io/i", "E", "hyphen form");
+m("P43", p, "if (LEFTOVER.test(value)) found.push(path);", `if (LEFTOVER.test(value)) found.push("x");`, "E", "leftover path");
+m("P44", p, "leftoversIn(stored, `documents/${outer.index}`, found)", "leftoversIn(data, `documents/${outer.index}`, found)", "E", "read from the source");
+m("P45", p, "if (issues.length > 0) return refusedAll(issues);", "", "S", "refused, yet rows are returned");
+m("P46", p, "`${outer.type}\\u0000${outer.uid ?? \"\"}\\u0000${outer.lang}`", "`${outer.uid ?? \"\"}\\u0000${outer.lang}`", "E", "address without the type");
+m("P47", p, "\\u0000${outer.uid ?? \"\"}\\u0000${outer.lang}`", "\\u0000${outer.uid ?? \"\"}`", "S", "address without the language: a translated page refused");
+m("P48", p, `    if (outer.uid !== null && addresses.has(address)) {
+      issues.push(clash("uid"));
+      continue;
+    }
+    if (groups.has(\`\${group}\\u0000\${outer.lang}\`)) {
+      issues.push(clash("lang"));
+      continue;
+    }`, `    if (groups.has(\`\${group}\\u0000\${outer.lang}\`)) {
+      issues.push(clash("lang"));
+      continue;
+    }
+    if (outer.uid !== null && addresses.has(address)) {
+      issues.push(clash("uid"));
+      continue;
+    }`, "S", "order of the rule 14 checks");
+m("P49", p, "[key, newUrl] : [key, rewrite(child, `${path}/${key}`, run)],\n    ),\n  );", "[key, newUrl] : [key, rewrite(child, `${path}/${key}`, run)],\n    ).filter(([key]) => key !== \"__proto__\"),\n  );", "E", "__proto__ of a file object lost");
+m("P50", p, `        ? [key, \`\${STAND_IN_ORIGIN}\${child}\`]
+        : [key, withOrigin(child)],
+    ),`, `        ? [key, \`\${STAND_IN_ORIGIN}\${child}\`]
+        : [key, withOrigin(child)],
+    ).filter(([key]) => key !== "__proto__"),`, "S", "the checked copy hides a __proto__ key from the validator");
+m("P51", p, `"This picture id is used with another file."`, "`${id} is used with another file.`", "E", "id in a message");
+m("P52", p, `"This address is not one of the site's assets."`, "`${String(value.url)} is not one of the site's assets.`", "E", "address in a message");
+m("P53", p, `"A document has a field that is missing or not of its type."`, "`Bad ${JSON.stringify(raw)}`", "E", "document in a message");
+m("P54", p, `  if (asset && asset.path !== address.path) {
+    throw refusal("asset_conflict", urlPath, "This picture id is used with another file.");
+  }\n`, ``, "S", "moved: see P55");
+M.pop();
+m("P54", p, `  const rects = address.params.getAll("rect");`, `  const early = run.assets.get(id);
+  if (early && early.path !== address.path) throw refusal("asset_conflict", urlPath, "x");
+  const rects = address.params.getAll("rect");`, "S", "asset_conflict before bad_rect");
+m("P55", p, `issues.length === 0 && run.assets.size`, `run.assets.size`, "E", "too_many_assets beside other issues");
+m("P56", p, "return Object.fromEntries(\n    Object.entries(value).map(([key, child]) =>\n      key === \"url\" ? [key, newUrl]", "return Object.fromEntries(\n    [...Object.entries(value), [\"rewritten\", true] as [string, unknown]].map(([key, child]) =>\n      key === \"url\" ? [key, newUrl]", "E", "a key is added to a file");
+m("P57", p, "const url", "const url", "Q");
+M.pop();
+m("P57", p, "  const newUrl = `/cms", "  value.width = 1;\n  const newUrl = `/cms", "E", "the input is changed");
+m("P58", p, `      issues.push(error.issue);
+      continue;`, `      issues.push(error.issue);
+      break;`, "S", "later documents not checked after a refusal");
+m("P59", p, `for (const issue of second.errors) issues.push({ ...issue, path: at(issue.path) });
+      continue;`, `for (const issue of second.errors.slice(0, 1)) issues.push({ ...issue, path: at(issue.path) });
+      continue;`, "E", "only the first error of step 3");
+m("P60", p, `for (const issue of first.errors) issues.push`, `for (const issue of first.errors.slice(0, 1)) issues.push`, "E", "only the first error of step 1");
+m("P61", p, `key === "url" && typeof child === "string" && child.startsWith`, `typeof child === "string" && child.startsWith`, "Q", "only url keys are read by the validator");
+m("P62", p, "tags: JSON.stringify(outer.tags)", "tags: JSON.stringify([...new Set(outer.tags)].sort())", "E", "tags reordered");
+m("P63", p, `{0,2}`, `{0,2}`, "Q");
+M.pop();
+m("P63", p, `rect ? \`?rect=\${rect.join(",")}\` : ""`, `rect ? \`?rect=\${rects[0]}\` : ""`, "E", "rect text as given (leading zeros)");
+m("P64", p, `(?::\\d{2}(?:\\.\\d+)?)?`, `(?::\\d{2})?`, "E", "fraction of a second refused");
+
+// run.ts
+m("R01", r, `  if (db.readOnly) throw new ReadOnlyError();
+  const prepared = prepareDocuments(schema, repository, options.documents);
+  if (prepared.issues.length > 0) throw new ImportError(prepared.issues);`, `  const prepared = prepareDocuments(schema, repository, options.documents);
+  if (prepared.issues.length > 0) throw new ImportError(prepared.issues);
+  if (db.readOnly) throw new ReadOnlyError();`, "S", "read-only checked after the documents");
+m("R02", r, `            ...row,
+            created_by: "system:import",
+            created_at: now,`, `            ...row,
+            created_by: "system:import",
+            created_at: (options.now ?? (() => new Date()))().toISOString(),`, "E", "the clock read again");
+m("R03", r, `            created_at: now,
+            decorative: 0,`, `            created_at: "x",
+            decorative: 0,`, "E", "assets.created_at");
+m("R04", r, `            ...row,
+            created_by: "system:import",`, `            ...row,
+            created_by: "x",`, "E", "assets.created_by");
+m("R05", r, "decorative: 0", "decorative: 1", "E", "assets.decorative");
+m("R06", r, "replaced_by: null", "replaced_by: row.id", "E", "assets.replaced_by");
+m("R07", r, "hidden_at: null", "hidden_at: now", "E", "assets.hidden_at: every picture hidden");
+m("R08", r, "mime: original.mime", `mime: "text/html"`, "S", "assets.mime: served as the content type");
+m("R09", r, "alt: asset.alt", `alt: asset.alt && "x"`, "E", "assets.alt");
+m("R10", r, "credit: asset.credit,\n      store_key", "credit: null,\n      store_key", "E", "assets.credit");
+m("R11", r, "size: original.bytes.byteLength", "size: fetched.bytes.byteLength", "E", "assets.size of the fetched file");
+m("R12", r, "at: now,\n        actor", `at: "x",\n        actor`, "E", "audit.at");
+m("R13", r, "documents: toImport.length, assets: rows.length", "documents: prepared.documents.length, assets: rows.length", "E", "audit counts the held documents");
+m("R14", r, "documents: toImport.length, assets: rows.length", "documents: toImport.length, assets: wanted.length", "E", "audit counts the held assets");
+m("R15", r, "unknown: prepared.unknown", "unknown: []", "E", "result.unknown");
+m("R16", r, "leftovers: prepared.leftovers", "leftovers: []", "E", "result.leftovers");
+m("R17", r, `        .where("reason", "=", "import")\n`, ``, "E", "an editor's revision compared");
+m("R18", r, "revision.id > before.id", "revision.id < before.id", "E", "oldest import compared");
+m("R19", r, "        last.uid === doc.uid &&\n", "", "E", "uid not compared");
+m("R20", r, "last !== undefined &&\n        last.data === doc.data", "last === undefined ||\n        last.data === doc.data", "E", "a held document with no import revision");
+m("R21", r, `      .where("type", "=", doc.type)\n`, ``, "S", "address_taken without the type");
+m("R22", r, `      .where("lang", "=", doc.lang)\n`, ``, "S", "address_taken without the language");
+m("R23", r, `      .where("uid", "=", doc.uid)\n`, ``, "S", "address_taken without the uid");
+m("R24", r, "    if (doc.uid === null) continue;\n", "", "Q", "uid = NULL matches no row");
+m("R25", r, "for (const group of chunks(wanted, CHUNK)) {", "for (const group of chunks(wanted, CHUNK).slice(0, 1)) {", "E", "held assets past the first 50 not seen");
+m("R26", r, "for (const group of chunks(documents, CHUNK)) {", "for (const group of chunks(documents, CHUNK).slice(0, 1)) {", "S", "documents past the first 50 not sorted");
+m("R27", r, "const CHUNK = 50;", "const CHUNK = 1000;", "S", "rows a statement");
+m("R28", r, "const CHUNK = 50;", "const CHUNK = 5;", "S", "many statements");
+m("R29", r, `const path = asset.uses[0]?.path ?? "documents";`, `const path = asset.uses.at(-1)?.path ?? "documents";`, "E", "path of the last use");
+m("R30", r, `        asset.uses[0]?.path ?? "documents",
+        "This picture id is held`, `        asset.uses.at(-1)?.path ?? "documents",
+        "This picture id is held`, "E", "held conflict at the last use");
+m("R31", r, `throw refusal("bad_rect", use.path,`, `throw refusal("bad_rect", asset.uses[0]?.path ?? "documents",`, "E", "rect refusal at the first use");
+m("R32", r, "for (const use of asset.uses) {", "for (const use of asset.uses.slice(0, 1)) {", "S", "only the first use's rect checked");
+m("R33", r, "x + width <= original.width", "width <= original.width", "S", "x not counted");
+m("R34", r, "y + height <= original.height", "height <= original.height", "S", "y not counted");
+m("R35", r, "throw refusal(cleaned.code, path, cleaned.message)", `throw refusal("asset_type", path, cleaned.message)`, "E", "every cleaner refusal called asset_type");
+m("R36", r, `"The file could not be fetched.");`, `String(error));`, "E", "a fetcher's error text passed on");
+m("R37", r, `    if (fetched.contentType !== original.mime) {
+      throw refusal("asset_type", path, "The file's content type is not its type.");
+    }
+`, ``, "S", "moved");
+M.pop();
+m("R37", r, `    const original = cleaned.original;
+    if (fetched.contentType !== original.mime) {`, `    const original = cleaned.original;
+    for (const use of asset.uses)
+      if (use.rect && use.rect[0] + use.rect[2] > (original.width ?? 0))
+        throw refusal("bad_rect", use.path, "x");
+    if (fetched.contentType !== original.mime) {`, "E", "rect before type");
+m("R38", r, "        original.width !== null &&\n        original.height !== null &&\n        x + width <= original.width &&\n        y + height <= original.height;", "        original.width === null ||\n        original.height === null ||\n        (x + width <= original.width && y + height <= original.height);", "S", "a file with no size takes any rect");
+m("R39", r, "        original.width !== null &&\n        original.height !== null &&\n        x + width <= original.width &&\n        y + height <= original.height;", "        x + width <= (original.width as number) &&\n        y + height <= (original.height as number);", "Q", "null compares as 0; width and height are never 0");
+m("R40", r, "    await store.put(storeKey, original.bytes);", "    await store.put(storeKey, fetched.bytes);", "S", "the file is stored uncleaned (EXIF kept)");
+m("R41", r, `  for (const asset of fetchList) {
+    const path`, `  const ahead = new Map(
+    await Promise.all(
+      fetchList.map(async (a) => [a.id, await fetcher.fetch(a.url).catch((e: unknown) => e)] as const),
+    ),
+  );
+  for (const asset of fetchList) {
+    const path`, "S", "all files held at once (part 1)");
+M.at(-1).a2 = "fetched = await fetcher.fetch(asset.url);";
+M.at(-1).b2 = "const got = ahead.get(asset.id);\n      if (got instanceof Error) throw got;\n      fetched = got as { bytes: Uint8Array; contentType: string };";
+m("R42", r, `          })),
+        )
+        .execute();
+    }
+    for (const group of chunks(toImport`, `          })),
+        )
+        .orIgnore()
+        .execute();
+    }
+    for (const group of chunks(toImport`, "S", "INSERT OR IGNORE on assets");
+m("R43", r, `        .insertInto("assets")`, `        .replaceInto("assets")`, "S", "REPLACE INTO");
+m("R44", r, `          })),
+        )
+        .execute();
+    }
+    for (const group of chunks(toImport`, `          })),
+        )
+        .onConflict((c) => c.column("id").doNothing())
+        .execute();
+    }
+    for (const group of chunks(toImport`, "S", "upsert on assets");
+m("R45", r, `        .insertInto("documents")`, `        .replaceInto("documents")`, "S", "REPLACE INTO documents");
+m("R46", r, `      await tx
+        .updateTable("documents")`, `      await db.client.execute("SELECT 1").catch(() => undefined);
+      await tx
+        .updateTable("documents")`, "Q", "harmless extra read (control: must survive)");
+M.pop();
+m("R46", r, `    for (const group of chunks(rows, CHUNK)) {
+      await tx
+        .insertInto("assets")`, `    for (const group of chunks(rows, CHUNK)) {
+      const c = db.client as unknown as { batch: (s: unknown[]) => Promise<unknown> };
+      if (group.length < 0) await c.batch(["REPLACE INTO assets SELECT * FROM assets"]);
+      await tx
+        .insertInto("assets")`, "Q", "dead code control");
+m("R47", r, `documents/\${indexOf.get(doc.id) ?? 0}/uid`, `documents/\${sorted.fresh.indexOf(doc)}/uid`, "E", "index among the new documents only");
+m("R48", r, `if (toImport.length === 0) return result;`, `if (rows.length === 0) return result;`, "S", "documents with no new picture reported imported, not written");
+m("R49", r, "      super", "      super", "Q");
+M.pop();
+m("R49", r, `(options.now ?? (() => new Date()))().toISOString()`, `(options.now ?? (() => new Date(0)))().toISOString()`, "E", "default clock");
+m("R50", r, `(same ? unchanged : changed)`, `(same ? unchanged : unchanged)`, "E", "changed never reported");
+m("R51", r, `    present.push(asset.id);`, `    present.push(asset.id);\n    await store.get(asset.id).catch(() => undefined);`, "Q", "extra store read");
+M.pop();
+m("R51", r, `if (error instanceof AssetFetchError) throw refusal(error.code, path, error.message);`, `if (error instanceof AssetFetchError) throw refusal(error.code, path, asset.url);`, "E", "address in a message");
+m("R52", r, `"This address is held by another document."`, "`${doc.uid} is held by another document.`", "E", "uid in a message");
+m("R53", r, `author: "system:import"`, `author: doc.id`, "E", "revisions.author");
+m("R54", r, `          group.map((doc) => doc.id),
+        )
+        .execute();
+    }
+    await tx`, `          group.slice(0, 1).map((doc) => doc.id),
+        )
+        .execute();
+    }
+    await tx`, "S", "only the first of a group is published");
+m("R55", r, "  });\n  return result;", "  });\n  for (const id of result.assets.imported) await db.client.batch([{ sql: \"REPLACE INTO assets SELECT * FROM assets WHERE id = ?\", args: [id] }], \"write\");\n  return result;", "S", "REPLACE through client.batch: not seen by the spy of gate test 15");
+export { M };

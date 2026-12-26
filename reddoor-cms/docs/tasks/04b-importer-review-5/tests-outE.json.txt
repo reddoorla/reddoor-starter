@@ -1,0 +1,40 @@
+{
+ "X-text": {
+  "killed": true,
+  "note": "row check: no text",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: documents to rows > keeps what is not a file, a link's own words, and every key of a file",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the text of an object that calls itself a Document link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > rewrites a file under a Document link's key, and keeps a real link as it is",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > HTTPS://CMS.INVALID/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid:443/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://u@cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > http://cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > //cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid/"
+  ],
+  "tests": "Tests 10 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "X-variant": {
+  "killed": true,
+  "note": "row check: no variant",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: documents to rows > keeps what is not a file, a link's own words, and every key of a file",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the variant of an object that calls itself a Document link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > rewrites a file under a Document link's key, and keeps a real link as it is"
+  ],
+  "tests": "Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "X-key": {
+  "killed": true,
+  "note": "row check: no key",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: documents to rows > keeps what is not a file, a link's own words, and every key of a file",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it under the key of an object that calls itself a Document link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > rewrites a file under a Document link's key, and keeps a real link as it is",
+   "packages/core/src/import/import.test.ts > import, gate tests 1 to 15 > 2. stores each fixture document as the fixture, with the two edits"
+  ],
+  "tests": "Tests 4 ⎯⎯⎯⎯⎯⎯⎯"
+ }
+}
