@@ -900,3 +900,19 @@ The tool reads `FIGMA_PAT` and said only to keep it in the environment, so a ses
 That request is there because of what it found today: the token cloud sessions carry answers 401 "Token has expired", where a made-up one answers "Invalid token". The issue asks for the token to be copied into the credential store, and copying this one would store a dead token. The operator has to make a new one first, so the issue stays open.
 
 Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26), because one session did several repos.
+
+## 2026-12-26 — The styling standard, its check, and Reddoor's motion defaults (reddoorla/reddoor-maintenance#1808, reddoorla/roalson-interests#145)
+
+The operator chose "Tailwind first, with named exceptions", for the starters and new work only. `docs/styling.md` is the standard and `src/styling-rules.test.ts` the check. The starter was close already: three `<style>` blocks and one fixed inline style in 50 `.svelte` files. One block is left, Testimonial's quote marks, because it declares `content` twice and a utility cannot.
+
+**The modal's entrance had never run.** Its class played `fade-in`, and the keyframes sat in the component's `<style>`, where Svelte renames them to `svelte-4m39uf-fade-in`. Nothing failed: a missing animation looks like a design with none. Moving the keyframes to `app.css` makes the 200 ms fade play for the first time. It is the strongest reason for the standard, so the rule about keyframes is spelled out.
+
+**Measured.** The darken gradient, rewritten as classes, differs from the old one by at most 2 of 255 on any channel at 1280, 900 and 390. The video frame's width is the same at all three.
+
+**The motion defaults are Roalson's**, from roalson-interests#443, including its 8 second dwell, which the operator set for that site. Nothing in the starter uses them yet. The stagger's times are worked out from the tokens, so a changed dissolve moves the last line with it, as long as it stays longer than the delays (at 300ms four lines no longer fit).
+
+**The review found the revived entrance broke a browser test.** The reduced-motion reset shortens an animation to 0.01 ms, so its first frame still paints, 10px low, and the modal centring spec measured that frame. The class is `motion-safe:` now, and reduced motion gets no animation at all.
+
+**The first check was a fence.** It also failed when a named exception's CSS was gone, so a designer who dropped the quote marks would have met a red test. That half is cut.
+
+Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26), because one session did several repos.

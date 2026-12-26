@@ -58,6 +58,26 @@
      var(). */
   --ease-fast-slow: cubic-bezier(0.5, 0, 0, 1);
 
+  /* The lengths CSS motion runs by, used as `duration-(--motion-dissolve)`. A
+     number JavaScript reads is in src/lib/motion.ts; the dissolve is in both,
+     and motion.test.ts holds the two equal. */
+  --motion-dissolve: 500ms;
+  --motion-line-out: 150ms;
+  --motion-stagger-step: 60ms;
+
+  --animate-fade-in: fade-in 200ms ease-out;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
   --height-screen-75: 75vh;
   --height-screen-50: 50vh;
   --height-screen-25: 25vh;
@@ -186,6 +206,24 @@
   @media (prefers-reduced-motion: no-preference) {
     animation: boop 1s;
   }
+}
+
+/* Lines handed over inside one dissolve. Put `--n`, the number of lines, on
+   their parent (`[--n:4]`) and `--i`, from 0, on each line. The old lines go
+   together over `--motion-line-out`. The new ones follow a step apart, and each
+   fades for whatever the dissolve has left, so the last one lands on it. With
+   these tokens there is something left for up to six lines. */
+@utility stagger-in {
+  @apply transition;
+  transition-duration: calc(
+    var(--motion-dissolve) - var(--motion-line-out) - (var(--n) - 1) * var(--motion-stagger-step)
+  );
+  transition-delay: calc(var(--motion-line-out) + var(--i) * var(--motion-stagger-step));
+}
+
+@utility stagger-out {
+  @apply transition;
+  transition-duration: var(--motion-line-out);
 }
 
 /* Layout hooks shared by the hand-authored slices (`.mt-media`, `.hero-band`,

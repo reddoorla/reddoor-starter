@@ -55,6 +55,14 @@ visitor sees:
 The two rules below ("A human's design change wins", "Design values never
 enter the gate") still hold: the guide is read and reviewed, never pinned.
 
+## Styling
+
+**Tailwind first, with named exceptions: [docs/styling.md](docs/styling.md).** A
+look is a class on its element, a repeated value is a token in `@theme`, and an
+inline style holds only a value known at run time. Keyframes go in `src/app.css`,
+never in a component's `<style>`, where Svelte renames them and a class cannot
+find them. `src/styling-rules.test.ts` holds the list of exceptions.
+
 ## Tests build; they don't freeze
 
 Tests are how an agent builds against a comp without a human watching: a

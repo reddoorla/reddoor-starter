@@ -205,11 +205,10 @@
         bind:this={iframeElement}
         title="background video"
         src={videoSrc}
-        class="aspect-video absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 contrast-[1.15] -z-10 border-0 transition-opacity duration-700 {playable &&
+        class="aspect-video absolute top-1/2 left-1/2 w-[max(100%,1000px)] -translate-x-1/2 -translate-y-1/2 contrast-[1.15] -z-10 border-0 transition-opacity duration-700 {playable &&
         !video.paused
           ? 'opacity-100'
           : 'opacity-0'}"
-        style="width: max(100%, 1000px)"
         allow="autoplay; fullscreen"
         tabindex="-1"
         aria-hidden="true"
@@ -218,7 +217,7 @@
 
     {#if darken}
       <div
-        class="bg-darken-gradient pointer-events-none absolute w-full h-full top-0 left-0 -z-10"
+        class="pointer-events-none absolute w-full h-full top-0 left-0 -z-10 bg-[#00263e]/50 bg-linear-180 from-[#00263e]/75 from-[-3.96%] to-[#00263e]/0 to-[49.92%]"
       ></div>
     {/if}
   </div>
@@ -243,11 +242,3 @@
     </div>
   {/if}
 {/snippet}
-
-<style>
-  .bg-darken-gradient {
-    background:
-      linear-gradient(0deg, rgba(0, 38, 62, 0.5) 0%, rgba(0, 38, 62, 0.5) 100%),
-      linear-gradient(180deg, rgba(0, 38, 62, 0.75) -3.96%, rgba(0, 38, 62, 0) 49.92%);
-  }
-</style>

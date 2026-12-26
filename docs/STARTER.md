@@ -89,6 +89,10 @@ Import `fade`/`fly`/`slide` from `$lib/transitions` instead of `svelte/transitio
 
 `bump` / `negative-bump` (press feedback), `bob-on-hover` / `bob-always` (vertical wiggle), `pulse-always` (scale breathing), `boop` (one-shot rotate wiggle) — Tailwind `@utility` entries in `app.css`, all inert under `prefers-reduced-motion`.
 
+### Motion defaults
+
+`--motion-*` tokens and the `stagger-in` / `stagger-out` utilities in `app.css`, and the numbers JavaScript reads (`DWELL`, `DISSOLVE`, `KEN_BURNS`) in `src/lib/motion.ts`. How to use them is in [styling.md](styling.md#motion).
+
 ## Recipes
 
 Opt-in patterns that need an extra dependency live in [`docs/recipes/`](recipes/) — currently the [flatpickr datepicker action](recipes/datepicker.md) (`pnpm add flatpickr` to activate).
@@ -160,7 +164,7 @@ src/
 │   └── prismicio.ts     # Prismic client config
 ├── routes/              # SvelteKit routes + Prismic preview
 ├── params/              # Route param matchers
-└── app.css              # Global styles (Tailwind)
+└── app.css              # Theme, utilities and base rules (docs/styling.md)
 customtypes/             # Prismic custom type definitions
 docs/recipes/            # Opt-in patterns needing extra dependencies
 static/                  # Static assets (favicon; robots.txt is a server route)
