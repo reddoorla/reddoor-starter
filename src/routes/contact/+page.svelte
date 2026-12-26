@@ -21,6 +21,15 @@
   $effect(() => {
     if (form?.success) confirmationEl?.focus();
   });
+
+  /** Focused on a failed send. The error sits just above the submit button, so
+   *  focus there puts the explanation on screen and keeps the keyboard user
+   *  where they were typing. `form` is a new object per result, so a repeat of
+   *  the same message focuses again. */
+  let errorEl = $state<HTMLElement | null>(null);
+  $effect(() => {
+    if (form?.error) errorEl?.focus();
+  });
 </script>
 
 <!--
@@ -35,7 +44,7 @@
   Requires FORMS_INGEST_URL + FORMS_INGEST_TOKEN in the deployed site's env (see .env.example).
 -->
 
-<main class="max-w-2xl mx-auto px-8 py-16 space-y-8">
+<div class="max-w-2xl mx-auto px-8 py-16 space-y-8">
   <header class="space-y-2">
     <h1 class="text-3xl font-bold">Contact us</h1>
     <p class="text-secondary">Send us a message and we'll get back to you.</p>
@@ -58,21 +67,22 @@
     <form
       method="POST"
       class="space-y-4"
-      use:enhance={() => {
+      use:enhance={({ cancel }) => {
+        // A second submit while one is in flight is dropped, so the message goes out once.
+        if (submitting) {
+          cancel();
+          return;
+        }
         submitting = true;
         return async ({ update }) => {
-          await update();
-          submitting = false;
+          try {
+            await update();
+          } finally {
+            submitting = false;
+          }
         };
       }}
     >
-      <!-- Single top-level error; for multi-field validation summaries see $lib/components/Form.svelte. -->
-      {#if form?.error}
-        <p role="alert" class="border-2 border-red-600 bg-red-50 rounded p-4 text-red-900">
-          {form.error}
-        </p>
-      {/if}
-
       <!-- Anti-bot: per-request timing token + a hidden honeypot. Naive bots
            fill the honeypot; a too-fast fill is caught by the timing screen. -->
       <input type="hidden" name="ts" value={data.formTs} />
@@ -113,6 +123,18 @@
 
       <PrivacyNotice />
 
+      <!-- Sent with the failure above it, so focus has somewhere on screen to land. -->
+      {#if form?.error}
+        <p
+          bind:this={errorEl}
+          role="alert"
+          tabindex="-1"
+          class="border-2 border-red-600 bg-red-50 rounded p-4 text-red-900"
+        >
+          {form.error}
+        </p>
+      {/if}
+
       <!-- The last click in the flow, and it used to acknowledge the wait by
            DIMMING itself: `disabled:opacity-60` composited the label against a
            faded button at the exact moment someone is waiting on it and
@@ -120,15 +142,17 @@
            page, during the only wait it has. The sending state now keeps label
            and background at full strength and says so instead: `aria-busy` so
            the change reaches a screen reader rather than only the accessible
-           name silently mutating, and a wait cursor for everyone else. -->
+           name silently mutating, and a wait cursor for everyone else.
+           `aria-disabled`, not `disabled`: disabling the focused button drops
+           keyboard focus to <body>. -->
       <button
         type="submit"
-        disabled={submitting}
+        aria-disabled={submitting ? "true" : undefined}
         aria-busy={submitting}
-        class="px-4 py-2 bg-primary text-white rounded bump disabled:cursor-wait"
+        class="px-4 py-2 bg-primary text-white rounded bump aria-disabled:cursor-wait"
       >
         {submitting ? "Sending…" : "Send message"}
       </button>
     </form>
   {/if}
-</main>
+</div>

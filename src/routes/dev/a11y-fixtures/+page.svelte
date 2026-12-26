@@ -193,7 +193,7 @@
   };
 </script>
 
-<main class="max-w-3xl mx-auto px-8 py-16 space-y-12">
+<div class="max-w-3xl mx-auto px-8 py-16 space-y-12">
   <header class="space-y-2">
     <h1 class="text-3xl font-bold">Accessibility fixtures</h1>
     <p class="text-secondary">
@@ -396,7 +396,7 @@
   <AccordionSlice slice={accordionFixture} />
   <Testimonial slice={testimonialFixture} />
   <CtaBanner slice={ctaBannerFixture} />
-</main>
+</div>
 
 <!-- Renders nothing at rest (overlay only appears mid-navigation, aria-hidden);
      mounted so the axe gate covers its resting state. -->
