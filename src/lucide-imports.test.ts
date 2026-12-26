@@ -43,11 +43,33 @@ function lucideImports(): Array<[file: string, specifier: string]> {
   return found;
 }
 
+/** The first non-test file that imports a deep icon, found by a plain text match. */
+function firstDeepIconImporter(): string | undefined {
+  for (const dir of SCANNED) {
+    for (const rel of files(dir)) {
+      if (/\.test\./.test(rel)) continue;
+      if (
+        /^[ \t]*import\b[^;]*\bfrom\s*["']@lucide\/svelte\/icons\//m.test(
+          readFileSync(join(ROOT, rel), "utf8"),
+        )
+      )
+        return rel;
+    }
+  }
+  return undefined;
+}
+
 describe("@lucide/svelte imports", () => {
   const found = lucideImports();
 
   it("sees an icon import that exists — the scan is not blind", () => {
-    expect(found).toContainEqual(["src/lib/components/Modal.svelte", "@lucide/svelte/icons/x"]);
+    // A literal always proves the matcher, so a site with no icon import still
+    // checks something. The repo's own importer, when it has one, must come out
+    // of the scan too.
+    const literal = `<script>\n  import X from "@lucide/svelte/icons/x";\n</script>`;
+    expect([...literal.matchAll(SPECIFIER)].map((m) => m[2])).toEqual(["@lucide/svelte/icons/x"]);
+    const importer = firstDeepIconImporter();
+    if (importer) expect(found.map(([file]) => file)).toContain(importer);
   });
 
   it("takes every icon by its deep path, never the barrel", () => {
