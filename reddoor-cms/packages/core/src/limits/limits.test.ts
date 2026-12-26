@@ -74,14 +74,15 @@ describe.each(["file", "sqld"] as const)("limits over %s", (kind) => {
       await migrate(one, migrations);
     }, 30_000);
     afterEach(async () => {
-      await one.close();
-      await two.close();
+      // First, so that a set-up that failed half way leaves no server running.
       if (server !== undefined) {
         const ended = new Promise((resolve) => server?.once("exit", resolve));
         server.kill("SIGTERM");
         await ended;
         server = undefined;
       }
+      await one.close();
+      await two.close();
       await rm(dir, { recursive: true, force: true });
     });
 

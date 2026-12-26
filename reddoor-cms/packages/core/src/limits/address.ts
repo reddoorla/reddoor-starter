@@ -1,4 +1,4 @@
-// Where a request came from. Rule 25 of docs/tasks/08-gate.md.
+// Where a request came from. Rule 28 of docs/tasks/08-gate.md.
 import { isIP } from "node:net";
 
 /** Netlify's own header, or "unknown": all requests without it count as one address. */

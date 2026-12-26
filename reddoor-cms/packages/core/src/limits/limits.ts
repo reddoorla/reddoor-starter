@@ -1,4 +1,4 @@
-// Counts in the `limits` table. Rules 26 to 31 of docs/tasks/08-gate.md.
+// Counts in the `limits` table. Rules 23 to 27 of docs/tasks/08-gate.md.
 import { createHash } from "node:crypto";
 import { sql } from "kysely";
 import type { Db } from "../db/open.ts";
@@ -37,6 +37,8 @@ export async function takeLimit(
   const key = `${name}:${createHash("sha256").update(value).digest("hex")}`;
   const at = iso(now.getTime());
   const end = iso(now.getTime() + windowMs);
+  // From the year 10000 a time starts with "+", which sorts before every other: no window would hold.
+  if (end.startsWith("+")) throw new RangeError("A limit's window must end before the year 10000.");
   const { rows } = await sql<{ window_ends_at: string }>`
     INSERT INTO limits (key, count, window_ends_at) VALUES (${key}, 1, ${end})
     ON CONFLICT (key) DO UPDATE SET
@@ -48,7 +50,10 @@ export async function takeLimit(
   return row === undefined ? undefined : { key, windowEndsAt: row.window_ends_at };
 }
 
-/** Takes back one try that turned out right. Does nothing once its window is over. */
+/**
+ * Takes back one try that turned out right. Does nothing once a new window has opened. Call it once
+ * for each Taken, and never inside a transaction.
+ */
 export async function giveBack(db: Db, taken: Taken): Promise<void> {
   await db.kysely
     .updateTable("limits")
