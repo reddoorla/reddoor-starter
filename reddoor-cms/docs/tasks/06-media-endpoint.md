@@ -199,9 +199,11 @@ One thing the compiler will tell you [M]: `new Response(bytes)` wants a
 16. **Limits**, on the size and not on the source: AVIF 8,294,400 pixels, WebP and JPEG
     24,000,000, PNG 4,900,000, and no side over 16,383. An AVIF over its limit becomes a WebP;
     anything else over is made smaller in the same shape.
-17. **`variant`** is `width=…&height=…&fm=…&q=…` of the picture as made, then `&rect=…` as signed
-    when it was used, then `&fp-x=…&fp-y=…` when a focal point moved a cut. So 1200 and 3840 of a
+17. **`variant`** is `width=…&height=…&fm=…&q=…` of the picture as made, then `&fit=crop`
+    when the cut is not the whole area, then `&rect=…` as signed when it was used, then `&fp-x=…&fp-y=…` when a focal point moved a cut. So 1200 and 3840 of a
     picture 1000 wide are one variant. `signed` is true when either of the last two is there.
+    (`&fit=crop` is round 2's: a thin area whole and cropped can round to one size, and without it
+    the first one asked for was kept for both.)
 
 ### Making it
 
@@ -405,31 +407,32 @@ becomes `RF&width=640`.
 ### `picture.test.ts`
 
 G1. `planPicture`, whole, for width 640, quality 75, `webp`. `variant` is
-`width=<w>&height=<h>&fm=webp&q=75` and the tail; `signed` is whether there is one. "Focal" is
+`width=<w>&height=<h>&fm=webp&q=75` and the tail; `signed` is whether the tail
+holds a `rect` or a focal point. "Focal" is
 `fp-x`, `fp-y`. The cut is left, top, width, height.
 
-| Source    | Height, rect, focal                      | Size    | Cut                 | Tail                                     |
-| --------- | ---------------------------------------- | ------- | ------------------- | ---------------------------------------- |
-| 1600×1200 |                                          | 640×480 | 0, 0, 1600, 1200    |                                          |
-| 300×200   |                                          | 300×200 | 0, 0, 300, 200      |                                          |
-| 1×1       | 360                                      | 1×1     | 0, 0, 1, 1          |                                          |
-| 2000×1000 | 640                                      | 640×640 | 500, 0, 1000, 1000  |                                          |
-| 1000×2000 | 640                                      | 640×640 | 0, 500, 1000, 1000  |                                          |
-| 300×200   | 640                                      | 200×200 | 50, 0, 200, 200     |                                          |
-| 2000×600  | 1138                                     | 337×600 | 832, 0, 337, 600    |                                          |
-| 1600×900  | 360, focal 0, 0                          | 640×360 | 0, 0, 1600, 900     |                                          |
-| 1200×728  | rect 0,49,1200,630                       | 640×336 | 0, 49, 1200, 630    | `&rect=0,49,1200,630`                    |
-| 1200×728  | rect 10,20,100,50                        | 100×50  | 10, 20, 100, 50     | `&rect=10,20,100,50`                     |
-| 1000×800  | rect 900,700,500,400                     | 100×100 | 900, 700, 100, 100  | `&rect=900,700,500,400`                  |
-| 1000×800  | rect 999,799,5,5                         | 1×1     | 999, 799, 1, 1      | `&rect=999,799,5,5`                      |
-| 1000×800  | rect 1000,0,5,5; rect 0,800,5,5          | 640×512 | 0, 0, 1000, 800     |                                          |
-| 2000×1000 | 640, rect 100,200,800,400                | 400×400 | 300, 200, 400, 400  | `&rect=100,200,800,400`                  |
-| 2000×1000 | 640, focal 0.4, 0.9                      | 640×640 | 300, 0, 1000, 1000  | `&fp-x=0.4&fp-y=0.9`                     |
-| 1000×2000 | 640, focal 0.9, 0.6                      | 640×640 | 0, 700, 1000, 1000  | `&fp-x=0.9&fp-y=0.6`                     |
-| 2000×1000 | 640, focal 0, 0                          | 640×640 | 0, 0, 1000, 1000    | `&fp-x=0&fp-y=0`                         |
-| 2000×1000 | 640, focal 1, 1                          | 640×640 | 1000, 0, 1000, 1000 | `&fp-x=1&fp-y=1`                         |
-| 2000×1000 | 640, rect 100,200,800,400, focal 0.75, 0 | 400×400 | 500, 200, 400, 400  | `&rect=100,200,800,400&fp-x=0.75&fp-y=0` |
-| 2000×1000 | focal 0, 0                               | 640×320 | 0, 0, 2000, 1000    |                                          |
+| Source    | Height, rect, focal                      | Size    | Cut                 | Tail                                              |
+| --------- | ---------------------------------------- | ------- | ------------------- | ------------------------------------------------- |
+| 1600×1200 |                                          | 640×480 | 0, 0, 1600, 1200    |                                                   |
+| 300×200   |                                          | 300×200 | 0, 0, 300, 200      |                                                   |
+| 1×1       | 360                                      | 1×1     | 0, 0, 1, 1          |                                                   |
+| 2000×1000 | 640                                      | 640×640 | 500, 0, 1000, 1000  | `&fit=crop`                                       |
+| 1000×2000 | 640                                      | 640×640 | 0, 500, 1000, 1000  | `&fit=crop`                                       |
+| 300×200   | 640                                      | 200×200 | 50, 0, 200, 200     | `&fit=crop`                                       |
+| 2000×600  | 1138                                     | 337×600 | 832, 0, 337, 600    | `&fit=crop`                                       |
+| 1600×900  | 360, focal 0, 0                          | 640×360 | 0, 0, 1600, 900     |                                                   |
+| 1200×728  | rect 0,49,1200,630                       | 640×336 | 0, 49, 1200, 630    | `&rect=0,49,1200,630`                             |
+| 1200×728  | rect 10,20,100,50                        | 100×50  | 10, 20, 100, 50     | `&rect=10,20,100,50`                              |
+| 1000×800  | rect 900,700,500,400                     | 100×100 | 900, 700, 100, 100  | `&rect=900,700,500,400`                           |
+| 1000×800  | rect 999,799,5,5                         | 1×1     | 999, 799, 1, 1      | `&rect=999,799,5,5`                               |
+| 1000×800  | rect 1000,0,5,5; rect 0,800,5,5          | 640×512 | 0, 0, 1000, 800     |                                                   |
+| 2000×1000 | 640, rect 100,200,800,400                | 400×400 | 300, 200, 400, 400  | `&fit=crop&rect=100,200,800,400`                  |
+| 2000×1000 | 640, focal 0.4, 0.9                      | 640×640 | 300, 0, 1000, 1000  | `&fit=crop&fp-x=0.4&fp-y=0.9`                     |
+| 1000×2000 | 640, focal 0.9, 0.6                      | 640×640 | 0, 700, 1000, 1000  | `&fit=crop&fp-x=0.9&fp-y=0.6`                     |
+| 2000×1000 | 640, focal 0, 0                          | 640×640 | 0, 0, 1000, 1000    | `&fit=crop&fp-x=0&fp-y=0`                         |
+| 2000×1000 | 640, focal 1, 1                          | 640×640 | 1000, 0, 1000, 1000 | `&fit=crop&fp-x=1&fp-y=1`                         |
+| 2000×1000 | 640, rect 100,200,800,400, focal 0.75, 0 | 400×400 | 500, 200, 400, 400  | `&fit=crop&rect=100,200,800,400&fp-x=0.75&fp-y=0` |
+| 2000×1000 | focal 0, 0                               | 640×320 | 0, 0, 2000, 1000    |                                                   |
 
 G2. **The limits**, for width 3840 and no height. The cut is the whole source, and `variant` names
 the format that was used.

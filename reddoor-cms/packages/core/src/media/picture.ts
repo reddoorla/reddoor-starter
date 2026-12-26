@@ -106,8 +106,9 @@ export function planPicture(
     cut = { left, top, width: cutWidth, height: cutHeight };
   }
 
-  // Rule 17.
+  // Rule 17. A crop says so: on a thin area it can round to the size of the whole.
   let variant = `width=${finalWidth}&height=${finalHeight}&fm=${format}&q=${request.quality}`;
+  if (cut.width !== area.width || cut.height !== area.height) variant += "&fit=crop";
   const rectUsed = area.fromRect;
   if (rectUsed && request.rect) {
     const { x, y, width: rw, height: rh } = request.rect;
