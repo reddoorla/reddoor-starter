@@ -7,6 +7,8 @@
   import { cappedWidths } from "@reddoorla/maintenance/images";
   import Img from "@zerodevx/svelte-img";
   import { onMount } from "svelte";
+  import VideoToggle from "$lib/components/VideoToggle.svelte";
+  import { backgroundEmbedSrc, VimeoBackground } from "$lib/utils/vimeoBackground.svelte";
   import { viewport } from "$stores/viewport.svelte";
 
   // The player.js SDK type lives on window (src/global.d.ts) — derive the
@@ -14,11 +16,13 @@
   // (which ESLint's no-undef can't resolve in .svelte files).
   type Player = InstanceType<NonNullable<(typeof window)["Vimeo"]>["Player"]>;
 
+  // `label` names the clip for the pause control: "Pause the {label}".
   let {
     src = "",
     field = undefined,
     altText = "background image",
     vimeoId = "",
+    label = "background video",
     darken = false,
     backdrop = false,
     percentHeight = 80,
@@ -34,6 +38,20 @@
   let videoReady: boolean = $state(false);
   let iframeElement: HTMLIFrameElement | undefined = $state();
 
+  // WCAG 2.2.2 (#174): the embed loops, so it needs a pause control. The
+  // controller supplies it: `watch` latches `offered` on the first real
+  // heartbeat, and `toggle` posts pause/play AND holds the iframe hidden. The
+  // SDK below owns the quality reveal, but its caps are only timers, so the
+  // video shows on both: a player that never beat stays under the poster, and
+  // no video is ever on screen without its button.
+  const video = new VimeoBackground();
+  $effect(() => {
+    const el = iframeElement;
+    if (!el) return;
+    return video.watch(el);
+  });
+  const playable = $derived(!videoError && videoReady && video.offered);
+
   const coverStyle = $derived(
     ((viewport.height * percentHeight) / 100) * 16 > viewport.width * 9
       ? `height: ${percentHeight}lvh; min-width: 100%`
@@ -46,16 +64,16 @@
   // page content paint first instead of competing with the video stream for
   // bandwidth. Autoplay still starts a beat later — imperceptible on fast
   // connections. Under prefers-reduced-motion the video is never created at
-  // all: a background video is pure motion with no pause control, so the
-  // poster is the accessible rendering. Both defer paths are cancelled on
-  // destroy so a late idle period can't touch state after unmount.
+  // all: the poster is the rendering for that visitor, and everyone else gets
+  // the pause control above. Both defer paths are cancelled on destroy so a
+  // late idle period can't touch state after unmount.
   onMount(() => {
     if (!vimeoId) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       return;
     }
     const load = () => {
-      videoSrc = `https://player.vimeo.com/video/${vimeoId}?background=1&muted=1&loop=1&autoplay=1&dnt=1`;
+      videoSrc = backgroundEmbedSrc(vimeoId);
     };
     if ("requestIdleCallback" in window) {
       const idleId = window.requestIdleCallback(load, { timeout: 2000 });
@@ -95,8 +113,9 @@
       } catch {
         return; // SDK init failed — the hard cap still reveals
       }
-      player.on("error", () => {
-        videoError = true;
+      player.on("error", (refused?: { method?: string }) => {
+        // A pause that overtakes a play rejects the play; the video is fine.
+        if (refused?.method !== "play" && refused?.method !== "pause") videoError = true;
       });
       player.ready().catch(() => {
         videoError = true;
@@ -186,7 +205,8 @@
         bind:this={iframeElement}
         title="background video"
         src={videoSrc}
-        class="aspect-video absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 contrast-[1.15] -z-10 border-0 transition-opacity duration-700 {videoReady
+        class="aspect-video absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 contrast-[1.15] -z-10 border-0 transition-opacity duration-700 {playable &&
+        !video.paused
           ? 'opacity-100'
           : 'opacity-0'}"
         style="width: max(100%, 1000px)"
@@ -203,7 +223,26 @@
     {/if}
   </div>
   {@render children?.()}
+  {#if !backdrop}{@render control("absolute")}{/if}
 </section>
+<!-- A backdrop is `fixed -z-10`, under the page, so its control cannot sit
+     inside it and still take a click: it is seated beside it instead. -->
+{#if backdrop}{@render control("fixed")}{/if}
+
+{#snippet control(position: "absolute" | "fixed")}
+  {#if vimeoId}
+    <div data-screen-media-controls class="{position} right-5 bottom-5 z-10 flex">
+      {#if playable}
+        <VideoToggle
+          data-screen-media-toggle=""
+          paused={video.paused}
+          {label}
+          onclick={() => video.toggle()}
+        />
+      {/if}
+    </div>
+  {/if}
+{/snippet}
 
 <style>
   .bg-darken-gradient {

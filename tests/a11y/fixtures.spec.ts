@@ -18,6 +18,9 @@ for (const { path, name } of pages) {
     // The layout's skip link + main landmark render on every page (WCAG 2.4.1).
     await expect(page.locator('a[href="#main-content"]')).toHaveCount(1);
     await expect(page.locator("main#main-content")).toHaveCount(1);
+    // A second <main> nested in the layout's is a landmark defect the axe tags
+    // below do not run, so count every <main> here.
+    await expect(page.locator("main")).toHaveCount(1);
     const results = await axe(page)
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

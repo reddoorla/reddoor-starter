@@ -54,6 +54,8 @@ for (const route of smokeRoutes) {
         waitUntil: "domcontentloaded",
       });
       expect(response?.status(), `HTTP status for ${route.path}`).toBe(expectedStatus);
+      // The error page mounts inside the root layout too, so this holds on a 404 route.
+      await expect(page.locator("main"), `<main> count on ${route.path}`).toHaveCount(1);
       if (route.hydrationMarker) {
         await expect(
           page.locator(route.hydrationMarker).filter({ visible: true }).first(),
