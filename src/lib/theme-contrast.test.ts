@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, it, expect } from "vitest";
+import { APP_COLORS, contrast, hexOf, tailwindCss, themeColors } from "../test/theme-colors";
 
 /**
  * The palette a site sets in `app.css` has to be legible where the TEMPLATE
@@ -28,7 +29,7 @@ import { describe, it, expect } from "vitest";
 const AA_NORMAL_TEXT = 4.5;
 
 /** Tokens the template renders as text on a LIGHT ground. */
-const LIGHT_GROUND_TEXT = ["secondary", "primary", "dark", "black"] as const;
+const LIGHT_GROUND_TEXT = ["secondary", "primary", "dark", "black", "error"] as const;
 /** The light grounds those land on. */
 const LIGHT_GROUNDS = ["background", "white"] as const;
 
@@ -51,74 +52,7 @@ const DARK_GROUNDS = ["primary", "dark", "black"] as const;
  */
 const KNOWN_UNCOMPOSED_GROUND = "light";
 
-type Rgb = [number, number, number];
-
-/** CSS named colours the theme actually uses. Not a general parser — an
- *  unknown value throws below rather than being silently skipped. */
-const NAMED: Record<string, string> = { white: "#ffffff", black: "#000000" };
-
-function parseThemeColors(css: string): Record<string, string> {
-  const block = css.match(/@theme\s*\{([\s\S]*?)\n\}/);
-  if (!block) throw new Error("app.css has no @theme block");
-  const out: Record<string, string> = {};
-  for (const m of block[1].matchAll(/--color-([a-z0-9-]+):\s*([^;]+);/g)) {
-    out[m[1]] = m[2].trim();
-  }
-  return out;
-}
-
-/**
- * An achromatic `oklch(L 0 H)`, the form app.css gives Tailwind's none-hued
- * greys (#152). With chroma 0, OKLab's a and b are 0, every LMS cone response
- * equals L, and linear sRGB is L³ in all three channels; this is that value,
- * sRGB-encoded to 8 bits (`oklch(20.5% 0 0)` is #171717, neutral-900). The
- * hue must be a number: a `none` hue is exactly what axe cannot parse, so this
- * guard refuses it too. Null for anything else.
- */
-function achromaticOklch(value: string): Rgb | null {
-  const m = /^oklch\(\s*([\d.]+)(%?)\s+0(?:\.0+)?%?\s+-?[\d.]+(?:deg)?\s*\)$/i.exec(value);
-  if (!m) return null;
-  const lightness = Number(m[1]) / (m[2] ? 100 : 1);
-  const linear = lightness ** 3;
-  const encoded = linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055;
-  const channel = Math.round(Math.min(1, Math.max(0, encoded)) * 255);
-  return [channel, channel, channel];
-}
-
-function toRgb(value: string, token: string): Rgb {
-  const grey = achromaticOklch(value);
-  if (grey) return grey;
-  const v = NAMED[value] ?? value;
-  if (!v.startsWith("#")) {
-    throw new Error(
-      `--color-${token} is "${value}", which this guard cannot measure. ` +
-        `Use a hex value, an achromatic oklch(L 0 0), or add it to NAMED if it is a named colour.`,
-    );
-  }
-  const h = v.slice(1).length === 3 ? v.slice(1).replace(/./g, (c) => c + c) : v.slice(1);
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
-}
-
-/** WCAG 2.x relative luminance. */
-function luminance(rgb: Rgb): number {
-  const [r, g, b] = rgb.map((c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrast(a: Rgb, b: Rgb): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-// cwd-relative, not `import.meta.url`: every suite here runs under jsdom (see
-// vite.config.ts), where import.meta.url is not a file: URL and readFileSync
-// throws "The URL must be of scheme file". Vitest's cwd is the repo root.
 const REPO_ROOT = process.cwd();
-const css = readFileSync(resolve(REPO_ROOT, "src/app.css"), "utf8");
-const colors = parseThemeColors(css);
 
 /** Every .svelte file under src/. A plain walk rather than fs.globSync, which
  *  needs Node 22 while package.json#engines allows 20. */
@@ -131,17 +65,11 @@ function svelteFiles(dir: string, acc: string[] = []): string[] {
   return acc;
 }
 
-function resolveToken(token: string): Rgb {
-  const raw = colors[token] ?? NAMED[token];
-  if (raw === undefined) throw new Error(`No --color-${token} in app.css @theme`);
-  return toRgb(raw, token);
-}
-
 describe("theme contrast", () => {
   it.each(LIGHT_GROUND_TEXT.flatMap((text) => LIGHT_GROUNDS.map((ground) => ({ text, ground }))))(
     "text-$text on bg-$ground meets AA",
     ({ text, ground }) => {
-      const ratio = contrast(resolveToken(text), resolveToken(ground));
+      const ratio = contrast(hexOf(text), hexOf(ground));
       expect(
         ratio,
         `--color-${text} on --color-${ground} is ${ratio.toFixed(2)}:1, below AA ` +
@@ -156,7 +84,7 @@ describe("theme contrast", () => {
   it.each(DARK_GROUND_TEXT.flatMap((text) => DARK_GROUNDS.map((ground) => ({ text, ground }))))(
     "text-$text on bg-$ground meets AA",
     ({ text, ground }) => {
-      const ratio = contrast(resolveToken(text), resolveToken(ground));
+      const ratio = contrast(hexOf(text), hexOf(ground));
       expect(
         ratio,
         `--color-${text} on --color-${ground} is ${ratio.toFixed(2)}:1, below AA.`,
@@ -164,30 +92,26 @@ describe("theme contrast", () => {
     },
   );
 
+  // Field can sit on any light ground, and its error text went unmeasured until
+  // a site's off-white took it below AA (#152).
+  it("text-error meets AA on bg-light too", () => {
+    expect(contrast(hexOf("error"), hexOf("light"))).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
+  });
+
   /**
-   * The none-hued Tailwind tokens app.css overrides with a 0 hue (#152) are
-   * in this @theme block, so a `text-neutral-*` in src is classified here
-   * like any other token, and this guard has to be able to measure it. The
-   * overrides are checked against Tailwind's own theme.css: every colour it
-   * writes with a `none` component must be overridden here with a value this
-   * guard can measure, so a dropped or reverted override fails. The converter
-   * is checked on literals, against Tailwind's own sRGB values for
-   * neutral-900 and neutral-50.
+   * axe cannot parse a `none` component, so every colour Tailwind writes with
+   * one must be overridden in app.css (#152). Checked against Tailwind's own
+   * sheet, so a dropped or reverted override fails.
    */
-  it("measures the achromatic oklch tokens, and refuses a none hue", () => {
-    const achromatic = Object.keys(colors).filter((t) =>
-      /^oklch\(\s*[\d.]+%?\s+0(?:\.0+)?%?\s/i.test(colors[t]),
+  it("measures every colour app.css declares, and every none-hued one Tailwind ships", () => {
+    const own = Object.keys(APP_COLORS).filter((t) => !["transparent", "current"].includes(t));
+    const noneHued = Object.entries(themeColors(tailwindCss))
+      .filter(([, value]) => /\bnone\b/.test(value))
+      .map(([token]) => token);
+    expect(noneHued.length, "read no none-hued colour from Tailwind's theme.css").toBeGreaterThan(
+      0,
     );
-    for (const token of achromatic) expect(() => resolveToken(token), token).not.toThrow();
-    const tailwind = readFileSync(resolve(REPO_ROOT, "node_modules/tailwindcss/theme.css"), "utf8");
-    const entries = [...tailwind.matchAll(/--color-([a-z0-9-]+):\s*([^;]+);/g)];
-    expect(entries.length, "read no colours from Tailwind's theme.css").toBeGreaterThan(0);
-    for (const [, token, value] of entries) {
-      if (/\bnone\b/.test(value)) expect(() => resolveToken(token), token).not.toThrow();
-    }
-    expect(toRgb("oklch(20.5% 0 0)", "t")).toEqual([23, 23, 23]);
-    expect(toRgb("oklch(98.5% 0 0)", "t")).toEqual([250, 250, 250]);
-    expect(() => toRgb("oklch(20.5% 0 none)", "neutral-900")).toThrow(/cannot measure/);
+    for (const token of [...own, ...noneHued]) expect(() => hexOf(token), token).not.toThrow();
   });
 
   /**
@@ -198,7 +122,9 @@ describe("theme contrast", () => {
   it("every text-<theme token> in src is classified by ground", () => {
     const files = svelteFiles(resolve(REPO_ROOT, "src"));
     const known = new Set<string>([...LIGHT_GROUND_TEXT, ...DARK_GROUND_TEXT]);
-    const themeTokens = Object.keys(colors).filter((t) => !["transparent", "current"].includes(t));
+    const themeTokens = Object.keys(APP_COLORS).filter(
+      (t) => !["transparent", "current"].includes(t),
+    );
     const found = new Set<string>();
     for (const file of files) {
       const src = readFileSync(file, "utf8");

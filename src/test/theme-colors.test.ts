@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { contrast, groundOf, inkOf, ownColor, themeColors, THEME, toHex } from "./theme-colors";
+
+/** The innermost element of nested divs, one per class list. */
+function nested(...classLists: string[]): Element {
+  let at: Element = document.createElement("div");
+  classLists.forEach((cls, i) => {
+    const el = document.createElement("div");
+    el.className = cls;
+    if (i) at.append(el);
+    at = el;
+  });
+  return at;
+}
+
+describe("toHex", () => {
+  // Read from Chromium: each value filled a canvas and its pixel was read
+  // back. The last row is outside sRGB, so it holds the per-channel clip.
+  it.each([
+    ["oklch(21% 0.034 264.665)", "#101828"],
+    ["oklch(62.3% 0.214 259.815)", "#2b7fff"],
+    ["oklch(72.3% 0.219 149.579)", "#00c950"],
+    ["oklch(63.7% 0.237 25.331)", "#fb2c36"],
+    ["oklch(57.7% 0.245 27.325)", "#e7000b"],
+    ["oklch(80% 0.05 250)", "#a6c1dd"],
+    ["oklch(70% 0.35 145)", "#00cd00"],
+  ])("%s is what the browser paints", (value, painted) => {
+    expect(toHex(value)).toBe(painted);
+  });
+
+  it("reads hex, white and black", () => {
+    expect([toHex("#333"), toHex("#0A1F44"), toHex("white"), toHex("black")]).toEqual([
+      "#333333",
+      "#0a1f44",
+      "#ffffff",
+      "#000000",
+    ]);
+  });
+
+  it.each(["oklch(20.5% 0 none)", "oklch(21% 0.034 264.665 / 50%)", "var(--x)", "#11223344"])(
+    "refuses %s",
+    (value) => expect(toHex(value)).toBeUndefined(),
+  );
+});
+
+describe("themeColors", () => {
+  it("lets a later sheet win, and `--color-*: initial` clear the palette", () => {
+    const base = themeColors("@theme default {\n  --color-a: #111;\n  --color-b: #222;\n}");
+    expect(themeColors("@theme {\n  --color-b: #333;\n}", base)).toEqual({ a: "#111", b: "#333" });
+    expect(themeColors("@theme {\n  --color-*: initial;\n  --color-c: red;\n}", base)).toEqual({
+      c: "red",
+    });
+  });
+
+  it("includes Tailwind's palette", () => {
+    expect(THEME).toHaveProperty("slate-900");
+  });
+});
+
+describe("what an element is painted in", () => {
+  it("is its own colour, or the nearest ancestor's", () => {
+    expect(groundOf(nested("bg-black", "p-4")).hex).toBe("#000000");
+    expect(inkOf(nested("bg-black text-white", "p-4")).hex).toBe("#ffffff");
+    expect(groundOf(nested("bg-black", "bg-cover bg-white")).hex).toBe("#ffffff");
+    expect(groundOf(nested("bg-black", "bg-transparent")).hex).toBe("#000000");
+    expect(inkOf(nested("text-white", "text-sm text-[14px]")).hex).toBe("#ffffff");
+  });
+
+  it("is the body's when nothing on the way up is painted", () => {
+    expect(groundOf(nested("p-4")).hex).toBe(toHex(THEME.background));
+    expect(contrast(inkOf(nested("p-4")).hex!, "#ffffff")).toBeGreaterThan(4.5);
+  });
+
+  it("reads a palette name, a hyphenated token and an arbitrary value", () => {
+    expect(groundOf(nested("bg-slate-900")).hex).toBe("#0f172b");
+    expect(groundOf(nested("bg-[#0b1d3a]")).hex).toBe("#0b1d3a");
+    expect(inkOf(nested("text-[oklch(62.3%_0.214_259.815)]")).hex).toBe("#2b7fff");
+  });
+
+  it("composites an opacity modifier over what is behind it", () => {
+    expect(groundOf(nested("bg-white", "bg-black/50")).hex).toBe("#808080");
+    expect(inkOf(nested("bg-black", "text-white/50")).hex).toBe("#808080");
+  });
+
+  it("is unmeasured, never the ancestor's, when its own value cannot be read", () => {
+    for (const cls of ["bg-[rgb(1_2_3)]", "bg-black/[var(--o)]"]) {
+      expect(groundOf(nested("bg-white", cls))).toEqual({ label: cls, hex: undefined, alpha: 1 });
+    }
+  });
+
+  it("does not take a variant's colour for the resting one", () => {
+    expect(ownColor(nested("hover:bg-black"), "bg")).toBeUndefined();
+  });
+});

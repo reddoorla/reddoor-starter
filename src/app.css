@@ -20,6 +20,9 @@
   --color-dark: #1f2937;
   --color-secondary: #6b7280;
   --color-accent: #2563eb;
+  /* Field's error text, required mark and invalid border: AA as text on every
+     light ground (src/lib/theme-contrast.test.ts), which red-600 is only on white. */
+  --color-error: #b91c1c;
 
   /* Tailwind 4.3 writes 13 of its palette entries with a `none` hue — every
      neutral, zinc-50 and mauve-50, e.g. neutral-900 is `oklch(20.5% 0 none)`.
@@ -334,8 +337,21 @@ main > section.hero-band:first-child {
      twice over: higher specificity AND a later cascade layer than `base`. Form
      controls are deliberately absent — Field.svelte styles its own. */
   :where(a, button, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--focus-ring, var(--color-primary));
     outline-offset: 2px;
+  }
+
+  /* Which ring shows on which ground (#170). Set on a ground's CHILDREN, because
+     the offset outline is drawn outside its element, on the container's ground:
+     a dark button on a white card needs the card's ring, not its own. The light
+     grounds are listed so one nested in a dark band gets its ring back.
+     src/focus-floor.test.ts measures each pair, and fails on a ground in the
+     markup that no rule here serves. */
+  :where(.bg-dark, .bg-primary, .bg-black, .bg-neutral-900) > * {
+    --focus-ring: var(--color-white);
+  }
+  :where(.bg-background, .bg-white, .bg-light) > * {
+    --focus-ring: var(--color-primary);
   }
 
   a,
