@@ -88,10 +88,11 @@ test("E16 what signs a test in is in the tests' server alone", async ({ request 
   // The search finds it where it is.
   expect(holders(join(APP, ".svelte-kit/signed-in/output/server")).length).toBeGreaterThan(0);
 
-  for (const headers of [
+  const admins: Record<string, string>[] = [
     { Cookie: "cms-test-role=admin" },
     { Authorization: "Bearer cms-test-full-admin" },
-  ]) {
+  ];
+  for (const headers of admins) {
     const path = `${API}/schema`;
     expect((await request.get(`${SIGNED_IN}${path}`, { headers })).status()).toBe(200);
     expect((await request.get(`${EDITOR}${path}`, { headers })).status()).toBe(401);
