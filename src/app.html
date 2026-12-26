@@ -28,6 +28,10 @@
           opacity: 1 !important;
           transform: none !important;
         }
+        /* Only Img.svelte's script lifts the blur-up (#194). */
+        .progressive-img {
+          filter: none !important;
+        }
       </style>
     </noscript>
     %sveltekit.head%

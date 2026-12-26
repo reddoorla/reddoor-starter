@@ -29,11 +29,23 @@ describe("MediaText slice", () => {
     expect(getByRole("img").getAttribute("alt")).toBe("Pool");
   });
 
-  it("lays imageLeft out differently from imageRight", () => {
-    const markup = (variation: "imageRight" | "imageLeft") =>
-      render(MediaText, { props: { slice: makeSlice(variation) } }).container.querySelector(
-        'section[data-slice-type="media_text"]',
-      )!.innerHTML;
-    expect(markup("imageLeft")).not.toBe(markup("imageRight"));
+  it("puts the image first for imageLeft and second for imageRight", () => {
+    const order = (el: Element) => {
+      const t = /(?:^|\s)lg:order-(first|last|\d+)(?=\s|$)/.exec(el.className)?.[1];
+      return t === "first" ? -Infinity : t === "last" ? Infinity : Number(t ?? 0);
+    };
+    const imageLeads = (variation: "imageRight" | "imageLeft") => {
+      const { container, unmount } = render(MediaText, { props: { slice: makeSlice(variation) } });
+      const media = container.querySelector(".mt-media")!;
+      const copy = container.querySelector(".mt-copy")!;
+      const leads =
+        order(media) < order(copy) ||
+        (order(media) === order(copy) &&
+          !!(media.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING));
+      unmount();
+      return leads;
+    };
+    expect(imageLeads("imageLeft")).toBe(true);
+    expect(imageLeads("imageRight")).toBe(false);
   });
 });
