@@ -75,13 +75,22 @@ describe("limits, more rows", () => {
     expect(taken?.windowEndsAt).toBe(new Date(T0.getTime() + windowMs).toISOString());
   });
 
-  it("takes a window that ends in the year 9999, and refuses one that ends later", async () => {
+  it("takes a window that ends in the year 9999, and refuses any time that does not sort", async () => {
     const last = Date.parse("9999-12-31T23:59:59.999Z") - T0.getTime();
     const taken = await takeLimit(db, { name: "x", max: 1, windowMs: last }, "a", T0);
     expect(taken?.windowEndsAt).toBe("9999-12-31T23:59:59.999Z");
-    await expect(
-      takeLimit(db, { name: "x", max: 1, windowMs: last + 1 }, "b", T0),
-    ).rejects.toStrictEqual(new RangeError("A limit's window must end before the year 10000."));
+    const beforeYear0 = new Date("-000001-12-31T23:59:59.999Z");
+    for (const [windowMs, now] of [
+      [last + 1, T0],
+      [6e14, T0],
+      [1, beforeYear0],
+      [600_000, beforeYear0],
+      [1000, new Date("+010000-01-01T00:00:00.000Z")],
+    ] as const) {
+      await expect(takeLimit(db, { name: "x", max: 1, windowMs }, "b", now)).rejects.toStrictEqual(
+        new RangeError("A limit counts only in the years 0 to 9999."),
+      );
+    }
     expect(await db.kysely.selectFrom("limits").select("key").execute()).toHaveLength(1);
   });
 

@@ -37,8 +37,10 @@ export async function takeLimit(
   const key = `${name}:${createHash("sha256").update(value).digest("hex")}`;
   const at = iso(now.getTime());
   const end = iso(now.getTime() + windowMs);
-  // From the year 10000 a time starts with "+", which sorts before every other: no window would hold.
-  if (end.startsWith("+")) throw new RangeError("A limit's window must end before the year 10000.");
+  // Outside these years a time is written longer, with a sign, and no longer sorts as text.
+  if (at.length !== 24 || end.length !== 24) {
+    throw new RangeError("A limit counts only in the years 0 to 9999.");
+  }
   const { rows } = await sql<{ window_ends_at: string }>`
     INSERT INTO limits (key, count, window_ends_at) VALUES (${key}, 1, ${end})
     ON CONFLICT (key) DO UPDATE SET
