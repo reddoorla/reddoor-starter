@@ -44,13 +44,14 @@ source. It is the fastest way to recognise what a thing does.
 | [`RichTextBody.svelte`](../src/lib/components/RichTextBody.svelte) | `field` | 4 |  |
 | [`RichTextHeading.svelte`](../src/lib/components/RichTextHeading.svelte) | `node`, `children` | — |  |
 | [`ScaleTextToContainer.svelte`](../src/lib/components/ScaleTextToContainer.svelte) | `children` | — |  |
-| [`ScreenWidthMedia.svelte`](../src/lib/components/ScreenWidthMedia.svelte) | `VIDEO_REVEAL_HARD_CAP_MS`, `src`, `field`, `altText`, `vimeoId`, `darken`, `backdrop`, `percentHeight`, `children` | 11 |  |
+| [`ScreenWidthMedia.svelte`](../src/lib/components/ScreenWidthMedia.svelte) | `VIDEO_REVEAL_HARD_CAP_MS`, `src`, `field`, `altText`, `vimeoId`, `label`, `darken`, `backdrop`, `percentHeight`, `children` | 18 |  |
 | [`Seo.svelte`](../src/lib/components/Seo.svelte) | `title`, `description`, `image`, `imageAlt`, `url`, `type`, `siteName`, `locale`, `noindex`, `jsonLd` | 15 | The page title — used verbatim for <title> and og/twitter:title. Compose any "\| Site" suffix before passing it in |
 | [`SkeletonLoader.svelte`](../src/lib/components/SkeletonLoader.svelte) | `lines`, `circle`, `height`, `width` | — |  |
 | [`Slider.svelte`](../src/lib/components/Slider.svelte) | `itemCount`, `label`, `children`, `cardsPerView`, `gap`, `mobileGap`, `mode`, `loop`, `autoplay`, `showDots`, `showArrows`, `transitionClass`, `navigationClass`, `arrowClass`, `pauseClass`, `dotClass`, `activeDotClass` | 23 | Accessible name for the carousel region — say what's inside ("Customer testimonials"), not "Slider" |
 | [`TransitionOverlay.svelte`](../src/lib/components/TransitionOverlay.svelte) | `visibleDuration`, `fadeInDuration`, `fadeOutDuration` | 9 | ms the cover holds once the incoming route has arrived |
 | [`TurnstileWidget.svelte`](../src/lib/components/TurnstileWidget.svelte) | `onToken` | 6 |  |
-| [`VimeoBanner.svelte`](../src/lib/components/VimeoBanner.svelte) | `vimeoId`, `poster`, `alt` | 7 | Full-bleed background-video banner. A static poster sits underneath; the muted/looping Vimeo iframe is layered on top and only revealed while playback is actually progressing. iOS/iPadOS suspends muted background autoplay after firing an initial play, so we gate the reveal on a continuous playback-progress heartbeat (not a one-shot) and fall back to the poster if the beat stops. The iframe is created only after the visitor first engages with the page AND the banner nears the viewport, and never under prefers-reduced-motion (see the mount effect for why) |
+| [`VideoToggle.svelte`](../src/lib/components/VideoToggle.svelte) | `paused`, `label`, `onclick` | — | The WCAG 2.2.2 pause / play button for a background video. Its seat (the corner it sits in) belongs to the caller: a wrapper places it, because placement classes on the button itself lose to the button's own `relative` |
+| [`VimeoBanner.svelte`](../src/lib/components/VimeoBanner.svelte) | `vimeoId`, `poster`, `alt`, `label` | 12 | Full-bleed background-video banner. A static poster sits underneath; the muted/looping Vimeo iframe is layered on top and only revealed while playback is actually progressing. The gate, the playback heartbeat and the pause control live in $lib/utils/vimeoBackground.svelte (shared with ScreenWidthMedia) |
 | [`index.ts`](../src/lib/index.ts) | — | — | place files you want to import through the `$lib` alias in this folder |
 | [`indexability.ts`](../src/lib/indexability.ts) | `MIRROR_ROBOTS_TAG`, `isNetlifyMirrorHost` | 6 | Which HOST a request arrived on decides whether it may be indexed (#140) |
 | [`page-load.ts`](../src/lib/page-load.ts) | `PageClient`, `loadPage` | 8 |  |
@@ -72,5 +73,6 @@ source. It is the fastest way to recognise what a thing does.
 | [`preNavIntercept.ts`](../src/lib/utils/preNavIntercept.ts) | `NavigationLike`, `PreNavState`, `shouldIntercept` | 11 |  |
 | [`richTextHeadings.ts`](../src/lib/utils/richTextHeadings.ts) | `RT_HEADING_CTX`, `HeadingLevelLookup`, `defaultLevel`, `buildHeadingLevelMap` | 9 | Editors author arbitrary heading levels inside Prismic rich-text bodies (heading1–6 are all enabled in the slice models). Rendered verbatim, those break the page's heading-order — e.g. a page <h1> title followed by an editor <h3>, or an editor who skips from <h3> to <h5>. axe/Lighthouse flag both |
 | [`vimeo.ts`](../src/lib/utils/vimeo.ts) | `checkVimeoVideo` | 5 | True when the Vimeo video exists and is embeddable (oEmbed responds 200) |
+| [`vimeoBackground.svelte.ts`](../src/lib/utils/vimeoBackground.svelte.ts) | `VIMEO_PLAYER_ORIGIN`, `backgroundEmbedSrc`, `VimeoBackground` | 8 | The gate, the heartbeat and the pause flag behind the chrome-less Vimeo background embeds (VimeoBanner, ScreenWidthMedia). Shared so the two cannot drift on the reveal rules or the pause control |
 
-55 modules, 404 tests behind them.
+57 modules, 424 tests behind them.
