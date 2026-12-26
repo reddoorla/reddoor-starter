@@ -32,12 +32,29 @@
   beforeNavigate(disableSmoothScroll);
   afterNavigate(restoreSmoothScroll);
 
+  // Whether app.css's `show-without-js` has already started showing the page.
+  // Asked here, before the page below hydrates: hydration may swap out the
+  // blocks it was showing.
+  const shownWithoutJs =
+    typeof document !== "undefined" &&
+    // jsdom has no getAnimations.
+    (document.getAnimations?.() ?? []).some(
+      (a) =>
+        a instanceof CSSAnimation &&
+        a.animationName === "show-without-js" &&
+        a.effect?.getComputedTiming().progress != null,
+    );
+  if (shownWithoutJs) document.documentElement.dataset.revealShown = "";
+
   // Evidence that script has taken the page over, for tests/smoke/routes.ts
   // (reddoor-maintenance#947): only a mounted root layout writes it, so it is
   // absent with scripting off, with the bundle missing, and before hydration.
   // Nothing styles from it.
   onMount(() => {
     document.documentElement.dataset.hydrated = "";
+    // The scroll reveal and the blur-up own their elements from here, unless
+    // `data-reveal-shown` above keeps the page shown.
+    document.documentElement.dataset.revealReady = "";
   });
 </script>
 

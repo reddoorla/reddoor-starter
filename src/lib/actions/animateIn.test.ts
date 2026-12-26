@@ -308,6 +308,33 @@ describe("animateIn — options overrides", () => {
   });
 });
 
+describe("animateIn: reduced motion, on server-rendered data-reveal", () => {
+  // The marker is revealed at mount, which arms a release timer and a
+  // transitionend listener; both used to outlive the element (hedloc#71).
+  it("leaves no timer or listener behind when destroyed", () => {
+    mockMatchMedia(true);
+    vi.useFakeTimers();
+    try {
+      const el = document.createElement("div");
+      el.setAttribute("data-reveal", "");
+      document.body.appendChild(el);
+
+      const handle = animateIn(el);
+      expect(el.hasAttribute("data-reveal"), "revealed at mount").toBe(false);
+      expect(vi.getTimerCount(), "the release is armed").toBe(1);
+
+      handle.destroy();
+      expect(vi.getTimerCount(), "timers pending after destroy").toBe(0);
+      const end = new Event("transitionend") as TransitionEvent;
+      Object.defineProperty(end, "propertyName", { value: "opacity" });
+      el.dispatchEvent(end);
+      expect(el.style.opacity, "a transition ending later still reaches it").toBe("1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("animateIn — prefers-reduced-motion", () => {
   it("skips animation when reduced motion is preferred (viewport mode)", () => {
     mockMatchMedia(true);

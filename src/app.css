@@ -267,6 +267,31 @@ main > section.hero-band:first-child {
   }
 }
 
+/* Scripting is on but the app never ran: a blocked or failed bundle, or an
+   error before hydration. Only JS lifts the blur above and the `[data-reveal]`
+   hidden state below, and app.html's <noscript> style does not apply, so after
+   5s the page shows its content without them (reddoorla/hedloc#66). The root
+   layout sets `data-reveal-ready` once it has hydrated, which takes this rule
+   away. If the page was already showing by then, it sets `data-reveal-shown`
+   as well, and everything stays shown, blocks hydration puts in included:
+   content the reader is looking at must not hide. */
+@keyframes show-without-js {
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reveal-ready]) :is([data-reveal], .progressive-img) {
+    animation: show-without-js 600ms ease 5s forwards;
+  }
+  html[data-reveal-shown] :is([data-reveal], .progressive-img) {
+    animation: show-without-js 0s forwards;
+  }
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
