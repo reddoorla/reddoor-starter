@@ -1,0 +1,20 @@
+{
+  // Kit 3 writes its generated config into node_modules as $app/tsconfig and gives no `include`, so
+  // the list below is ours. The copied components are .svelte files with JavaScript (allowJs,
+  // checkJs, skipLibCheck, as CalTex's own config has).
+  "extends": "$app/tsconfig",
+  "include": ["src", "tests", "scripts", "*"],
+  "exclude": ["src/service-worker"],
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "sourceMap": true
+  }
+}

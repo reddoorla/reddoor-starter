@@ -11,8 +11,9 @@
     "verify": "pnpm lint && pnpm check && pnpm test",
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
-    "check": "tsc -b",
-    "test": "vitest run"
+    "check": "tsc -b && pnpm --filter @reddoorla/cms-demo check",
+    "test": "vitest run",
+    "test:e2e": "pnpm --filter @reddoorla/cms-demo test:e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -21,6 +22,7 @@
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.6.0",
     "prettier": "^3.8.3",
+    "prettier-plugin-svelte": "^4.2.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.60.0",
     "vitest": "^4.1.7"
