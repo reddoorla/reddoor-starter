@@ -137,7 +137,7 @@ describe("the routes the hook serves", () => {
       // What signs a test in on the tests' own server (apps/demo/tests/signed-in).
       { Cookie: "cms-test-role=admin" },
       { Authorization: "Bearer unknown" },
-      { Authorization: "Bearer cms-test-admin" },
+      { Authorization: "Bearer cms-test-full-admin" },
     ];
     // createCms has no such option, and does not look at one either.
     const who = { kind: "person", id: "p", role: "admin" };
