@@ -36,22 +36,22 @@ dependency.
 
 ### Files
 
-| File                                                           | PR   | Change                                                                                     |
-| -------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------ |
-| `packages/core/src/gate/roles.ts`                              | a    | New. The roles, the matrix, `refusal`                                                      |
-| `packages/core/src/gate/routes.ts`                             | a    | New. What a row is, `matchPath`, `checkRoutes`                                             |
-| `packages/core/src/gate/headers.ts`                            | a    | New. `gateHeaders`                                                                         |
-| `packages/core/src/gate/gate.ts`                               | a    | New. `createGate`, `errorResponse`                                                         |
-| `packages/core/src/gate/index.ts`                              | a    | New. The exports listed below                                                              |
-| `packages/core/src/gate/{roles,routes,gate}.test.ts`           | a    | New. Tests R, P and G                                                                      |
-| `packages/sveltekit/src/routes.ts`                             | a    | New. `cmsRoutes`, the list of what is served                                               |
-| `packages/sveltekit/src/routes.test.ts`                        | a    | New. Tests S                                                                               |
-| `packages/sveltekit/src/create-cms.ts`                         | a    | Rule 21                                                                                    |
-| `packages/sveltekit/src/create-cms-extra.test.ts`              | a    | One change, "Existing tests that must change"                                              |
-| `packages/core/src/limits/limits.ts`, `address.ts`, `index.ts` | b    | New                                                                                        |
-| `packages/core/src/limits/{limits,address}.test.ts`            | b    | New. Tests L and A                                                                         |
-| `packages/core/src/index.ts`                                   | both | One line each: `export * from "./gate/index.ts";` and `export * from "./limits/index.ts";` |
-| `docs/tasks/08-gate.md`                                        | both | This file, with your rows of the mutation table filled in                                  |
+| File                                                            | PR   | Change                                                                                     |
+| --------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------ |
+| `packages/core/src/gate/roles.ts`                               | a    | New. The roles, the matrix, `refusal`                                                      |
+| `packages/core/src/gate/routes.ts`                              | a    | New. What a row is, `matchPath`, `checkRoutes`                                             |
+| `packages/core/src/gate/headers.ts`                             | a    | New. `gateHeaders`                                                                         |
+| `packages/core/src/gate/gate.ts`                                | a    | New. `createGate`, `errorResponse`                                                         |
+| `packages/core/src/gate/index.ts`                               | a    | New. The exports listed below                                                              |
+| `packages/core/src/gate/{roles,routes,gate,gate-extra}.test.ts` | a    | New. Tests R, P and G                                                                      |
+| `packages/sveltekit/src/routes.ts`                              | a    | New. `cmsRoutes`, the list of what is served                                               |
+| `packages/sveltekit/src/{routes,routes-extra}.test.ts`          | a    | New. Tests S                                                                               |
+| `packages/sveltekit/src/create-cms.ts`                          | a    | Rule 21                                                                                    |
+| `packages/sveltekit/src/create-cms-extra.test.ts`               | a    | One change, "Existing tests that must change"                                              |
+| `packages/core/src/limits/limits.ts`, `address.ts`, `index.ts`  | b    | New                                                                                        |
+| `packages/core/src/limits/{limits,address}.test.ts`             | b    | New. Tests L and A                                                                         |
+| `packages/core/src/index.ts`                                    | both | One line each: `export * from "./gate/index.ts";` and `export * from "./limits/index.ts";` |
+| `docs/tasks/08-gate.md`                                         | both | This file, with your rows of the mutation table filled in                                  |
 
 `packages/sveltekit/src/index.ts` does not change: a site has no use for the gate.
 
@@ -798,9 +798,10 @@ new test, or a one-line reason why it changes nothing. All were red on the trial
 
 K1 and K3 are in the existing `create-cms.test.ts`.
 
-**One that no test of this task can catch:** an `identify` in `createCms` that lets everyone in. It
-stayed green [M], because the only row is `open`. The task that adds the first row that is not, must
-ask it through `createCms` with no cookie and with an unknown one, and get 401.
+**One more, which the trial called uncatchable:** an `identify` in `createCms` that lets everyone in. The
+only real row is `open`, so review round 1 put a stand-in list of routes in its place:
+`routes-extra.test.ts` asks a row that is not open with no cookie, an unknown one and an unknown token,
+and wants 401 each time. The task that adds the first such row must ask it the same way.
 
 ## For the lead: gaps in the spec, and what this file does about each
 

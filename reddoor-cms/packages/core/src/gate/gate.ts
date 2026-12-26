@@ -66,7 +66,7 @@ function sendable(cookies: readonly string[]): readonly string[] {
   try {
     const headers = new Headers();
     for (const cookie of cookies) headers.append("Set-Cookie", cookie);
-    return cookies;
+    return headers.getSetCookie();
   } catch {
     throw new Error("identify gave a cookie that cannot be sent.");
   }

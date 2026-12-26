@@ -581,7 +581,7 @@ describe("what identify and a handler can get wrong", () => {
   it.each(["s=secret\n; Path=/", "s=secret€"])("answers 500 to the cookie %j", async (bad) => {
     const signedIn = async (credential: Credential) => {
       const identity = await identify(credential);
-      return identity && { ...identity, setCookie: ["t=1", bad] };
+      return identity && { ...identity, setCookie: ["t=1", bad, "u=1"] };
     };
     for (const [line, policy] of [
       ["GET /cms/pages/a", cmsPolicy],
@@ -612,6 +612,13 @@ describe("what identify and a handler can get wrong", () => {
     const { status, text } = await ask("GET /cms/pages/a", { Cookie: "s=admin" });
     expect(short(status, text)).toStrictEqual(NOBODY);
     expect(ran).toStrictEqual([]);
+  });
+
+  it("answers a HEAD whose GET has no body", async () => {
+    const handler = () => new Response(null, { status: 302, headers: { Location: "/cms/open" } });
+    const ask = gateOf([route("GET", "/cms/go", "open", { handler })]);
+    expect((await ask("HEAD /cms/go")).status).toBe(302);
+    expect(reported).toStrictEqual([]);
   });
 
   it("lets go of what a HEAD does not read, and reads it for a GET", async () => {
