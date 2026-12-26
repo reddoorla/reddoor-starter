@@ -271,7 +271,7 @@ not ask for.
     - The schema is `loadSchema` over `import.meta.glob` of the app's own `customtypes/*/index.json`
       and `src/lib/slices/*/model.json`, both `{ eager: true, import: "default" }`.
     - `routes` is `home` to `/` and `page` to `/:uid`. `onError` calls `console.error`.
-15. **`hooks.server.ts`** calls `cms.handle` and puts `X-Robots-Tag: noindex` on every answer: Netlify's
+15. **`hooks.server.ts`** calls `cms.handle` and puts `X-Robots-Tag: noindex` on what it answers: Netlify's
     `[[headers]]` reach static files only, and a picture has no meta tag (round 1 of #286).
 16. **Loading.** `+layout.server.ts` has `prerender = "auto"`, as both of our sites do. The five pages
     are then prerendered (`entries()` is `getAllByType("page")`), and an address nobody made reaches

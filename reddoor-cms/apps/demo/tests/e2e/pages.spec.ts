@@ -155,7 +155,7 @@ for (const row of rows) {
 }
 
 // Home holds its AED twice, one for narrow screens and one for wide. Without the styles both show.
-test("E1 /: one of the two AED pictures shows, whatever the width", async ({ page }) => {
+test("E1 /: one of the two AED pictures shows", async ({ page }) => {
   await page.goto("/");
   const { id } = slice(home, "home_hero").primary.aed_image as { id: string };
   const aeds = page.locator(`img[src*="${id}"]`);

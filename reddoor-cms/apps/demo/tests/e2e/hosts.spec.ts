@@ -35,6 +35,10 @@ test("E9 the health answer is on the editor's host alone; /cms and /preview are 
   const health = `/cms/api/v1/health`;
   expect((await request.get(`${EDITOR}${health}`)).status()).toBe(200);
   expect((await request.get(`${PUBLIC}${health}`)).status()).toBe(404);
+  // A 404, and no picture: the header is on what the function answers, not on pictures alone.
+  const missing = await request.get(`${PUBLIC}/nope`);
+  expect(missing.status()).toBe(404);
+  expect(missing.headers()["x-robots-tag"]).toBe("noindex");
   expect(
     (
       await request.get(`${PUBLIC}${health}`, {
