@@ -142,6 +142,11 @@ describe("what an element is painted in", () => {
     for (const cls of ["from-black", "from-black to-transparent!", "from-black md:to-black"]) {
       expect(hex(`!bg-linear-to-b ${cls}`), cls).toEqual(["#000000", "#ffffff"]);
     }
+    expect(hex("bg-linear-to-b from-black via-transparent to-black")).toEqual([
+      "#000000",
+      "#ffffff",
+      "#000000",
+    ]);
     expect(hex("bg-black bg-linear-to-b from-white/50 to-transparent")).toEqual([
       "#808080",
       "#000000",

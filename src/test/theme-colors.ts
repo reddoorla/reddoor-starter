@@ -133,6 +133,11 @@ export function ownColor(el: Element, prefix: string): (Paint & { alpha: number 
       found.set(name, { label: name, hex: undefined, alpha: 1 });
       continue;
     }
+    if (token === "transparent" && isStop) {
+      // A stop like any other: the gradient passes through what is behind it.
+      found.set(name, { label: name, hex: "#000000", alpha: 0 });
+      continue;
+    }
     if (token && (!(token in THEME) || /^(transparent|current|inherit)$/.test(token))) continue;
     const raw = (arbitrary ?? variable ?? "").replace(/_/g, " ");
     if (!token && NOT_A_COLOUR.test(raw)) continue;
@@ -184,7 +189,8 @@ const GRADIENT = /^[!-]*bg-(?:gradient-to-|linear-|radial|conic|\[.*gradient\()/
  * and then its ancestors'. A `from` or `to` with no class is transparent, as
  * Tailwind paints it. A gradient with no stop class is unmeasured. A picture
  * (`bg-[url(…)]`, `bg-(image:--x)`) is not read: the answer is the colour under
- * it, so text on a picture needs an eye.
+ * it, so text on a picture needs an eye. Nor is text filled with a gradient
+ * (`bg-clip-text`).
  */
 export function groundsOf(el: Element | null): Paint[] {
   if (!el) return [bodyColor("background", "white")];
