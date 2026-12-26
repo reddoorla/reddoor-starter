@@ -199,9 +199,11 @@ One thing the compiler will tell you [M]: `new Response(bytes)` wants a
 16. **Limits**, on the size and not on the source: AVIF 8,294,400 pixels, WebP and JPEG
     24,000,000, PNG 4,900,000, and no side over 16,383. An AVIF over its limit becomes a WebP;
     anything else over is made smaller in the same shape.
-17. **`variant`** is `width=…&height=…&fm=…&q=…` of the picture as made, then `&rect=…` as signed
-    when it was used, then `&fp-x=…&fp-y=…` when a focal point moved a cut. So 1200 and 3840 of a
+17. **`variant`** is `width=…&height=…&fm=…&q=…` of the picture as made, then `&fit=crop`
+    when the cut is not the whole area, then `&rect=…` as signed when it was used, then `&fp-x=…&fp-y=…` when a focal point moved a cut. So 1200 and 3840 of a
     picture 1000 wide are one variant. `signed` is true when either of the last two is there.
+    (`&fit=crop` is round 2's: a thin area whole and cropped can round to one size, and without it
+    the first one asked for was kept for both.)
 
 ### Making it
 
@@ -405,31 +407,32 @@ becomes `RF&width=640`.
 ### `picture.test.ts`
 
 G1. `planPicture`, whole, for width 640, quality 75, `webp`. `variant` is
-`width=<w>&height=<h>&fm=webp&q=75` and the tail; `signed` is whether there is one. "Focal" is
+`width=<w>&height=<h>&fm=webp&q=75` and the tail; `signed` is whether the tail
+holds a `rect` or a focal point. "Focal" is
 `fp-x`, `fp-y`. The cut is left, top, width, height.
 
-| Source    | Height, rect, focal                      | Size    | Cut                 | Tail                                     |
-| --------- | ---------------------------------------- | ------- | ------------------- | ---------------------------------------- |
-| 1600×1200 |                                          | 640×480 | 0, 0, 1600, 1200    |                                          |
-| 300×200   |                                          | 300×200 | 0, 0, 300, 200      |                                          |
-| 1×1       | 360                                      | 1×1     | 0, 0, 1, 1          |                                          |
-| 2000×1000 | 640                                      | 640×640 | 500, 0, 1000, 1000  |                                          |
-| 1000×2000 | 640                                      | 640×640 | 0, 500, 1000, 1000  |                                          |
-| 300×200   | 640                                      | 200×200 | 50, 0, 200, 200     |                                          |
-| 2000×600  | 1138                                     | 337×600 | 832, 0, 337, 600    |                                          |
-| 1600×900  | 360, focal 0, 0                          | 640×360 | 0, 0, 1600, 900     |                                          |
-| 1200×728  | rect 0,49,1200,630                       | 640×336 | 0, 49, 1200, 630    | `&rect=0,49,1200,630`                    |
-| 1200×728  | rect 10,20,100,50                        | 100×50  | 10, 20, 100, 50     | `&rect=10,20,100,50`                     |
-| 1000×800  | rect 900,700,500,400                     | 100×100 | 900, 700, 100, 100  | `&rect=900,700,500,400`                  |
-| 1000×800  | rect 999,799,5,5                         | 1×1     | 999, 799, 1, 1      | `&rect=999,799,5,5`                      |
-| 1000×800  | rect 1000,0,5,5; rect 0,800,5,5          | 640×512 | 0, 0, 1000, 800     |                                          |
-| 2000×1000 | 640, rect 100,200,800,400                | 400×400 | 300, 200, 400, 400  | `&rect=100,200,800,400`                  |
-| 2000×1000 | 640, focal 0.4, 0.9                      | 640×640 | 300, 0, 1000, 1000  | `&fp-x=0.4&fp-y=0.9`                     |
-| 1000×2000 | 640, focal 0.9, 0.6                      | 640×640 | 0, 700, 1000, 1000  | `&fp-x=0.9&fp-y=0.6`                     |
-| 2000×1000 | 640, focal 0, 0                          | 640×640 | 0, 0, 1000, 1000    | `&fp-x=0&fp-y=0`                         |
-| 2000×1000 | 640, focal 1, 1                          | 640×640 | 1000, 0, 1000, 1000 | `&fp-x=1&fp-y=1`                         |
-| 2000×1000 | 640, rect 100,200,800,400, focal 0.75, 0 | 400×400 | 500, 200, 400, 400  | `&rect=100,200,800,400&fp-x=0.75&fp-y=0` |
-| 2000×1000 | focal 0, 0                               | 640×320 | 0, 0, 2000, 1000    |                                          |
+| Source    | Height, rect, focal                      | Size    | Cut                 | Tail                                              |
+| --------- | ---------------------------------------- | ------- | ------------------- | ------------------------------------------------- |
+| 1600×1200 |                                          | 640×480 | 0, 0, 1600, 1200    |                                                   |
+| 300×200   |                                          | 300×200 | 0, 0, 300, 200      |                                                   |
+| 1×1       | 360                                      | 1×1     | 0, 0, 1, 1          |                                                   |
+| 2000×1000 | 640                                      | 640×640 | 500, 0, 1000, 1000  | `&fit=crop`                                       |
+| 1000×2000 | 640                                      | 640×640 | 0, 500, 1000, 1000  | `&fit=crop`                                       |
+| 300×200   | 640                                      | 200×200 | 50, 0, 200, 200     | `&fit=crop`                                       |
+| 2000×600  | 1138                                     | 337×600 | 832, 0, 337, 600    | `&fit=crop`                                       |
+| 1600×900  | 360, focal 0, 0                          | 640×360 | 0, 0, 1600, 900     |                                                   |
+| 1200×728  | rect 0,49,1200,630                       | 640×336 | 0, 49, 1200, 630    | `&rect=0,49,1200,630`                             |
+| 1200×728  | rect 10,20,100,50                        | 100×50  | 10, 20, 100, 50     | `&rect=10,20,100,50`                              |
+| 1000×800  | rect 900,700,500,400                     | 100×100 | 900, 700, 100, 100  | `&rect=900,700,500,400`                           |
+| 1000×800  | rect 999,799,5,5                         | 1×1     | 999, 799, 1, 1      | `&rect=999,799,5,5`                               |
+| 1000×800  | rect 1000,0,5,5; rect 0,800,5,5          | 640×512 | 0, 0, 1000, 800     |                                                   |
+| 2000×1000 | 640, rect 100,200,800,400                | 400×400 | 300, 200, 400, 400  | `&fit=crop&rect=100,200,800,400`                  |
+| 2000×1000 | 640, focal 0.4, 0.9                      | 640×640 | 300, 0, 1000, 1000  | `&fit=crop&fp-x=0.4&fp-y=0.9`                     |
+| 1000×2000 | 640, focal 0.9, 0.6                      | 640×640 | 0, 700, 1000, 1000  | `&fit=crop&fp-x=0.9&fp-y=0.6`                     |
+| 2000×1000 | 640, focal 0, 0                          | 640×640 | 0, 0, 1000, 1000    | `&fit=crop&fp-x=0&fp-y=0`                         |
+| 2000×1000 | 640, focal 1, 1                          | 640×640 | 1000, 0, 1000, 1000 | `&fit=crop&fp-x=1&fp-y=1`                         |
+| 2000×1000 | 640, rect 100,200,800,400, focal 0.75, 0 | 400×400 | 500, 200, 400, 400  | `&fit=crop&rect=100,200,800,400&fp-x=0.75&fp-y=0` |
+| 2000×1000 | focal 0, 0                               | 640×320 | 0, 0, 2000, 1000    |                                                   |
 
 G2. **The limits**, for width 3840 and no height. The cut is the whole source, and `variant` names
 the format that was used.
@@ -448,8 +451,15 @@ the format that was used.
 
 And 20,000 random sources (1 to 9,000 a side, many under 20), requests and formats, with a fixed
 seed. Every number is a whole one, no size or cut is under 1, the cut lies inside the source, the
-size is no larger than the source or the width asked, no side is over 16,383, and the pixels are
-within 1% of the limit.
+size is no larger than the source or the width asked, no side is over 16,383, the pixels are
+within 1% of the limit, and a cut that is not the whole area has the shape of the
+size as made, to the nearest pixel.
+
+**One variant is one picture.** A 2000×30 source with that whole `rect`, at 640 wide and at 640×10,
+in each format at qualities 75 and 60: two variants, the second with `&fit=crop`, and two cuts. And
+3,000 random thin areas (fixed seed) at four widths, ten shapes and two focal points: equal variants
+have equal cuts. Without `&fit=crop` in the names, over 1,000 of those plans share one with another
+cut.
 
 G3. **The picture made.** The source is a 1000×800 PNG whose red is `x` and green is `y`, each
 scaled to 0 to 255.
@@ -523,6 +533,7 @@ H6. **Keeping it**, at `width=64` with `image/webp`.
   signed `rect` 0,0,500,250; with a signed focal point 0.1, 0.5; with that and `height=64`. That is
   six rows, and only the `rect` one and the last say `signed` 1. The focal point with no height
   shares the first row.
+- That 2000×30 strip, asked both ways and in both orders of two visitors: the same two answers.
 - Widths 1024, 1200 and 3840 of `P1` share one row, `width=1000&height=500&fm=webp&q=75`.
 - A `readOnly` database, and apart a handler with no `variants`: 64 wide, no row, no file, nothing
   reported. A `readOnly` database still sends what is stored, with the original gone.
@@ -658,8 +669,9 @@ originals; a browser.
   they are.
 - **The store in Blobs** needs only `get` and `put` as `OriginalsStore` has them, read with strong
   consistency.
-- **Phase 3** adds the caps (200 a side, by `signed`), the nearest stored width past a cap (read
-  `width` and `height` from `variant`; the rest of the text must be equal), and the rate limit on
+- **Phase 3** adds the caps (200 a side, by `signed`), the nearest stored width past a cap (snap and plan
+  the same request at each other width of rule 8, and look those `variant`s up. Do not compare the
+  rest of the text: one shape's `&fit=crop` comes and goes with a pixel of rounding), and the rate limit on
   making. Until then one asset can be made to hold at most a few hundred uncropped pictures: 210
   addresses, each in up to three formats [M, test P4].
 - **`onError`** may log what it is given, and must not put an error's `cause` or message in any

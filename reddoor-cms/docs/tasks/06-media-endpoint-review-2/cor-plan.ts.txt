@@ -1,0 +1,62 @@
+// independent model of rules 15-17, exact rationals (BigInt) up to the pixel limit
+import { planPicture } from "../reddoor-cms/packages/core/src/media/picture.ts";
+import { WIDTHS } from "../reddoor-cms/packages/core/src/media/params.ts";
+type Q=[bigint,bigint]; const B=BigInt;
+const lt=(a:Q,b:Q)=>a[0]*b[1]<b[0]*a[1]; const min=(...q:Q[])=>q.reduce((a,b)=>lt(b,a)?b:a);
+const rnd=(q:Q)=>Number((2n*q[0]+q[1])/(2n*q[1])); const mul=(a:Q,n:bigint,d:bigint):Q=>[a[0]*n,a[1]*d];
+const LIM:any={avif:8294400n,webp:24000000n,jpeg:24000000n,png:4900000n};
+export function model(s:any,r:any,asked:string){
+  let a={l:0,t:0,w:s.width,h:s.height},used=false; const R=r.rect;
+  if(R&&R.x<s.width&&R.y<s.height){a={l:R.x,t:R.y,w:Math.min(R.width,s.width-R.x),h:Math.min(R.height,s.height-R.y)};used=true}
+  const [rw,rh]=r.height===undefined?[B(a.w),B(a.h)]:[B(r.width),B(r.height)];
+  let w=min([B(r.width),1n],[B(a.w),1n],[B(a.h)*rw,rh]); let h=mul(w,rh,rw);
+  const m=min(w,[16383n,1n]); if(lt(m,w)){w=m;h=mul(w,rh,rw)}
+  if(lt([16383n,1n],h)){h=[16383n,1n];w=mul(h,rw,rh)}
+  const over=(f:string)=>w[0]*h[0]>LIM[f]*w[1]*h[1];
+  let f=asked; if(f==="avif"&&over("avif"))f="webp";
+  let W,H,lim=false; if(over(f)){lim=true;const S=Math.sqrt(Number(LIM[f])*Number(rw)/Number(rh));W=Math.max(1,Math.round(S));H=Math.max(1,Math.round(S*Number(rh)/Number(rw)))}
+  else{W=Math.max(1,rnd(w));H=Math.max(1,rnd(h))}
+  let c={left:a.l,top:a.t,width:a.w,height:a.h},moved=false;
+  if(r.height!==undefined){
+    const cw=Math.max(1,rnd(min([B(a.w),1n],[B(a.h)*B(W),B(H)]))),ch=Math.max(1,rnd(min([B(a.h),1n],[B(a.w)*B(H),B(W)])));
+    const pos=(lo:number,span:number,c:number,f4:number)=>{ // f4 = share*10000
+      const v=rndS(20000n*B(lo)+2n*B(f4)*B(span)-10000n*B(c),20000n);return Math.min(Math.max(v,lo),lo+span-c)};
+    const fx=r.focal?Math.round(r.focal.x*1e4):5000,fy=r.focal?Math.round(r.focal.y*1e4):5000;
+    c={left:pos(a.l,a.w,cw,fx),top:pos(a.t,a.h,ch,fy),width:cw,height:ch};
+    moved=c.left!==pos(a.l,a.w,cw,5000)||c.top!==pos(a.t,a.h,ch,5000);
+  }
+  let v=`width=${W}&height=${H}&fm=${f}&q=${r.quality}`;
+  if(used)v+=`&rect=${R.x},${R.y},${R.width},${R.height}`; if(moved)v+=`&fp-x=${r.focal.x}&fp-y=${r.focal.y}`;
+  return {a,lim,plan:{format:f,quality:r.quality,width:W,height:H,cut:c,signed:used||moved,variant:v}};
+}
+function rndS(n:bigint,d:bigint){let q=2n*n+d,e=2n*d;let r=q/e;if(q%e<0n)r-=1n;return Number(r)}
+let seed=Number(process.argv[2]??77)>>>0; const rand=()=>{seed=(seed+0x6d2b79f5)>>>0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const int=(a:number,b:number)=>a+Math.floor(rand()*(b-a+1)); const pick=(x:any)=>x[int(0,x.length-1)];
+const dim=()=>{const z=rand();return z<.2?int(1,12):z<.4?int(1,300):z<.9?int(1,9000):int(9000,60000)};
+if(process.argv[1].endsWith("plan.ts")){
+ const n=Number(process.argv[3]??300000);let bad:any={},ex:any={},stats:any={rect:0,focal:0,side:0,lim:0,moved:0},maxd=0,dex:any;
+ const hit=(k:string,e:any)=>{bad[k]=(bad[k]??0)+1;(ex[k]??=[]).length<4&&ex[k].push(e)};
+ for(let i=0;i<n;i++){
+  const s={width:dim(),height:dim()};const W=pick(WIDTHS);
+  const rect=rand()<.5?undefined:{x:int(0,Math.floor(s.width*1.1)),y:int(0,Math.floor(s.height*1.1)),width:dim(),height:dim()};
+  const sh:any=pick([[16,9],[3,2],[4,3],[1,1],[3,4],[9,16],rect?[rect.width,rect.height]:[1,1]]);
+  const r:any={width:W,height:rand()<.25?undefined:Math.max(1,Math.round(W*sh[1]/sh[0])),quality:pick([60,75]),rect,focal:rand()<.5?undefined:{x:int(0,10000)/1e4,y:int(0,10000)/1e4}};
+  const f=pick(["avif","webp","jpeg","png"]);const m=model(s,r,f),p=planPicture(s,r,f as any),q=m.plan as any;
+  if(rect)stats.rect++;if(r.focal)stats.focal++;if(m.lim)stats.lim++;if(p.height===16383||p.width===16383)stats.side++;if(/fp-x/.test(p.variant))stats.moved++;
+  const e={s,r,f,p:JSON.stringify(p),q:JSON.stringify(q)};
+  if(p.format!==q.format)hit("format",e);
+  else if(p.width!==q.width||p.height!==q.height)hit(m.lim?"size-lim":"size",e);
+  else if(p.cut.width!==q.cut.width||p.cut.height!==q.cut.height)hit("cutsize",e);
+  else if(p.cut.left!==q.cut.left||p.cut.top!==q.cut.top)hit("cutpos",e);
+  else if(p.variant!==q.variant||p.signed!==q.signed)hit("variant",e);
+  const c=p.cut; if(c.left<m.a.l||c.top<m.a.t||c.left+c.width>m.a.l+m.a.w||c.top+c.height>m.a.t+m.a.h||c.width<1||c.height<1)hit("outside",e);
+  if(p.width>c.width||p.height>c.height)hit("enlarged",e);
+  if(r.height!==undefined){ // squash measured in output pixels, on the side with more rounding
+   const d=Math.min(Math.abs(c.width*p.height/c.height-p.width),Math.abs(c.height*p.width/c.width-p.height));if(d>maxd){maxd=d;dex=e}}
+ }
+ console.log(n,bad,stats,"max distortion px",maxd,JSON.stringify(dex));for(const k in ex)for(const e of ex[k])console.log(k,JSON.stringify(e));
+ // exact limit factor pairs
+ let c=0;for(let w=1;w<=3840;w++)if(8294400%w===0){const h=8294400/w;if(h>16383)continue;for(const W of [3840,...WIDTHS.filter(x=>x>=w)]){c++;const p=planPicture({width:w,height:h},{width:W,height:undefined,quality:75,rect:undefined,focal:undefined},"avif");if(p.format!=="avif"||p.width!==w||p.height!==h)console.log("LIMIT",w,h,W,p.format,p.width,p.height)}}
+ for(let sw=3840;sw<9000;sw++){const p=planPicture({width:sw,height:2160},{width:3840,height:2160,quality:75,rect:undefined,focal:undefined},"avif");c++;if(p.format!=="avif")console.log("LIMIT2",sw)}
+ console.log("limit cases",c);
+}

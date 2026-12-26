@@ -1,0 +1,12 @@
+const G="picture.ts";const L=' if (cut.width !== area.width || cut.height !== area.height) variant += "&fit=crop";';
+export const mutants=[
+["N1",G,L,""],
+["N2",G,"cut.width !== area.width || cut.height","cut.width !== area.width && cut.height"],
+["N3",G,"cut.width !== area.width || ",""],
+["N4",G," || cut.height !== area.height",""],
+["N5",G,"if (cut.width !== area.width || cut.height !== area.height) variant","if (request.height !== undefined) variant"],
+["N6",G,"cut.width !== area.width || cut.height !== area.height","cut.width !== source.width || cut.height !== source.height"],
+["N7",G,"if (cut.width !== area.width || cut.height !== area.height) variant","if (focalMoved) variant"],
+["g20",G,"const finalShape = finalWidth / finalHeight;","const finalShape = ratio;"],
+["N8",G,"const finalShape = finalWidth / finalHeight;","const finalShape = width / height;"],
+];

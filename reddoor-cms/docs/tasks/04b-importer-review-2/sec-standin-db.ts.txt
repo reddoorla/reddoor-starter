@@ -1,0 +1,18 @@
+import {spawn} from "node:child_process";import {mkdtemp} from "node:fs/promises";import {tmpdir} from "node:os";import {join} from "node:path";
+import { openDb,migrate,migrations,importDocuments,directoryStore } from "../packages/core/src/index.ts";
+import {schema,R,contact} from "./h.ts";
+const dir=await mkdtemp(join(tmpdir(),"rev-"));const listen="127.0.0.1:18123";
+let n=0;const kids:any[]=[];
+async function fresh(kind:string){n++;if(kind==="file"){const db=openDb({url:"file:"+join(dir,n+".db")});await migrate(db,migrations);return db}
+ const port=18200+n;const c=spawn(process.env.SQLD_BIN!,["--db-path",join(dir,"s"+n),"--http-listen-addr","127.0.0.1:"+port],{env:{PATH:process.env.PATH!},stdio:"ignore"});kids.push(c);
+ for(let i=0;i<100;i++){try{if((await fetch(`http://127.0.0.1:${port}/health`)).ok)break}catch{}await new Promise(r=>setTimeout(r,100))}
+ const db=openDb({url:`http://127.0.0.1:${port}`} as any);await migrate(db,migrations);return db}
+const img=(o:any={},u="V1_a.jpg")=>({id:"V1",url:`https://images.prismic.io/${R}/${u}`,dimensions:{width:1,height:1},...o});
+const cases:any={standin:(d:any)=>{d.data.extra=img({edit:{url:"https:cms.invalid/cms/media/V1/a.jpg"}});d.data.w={link_type:"Web",url:"https:/cms.invalid/x"}}};
+for(const kind of ["file","sqld"]) for(const [k,m] of Object.entries(cases) as any){const db=await fresh(kind);const d=contact();d.data.slices=[];d.data.meta_image={};m(d);
+ const o={db,schema,repository:R,documents:[d],store:directoryStore(join(dir,"st")),fetcher:{async fetch(){return{bytes:new TextEncoder().encode('<svg width="10" height="5"/>'),contentType:"image/svg+xml"}}}};
+ const out=[];for(let i=0;i<2;i++){const t=Date.now();try{const r=await importDocuments(o as any);out.push(JSON.stringify({im:r.documents.imported.length,un:r.documents.unchanged.length,ch:r.documents.changed.length}))}catch(e:any){out.push(e.name+" "+(JSON.stringify(e.issues)??e.message).slice(0,200))}if(Date.now()-t>1000)out.push((Date.now()-t)+"ms")}
+ const q=async(s:string)=>JSON.stringify((await db.client.execute(s)).rows).slice(0,330);
+ console.log(kind,k,out.join(" | "));console.log("   ",await q("select id,filename,alt,hex(alt) h,credit from assets"),await q("select uid,tags,json_valid(tags) tv,json_valid(data) dv from revisions"),await q("select data from revisions where data like '%cms.invalid%'"),await q("select (select count(*) from documents) d,(select count(*) from audit) a"));
+ await db.close();}
+kids.forEach(c=>c.kill());console.log("polluted",({} as any).x);process.exit(0);

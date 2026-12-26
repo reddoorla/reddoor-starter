@@ -1,0 +1,5 @@
+import { createRequire } from "node:module";
+const {createClient}=createRequire(process.cwd()+"/packages/core/package.json")("@libsql/client");
+const c=createClient({url:"file:/tmp/claude-0/s/703445527122/scratchpad/r04b-1/sec/reddoor-cms/review/nul.db"});
+await c.execute("drop table if exists t");await c.execute("create table t(a text)");await c.execute({sql:"insert into t values(?)",args:["a\0b"]});
+console.log((await c.execute("select a,hex(a) h from t")).rows);

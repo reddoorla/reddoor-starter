@@ -1,0 +1,314 @@
+diff --git a/reddoor-cms/docs/tasks/04b-importer-fix-3.md b/reddoor-cms/docs/tasks/04b-importer-fix-3.md
+new file mode 100644
+index 0000000..5ccedbc
+--- /dev/null
++++ b/docs/tasks/04b-importer-fix-3.md
+@@ -0,0 +1,69 @@
++# Task 04b, fix 3: round 3's source findings, by a redesign
++
++Round 3 reviewed fix 2 alone. Its source lens found two stored addresses and two notes. One was in
++fix 2's own lines, so the mechanism was redesigned, not patched. Built by the lead session.
++
++## Round 3's source findings
++
++| Id  | Reviewer's label | Finding                                                                                                                                                                                            | Caused by fix 2?          |
++| --- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
++| S1  | major            | An image block in a field the schema knows, with `edit: { url: "https://evil.example/x.jpg" }` (or `thumb: { url }` with no dimensions), is stored. The validator judges a block's own `url` only. | No: the same at `ec0d6d0` |
++| S2  | major            | A view that calls itself a Media link (`thumb: { …file, link_type: "Media", edit: { url: "//evil.example/x.jpg" } }`) is stored: fix 2 judged nothing inside a Media link.                         | A gap in fix 2's lines    |
++| S3  | nit              | `edit.url` of `//site.invalid/x.jpg` is stored: it is the host fix 2 read addresses against.                                                                                                       | Yes                       |
++| S4  | minor            | Fix 2's record: "each `url` beneath an image" is false for blocks, and `isSafeHref` judges every `url`, not only a link's.                                                                         | Yes                       |
++
++## What changed
++
++Fix 2 asked, inside a picture, "does this address with no scheme leave the site?" and left an
++address with a scheme to the validator. Fix 3 asks one question inside **every file** (a picture, a
++view, a Media link), at any depth, of every `url` that is not a file's own and is not under
++`linkTo`: **does it stay on the site?** An address stays when it has no scheme and, read against
++two different sites, lands on each. Anything else is `foreign_asset` at `<place>/url`.
++
++- `leavesSite` and `isPicture` are gone. `staysOnSite` is new, in `prepare.ts`.
++- An address with a scheme inside a file is refused by the importer, in a known field or not (S1).
++- A Media link is a file like any other (S2).
++- Two sites, so no host is a way through (S3).
++- Every such address of a document is listed, not only the first, and a later refusal of the same
++  document comes after them. `import-extra.test.ts`'s "lists every problem of every document" is
++  unchanged and passes.
++- No existing test changed. Fix 2's rows in `import-extra2.test.ts` are rewritten for the new rule.
++
++This corrects fix 2's record (S4): the validator's `isAbsoluteWebUrl` judges an Image field's `url`
++and each `url` beneath an Image field, and an image block's own `url`, not what lies beneath a
++block. `isSafeHref` judges every object that has a `url`.
++
++## What a file may hold under `url`, after this fix
++
++| Address inside a file (not its own, not under `linkTo`)                          | Result                          |
++| -------------------------------------------------------------------------------- | ------------------------------- |
++| `/local.jpg`, nothing, `#top`, `/cms/media/<id>/<name>` of a picture of this run | taken                           |
++| `//evil.example/x.jpg`, `/\evil…`, a tab then `//evil…`                          | `foreign_asset`                 |
++| `//site.invalid/x.jpg`, `//other.invalid/x.jpg`                                  | `foreign_asset`                 |
++| `https://evil…`, `http://evil…`, `https:evil…`, `mailto:…`                       | `foreign_asset`                 |
++| `data:…`, `ftp://…`, `\\evil…`                                                   | `bad_link_scheme`, from task 01 |
++| any spelling of the stand-in host                                                | `foreign_asset`, as in fix 2    |
++
++## Mutants
++
++Run with `04b-importer-fix-3-scripts/mutants.py.txt` over `mutants.json.txt` against the four
++import test files on `file:`, after the unmutated run passed (329 tests). All 27 are red.
++
++| Ids                    | Lines                                                                                                                 |
++| ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
++| Z01 to Z05, Z17 to Z19 | `parsed`, `hostOf`, `isStandIn` (fix 2, unchanged)                                                                    |
++| Z14 to Z16             | the alternates limit, the `span_range` message (fix 2, unchanged)                                                     |
++| R31, R47               | set A, re-pointed (fix 2)                                                                                             |
++| W01 to W05             | `staysOnSite`: a scheme passes; one site; the other site; either site; any address with no scheme                     |
++| W06 to W10             | `rewrite` and `fileObject`: judged outside a file; not carried down; not into a list; `linkTo` judged; nothing judged |
++| W11 to W14             | the issue's path; issues not reported; the list not emptied; a later refusal drops them                               |
++
++Fix 2's Z06 to Z13 and Z20 were of `leavesSite` and `isPicture`, which are gone.
++
++## Not covered
++
++- C6 (reddoorla/reddoor-starter#273), as in fix 2.
++- `https://cms<U+0001>.invalid/…` in a link, as in fix 2. Inside a file it is now refused (it does
++  not parse, so it does not stay on the site).
++- An address inside a picture's `linkTo` is a link's, and may go where a link may.
++- An object with a `url` that is not inside a file and not in a field the schema knows is stored.
+diff --git a/reddoor-cms/packages/core/src/import/import-extra2.test.ts b/reddoor-cms/packages/core/src/import/import-extra2.test.ts
+index d39e750..312e850 100644
+--- a/packages/core/src/import/import-extra2.test.ts
++++ b/packages/core/src/import/import-extra2.test.ts
+@@ -185,55 +185,87 @@ describe("fix 2: one parse for an address", () => {
+     },
+   );
+ 
+-  // R2-S3: stored, each of these would load the picture from another host.
+-  it.each(["//evil.example/x.jpg", "/\\evil.example/x.jpg", "\t//evil.example/x.jpg"])(
+-    "refuses a picture's address that leaves the site: %j",
+-    (url) => {
+-      expect(issuesOf(edited(url))).toEqual([["foreign_asset", "documents/0/extra/edit/url"]]);
+-      expect(issuesOf({ ...picture("A"), mobile: { ...picture("B"), edit: { url } } })).toEqual([
+-        ["foreign_asset", "documents/0/extra/mobile/edit/url"],
+-      ]);
+-    },
+-  );
++  // R2-S3 and round 3's S1 to S3: stored, each of these could load a picture from another host.
++  it.each([
++    "//evil.example/x.jpg",
++    "/\\evil.example/x.jpg",
++    "\t//evil.example/x.jpg",
++    "//site.invalid/x.jpg",
++    "//other.invalid/x.jpg",
++    "https://evil.example/x.jpg",
++    "http://evil.example/x.jpg",
++    "https:evil.example/x.jpg",
++    "mailto:a@evil.example",
++  ])("refuses an address inside a file that does not stay on the site: %j", (url) => {
++    const own = "This address is not one a site can have.";
++    const inPicture = prepareDocuments(schema, REPO, [page("a", edited(url))]).issues;
++    expect(inPicture).toEqual([
++      { code: "foreign_asset", path: "documents/0/extra/edit/url", message: own },
++    ]);
++    // In a view, in a view that calls itself a Media link, and in a Media link.
++    expect(issuesOf({ ...picture("A"), mobile: { ...picture("B"), edit: { url } } })).toEqual([
++      ["foreign_asset", "documents/0/extra/mobile/edit/url"],
++    ]);
++    const media = { ...picture("B"), link_type: "Media", edit: { url } };
++    expect(issuesOf({ ...picture("A"), mobile: media })).toEqual([
++      ["foreign_asset", "documents/0/extra/mobile/edit/url"],
++    ]);
++    expect(issuesOf(media)).toEqual([["foreign_asset", "documents/0/extra/edit/url"]]);
++    expect(issuesOf({ ...picture("A"), thumb: { url } })).toEqual([
++      ["foreign_asset", "documents/0/extra/thumb/url"],
++    ]);
++  });
++
++  it("lists each one of a document, and a later refusal after them", () => {
++    const url = "//evil.example/x.jpg";
++    const two = { ...picture("A"), edit: { url }, thumb: { url } };
++    expect(issuesOf([two, picture("B", "?rect=x")])).toEqual([
++      ["foreign_asset", "documents/0/extra/0/edit/url"],
++      ["foreign_asset", "documents/0/extra/0/thumb/url"],
++      ["bad_rect", "documents/0/extra/1/url"],
++    ]);
++  });
+ 
+-  it("refuses it at any depth of a picture", () => {
++  // Round 3's T3 and T4: whatever the object calls itself, and under any key but linkTo.
++  it("refuses it in an object that calls itself a link, and in an image block's view", () => {
++    const url = "//evil.example/x.jpg";
++    expect(issuesOf({ ...picture("A"), edit: { link_type: "Web", url } })).toEqual([
++      ["foreign_asset", "documents/0/extra/edit/url"],
++    ]);
++    const block = { type: "image", ...picture("A"), mobile: { url } };
++    expect(issuesOf([block])).toEqual([["foreign_asset", "documents/0/extra/0/mobile/url"]]);
++    const media = { type: "image", ...picture("A"), link_type: "Media", edit: { url } };
++    expect(issuesOf([media])).toEqual([["foreign_asset", "documents/0/extra/0/edit/url"]]);
++  });
++
++  it("refuses it at any depth of a file", () => {
+     const url = "//evil.example/x.jpg";
+     expect(issuesOf({ ...picture("A"), edit: { more: [{ url }] } })).toEqual([
+       ["foreign_asset", "documents/0/extra/edit/more/0/url"],
+     ]);
+   });
+ 
+-  // An address with a scheme is the validator's to judge, with its own message, in a field the
+-  // schema knows.
+-  it("leaves a picture's address that has a scheme to the validator", () => {
+-    const doc = structuredClone(fixtures.find((candidate) => candidate.uid === "contact") ?? {});
+-    const slices = (doc.data as Obj).slices as { primary: { image: Obj } }[];
+-    const image = slices[0]?.primary.image ?? {};
+-    image.edit = { url: "https://evil.example/x.jpg" };
+-    const where = "documents/0/slices/0/primary/image/edit/url";
+-    expect(prepareDocuments(schema, REPO, [doc]).issues).toEqual([
+-      {
+-        code: "foreign_asset",
+-        path: where,
+-        message: "this image is not one of the site's own assets",
+-      },
+-    ]);
+-    image.edit = { url: "//evil.example/x.jpg" };
+-    expect(prepareDocuments(schema, REPO, [doc]).issues).toEqual([
+-      { code: "foreign_asset", path: where, message: "This address is not one a site can have." },
++  // Round 3's S1: the validator judges a block's own url only.
++  it("refuses it in an image block of a field the schema knows", () => {
++    const doc = page("a", "x");
++    const block = { type: "image", ...picture("A"), edit: { url: "https://evil.example/x.jpg" } };
++    Object.assign(doc.data as Obj, { title: [block] });
++    const issues = prepareDocuments(schema, REPO, [doc]).issues;
++    expect(issues.map((issue) => [issue.code, issue.path])).toContainEqual([
++      "foreign_asset",
++      "documents/0/title/0/edit/url",
+     ]);
+-    expect(issuesOf(edited("mailto:a@evil.example"))).toEqual([]);
+   });
+ 
+   it("takes the same address in a link, and in a picture's own link", () => {
+     const url = "//other.example/page";
+     expect(issuesOf({ link_type: "Web", url })).toEqual([]);
+     expect(issuesOf({ ...picture("A"), linkTo: { link_type: "Web", url } })).toEqual([]);
+-    expect(issuesOf({ link_type: "Media", ...picture("A"), edit: { url } })).toEqual([]);
++    expect(issuesOf({ url })).toEqual([]);
+   });
+ 
+-  it.each(["/local.jpg", "", "#top"])(
+-    "takes a picture's address that stays on the site: %j",
++  it.each(["/local.jpg", "", "#top", "/cms/media/A/pic.png"])(
++    "takes an address inside a file that stays on the site: %j",
+     (url) => {
+       expect(issuesOf(edited(url))).toEqual([]);
+     },
+diff --git a/reddoor-cms/packages/core/src/import/prepare.ts b/reddoor-cms/packages/core/src/import/prepare.ts
+index d32911c..c2e966e 100644
+--- a/packages/core/src/import/prepare.ts
++++ b/packages/core/src/import/prepare.ts
+@@ -55,6 +55,7 @@ const STAND_IN_HOST = "cms.invalid";
+ const STAND_IN_ORIGIN = `https://${STAND_IN_HOST}`;
+ // What an address with no host of its own is read against.
+ const SITE = "https://site.invalid";
++const OTHER_SITE = "https://other.invalid";
+ // Prismic serves a handful of alternates; each one costs a query in the import.
+ export const MAX_ALTERNATES = 200;
+ // The validator's messages for these codes repeat text from the document (rule 11).
+@@ -166,6 +167,7 @@ interface Run {
+   repository: string;
+   assets: Map<string, { path: string; filename: string }>; // every document's
+   pictures: Map<string, PreparedAsset>; // this document's
++  foreign: Issue[]; // this document's addresses inside a file that leave the site: each is listed
+ }
+ 
+ const refusal = (code: string, path: string, message: string): Refused =>
+@@ -243,22 +245,22 @@ function fileObject(value: Obj, path: string, run: Run): Obj {
+   picture.uses.push({ path: urlPath, rect });
+ 
+   const newUrl = `/cms/media/${id}/${asset.filename}${rect ? `?rect=${rect.join(",")}` : ""}`;
+-  // A picture's own link (an image block's linkTo) may go anywhere a link may.
+-  const isPicture = value.link_type !== "Media";
+   return Object.fromEntries(
+     Object.entries(value).map(([key, child]) =>
+       key === "url"
+         ? [key, newUrl]
+-        : [key, rewrite(child, `${path}/${key}`, run, isPicture && key !== "linkTo")],
++        : // An image block's linkTo is a link, and may go anywhere a link may.
++          [key, rewrite(child, `${path}/${key}`, run, key !== "linkTo")],
+     ),
+   );
+ }
+ 
+ // Rules 17 to 19: the rewrite goes by shape. It returns new values and never changes its input.
+-// Inside a picture, an address that leaves the site is refused: stored, it would load from there.
+-function rewrite(value: unknown, path: string, run: Run, inPicture = false): unknown {
++// Inside a file, a file's own address is rewritten. Any other url there must stay on the site:
++// Prismic serves none, and stored it could load from anywhere.
++function rewrite(value: unknown, path: string, run: Run, inFile = false): unknown {
+   if (Array.isArray(value))
+-    return value.map((item, index) => rewrite(item, `${path}/${index}`, run, inPicture));
++    return value.map((item, index) => rewrite(item, `${path}/${index}`, run, inFile));
+   if (!isObject(value)) return value;
+   if (value.link_type === "Document") {
+     return Object.fromEntries(
+@@ -266,12 +268,14 @@ function rewrite(value: unknown, path: string, run: Run, inPicture = false): unk
+     );
+   }
+   if (isFile(value)) return fileObject(value, path, run);
+-  if (inPicture && typeof value.url === "string" && leavesSite(value.url))
+-    throw refusal("foreign_asset", `${path}/url`, "This address is not one a site can have.");
++  if (inFile && typeof value.url === "string" && !staysOnSite(value.url)) {
++    const message = "This address is not one a site can have.";
++    run.foreign.push({ path: `${path}/url`, code: "foreign_asset", message });
++  }
+   return Object.fromEntries(
+     Object.entries(value).map(([key, child]) => [
+       key,
+-      rewrite(child, `${path}/${key}`, run, inPicture),
++      rewrite(child, `${path}/${key}`, run, inFile),
+     ]),
+   );
+ }
+@@ -296,11 +300,12 @@ function isStandIn(url: string): boolean {
+   return address !== undefined && hostOf(address) === STAND_IN_HOST;
+ }
+ 
+-// Whether an address with no scheme of its own leaves the site (//host/x, and \\host\x).
+-function leavesSite(url: string): boolean {
++// Whether an address has no scheme and no host of its own: read against two sites, it is on each.
++function staysOnSite(url: string): boolean {
+   if (URL.canParse(url)) return false;
+-  const address = parsed(url);
+-  return address !== undefined && address.host !== new URL(SITE).host;
++  return [SITE, OTHER_SITE].every(
++    (site) => URL.canParse(url, site) && new URL(url, site).host === new URL(site).host,
++  );
+ }
+ 
+ // Rule 16 step 3: a copy in which each url of our own starts with the stand-in origin. A string
+@@ -418,7 +423,7 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
+     accepted.push({ outer, group });
+   }
+ 
+-  const run: Run = { repository, assets: new Map(), pictures: new Map() };
++  const run: Run = { repository, assets: new Map(), pictures: new Map(), foreign: [] };
+   const documents: PreparedDocument[] = [];
+   const leftovers: string[] = [];
+   const unknown: string[] = [];
+@@ -441,14 +446,19 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
+ 
+     // Step 2: the rewrite, and the copy with the stand-in origin.
+     run.pictures = new Map();
++    run.foreign = [];
+     let stored: unknown;
+     let checked: unknown;
+     try {
+       stored = rewrite(data, at(""), run);
++      if (run.foreign.length > 0) {
++        issues.push(...run.foreign);
++        continue;
++      }
+       checked = withOrigin(stored, at(""));
+     } catch (error) {
+       if (!(error instanceof Refused)) throw error;
+-      issues.push(error.issue);
++      issues.push(...run.foreign, error.issue);
+       if (error.issue.code === "too_many_assets") break;
+       continue;
+     }

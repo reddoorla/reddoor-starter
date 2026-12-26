@@ -1,0 +1,19 @@
+import { createAssetFetcher } from "../packages/core/src/import/fetch.ts";
+setInterval(()=>{},1000);
+process.on("unhandledRejection",(e:any)=>console.log("  UNHANDLED",e?.message));
+const later=(ms:number)=>new Promise(r=>setTimeout(r,ms));
+let cancelled=0;
+const mk:any={
+ never:()=>new ReadableStream({pull(){return new Promise(()=>{})},cancel(){cancelled++}}),
+ lateError:()=>new ReadableStream({start(c){setTimeout(()=>{try{c.error(new Error("late"))}catch{}},300)},cancel(){cancelled++}}),
+ cancelRejects:()=>new ReadableStream({pull(){return new Promise(()=>{})},cancel(){cancelled++;return Promise.reject(new Error("c"))}}),
+ cancelThrows:()=>new ReadableStream({pull(){return new Promise(()=>{})},cancel(){cancelled++;throw new Error("ct")}}),
+ errorsNow:()=>new ReadableStream({start(c){c.error(new Error("now"))}}),
+ huge:()=>new ReadableStream({pull(c){c.enqueue(new Uint8Array(5e6))},cancel(){cancelled++;return Promise.reject(new Error("h"))}}),
+ stringChunk:()=>({getReader:()=>({read:async()=>({done:false,value:"x"}),cancel:async()=>{}})}),
+};
+for(const k of Object.keys(mk)){if(k==="stringChunk")continue;for(const st of [200,302]){cancelled=0;const f=createAssetFetcher({repository:"caltex-landing",timeoutMs:150,fetch:(async()=>new Response(mk[k](),{status:st}))as any});const t=Date.now();const r=await f.fetch("https://images.prismic.io/caltex-landing/a.jpg").then(()=>"ok",e=>e.code);console.log(k,st,r,Date.now()-t+"ms cancelled",cancelled);await later(400)}}
+const g=createAssetFetcher({repository:"caltex-landing",timeoutMs:100,fetch:(async()=>{throw new Error("x")})as any});await g.fetch("https://images.prismic.io/caltex-landing/a.jpg").catch(e=>console.log("send throws",e.code));await later(300);
+// small chunks
+const f=createAssetFetcher({repository:"caltex-landing",fetch:(async()=>{let n=0;return new Response(new ReadableStream({pull(c){for(let i=0;i<1000;i++)c.enqueue(new Uint8Array(1));n+=1000;if(n>=+process.argv[2]!)c.close()}}))})as any});
+const t=Date.now();const r=await f.fetch("https://images.prismic.io/caltex-landing/a.jpg").then(r=>r.bytes.length,e=>e.code);console.log("1-byte chunks",r,Date.now()-t+"ms rss",Math.round(process.memoryUsage().rss/1e6)+"MB");process.exit(0);

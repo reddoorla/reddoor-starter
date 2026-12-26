@@ -1,0 +1,23 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { M as C } from "./setC.mjs"; import { M as D } from "./setD.mjs";
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+const w = "review/work0/packages/core/src/import/", src = readFileSync("packages/core/src/import/prepare.ts", "utf8");
+const schema = loadSchema(caltexInput()), fx = readFixture("content/documents.json");
+const P = (id, name = "pic") => ({ url: `https://images.prismic.io/caltex-landing/${id}_${name}.png`, id, dimensions: { width: 4, height: 4 } });
+const doc = (extra) => { const d = structuredClone(fx.find((x) => x.uid === "contact")); Object.assign(d.data, { slices: [], meta_image: {}, extra }); return d; };
+const E = "//evil.example/x.jpg", L = (o) => ({ link_type: "Document", id: "x", ...o });
+const load = async (id) => { const x = [...C, ...D].find((m) => m.id === id); let t = src; if (x) { t = t.replace(x.a, () => x.b); if (x.a2) t = t.replace(x.a2, () => x.b2); } writeFileSync(`${w}prep-${id}.ts`, t); return (await import(`./work0/packages/core/src/import/prep-${id}.ts`)).prepareDocuments; };
+const show = (f, extra) => { try { const t = performance.now(), r = f(schema, "caltex-landing", [doc(extra)]); const ms = Math.round(performance.now() - t); return r.issues.length ? JSON.stringify(r.issues.map((i) => [i.code, i.path])) : "STORED " + JSON.stringify(JSON.parse(r.documents[0].data).extra).slice(0, 260) + " assets " + JSON.stringify(r.assets.map((a) => a.url)) + ` ${ms}ms`; } catch (e) { return "THROWS " + String(e).slice(0, 100); } };
+const orig = await load("orig");
+const odd = ["https:\u007fevil.example/x", "http:\u007fevil.example/x", "https:", "http:", "//site.invalid:8443/x", "//other.invalid:80/x", "//site.invalid:443/x", "http:/x", "https:/x", "/x", "?q", "x", "\u00a0//evil.example/x", "\u007f//evil.example/x"];
+const cases = {
+  O18: [{ ...P("A"), edit: { linkTo: { url: E } } }],
+  D02: [L({ text: { url: E } }), L({ text: { url: "https://evil.example/x" } })],
+  D04: [[P("A", "one"), L({ text: P("A", "two") })]],
+  D06: [Array.from({ length: 30000 }, () => ({ link_type: "Document", id: "x" })), Array.from({ length: 28000 }, () => ({ link_type: "Document", id: "x" }))],
+  D07: [L({ text: "", key: null })],
+  D10: [{ ...P("A"), edit: L({ text: [{ url: E }] }) }, L({ text: [P("B")] })],
+};
+for (const id of ["O01", "O06", "V02", "V03", "V05"]) cases[id] = odd.map((url) => ({ ...P("A"), edit: { url } }));
+for (const [id, list] of Object.entries(cases)) { const f = await load(id); for (const x of list) { const a = show(orig, x), b = show(f, x); const same = a.replace(/\d+ms/, "") === b.replace(/\d+ms/, ""); if (!same || !/^[OV]0/.test(id)) console.log(id, same ? "SAME" : "DIFF", JSON.stringify(x).slice(0, 200), "\n   orig", a, "\n   mut ", b); } }

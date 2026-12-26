@@ -1,0 +1,3 @@
+import { readFileSync, writeFileSync } from "node:fs"; import { M } from "./setB.mjs";
+const s = readFileSync("packages/core/src/import/prepare.ts", "utf8");
+for (const id of ["O05","V04","V26","V27"]) { const x = M.find((m) => m.id === id); writeFileSync(`review/work1/packages/core/src/import/prep-${id}.ts`, s.replace(x.a, () => x.b)); }

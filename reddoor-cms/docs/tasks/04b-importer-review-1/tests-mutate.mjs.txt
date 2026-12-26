@@ -1,0 +1,44 @@
+// node mutate.mjs <src|extra> <workers> [ids...]  Each worker has its own copy; every file is restored and checked.
+import { M } from "./mutants.mjs";
+import { cpSync, existsSync, readFileSync, writeFileSync, copyFileSync, rmSync } from "node:fs";
+import { spawnSync, spawn } from "node:child_process";
+import { dirname, join } from "node:path";
+const here = dirname(new URL(import.meta.url).pathname);
+const root = join(here, "..", "reddoor-cms");
+const [mode, n, ...ids] = process.argv.slice(2);
+const list = M.filter((x) => !ids.length || ids.includes(x.id));
+const rel = "packages/core/src/import";
+const out = {};
+const run = (w) => new Promise((done) => {
+  const files = mode === "extra" ? [`${rel}/import-extra.test.ts`] : [`${rel}/import.test.ts`];
+  const c = spawn("pnpm", ["exec", "vitest", "run", "--bail=1", "--testTimeout=60000", "--reporter=dot", ...files], { cwd: w, detached: true });
+  let text = ""; c.stdout.on("data", (d) => (text += d)); c.stderr.on("data", (d) => (text += d));
+  const t = setTimeout(() => process.kill(-c.pid, "SIGKILL"), 120000);
+  c.on("exit", (code) => { clearTimeout(t); done({ code, text }); });
+});
+const queue = [...list];
+await Promise.all(Array.from({ length: Number(n) }, async (_, i) => {
+  const w = join(here, "work", String(i));
+  if (!existsSync(w)) cpSync(root, w, { recursive: true, verbatimSymlinks: true });
+  for (const x of ["urls.ts", "fetch.ts", "prepare.ts", "run.ts", "import.test.ts"]) copyFileSync(join(root, rel, x), join(w, rel, x));
+  if (mode === "extra") copyFileSync(join(here, "extra.test.ts"), join(w, rel, "import-extra.test.ts"));
+  const base = await run(w); if (base.code !== 0) throw new Error("baseline red\n" + base.text.slice(-3000));
+  for (let x; (x = queue.shift()); ) {
+    const file = join(w, rel, x.file), src = readFileSync(file, "utf8");
+    let text = src;
+    for (const [a, b] of [[x.a, x.b], ...(x.a2 ? [[x.a2, x.b2]] : [])]) {
+      if (text.split(a).length !== 2) { console.log(x.id, "BAD MATCH", text.split(a).length - 1); text = null; break; }
+      text = text.replace(a, () => b);
+    }
+    if (text === null) continue;
+    writeFileSync(file, text);
+    const res = await run(w);
+    writeFileSync(file, src);
+    const why = /FAIL .*? > (.*)/.exec(res.text)?.[1] ?? (/(SyntaxError|Transform failed|PARSE_ERROR).*/.exec(res.text)?.[0] ?? "");
+    out[x.id] = { killed: res.code !== 0, cls: x.cls, note: x.note, why };
+    console.log(x.id, res.code === 0 ? "SURVIVED" : "killed", x.cls, x.note, "|", why.slice(0, 90));
+  }
+}));
+if (!ids.length) writeFileSync(join(here, `${mode}-results.json`), JSON.stringify(out, null, 1));
+const v = Object.values(out);
+console.log({ run: v.length, killed: v.filter((x) => x.killed).length });

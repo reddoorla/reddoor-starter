@@ -1,0 +1,145 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import sharp from "sharp";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { migrate } from "../db/migrate.ts";
+import { migrations } from "../db/migrations.ts";
+import { openDb, type Db } from "../db/open.ts";
+import type { OriginalsStore } from "../media/store.ts";
+import { caltexInput, readFixture } from "../schema/caltex-fixtures.ts";
+import { loadSchema } from "../schema/load.ts";
+import type { AssetFetcher } from "./fetch.ts";
+import { prepareDocuments } from "./prepare.ts";
+import { ImportError, importDocuments } from "./run.ts";
+import { parseAssetUrl } from "./urls.ts";
+
+// Rows from review round 2 of task 04b, for the lines of fix 1.
+
+type Obj = Record<string, unknown>;
+
+const REPO = "caltex-landing";
+const HOST = "https://images.prismic.io/caltex-landing";
+const schema = loadSchema(caltexInput());
+const fixtures = readFixture("content/documents.json") as Obj[];
+
+// contact under this id, with no picture of its own and with `extra` as an unknown field.
+function page(id: string, extra: unknown, change: Obj = {}): Obj {
+  const doc = structuredClone(fixtures.find((candidate) => candidate.uid === "contact") ?? {});
+  Object.assign(doc.data as Obj, { slices: [], meta_image: {}, extra });
+  return { ...doc, id, uid: id, ...change };
+}
+
+const translated = (id: string, lang: string, others: string[], extra: unknown = "x"): Obj =>
+  page(id, extra, { lang, alternate_languages: others.map((other) => ({ id: other })) });
+
+const picture = (id: string, query = "", alt: string | null = null): Obj => ({
+  url: `${HOST}/${id}_pic.png${query}`,
+  id,
+  dimensions: { width: 4, height: 4 },
+  alt,
+  copyright: null,
+});
+
+const issuesOf = (extra: unknown): string[][] =>
+  prepareDocuments(schema, REPO, [page("a", extra)]).issues.map((issue) => [
+    issue.code,
+    issue.path,
+  ]);
+
+describe("fix 1, more rows: documents to rows", () => {
+  it("reads an encoded slash in the last part of an address only", () => {
+    expect(parseAssetUrl(REPO, `${HOST}/a?auto=x%2Fy`)?.segment).toBe("a");
+  });
+
+  it.each(["https://cms.invalid:8443/x", "http:cms.invalid/x"])(
+    "refuses the stand-in host on any port, and with no slashes: %s",
+    (url) => {
+      expect(issuesOf({ link_type: "Web", url })).toEqual([
+        ["foreign_asset", "documents/0/extra/url"],
+      ]);
+    },
+  );
+
+  it("makes no character out of two halves with a NUL between them", () => {
+    const { assets } = prepareDocuments(schema, REPO, [
+      page("a", picture("A", "", "\ud83d\u0000\ude00")),
+    ]);
+    expect(assets[0]?.alt).toBe("\ufffd\ufffd");
+  });
+});
+
+describe("fix 1, more rows: the import", () => {
+  let dir: string;
+  let db: Db;
+  let png: Uint8Array;
+  let steps: string[];
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "cms-import-extra2-"));
+    db = openDb({ url: `file:${join(dir, "test.db")}` });
+    await migrate(db, migrations);
+    const create = { width: 4, height: 3, channels: 3 as const, background: "#336699" };
+    png = new Uint8Array(await sharp({ create }).png().toBuffer());
+    steps = [];
+  });
+
+  afterEach(async () => {
+    await db.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const run = (documents: unknown[]) => {
+    const fetcher: AssetFetcher = {
+      async fetch() {
+        steps.push("fetch");
+        return { bytes: png, contentType: "image/png" };
+      },
+    };
+    const store: OriginalsStore = {
+      async put() {
+        steps.push("put");
+      },
+      get: async () => undefined,
+    };
+    return importDocuments({ db, schema, repository: REPO, documents, fetcher, store });
+  };
+
+  // Refused with this one issue, before any file is asked for.
+  async function refuses(documents: unknown[], code: string, path: string): Promise<void> {
+    steps = [];
+    const error = await run(documents).catch((caught: unknown) => caught);
+    if (!(error instanceof ImportError)) throw new Error("not refused", { cause: error });
+    expect(error.issues.map((issue) => [issue.code, issue.path])).toEqual([[code, path]]);
+    expect(steps).toEqual([]);
+  }
+
+  it("tests a held picture's crop before it asks for a new picture", async () => {
+    await run([page("first", picture("A"))]);
+    expect(steps).toEqual(["fetch", "put"]);
+    const uses = [picture("N"), picture("A", "?rect=0,0,5,3")];
+    await refuses([page("next", uses)], "bad_rect", "documents/0/extra/1/url");
+  });
+
+  it("tests the locale groups before it asks for a new picture", async () => {
+    await run([translated("mm", "en-us", []), translated("zz", "fr-fr", [])]);
+    const split = translated("aa", "de-de", ["mm", "zz"], picture("N"));
+    await refuses([split], "locale_split", "documents/0/alternate_languages");
+    const second = translated("nn", "en-us", ["mm"], picture("N"));
+    await refuses([second], "locale_conflict", "documents/0/lang");
+  });
+
+  it("refuses two pages of one new group whose held translations are in two groups", async () => {
+    await run([translated("mm", "en-us", []), translated("zz", "fr-fr", [])]);
+    const pages = [
+      translated("aa", "de-de", ["bb", "mm"]),
+      translated("bb", "it-it", ["aa", "zz"]),
+    ];
+    await refuses(pages, "locale_split", "documents/1/alternate_languages");
+  });
+
+  it("tells a group and a language apart from another pair with the same letters", async () => {
+    const result = await run([translated("a", "bc", []), translated("ab", "c", [])]);
+    expect(result.documents.imported).toEqual(["a", "ab"]);
+  });
+});

@@ -1,0 +1,7 @@
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { prepareDocuments } from "../packages/core/src/import/prepare.ts";
+const schema = loadSchema(caltexInput()), fx = readFixture("content/documents.json");
+const P = { url: "https://images.prismic.io/caltex-landing/A_pic.png", id: "A", dimensions: { width: 4, height: 4 }, alt: null, copyright: null };
+for (const text of [{ url: "https://evil.example/x.jpg" }, "w"]) { const d = structuredClone(fx.find((x) => x.uid === "contact")); Object.assign(d.data, { slices: [], meta_image: {}, title: [{ type: "image", ...P, edit: { link_type: "Document", id: "x", text } }] }); console.log(JSON.stringify(prepareDocuments(schema, "caltex-landing", [d]).issues)); }
+console.log(prepareDocuments(schema, "caltex-landing", fx).issues.length, "issues on the fixtures");

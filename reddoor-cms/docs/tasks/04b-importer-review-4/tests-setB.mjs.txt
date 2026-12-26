@@ -1,0 +1,51 @@
+// O*: round 3's own 18, as they were, or re-pointed (r). V*: this round's, of fix 3's lines.
+import { M as OLD } from "./setOldW.mjs";
+const p = "prepare.ts";
+const STAY = `    (site) => URL.canParse(url, site) && new URL(url, site).host === new URL(site).host,`;
+const PUSH = "  if (inFile && typeof value.url === \"string\" && !staysOnSite(value.url)) {\n    const message = \"This address is not one a site can have.\";\n    run.foreign.push({ path: `${path}/url`, code: \"foreign_asset\", message });\n  }\n";
+const FILE = "  if (isFile(value)) return fileObject(value, path, run);\n";
+const COND = "if (inFile && typeof value.url ===";
+const CARRY = 'run, key !== "linkTo")';
+const BODY = `  if (URL.canParse(url)) return false;\n  return [SITE, OTHER_SITE].every(\n${STAY}\n  );`;
+const re = {
+  W05: ["r unparseable address stays", STAY, "    (site) => !URL.canParse(url, site) || new URL(url, site).host === new URL(site).host,"],
+  W06: ["r hostname, port ignored", "new URL(url, site).host === new URL(site).host", "new URL(url, site).hostname === new URL(site).hostname"],
+  W07: ["r only a leading // or a scheme is seen", BODY, '  return !URL.canParse(url) && !url.startsWith("//");'],
+  W10: ["r in a file by default", "inFile = false", "inFile = true"],
+  W11: ["r refusal removed", PUSH, ""],
+  W12: ["r refusal before the file test", FILE + PUSH, PUSH + FILE],
+  W13: ["r in a file only with no link_type", CARRY, 'run, value.link_type === undefined && key !== "linkTo")'],
+  W14: ["r in a file by its dimensions", CARRY, 'run, isObject(value.dimensions) && key !== "linkTo")'],
+  W15: ["r carries only edit", CARRY, 'run, key === "edit")'],
+  W18: ["r a linkTo deeper in a file let past", "rewrite(child, `${path}/${key}`, run, inFile),", 'rewrite(child, `${path}/${key}`, run, inFile && key !== "linkTo"),'],
+};
+export const M = OLD.map((m) => { const r = re[m.id]; const id = "O" + m.id.slice(1); return r ? { id, file: p, note: r[0], a: r[1], b: r[2] } : { ...m, id }; });
+let k = 0;
+const v = (note, a, b, a2, b2) => M.push({ id: "V" + String(++k).padStart(2, "0"), file: p, note, a, b, a2, b2 });
+v("OTHER_SITE is SITE", '"https://other.invalid"', '"https://site.invalid"');
+v("OTHER_SITE over http", '"https://other.invalid"', '"http://other.invalid"');
+v("both sites over http", '"https://other.invalid"', '"http://other.invalid"', '"https://site.invalid"', '"http://site.invalid"');
+v("canParse(url, site) guard dropped", "URL.canParse(url, site) && ", "");
+v("origin for host", "new URL(url, site).host === new URL(site).host", "new URL(url, site).origin === new URL(site).origin");
+v("not judged when the object is a Web link", COND, 'if (inFile && value.link_type !== "Web" && typeof value.url ===');
+v("not judged when the object has any link_type", COND, "if (inFile && value.link_type === undefined && typeof value.url ===");
+v("a Media link is no file (fix 2's isPicture)", CARRY, 'run, value.link_type !== "Media" && key !== "linkTo")');
+v("a Media link with dimensions is, a plain one is not", CARRY, 'run, (value.link_type !== "Media" || isObject(value.dimensions)) && key !== "linkTo")');
+v("an image block is no file", CARRY, 'run, value.type !== "image" && key !== "linkTo")');
+v("carries all but mobile", CARRY, 'run, key !== "linkTo" && key !== "mobile")');
+v("carries all but thumb", CARRY, 'run, key !== "linkTo" && key !== "thumb")');
+v("any key starting link is let past", CARRY, 'run, !key.startsWith("link"))');
+v("linkTo let past only when it is a Web link", CARRY, 'run, key !== "linkTo" || !isObject(child) || child.link_type !== "Web")');
+v("a file beneath a linkTo is not judged", CARRY, 'run, !`${path}/${key}`.includes("/linkTo"))');
+v("throws at the first", "    run.foreign.push({ path: `${path}/url`, code: \"foreign_asset\", message });", "    throw refusal(\"foreign_asset\", `${path}/url`, message);");
+v("does not look beneath a refused object", 'code: "foreign_asset", message });\n', 'code: "foreign_asset", message });\n    return value;\n');
+v("a list in the file: only its first item", "return value.map((item, index) => rewrite(item, `${path}/${index}`, run, inFile));", "return value.map((item, index) => rewrite(item, `${path}/${index}`, run, inFile && index === 0));");
+v("the later refusal first", "issues.push(...run.foreign, error.issue);", "issues.push(error.issue, ...run.foreign);");
+v("reported only from two", "run.foreign.length > 0", "run.foreign.length > 1");
+v("goes on after reporting", "        issues.push(...run.foreign);\n        continue;\n", "        issues.push(...run.foreign);\n");
+v("stops the import at such a document", "        issues.push(...run.foreign);\n        continue;\n", "        issues.push(...run.foreign);\n        break;\n");
+v("only the first reported", "        issues.push(...run.foreign);\n", "        issues.push(...run.foreign.slice(0, 1));\n");
+v("another code", 'code: "foreign_asset", message });', 'code: "asset_host", message });');
+v("message repeats the address", 'code: "foreign_asset", message });', 'code: "foreign_asset", message: `${message} ${value.url}` });');
+v("scheme seen by a pattern, not a parse", "  if (URL.canParse(url)) return false;\n  return [SITE", "  if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return false;\n  return [SITE");
+v("only http(s) schemes seen", "  if (URL.canParse(url)) return false;\n  return [SITE", '  if (url.startsWith("http")) return false;\n  return [SITE');

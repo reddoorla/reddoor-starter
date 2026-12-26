@@ -1,0 +1,21 @@
+import {T,prep,sum,contact,schema,R,withX} from "./h.ts";
+import { prepareDocuments } from "../packages/core/src/import/prepare.ts";
+const M=1e6;
+const strs:any={dotdot:(n:number)=>"/"+"a/../".repeat(n/5),slashes:(n:number)=>"//"+"/".repeat(n),dots:(n:number)=>"/"+"./".repeat(n/2),deep:(n:number)=>"/"+"a/".repeat(n/2)+"../".repeat(n/6),spaces:(n:number)=>" ".repeat(n)+"x"+" ".repeat(n),tabs:(n:number)=>"/"+"\t".repeat(n),pct:(n:number)=>"/"+"漢".repeat(n),prismic:(n:number)=>"prismic".repeat(n/7),surr:(n:number)=>"\ud800".repeat(n),ipv4:(n:number)=>"//"+"1.".repeat(n/2),ipv6:(n:number)=>"//["+"1:".repeat(n/2)+"]",at:(n:number)=>"//"+"@".repeat(n)+"h",atcolon:(n:number)=>"//"+"a:@".repeat(n/3)+"h",pcthost:(n:number)=>"//"+"%61".repeat(n/3),labels:(n:number)=>"//"+"ü.".repeat(n/2),short:(n:number)=>"//"+"xn--a.".repeat(n/6),query:(n:number)=>"?"+"漢".repeat(n)};
+for(const [k,f] of Object.entries(strs) as any){for(const n of [M/4,M/2,M]){const s=f(n);T(`str ${k} ${n}`,()=>sum(prep(s)))} }
+// url values, alt values
+for(const n of [M,2*M]) T("alt surr "+n,()=>sum(prep({id:"V1",url:`https://images.prismic.io/${R}/a.jpg`,dimensions:{},alt:"\ud800\u0000".repeat(n)})));
+// host-heavy strings many
+const lab="//"+Array.from({length:60},(_,i)=>String.fromCodePoint(0x4e00+i*300)).join("")+".x";
+for(const n of [50e3,100e3,190e3]) T("many idna hosts "+n,()=>sum(prep(Array.from({length:n},(_,i)=>lab+i))));
+for(const n of [50e3,100e3,190e3]) T("many invalid urls "+n,()=>sum(prep(Array(n).fill("//[x"))));
+// deep long keys
+for(const n of [50e3,100e3,190e3]) T("deep long keys leftovers "+n,()=>{let v:any=Array(n).fill("prismic.io");for(let i=0;i<60;i++)v={["k".repeat(256)]:v};const p=prep(v);return sum(p)+" left "+p.leftovers.length});
+for(const n of [10e3,20e3,40e3]) T("one asset many uses, deep "+n,()=>{let v:any=Array.from({length:n},()=>({id:"V1",link_type:"Media",url:`https://images.prismic.io/${R}/a.jpg?rect=1,1,1,1`}));for(let i=0;i<60;i++)v={["k".repeat(256)]:v};return sum(prep(v))});
+for(const n of [20e3,40e3]) T("params "+n,()=>sum(prep({id:"V1",link_type:"Media",url:`https://images.prismic.io/${R}/a.jpg?`+"w&".repeat(n)})));
+T("params under bound x40000",()=>sum(prep(Array(40000).fill(0).map(()=>({id:"V1",link_type:"Media",url:`https://images.prismic.io/${R}/a.jpg?`+"w&".repeat(990)})))));
+const nm="-.".repeat(900);T("names under bound x4900",()=>sum(prep(Array(4900).fill(0).map((_,i)=>({id:"V"+i,link_type:"Media",url:`https://images.prismic.io/${R}/`+"漢.-".repeat(600)})))));
+for(const n of [250e3,500e3,M]) T("alternates/tags "+n,()=>{const d=contact();d.alternate_languages=Array.from({length:n},(_,i)=>({id:"z"+i}));d.tags=Array(n).fill("t");return sum(prepareDocuments(schema,R,[d]))});
+for(const n of [M,4*M]) T("date "+n,()=>{const d=contact();d.first_publication_date="2025-01-01T00:00:00."+"1".repeat(n)+"Z";return sum(prepareDocuments(schema,R,[d]))});
+for(const n of [100,500,2000]) T("docs "+n,()=>sum(prepareDocuments(schema,R,Array.from({length:n},(_,i)=>{const d=withX(Array(1000).fill("prismic.io"));d.id="d"+i;d.uid="u"+i;return d}))));
+T("60MB text",()=>sum(prep("漢 ".repeat(30*M))));

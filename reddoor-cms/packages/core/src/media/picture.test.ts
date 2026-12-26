@@ -35,10 +35,10 @@ describe("planPicture (G1)", () => {
     [[1600, 1200], undefined, undefined, undefined, [640, 480], [0, 0, 1600, 1200], ""],
     [[300, 200], undefined, undefined, undefined, [300, 200], [0, 0, 300, 200], ""],
     [[1, 1], 360, undefined, undefined, [1, 1], [0, 0, 1, 1], ""],
-    [[2000, 1000], 640, undefined, undefined, [640, 640], [500, 0, 1000, 1000], ""],
-    [[1000, 2000], 640, undefined, undefined, [640, 640], [0, 500, 1000, 1000], ""],
-    [[300, 200], 640, undefined, undefined, [200, 200], [50, 0, 200, 200], ""],
-    [[2000, 600], 1138, undefined, undefined, [337, 600], [832, 0, 337, 600], ""],
+    [[2000, 1000], 640, undefined, undefined, [640, 640], [500, 0, 1000, 1000], "&fit=crop"],
+    [[1000, 2000], 640, undefined, undefined, [640, 640], [0, 500, 1000, 1000], "&fit=crop"],
+    [[300, 200], 640, undefined, undefined, [200, 200], [50, 0, 200, 200], "&fit=crop"],
+    [[2000, 600], 1138, undefined, undefined, [337, 600], [832, 0, 337, 600], "&fit=crop"],
     [[1600, 900], 360, undefined, [0, 0], [640, 360], [0, 0, 1600, 900], ""],
     [
       [1200, 728],
@@ -85,7 +85,7 @@ describe("planPicture (G1)", () => {
       undefined,
       [400, 400],
       [300, 200, 400, 400],
-      "&rect=100,200,800,400",
+      "&fit=crop&rect=100,200,800,400",
     ],
     [
       [2000, 1000],
@@ -94,7 +94,7 @@ describe("planPicture (G1)", () => {
       [0.4, 0.9],
       [640, 640],
       [300, 0, 1000, 1000],
-      "&fp-x=0.4&fp-y=0.9",
+      "&fit=crop&fp-x=0.4&fp-y=0.9",
     ],
     [
       [1000, 2000],
@@ -103,10 +103,26 @@ describe("planPicture (G1)", () => {
       [0.9, 0.6],
       [640, 640],
       [0, 700, 1000, 1000],
-      "&fp-x=0.9&fp-y=0.6",
+      "&fit=crop&fp-x=0.9&fp-y=0.6",
     ],
-    [[2000, 1000], 640, undefined, [0, 0], [640, 640], [0, 0, 1000, 1000], "&fp-x=0&fp-y=0"],
-    [[2000, 1000], 640, undefined, [1, 1], [640, 640], [1000, 0, 1000, 1000], "&fp-x=1&fp-y=1"],
+    [
+      [2000, 1000],
+      640,
+      undefined,
+      [0, 0],
+      [640, 640],
+      [0, 0, 1000, 1000],
+      "&fit=crop&fp-x=0&fp-y=0",
+    ],
+    [
+      [2000, 1000],
+      640,
+      undefined,
+      [1, 1],
+      [640, 640],
+      [1000, 0, 1000, 1000],
+      "&fit=crop&fp-x=1&fp-y=1",
+    ],
     [
       [2000, 1000],
       640,
@@ -114,7 +130,7 @@ describe("planPicture (G1)", () => {
       [0.75, 0],
       [400, 400],
       [500, 200, 400, 400],
-      "&rect=100,200,800,400&fp-x=0.75&fp-y=0",
+      "&fit=crop&rect=100,200,800,400&fp-x=0.75&fp-y=0",
     ],
     [[2000, 1000], undefined, undefined, [0, 0], [640, 320], [0, 0, 2000, 1000], ""],
   ];
@@ -134,7 +150,7 @@ describe("planPicture (G1)", () => {
       expect([plan.width, plan.height]).toStrictEqual(size);
       expect([plan.cut.left, plan.cut.top, plan.cut.width, plan.cut.height]).toStrictEqual(cut);
       expect(plan.variant).toBe(`width=${size[0]}&height=${size[1]}&fm=webp&q=75${tail}`);
-      expect(plan.signed).toBe(tail !== "");
+      expect(plan.signed).toBe(/&(rect|fp-x)=/.test(tail));
       expect(plan.format).toBe("webp");
     },
   );
@@ -247,6 +263,14 @@ describe("the limits (G2)", () => {
 
       // The largest part of the final shape: it reaches both edges of the area on one side.
       expect(cut.width === area.width || cut.height === area.height).toBe(true);
+      // And it has the shape of the size, to the nearest pixel (each side as large as it can be).
+      const wide = Math.min(area.width, (area.height * width) / planHeight);
+      const high = Math.min(area.height, (area.width * planHeight) / width);
+      const uncut = cut.width === area.width && cut.height === area.height;
+      if (!uncut) {
+        expect(Math.abs(cut.width - wide)).toBeLessThanOrEqual(0.5 + 1e-6);
+        expect(Math.abs(cut.height - high)).toBeLessThanOrEqual(0.5 + 1e-6);
+      }
       if (height === undefined) {
         expect([cut.width, cut.height]).toStrictEqual([area.width, area.height]);
       } else if (focal) {
@@ -282,6 +306,66 @@ describe("the limits (G2)", () => {
     expect(bySide).toBeGreaterThan(100);
     expect(byPixels).toBeGreaterThan(100);
   }, 120_000);
+});
+
+describe("one variant is one picture", () => {
+  test.each(
+    (["avif", "webp", "jpeg", "png"] as const).flatMap((format) =>
+      ([75, 60] as const).map((quality) => [format, quality] as const),
+    ),
+  )("a 2000 by 30 strip at 640 by 10, %s at %i, whole and cropped, is two", (format, quality) => {
+    const strip = { width: 2000, height: 30 };
+    const rect = rectOf(0, 0, 2000, 30);
+    const base = { format, quality, width: 640, height: 10, signed: true };
+    const size = `width=640&height=10&fm=${format}&q=${quality}`;
+    expect(planPicture(strip, request({ rect, quality }), format)).toStrictEqual({
+      ...base,
+      cut: { left: 0, top: 0, width: 2000, height: 30 },
+      variant: `${size}&rect=0,0,2000,30`,
+    });
+    expect(planPicture(strip, request({ rect, quality, height: 10 }), format)).toStrictEqual({
+      ...base,
+      cut: { left: 40, top: 0, width: 1920, height: 30 },
+      variant: `${size}&fit=crop&rect=0,0,2000,30`,
+    });
+  });
+
+  test("over 3,000 random areas, every width, shape and focal point: equal variants, equal cuts", () => {
+    let seed = 20_261_226;
+    const random = (): number => {
+      seed = (seed * 1_664_525 + 1_013_904_223) >>> 0;
+      return seed / 0x1_0000_0000;
+    };
+    const shapes = [undefined, 9 / 16, 2 / 3, 3 / 4, 1, 4 / 3, 16 / 9, 1 / 60, 60];
+    let collisions = 0;
+    for (let index = 0; index < 3000; index++) {
+      const long = 1 + Math.floor(random() * 4000);
+      const thin = 1 + Math.floor(random() * 40);
+      const source = random() < 0.5 ? { width: long, height: thin } : { width: thin, height: long };
+      const area = rectOf(0, 0, source.width, source.height);
+      const seen = new Map<string, string>();
+      const sizes = new Map<string, string>();
+      for (const width of [64, 128, 640, 3840]) {
+        for (const shape of [...shapes, source.height / source.width]) {
+          const height = shape === undefined ? undefined : Math.max(1, Math.round(width * shape));
+          for (const focal of [undefined, { x: 0, y: 1 }]) {
+            const plan = planPicture(source, request({ width, height, rect: area, focal }), "png");
+            const cut = JSON.stringify(plan.cut);
+            const before = seen.get(plan.variant);
+            if (before !== undefined && before !== cut) {
+              expect({ source, width, height, focal, variant: plan.variant, cut }).toBe(before);
+            }
+            // The case this is for: one size, and another cut under the name without its crop.
+            const size = plan.variant.replace("&fit=crop", "");
+            if ((sizes.get(size) ?? cut) !== cut) collisions++;
+            sizes.set(size, cut);
+            seen.set(plan.variant, cut);
+          }
+        }
+      }
+    }
+    expect(collisions).toBeGreaterThan(1000);
+  }, 60_000);
 });
 
 describe("making a picture (G3)", () => {

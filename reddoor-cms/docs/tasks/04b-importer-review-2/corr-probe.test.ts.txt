@@ -1,0 +1,127 @@
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdtemp, rm, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import sharp from "../packages/core/node_modules/sharp";
+import { describe, it, afterAll, beforeAll } from "vitest";
+import { directoryStore } from "../packages/core/src/media/store.ts";
+import { migrate } from "../packages/core/src/db/migrate.ts";
+import { migrations } from "../packages/core/src/db/migrations.ts";
+import { openDb } from "../packages/core/src/db/open.ts";
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+import { createAssetFetcher } from "../packages/core/src/import/fetch.ts";
+import { prepareDocuments } from "../packages/core/src/import/prepare.ts";
+import { importDocuments } from "../packages/core/src/import/run.ts";
+import { safeFileName } from "../packages/core/src/import/urls.ts";
+const REPO = "caltex-landing", schema = loadSchema(caltexInput());
+const docs: any[] = readFixture("content/documents.json") as any;
+const contact = (id?: string, uid?: string): any => { const d = structuredClone(docs.find((x) => x.uid === "contact")); if (id) d.id = id; if (uid) d.uid = uid; return d; };
+const img = (d: any) => d.data.slices[0].primary.image;
+const prep = (x: any) => prepareDocuments(schema, REPO, x);
+const log = (...a: any[]) => console.log(...a.map((x) => typeof x === "string" ? x : JSON.stringify(x)));
+const outcome = async (p: Promise<any>) => { try { const r = await p; return { ok: r }; } catch (e: any) { return { err: e.name, issues: e.issues?.slice(0, 3), code: e.code, msg: String(e.message).slice(0, 160) }; } };
+let png: Uint8Array;
+const flat = (f?: any) => ({ async fetch(u: string) { f?.(u); return { bytes: u.endsWith(".svg") ? new TextEncoder().encode(`<svg width="10" height="5"><!--${u}--></svg>`) : png, contentType: u.endsWith(".svg") ? "image/svg+xml" : "image/png" }; } });
+const counts = async (db: any) => { const o: any = {}; for (const t of ["documents", "revisions", "assets", "audit"]) o[t] = Number((await db.client.execute(`select count(*) n from ${t}`)).rows[0].n); return JSON.stringify(o); };
+beforeAll(async () => { png = new Uint8Array(await sharp({ create: { width: 1200, height: 728, channels: 3, background: "red" } }).png().toBuffer()); });
+
+describe("prepare", () => {
+  it("dates", () => {
+    for (const s of ["2025-02-30T00:00:00+0000", "2025-02-29T00:00:00Z", "2025-04-31T10:00:00+0000", "2025-01-32T00:00:00Z", "2025-01-01T24:00:00Z", "2025-01-01T24:00:01Z", "2025-01-01T00:00:00+9999", "2025-01-01T00:00:00+2400", "9999-12-31T23:59:59-1200", "0000-01-01T00:00:00+0100", "2025-01-01T00:00+0000", "2025-01-01T00:00:00.123456+0000"]) {
+      const d = contact(); d.first_publication_date = s; const r = prep([d]); log("DATE", s, r.issues[0]?.code ?? r.documents[0]!.firstPublishedAt);
+    }
+  });
+  it("leftovers spread", () => {
+    for (const n of [50_000, 120_000, 130_000, 190_000]) { const d = contact(); d.data = { extra: Array(n).fill("a.prismic.io") };
+      try { const r = prep([d]); log("LEFT", n, r.issues.map((i) => i.code), r.leftovers.length); } catch (e) { log("LEFT THROW", n, String(e)); } }
+  });
+  it("names", () => {
+    for (const s of ["x".repeat(94) + "." + "y".repeat(50) + ".jpeg", "x".repeat(99) + "-" + "z".repeat(20), "x".repeat(60)+"." + "e".repeat(60), "x".repeat(94)+"-yyyyyyy.jpeg"]) { const r = safeFileName(s, "I"); log("NAME", r.length, r.slice(-12)); }
+  });
+  it("odd shapes", () => {
+    const show = (l: string, d: any) => { try { const r = prep(d); log("ODD", l, r.issues.slice(0, 4), r.issues.length ? "" : r.documents.at(-1)!.data.slice(-300)); } catch (e) { log("ODD THROW", l, String(e)); } };
+    for (const t of ["__proto__", "constructor", "toString", "\ud800"]) { const d = contact(); d.type = t; show("type " + escape(t), [d]); }
+    const e = (x: any) => { const d = contact(); d.data = { extra: x }; return d; };
+    show("docnoid", [e({ link_type: "Document" })]);
+    show("doc id num", [e({ link_type: "Document", id: 7, type: "x" })]);
+    show("file link_type Media url num", [e({ link_type: "Media", url: 7 })]);
+    show("cms url", [e({ url: "/cms/media/a/b" })]);
+    show("cms web", [e({ link_type: "Web", url: "/cms/media/a/b" })]);
+    show("dims array", [e({ url: "https://images.prismic.io/caltex-landing/a.png", dimensions: [] })]);
+    show("rect %2C", [e({ link_type: "Media", id: "A", url: "https://images.prismic.io/caltex-landing/a.png?rect=0%2C0%2C5%2C5" })]);
+    show("rect lead0", [e({ link_type: "Media", id: "A", url: "https://images.prismic.io/caltex-landing/a.png?rect=00,00,05,5" })]);
+    show("rect newline", [e({ link_type: "Media", id: "A", url: "https://images.prismic.io/caltex-landing/a.png?rect=0,0,5,5%0A" })]);
+    show("ws addr", [e({ link_type: "Media", id: "A", url: "  https://images.prismic.io/caltex-landing/a.png " })]);
+    show("dot seg", [e({ link_type: "Media", id: "A", url: "https://images.prismic.io/caltex-landing/%2e%2e" })]);
+    show("same id diff enc", [e([{ link_type: "Media", id: "A", url: "https://images.prismic.io/caltex-landing/a+b.png" }, { link_type: "Media", id: "A", url: "https://images.prismic.io/caltex-landing/a%2Bb.png" }])]);
+    const nid = contact(); nid.id = "x\n"; show("id newline", [nid]);
+    const nl = contact(); nl.lang = "en-us\n"; show("lang newline", [nl]);
+    show("primary group", [e([{ g: [{ image: { ...img(contact()), url: "https://images.prismic.io/caltex-landing/q?auto=x&rect=1,2,3,4&w=9" } }] }])]);
+    // several issues in one doc
+    const m = contact(); m.data.a = 1; img(m).url = "https://evil.example/x"; m.data.z = { link_type: "Media", id: "A", url: "https://evil.example/y" }; show("two refusals", [m, contact("Q", "q")]);
+  });
+  it("fuzz never throws", () => {
+    const vals: any[] = [null, true, 0, "", "x", [], {}, { url: 1 }, { url: "https://images.prismic.io/caltex-landing/a", dimensions: {} }, JSON.parse('{"__proto__":{"url":"x"}}'), { link_type: "Document" }, "https://images.prismic.io/caltex-landing/a?rect=1", -1, 1e308, "\u0000", { dimensions: { width: 1, height: 1 }, url: "https://images.prismic.io/caltex-landing/b", id: "b" }];
+    let seed = 7; const rnd = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n; let ok = 0, bad = 0;
+    for (let i = 0; i < 6000; i++) { const d = structuredClone(docs[rnd(docs.length)]);
+      for (let k = 0; k <= rnd(2); k++) { let o = d; for (let s = 0; s < rnd(9); s++) { const ks = Object.keys(o); const n = o[ks[rnd(ks.length || 1)]!]; if (n && typeof n === "object") o = n; else break; } const ks = Object.keys(o); if (ks.length) o[ks[rnd(ks.length)]!] = vals[rnd(vals.length)]; }
+      const before = JSON.stringify(d); const r = prep([d]); if (JSON.stringify(d) !== before) throw new Error("mutated"); if (r.issues.length) { bad++; if (r.documents.length + r.assets.length + r.unknown.length + r.leftovers.length) throw new Error("nonempty"); } else ok++; }
+    log("FUZZ", { ok, bad });
+  });
+});
+
+describe("fetcher", () => {
+  const A = "https://images.prismic.io/caltex-landing/a";
+  it("stalls & lengths", async () => {
+    const race = (p: Promise<any>, ms = 3000) => Promise.race([outcome(p), new Promise((r) => setTimeout(() => r("HUNG"), ms))]);
+    const srv = createServer((q, s) => { const u = q.url!; if (u === "/stall") { s.writeHead(200, { "content-type": "image/png" }); s.write("abc"); }
+      else if (u === "/short") { s.writeHead(200, { "content-length": "10" }); s.write("abc"); setTimeout(() => s.destroy(), 20); }
+      else if (u === "/long") { s.writeHead(200, { "content-length": "3" }); s.socket!.write("HTTP"); s.end("abc"); }
+      else if (u === "/chunkcut") { s.writeHead(200, {}); s.write("abc"); setTimeout(() => s.destroy(), 20); }
+      else if (u === "/redir") { s.writeHead(302, { location: "/short" }); s.end(); } });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r)); const port = (srv.address() as any).port;
+    for (const p of ["stall", "short", "chunkcut", "redir"]) { const f = createAssetFetcher({ repository: REPO, timeoutMs: 300, fetch: ((_u: any, o: any) => fetch(`http://127.0.0.1:${port}/${p}`, o)) as any }); log("NET", p, await race(f.fetch(A))); }
+    srv.closeAllConnections(); srv.close();
+    const resp = (b: any, i?: any) => createAssetFetcher({ repository: REPO, timeoutMs: 200, fetch: (async () => new Response(b, i)) as any });
+    log("INJ body never ends", await race(resp(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(3)); } })).fetch(A)));
+    log("INJ cancel hangs", await race(resp(new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(9e6)); }, cancel: () => new Promise(() => {}) })).fetch(A)));
+    log("INJ 404 cancel hangs", await race(resp(new ReadableStream({ cancel: () => new Promise(() => {}) }), { status: 404 }).fetch(A)));
+    log("INJ short w/ header", await race(resp("abc", { headers: { "content-length": "10" } }).fetch(A)));
+    log("INJ null body", await race(resp(null).fetch(A)));
+    log("INJ 20MB+1", await race(resp(new Uint8Array(20_000_001)).fetch(A)));
+  });
+});
+
+const scenarios = (name: string, open: () => Promise<{ db: any; url: string; store: string }>) => describe(name, () => {
+  const run = (x: any, documents: any, o: any = {}) => importDocuments({ db: x.db, schema, repository: REPO, documents, fetcher: flat(), store: directoryStore(x.store), ...o });
+  it("caltex twice, held rect, locale, changed doc", async () => {
+    let x = await open(); let r: any = await outcome(run(x, docs)); log(name, "CALTEX", r.ok ? r.ok.assets.imported.length : r, await counts(x.db)); r = await outcome(run(x, docs)); log(name, "AGAIN", r.ok?.documents, await counts(x.db));
+    // held asset, out of bounds rect
+    const n = contact("NEW1", "new1"); const u = img(n); u.url = u.url.split("?")[0] + "?rect=5000,5000,900,900";
+    r = await outcome(run(x, [n])); log(name, "HELD RECT", r); log((await x.db.client.execute("select data from revisions where document_id='NEW1'")).rows[0]?.data?.toString().match(/cms\/media[^"]+/g)); log((await x.db.client.execute({ sql: "select width,height,mime from assets where id=?", args: [u.id] })).rows[0]);
+    const y = await open(); r = await outcome(run(y, [n])); log(name, "SAME ON FRESH", r);
+    // changed doc whose new picture blocks/alters
+    const c = contact(); c.data.extra = { url: "https://images.prismic.io/caltex-landing/N_n.png?rect=5000,0,9,9", id: "N", dimensions: { width: 1, height: 1 }, alt: "from the unwritten page" };
+    const g = contact("NEW2", "new2"); g.data.extra = { url: "https://images.prismic.io/caltex-landing/N_n.png", id: "N", dimensions: { width: 1, height: 1 }, alt: "from the written page" };
+    r = await outcome(run(x, [c, g])); log(name, "CHANGED RECT BLOCKS", r); c.data.extra.url = c.data.extra.url.split("?")[0]; r = await outcome(run(x, [c, g])); log(name, "ALT", r.ok?.documents ?? r, (await x.db.client.execute("select alt from assets where id='N'")).rows[0]);
+    // locales
+    const L = (id: string, lang: string, alts: string[]) => { const d = contact(id, "loc"); d.lang = lang; d.alternate_languages = alts.map((i) => ({ id: i })); return d; };
+    await run(x, [L("mm", "en-us", ["zz"]), L("zz", "fr-fr", ["mm"])]); r = await outcome(run(x, [L("mm", "en-us", ["zz", "aa"]), L("zz", "fr-fr", ["mm", "aa"]), L("aa", "de-de", ["mm", "zz"])])); log(name, "LOCALE", r.ok?.documents ?? r, (await x.db.client.execute("select id,locale_group from documents where uid='loc'")).rows);
+    const w = await open(); await run(w, [L("mm", "en-us", ["zz"]), L("zz", "fr-fr", ["mm"])]); r = await outcome(run(w, [{ ...L("nn", "fr-fr", ["mm"]), uid: "other" }])); log(name, "LOCALE same lang in db", r.ok?.documents ?? r);
+  });
+  it("odd text, two at once, db error", async () => {
+    const x = await open(); const d = contact(); img(d).alt = "a\u0000b\ud800c"; d.tags = ["\ud800", "\u0000", "é"]; let r: any = await outcome(run(x, [d])); log(name, "TEXT", r.ok ? "ok" : r, (await x.db.client.execute("select hex(alt) h, length(alt) n from assets")).rows, await counts(x.db)); const x2 = await open(); img(d).alt = "a\u0000b"; r = await outcome(run(x2, [d])); log(name, "NUL", r.ok ? "ok" : r, (await x2.db.client.execute("select hex(alt) h, alt from assets")).rows);
+    const y = await open(); const db2 = openDb({ url: y.url }); const both = await Promise.all([outcome(run(y, docs)), outcome(run({ ...y, db: db2 }, docs))]); log(name, "TWO DB", both.map((b: any) => b.ok ? "ok" : b), await counts(y.db)); await db2.close();
+    const z = await open(); const b2 = await Promise.all([outcome(run(z, docs)), outcome(run(z, docs))]); log(name, "ONE DB", b2.map((b: any) => b.ok ? "ok" : b), await counts(z.db));
+    const v = await open(); await v.db.client.execute("CREATE TRIGGER stopper BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT,'stopper'); END"); log(name, "STOP", await outcome(run(v, docs)), await counts(v.db), (await readdir(v.store + "/originals")).length); await v.db.client.execute("DROP TRIGGER stopper"); r = await outcome(run(v, docs)); log(name, "AFTER", r.ok ? "ok" : r);
+    const big = await open(); const many = Array.from({ length: 50 }, (_, i) => { const q = contact("B" + i, "b" + i); q.data.extra = "x".repeat(1_000_000); return q; }); r = await outcome(run(big, many)); log(name, "50MB", r.ok ? "ok" : r, await counts(big.db));
+  }, 120000);
+});
+let base = ""; const closers: any[] = [];
+beforeAll(async () => { base = await mkdtemp(join(tmpdir(), "rev-")); });
+let n = 0;
+scenarios("file", async () => { const url = `file:${join(base, `t${n++}.db`)}`; const db = openDb({ url }); closers.push(() => db.close()); await migrate(db, migrations); return { db, url, store: join(base, "s" + n) }; });
+scenarios("sqld", async () => { const port = 20000 + Math.floor(Math.random() * 20000); const c = spawn(process.env.SQLD_BIN!, ["--db-path", join(base, "q" + n++), "--http-listen-addr", `127.0.0.1:${port}`], { stdio: "ignore", env: { PATH: process.env.PATH } }); const url = `http://127.0.0.1:${port}`; for (let i = 0; i < 100; i++) { try { await fetch(url + "/health"); break; } catch { await new Promise((r) => setTimeout(r, 100)); } } const db = openDb({ url }); closers.push(async () => { await db.close(); c.kill(); }); await migrate(db, migrations); return { db, url, store: join(base, "s" + n) }; });
+afterAll(async () => { for (const c of closers) await c(); await rm(base, { recursive: true, force: true }); });

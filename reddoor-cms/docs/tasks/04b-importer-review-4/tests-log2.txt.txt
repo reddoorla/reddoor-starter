@@ -1,0 +1,21 @@
+worker 0 unmutated passes Tests  346 passed (346)
+worker 2 unmutated passes Tests  346 passed (346)
+worker 1 unmutated passes Tests  346 passed (346)
+O01 GREEN SITE over http (Y16 re-pointed) | Tests  346 passed (346) | 
+O05 GREEN r unparseable address stays | Tests  346 passed (346) | 
+O06 GREEN r hostname, port ignored | Tests  346 passed (346) | 
+O14 GREEN r in a file by its dimensions | Tests  346 passed (346) | 
+O18 GREEN r a linkTo deeper in a file let past | Tests  346 passed (346) | 
+O16 GREEN alternates: limit after the ids | Tests  346 passed (346) | 
+V04 GREEN canParse(url, site) guard dropped | Tests  346 passed (346) | 
+V02 GREEN OTHER_SITE over http | Tests  346 passed (346) | 
+V03 GREEN both sites over http | Tests  346 passed (346) | 
+V05 GREEN origin for host | Tests  346 passed (346) | 
+V09 GREEN a Media link with dimensions is, a plain one is not | Tests  346 passed (346) | 
+V13 GREEN any key starting link is let past | Tests  346 passed (346) | 
+V15 GREEN a file beneath a linkTo is not judged | Tests  346 passed (346) | 
+V14 GREEN linkTo let past only when it is a Web link | Tests  346 passed (346) | 
+V18 GREEN a list in the file: only its first item | Tests  346 passed (346) | 
+V26 GREEN scheme seen by a pattern, not a parse | Tests  346 passed (346) | 
+V27 GREEN only http(s) schemes seen | Tests  346 passed (346) | 
+{ run: 17, red: 0, green: 17 }

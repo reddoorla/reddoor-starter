@@ -1,0 +1,10 @@
+import { parseAssetUrl, safeFileName } from "../packages/core/src/import/urls.ts";
+const R="caltex-landing";const hosts=["images.prismic.io",R+".cdn.prismic.io"];
+let s=12345;const rnd=(n:number)=>{s=(s*1103515245+12345)&0x7fffffff;return Math.floor((s/0x7fffffff)*n)%n};
+const bits=["https://","https:","http://","HTTPS:\\\\","//","/","\\","images.prismic.io","images.prismic.io.",R+".cdn.prismic.io",R,"evil.example","@","user:p@",":443",":8443",":","?","#","%2f","%2F","%5c","%5C","%00","%252f","%25","%2e%2e",".%2e","..",".","\t","\n","\r"," ","\0","。","．","ı","ß","\u00ad","\u200b","[::1]","a.jpg","ID_a.jpg","é","%c0%af","%u2215","∕","／","＼","xn--","rect=1,2,3,4","&",";","\ud800","\u007f","images%2eprismic%2eio"];
+let ok=0;const bad:any[]=[];
+for(let i=0;i<3e6;i++){let u=rnd(3)?`https://${hosts[rnd(2)]}/${R}/`:"";const at=rnd(u.length+1);let ins="";for(let k=rnd(5)+1;k--;)ins+=bits[rnd(bits.length)];u=rnd(2)?u+ins:u.slice(0,at)+ins+u.slice(at);
+ const a=parseAssetUrl(R,u);if(!a)continue;ok++;const p=new URL(a.url);const seg=p.pathname.split("/");
+ if(p.protocol!=="https:"||!hosts.includes(p.host)||p.username||p.password||p.search||p.hash||p.href!==a.url||seg.length!==3||seg[1]!==R||/%(2f|5c|00)/i.test(seg[2]!)||/[\\\s\0]/.test(a.url)||["..","."].includes(seg[2]!))bad.push([u,a.url]);
+ const f=safeFileName(a.segment,"ID");if(!/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(f)||f.length>100||f.includes("..")||f==="."){bad.push(["NAME",u,f])}}
+console.log("accepted",ok,"bad",bad.length,bad.slice(0,5));

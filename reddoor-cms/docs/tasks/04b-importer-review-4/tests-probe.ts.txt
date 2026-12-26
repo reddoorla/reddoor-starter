@@ -1,0 +1,11 @@
+import { readFileSync } from "node:fs";
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+import { loadSchema } from "../packages/core/src/schema/load.ts";
+const { prepareDocuments } = await import(process.argv[2]!);
+const schema = loadSchema(caltexInput()); const fx = readFixture("content/documents.json") as any[];
+const P = { url: "https://images.prismic.io/caltex-landing/A_pic.png", id: "A", dimensions: { width: 4, height: 4 } };
+for (const url of ["//[x","//","//a b/x","https://","https:","http:"," https:evil.example/x.jpg","HTTPS:evil.example/x.jpg","ht\ttps:evil.example/x.jpg","\u0001https:evil.example/x","https://evil.example:99999/x","//evil.example:99999/x","//cms\u0001.invalid/x","https://cms\u0001.invalid/x", "https:#x", "mailto:", "tel:1", "HTTPS://evil.example/x"]) {
+  const d = structuredClone(fx.find((x) => x.uid === "contact")); Object.assign(d.data, { slices: [], meta_image: {}, extra: { ...P, edit: { url } } });
+  let r; try { r = JSON.stringify(prepareDocuments(schema, "caltex-landing", [d]).issues.map((i: any) => [i.code, i.path])); } catch (e) { r = "THROWS " + e; }
+  console.log(JSON.stringify(url), r === "[]" ? "STORED" : r);
+}

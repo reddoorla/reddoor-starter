@@ -571,8 +571,8 @@ describe("keeping it (H6)", () => {
       ["P1", "width=64&height=32&fm=webp&q=60", 0],
       ["P1", "width=64&height=32&fm=webp&q=75", 0],
       ["P1", "width=64&height=32&fm=webp&q=75&rect=0,0,500,250", 1],
-      ["P1", "width=64&height=64&fm=webp&q=75", 0],
-      ["P1", "width=64&height=64&fm=webp&q=75&fp-x=0.1&fp-y=0.5", 1],
+      ["P1", "width=64&height=64&fm=webp&q=75&fit=crop", 0],
+      ["P1", "width=64&height=64&fm=webp&q=75&fit=crop&fp-x=0.1&fp-y=0.5", 1],
       ["P2", "width=64&height=32&fm=webp&q=75", 0],
     ]);
   });
@@ -698,6 +698,50 @@ describe("keeping it (H6)", () => {
     expect(rows).toHaveLength(1);
     const bytes = await bytesOf(responses[0] ?? new Response());
     expect(await variants.get(rows[0]?.store_key ?? "")).toStrictEqual(bytes);
+    expect(errors).toStrictEqual([]);
+  });
+});
+
+describe("the order of two requests changes neither picture", () => {
+  test.each([
+    ["the plain width first", ["width=640", "width=640&height=10"]],
+    ["the crop first", ["width=640&height=10", "width=640"]],
+  ])("%s", async (_label, queries) => {
+    // The first 40 pixels are red. The crop is the middle 1920, so only the whole strip has them.
+    const strip = await sharp({
+      create: { width: 2000, height: 30, channels: 3, background: "#ffffff" },
+    })
+      .composite([
+        {
+          input: { create: { width: 40, height: 30, channels: 3, background: "#ff0000" } },
+          left: 0,
+          top: 0,
+        },
+      ])
+      .png()
+      .toBuffer();
+    await addAsset("Strip", {
+      mime: "image/png",
+      width: 2000,
+      height: 30,
+      bytes: new Uint8Array(strip),
+    });
+    const rect = "0,0,2000,30";
+    const signature = imageSignature(KEY, { id: "Strip", rect, fpX: "", fpY: "" });
+    for (const query of queries) {
+      const response = await get(
+        handler(),
+        `/cms/media/Strip/a.jpg?rect=${rect}&sig=${signature}&${query}`,
+      );
+      expect(response.status).toBe(200);
+      const { data, info } = await sharp(await bytesOf(response))
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      expect([info.width, info.height]).toStrictEqual([640, 10]);
+      const whole = query === "width=640";
+      expect([...data.subarray(0, 3)]).toStrictEqual(whole ? [255, 0, 0] : [255, 255, 255]);
+    }
+    expect(await variantRows()).toHaveLength(2);
     expect(errors).toStrictEqual([]);
   });
 });
