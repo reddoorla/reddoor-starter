@@ -1,0 +1,36 @@
+import { KEY, sig } from "./setup.ts";
+import { snapParams, WIDTHS } from "../reddoor-cms/packages/core/src/media/params.ts";
+import { planPicture } from "../reddoor-cms/packages/core/src/media/picture.ts";
+import { planPicture as oldPlan } from "./old-picture.ts";
+const ri=(a:number,b:number)=>a+Math.floor(Math.random()*(b-a+1));
+const logi=(b:number)=>Math.max(1,Math.round(Math.exp(Math.random()*Math.log(b))));
+const F=["avif","webp","jpeg","png"] as const;
+// every snapped query under a signature prefix, found from a dense sweep of asked shapes
+function queries(prefix:string, extra:number[]=[]){ const out=new Set<string>(); const ratios=[...extra]; for(let r=-7;r<=7;r+=0.02) ratios.push(Math.exp(r));
+ for(const q of ["60","75"]){ out.add(snapParams("A",new URLSearchParams(prefix+`&q=${q}`),KEY).query);
+  for(const w of WIDTHS){ out.add(snapParams("A",new URLSearchParams(prefix+`&width=${w}&q=${q}`),KEY).query);
+   for(const r of ratios) out.add(snapParams("A",new URLSearchParams(prefix+`&width=${w}&height=${(w*r).toFixed(6)}&q=${q}`),KEY).query);} }
+ for(const q of out){const s=snapParams("A",new URLSearchParams(q),KEY); if(!s.snapped||s.query!==q) console.log("NOT FINAL",q);} return out;}
+const U=queries(""); console.log("unsigned snapped queries", U.size);
+const ask=(qs:Set<string>)=>[...qs].map(q=>[q,snapParams("A",new URLSearchParams(q),KEY).picture] as const).filter(x=>x[1]);
+const UA=ask(U);
+let plans=0,outside=0,keyDiff=0,cutDiff=0,signedFlip=0,flipEx="",notInt=0; const worst={px:0,ex:""};
+function run(src:{width:number;height:number}, asks:typeof UA, own:"jpeg"|"png"|"webp"|"avif"){ const seen=new Map<string,[string,any]>();
+ for(const [q,p] of asks) for(const f of new Set(["avif","webp",own] as const)){ const n=planPicture(src,p!,f), o=oldPlan(src,p!,f); plans++;
+  const c=n.cut; if(c.left<0||c.top<0||c.width<1||c.height<1||c.left+c.width>src.width||c.top+c.height>src.height) outside++;
+  if(![c.left,c.top,c.width,c.height].every(Number.isSafeInteger)) notInt++;
+  if(n.variant!==o.variant||n.signed!==o.signed){keyDiff++; if(n.signed!==o.signed)signedFlip++; flipEx||=JSON.stringify([src,q,o.variant,n.variant]);}
+  if(JSON.stringify(n.cut)!==JSON.stringify(o.cut)) cutDiff++;
+  const s=seen.get(n.variant); if(!s) seen.set(n.variant,[q,n]); else { const a=s[1].cut; // same key, other cut: shift in output pixels
+   const px=Math.max(Math.abs(a.width-c.width)/Math.max(a.width,c.width)*n.width,Math.abs(a.height-c.height)/Math.max(a.height,c.height)*n.height); if(px>worst.px){worst.px=px;worst.ex=JSON.stringify([src,s[0],a,q,c,n.variant]);} } }
+ return seen;}
+let max=0,at=""; const t0=Date.now();
+for(let i=0;Date.now()-t0<20000;i++){ const W=i%2?logi(50000):ri(3000,9000), H=Math.max(1,Math.min(i%2?logi(50000):ri(3000,12000),Math.floor(5e7/W))); for(const own of ["jpeg","png"] as const){const s=run({width:W,height:H},UA,own); if([...s.values()].some(v=>v[1].signed)) console.log("UNSIGNED ASK MADE SIGNED"); if(s.size>max){max=s.size;at=`${W}x${H} ${own}`;}}}
+console.log({plans,outside,notInt,keyDiff,cutDiff,signedFlip,flipEx,maxUnsignedVariants:max,at,worst}); 
+plans=outside=notInt=keyDiff=cutDiff=signedFlip=0;flipEx="";worst.px=0;worst.ex="";
+let qmax=0,vmax=0,vat="",past=0,pastMax=0; const t1=Date.now(); let n=0;
+while(Date.now()-t1<35000){ n++; const W=ri(1,2)===1?logi(20000):ri(3000,9000),H=Math.max(1,Math.min(ri(1,2)===1?logi(20000):ri(3000,9000),Math.floor(5e7/W)));
+ const kind=n%3; const beyond=n%10===0; const rx=beyond?W+ri(0,9):ri(0,W-1), ry=ri(0,H-1); const rect=kind===1?"":`${rx},${ry},${logi(20000)},${logi(20000)}`; const fx=kind===0?"":(ri(0,10000)/10000).toString(),fy=kind===0?"":(ri(0,10000)/10000).toString();
+ const pre=[rect&&`rect=${rect}`,fx&&`fp-x=${fx}&fp-y=${fy}`,`sig=${sig("A",rect,fx,fy)}`].filter(Boolean).join("&");
+ const r=rect?rect.split(",").map(Number):null; const qs=queries(pre,r?[r[3]!/r[2]!]:[]); qmax=Math.max(qmax,qs.size); const s=run({width:W,height:H},ask(qs),"jpeg"); if(s.size>vmax){vmax=s.size;vat=`${W}x${H} ${pre}`;}}
+console.log("signed",{n,qmax,vmax,vat,plans,outside,notInt,keyDiff,cutDiff,signedFlip,flipEx,worst});

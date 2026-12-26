@@ -1,0 +1,51 @@
+const G="picture.ts",H="handler.ts";
+const CAT="Promise.resolve(returned).catch(() => undefined);",RET="const returned: unknown = onError?.(error);\n",SZ="width !== null && height !== null && width >= 1 && height >= 1";
+const CH="Math.min(area.height, area.width / finalShape)",CHF="clamp(\n      Math.round("+CH+"),\n      1,\n      area.height,\n    )";
+export const mutants=[
+["R1",H,CAT,"if (returned instanceof Promise) returned.catch(() => undefined);"],
+["R2",H,CAT,"(returned as Promise<unknown>).catch(() => undefined);"],
+["R3",H,CAT,"Promise.resolve(returned).catch((again: unknown) => onError?.(again));"],
+["R4",H,CAT,"Promise.resolve(returned).catch((again: unknown) => console.error(again));"],
+["R5",H,CAT,"Promise.resolve(returned).then(() => undefined);"],
+["R6",H,CAT,"Promise.resolve(returned).finally(() => undefined);"],
+["R7",H,RET,"const returned: unknown = onError?.(error);\n      onError?.(error);\n"],
+["R8",H,RET,"const returned: unknown = onError?.(String(error));\n"],
+["R9",H,RET,"const returned: unknown = Promise.resolve().then(() => onError?.(error));\n"],
+["S1",H,SZ,"width !== null && height !== null && width !== 0 && height !== 0"],
+["S2",H,SZ,"width !== null && height !== null && (width >= 1 || height >= 1)"],
+["S3",H,SZ,"width !== null && height !== null && width * height >= 1"],
+["S4",H,SZ,"width !== null && height !== null && width + height >= 2"],
+["S5",H,SZ,"width !== null && height !== null && width > 0 && height > 0"],
+["S6",H,"|| !sized","|| (!sized && !variants)"],
+["S7",H,"      return originalResponse(head, row.mime, await original());","      if (!sized && own) report(new Error(\"no size\"));\n      return originalResponse(head, row.mime, await original());"],
+["S8",H,"planPicture({ width, height }","planPicture({ width, height: Math.max(height, 2) }"],
+["C1",G,CH,"Math.min(area.height, area.width * finalShape)"],
+["C2",G,CH,"Math.max(area.height, area.width / finalShape)"],
+["C3",G,CH,"Math.min(area.height, area.width / ratio)"],
+["C4",G,CHF,"cutWidth === area.width ? clamp(Math.floor(area.width / finalShape + 0.499), 1, area.height) : area.height"],
+["C5",G,CHF,"area.height"],
+["C6",G,CHF,"cutWidth < area.width ? area.height : clamp(Math.round(area.width / finalShape) - 1, 1, area.height)"],
+["C7",G,CHF,"cutWidth < area.width ? area.height : clamp(Math.round((area.width / finalShape) * 1.01), 1, area.height)"],
+["C8",G,CHF,"cutWidth < area.width ? area.height : clamp(Math.round((area.width / finalShape) * 0.99), 1, area.height)"],
+["C9",G,CHF,"clamp(\n      Math.round("+CH+"),\n      2,\n      area.height,\n    )"],
+["C10",G,CHF,"cutWidth < area.width ? area.height : clamp(Math.round(area.width / finalShape), 1, area.height)"],
+];
+// (d) further set, beyond the lines of fix 1
+mutants.push(
+["D1",G,"Math.min(1, MAX_SIDE / width, MAX_SIDE / height)","request.height === undefined ? Math.min(1, MAX_SIDE / width, MAX_SIDE / height) : 1"],
+["D2",G,"Math.round(Math.min(area.width, area.height * finalShape))","Math.round(Math.min(area.width, area.height * ratio))"],
+["D3",G,"Math.round(Math.min(area.width, area.height * finalShape))","Math.floor(Math.min(area.width, area.height * finalShape))"],
+["D4",G,"Math.round(Math.min(area.width, area.height * finalShape))","Math.ceil(Math.min(area.width, area.height * finalShape))"],
+["D5",G,"Math.round(area.left + area.width / 2 - cutWidth / 2)","area.left + Math.floor((area.width - cutWidth) / 2)"],
+["D6",G,"Math.round(area.top + area.height / 2 - cutHeight / 2)","area.top + Math.floor((area.height - cutHeight) / 2)"],
+["F5",H,"width >= 1 && height","width >= 2 && height"],
+["F6",H,"height >= 1;","height >= 2;"],
+["F11",G,"Math.round("+CH+")","Math.floor("+CH+")"],
+["F12",G,"Math.round("+CH+")","Math.ceil("+CH+")"],
+);
+// correct rewrites: every test should stay green
+mutants.push(
+["OK1",G,".extract(plan.cut)\n    .resize(plan.width, plan.height, { fit: \"fill\" });",".extract(plan.cut)\n    .resize({ width: plan.width, height: plan.height, fit: \"fill\", kernel: \"lanczos3\", withoutEnlargement: false });"],
+["OK2",H,"    try {\n      const returned: unknown = onError?.(error);\n      Promise.resolve(returned).catch(() => undefined);\n    } catch {\n      // ignored\n    }","    void (async () => onError?.(error))().catch(() => undefined);"],
+["OK3",G,"sharp(original, { limitInputPixels: MAX_ORIGINAL_PIXELS })","sharp(Buffer.from(original), { limitInputPixels: MAX_ORIGINAL_PIXELS, page: 0, pages: 1, sequentialRead: true })"],
+);
