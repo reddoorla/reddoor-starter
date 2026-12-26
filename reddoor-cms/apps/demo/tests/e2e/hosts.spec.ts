@@ -29,7 +29,7 @@ test("E6 no file under build/ holds prismic.io", () => {
   expect(holders).toEqual([]);
 });
 
-test("E9 the health answer is on the editor's host alone; /cms and /preview are 404 on both", async ({
+test("E9 the health answer is on the editor's host alone; /cms is 404 on both, and /preview asks who is there on the editor's", async ({
   request,
 }) => {
   const health = `/cms/api/v1/health`;
@@ -48,8 +48,9 @@ test("E9 the health answer is on the editor's host alone; /cms and /preview are 
   ).toBe(404);
   for (const host of [EDITOR, PUBLIC]) {
     expect((await request.get(`${host}/cms`)).status(), `${host}/cms`).toBe(404);
-    expect((await request.get(`${host}/preview/contact`)).status(), `${host}/preview`).toBe(404);
   }
+  expect((await request.get(`${EDITOR}/preview/contact`)).status()).toBe(401);
+  expect((await request.get(`${PUBLIC}/preview/contact`)).status()).toBe(404);
 });
 
 test("E10 the five pages are built, and no page's data holds what nobody renders", () => {

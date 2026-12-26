@@ -18,7 +18,7 @@ const WRITE = { ...JSON_TYPE, Origin: EDITOR };
 const cmsPolicy =
   "default-src 'none'; script-src 'nonce-N'; style-src 'self' 'nonce-N'; img-src 'self' https://www.example.com; font-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const previewPolicy =
-  "default-src 'none'; script-src 'nonce-N'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.example.com; media-src 'self' https://www.example.com; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+  "default-src 'none'; script-src 'nonce-N'; script-src-attr 'unsafe-hashes' 'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.example.com; media-src 'self' https://www.example.com; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 const headersOf = (policy: string) => ({
   "cache-control": "no-store",
   "content-security-policy": policy,
@@ -219,6 +219,57 @@ describe("the host", () => {
       await at(`${EDITOR}/_app/remote/x/y`, `${EDITOR}/cms/open`),
       await at(`${EDITOR}/cms/open?a=1`, `${EDITOR}/cms/open?a=1`),
     ]).toStrictEqual([200, 404, 404, 404, 200]);
+  });
+
+  // G19 of docs/tasks/16-preview.md.
+  it("lets a preview's own data through, in that one form, to whoever may see the preview", async () => {
+    const asked: string[] = [];
+    const seen = (path: string) =>
+      route("GET", path, "see", {
+        handler: ({ url }) => {
+          asked.push(url.pathname);
+          return new Response("done");
+        },
+      });
+    const gate = createGate({
+      routes: [seen("/preview"), seen("/preview/*"), route("GET", "/cms/pages", "see")],
+      editorOrigin: EDITOR,
+      publicOrigin: PUBLIC,
+      identify,
+      report: () => undefined,
+    });
+    const at = async (path: string, url: string, headers = cookie("viewer"), host = EDITOR) =>
+      (await gate(new Request(`${host}${path}`, { headers }), new URL(`${host}${url}`))).status;
+    const rows: [string, string, number][] = [
+      ["/preview/__data.json", "/preview", 200],
+      ["/preview/a/__data.json", "/preview/a", 200],
+      ["/preview/a/__data.json?x-sveltekit-invalidated=1", "/preview/a", 200],
+      ["/preview/a/__data.json/__data.json", "/preview/a/__data.json", 200],
+      // Not that form, or not a preview.
+      ["/preview/a/__data.json", "/preview/b", 404],
+      ["/preview/a/__data.json", "/preview", 404],
+      ["/preview/a/__data.json", "/preview/a/", 404],
+      ["/preview/a.html__data.json", "/preview/a.html", 404],
+      ["/preview/a/__DATA.json", "/preview/a", 404],
+      ["/preview/a/__data.jsonx", "/preview/a", 404],
+      ["/preview/a/__route.js", "/preview/a", 404],
+      ["/preview//__data.json", "/preview/", 404],
+      ["/_app/remote/x/y", "/preview/a", 404],
+      ["/contact/__data.json", "/preview/contact", 404],
+      ["/__data.json", "/preview", 404],
+      ["/cms/pages/__data.json", "/cms/pages", 404],
+      ["/previews/__data.json", "/previews", 404],
+    ];
+    const got = [];
+    for (const [path, url] of rows) got.push([path, url, await at(path, url)]);
+    expect(got).toStrictEqual(rows);
+    expect(asked).toStrictEqual(["/preview", "/preview/a", "/preview/a", "/preview/a/__data.json"]);
+    const data = ["/preview/a/__data.json", "/preview/a"] as const;
+    expect([
+      await at(...data, {} as never),
+      await at(...data, bearer("viewer.export") as never),
+      await at(...data, cookie("viewer"), PUBLIC),
+    ]).toStrictEqual([401, 403, 404]);
   });
 });
 

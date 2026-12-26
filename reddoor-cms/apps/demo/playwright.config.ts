@@ -21,6 +21,10 @@ const commands = [
 const SIGNED_IN_PUBLIC = "http://localhost:4174";
 const SIGNED_IN_EDITOR = "http://127.0.0.1:4174";
 const SIGNED_IN_FOLDER = ".content-signed-in";
+// The same build once more, on a folder that holds drafts (tests/signed-in/drafts.ts).
+const DRAFTS_PUBLIC = "http://localhost:4175";
+const DRAFTS_EDITOR = "http://127.0.0.1:4175";
+const DRAFTS_FOLDER = ".content-drafts";
 const SIGNED_IN_VITE = "--config tests/signed-in/vite.config.ts";
 
 export default defineConfig({
@@ -57,6 +61,24 @@ export default defineConfig({
         CMS_PUBLIC_ORIGIN: SIGNED_IN_PUBLIC,
         CMS_EDITOR_ORIGIN: SIGNED_IN_EDITOR,
         CMS_CONTENT_DIR: SIGNED_IN_FOLDER,
+      },
+    },
+    {
+      // Playwright starts these one after another, so the build above is there.
+      command: [
+        `node scripts/seed.ts ${DRAFTS_FOLDER} made`,
+        `node tests/signed-in/drafts.ts ${DRAFTS_FOLDER}`,
+        // To this machine alone: it signs in whoever asks. Vite would refuse a second server of one
+        // config without --bypass-lock.
+        `vite preview ${SIGNED_IN_VITE} --host 127.0.0.1 --port 4175 --strictPort --bypass-lock`,
+      ].join(" && "),
+      url: DRAFTS_EDITOR,
+      reuseExistingServer: false,
+      env: {
+        CMS_IMAGE_KEY: IMAGE_KEY,
+        CMS_PUBLIC_ORIGIN: DRAFTS_PUBLIC,
+        CMS_EDITOR_ORIGIN: DRAFTS_EDITOR,
+        CMS_CONTENT_DIR: DRAFTS_FOLDER,
       },
     },
   ],

@@ -129,6 +129,8 @@ interface Row {
   last_published_at: string | null;
   data: ArrayBuffer | null;
   tags: ArrayBuffer;
+  // In a preview alone: whether this is a draft.
+  drafted?: 0 | 1;
 }
 
 interface AltRow {
@@ -167,7 +169,8 @@ function parseStored(row: Row, column: "data" | "tags", bytes: ArrayBuffer): unk
   try {
     return JSON.parse(utf8.decode(bytes)) as unknown;
   } catch {
-    throw new StoredDataError(row.id, column);
+    const from = row.drafted === 1 && column === "data" ? "draft" : "published";
+    throw new StoredDataError(row.id, column, from);
   }
 }
 
@@ -185,22 +188,69 @@ function parsePublished(row: Row): Published {
   };
 }
 
+/** What a preview shows: the drafts of one release, over what is published. */
+export interface Preview {
+  release: string;
+  /** The document whose own address is being looked at, if there is one. */
+  page: string | undefined;
+}
+
+// The documents one call can see, and which of their values it reads.
+interface View {
+  from: RawBuilder<unknown>;
+  uid: RawBuilder<unknown>;
+  data: RawBuilder<unknown>;
+  tags: RawBuilder<unknown>;
+  more: RawBuilder<unknown>;
+  shown: RawBuilder<unknown>[];
+}
+
 // Every statement starts with select and binds each value. Only published revisions are read.
-const PUBLISHED_FROM = sql`from documents as d join revisions as r on r.id = d.published_revision and r.document_id = d.id`;
+const PUBLISHED: View = {
+  from: sql`from documents as d join revisions as r on r.id = d.published_revision and r.document_id = d.id`,
+  uid: sql`d.uid`,
+  data: sql`r.data`,
+  tags: sql`r.tags`,
+  more: sql``,
+  shown: [],
+};
+
+// Rules 5 to 7 of docs/tasks/16-preview.md. `r` is what is live, else the newest revision, whose
+// tags a publish would carry. A page marked to be unpublished is gone, but from its own preview.
+function draftsOf({ release, page }: Preview): View {
+  const pick = (draft: string, live: string) =>
+    sql`case when w.document_id is null then ${sql.ref(live)} else ${sql.ref(draft)} end`;
+  return {
+    from: sql`from documents as d
+      left join drafts as w on w.document_id = d.id and w.release_id = ${release}
+      left join revisions as r on r.document_id = d.id and r.id = coalesce(d.published_revision,
+        (select max(id) from revisions where document_id = d.id and reason <> 'conflict'))`,
+    uid: pick("w.uid", "d.uid"),
+    data: pick("w.data", "r.data"),
+    tags: sql`coalesce(r.tags, '[]')`,
+    more: sql`, w.document_id is not null as drafted`,
+    shown: [
+      sql`case when w.document_id is null then r.id = d.published_revision
+        else w.unpublish = 0 or d.id = ${page ?? ""} end`,
+    ],
+  };
+}
 
 // The JSON columns come back as bytes. As text, one byte that is not UTF-8 ends the process: the
 // file: driver panics on it, and a server answers 500. With `dataOf`, only those types' data is read.
-async function selectPublished(
+async function selectRows(
   db: Db,
+  view: View,
   conditions: RawBuilder<unknown>[],
   dataOf?: Iterable<string>,
 ): Promise<Row[]> {
-  const bytes = sql`cast(r.data as blob)`;
+  const bytes = sql`cast(${view.data} as blob)`;
   const data =
     dataOf === undefined ? bytes : sql`case when ${idsIn("d.type", dataOf)} then ${bytes} end`;
-  const where = conditions.length === 0 ? sql`` : sql` where ${sql.join(conditions, sql` and `)}`;
+  const all = [...view.shown, ...conditions];
+  const where = all.length === 0 ? sql`` : sql` where ${sql.join(all, sql` and `)}`;
   const result =
-    await sql<Row>`select d.id, d.type, d.uid, d.lang, d.locale_group, d.first_published_at, d.last_published_at, ${data} as data, cast(r.tags as blob) as tags ${PUBLISHED_FROM}${where}`.execute(
+    await sql<Row>`select d.id, d.type, ${view.uid} as uid, d.lang, d.locale_group, d.first_published_at, d.last_published_at, ${data} as data, cast(${view.tags} as blob) as tags${view.more} ${view.from}${where}`.execute(
       db.kysely,
     );
   return result.rows;
@@ -211,18 +261,24 @@ export function idsIn(column: string, ids: Iterable<string>): RawBuilder<unknown
   return sql`${sql.ref(column)} in (select value from json_each(${JSON.stringify([...ids])}))`;
 }
 
-async function loadPublished(
+async function loadTargets(
   db: Db,
+  view: View,
   ids: Set<string>,
   dataOf: Iterable<string>,
 ): Promise<Published[]> {
-  return (await selectPublished(db, [idsIn("d.id", ids)], dataOf)).map(parsePublished);
+  return (await selectRows(db, view, [idsIn("d.id", ids)], dataOf)).map(parsePublished);
 }
 
 // Rule 19: the other published documents of each group, ordered by lang then id.
-async function loadAlternates(db: Db, groups: string[]): Promise<Map<string, AltRow[]>> {
+async function loadAlternates(
+  db: Db,
+  view: View,
+  groups: string[],
+): Promise<Map<string, AltRow[]>> {
+  const where = sql.join([...view.shown, idsIn("d.locale_group", groups)], sql` and `);
   const result =
-    await sql<AltRow>`select d.id, d.type, d.uid, d.lang, d.locale_group from documents as d join revisions as r on r.id = d.published_revision and r.document_id = d.id where ${idsIn("d.locale_group", groups)} order by d.lang, d.id`.execute(
+    await sql<AltRow>`select d.id, d.type, ${view.uid} as uid, d.lang, d.locale_group ${view.from} where ${where} order by d.lang, d.id`.execute(
       db.kysely,
     );
   const byGroup = new Map<string, AltRow[]>();
@@ -446,10 +502,10 @@ interface Filter {
   lang: string | null;
 }
 
-function conditionsOf(filter: Filter): RawBuilder<unknown>[] {
+function conditionsOf(filter: Filter, view: View): RawBuilder<unknown>[] {
   const out: RawBuilder<unknown>[] = [];
   if (filter.type !== undefined) out.push(sql`d.type = ${filter.type}`);
-  if (filter.uid !== undefined) out.push(sql`d.uid = ${filter.uid}`);
+  if (filter.uid !== undefined) out.push(sql`${view.uid} = ${filter.uid}`);
   if (filter.id !== undefined) out.push(sql`d.id = ${filter.id}`);
   if (filter.lang !== null) out.push(sql`d.lang = ${filter.lang}`);
   return out;
@@ -471,16 +527,19 @@ function byPublication(a: Row, b: Row): number {
 // targets of links inside fetched data. None when nothing matches.
 async function findDocuments(
   db: Db,
+  view: View,
   base: Omit<Context, "targets" | "picks">,
   filter: Filter,
   read: ReadOptions,
 ): Promise<CmsDocument[]> {
-  const rows = await selectPublished(db, conditionsOf(filter));
+  const rows = await selectRows(db, view, conditionsOf(filter, view));
   if (rows.length === 0) return [];
   rows.sort(byPublication);
+  // A draft may take the address of a live page that another release moves or takes off.
+  if (filter.uid !== undefined) rows.sort((a, b) => (b.drafted ?? 0) - (a.drafted ?? 0));
   const published = rows.map(parsePublished);
   sortDocs(published, read.orderings);
-  const alternates = await loadAlternates(db, [...new Set(published.map((p) => p.group))]);
+  const alternates = await loadAlternates(db, view, [...new Set(published.map((p) => p.group))]);
 
   const primaryLinks = published.map((doc) => {
     const links: Rec[] = [];
@@ -491,7 +550,7 @@ async function findDocuments(
   for (const links of primaryLinks) for (const link of links) linkIds.add(String(link.id));
   const targets = new Map<string, Published>();
   if (linkIds.size > 0) {
-    for (const target of await loadPublished(db, linkIds, read.fetch.keys()))
+    for (const target of await loadTargets(db, view, linkIds, read.fetch.keys()))
       targets.set(target.id, target);
   }
 
@@ -515,7 +574,7 @@ async function findDocuments(
       }
     }
     if (nested.size > 0) {
-      for (const target of await loadPublished(db, nested, [])) targets.set(target.id, target);
+      for (const target of await loadTargets(db, view, nested, [])) targets.set(target.id, target);
     }
   }
 
@@ -560,9 +619,20 @@ function checkLocales(value: unknown): readonly Locale[] {
   return out;
 }
 
-// Checks the options and returns the client. Refusals here throw; calls reject instead.
+/** Checks the options and returns the client. Refusals here throw; calls reject instead. */
 export function createClient<TDocuments extends CmsDocument = CmsDocument>(
   options: ClientOptions,
+): ContentClient<TDocuments> {
+  return createPreviewClient(options, () => undefined);
+}
+
+/**
+ * A client that asks `preview` at each call what to show, and reads what is published when that
+ * is undefined. It can read drafts, so @reddoorla/cms-sveltekit does not hand it to a site.
+ */
+export function createPreviewClient<TDocuments extends CmsDocument = CmsDocument>(
+  options: ClientOptions,
+  preview: () => Preview | undefined,
 ): ContentClient<TDocuments> {
   const origin = checkOrigin(options.publicOrigin);
   if (typeof options.imageKey !== "string" || options.imageKey.length < 32) {
@@ -591,13 +661,14 @@ export function createClient<TDocuments extends CmsDocument = CmsDocument>(
     listing: boolean,
   ): Promise<CmsDocument[]> => {
     const read = readOptions(params, schema, listing);
+    const now = preview();
     const filter: Filter = { lang: langOf(read.lang, lang) };
     if (type !== undefined) filter.type = type;
     if (uid !== undefined) filter.uid = uid;
     if (id !== undefined) filter.id = id;
     // Rule 13: a server refuses such a parameter, and a file: database changes it.
     if (Object.values(filter).some((text) => LONE_SURROGATE.test(String(text)))) return [];
-    return findDocuments(db, base, filter, read);
+    return findDocuments(db, now === undefined ? PUBLISHED : draftsOf(now), base, filter, read);
   };
   const first = (docs: CmsDocument[]): CmsDocument => {
     const doc = docs[0];

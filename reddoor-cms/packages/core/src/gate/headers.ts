@@ -25,11 +25,16 @@ function cmsPolicy(nonce: string, publicOrigin: string): string {
   ].join("; ");
 }
 
+// Svelte writes onload="this.__e=event" on a picture, to keep a load that comes before the page is
+// alive. This hash lets that one line run in an attribute, and no other.
+const SVELTE_EVENT = "'sha256-7dQwUgLau1NFCCGjfn9FsYptB6ZtWxJin6VohGIu20I='";
+
 // 'unsafe-inline' is for styles alone: the site's own components write style attributes.
 function previewPolicy(nonce: string, publicOrigin: string): string {
   return [
     "default-src 'none'",
     `script-src 'nonce-${nonce}'`,
+    `script-src-attr 'unsafe-hashes' ${SVELTE_EVENT}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: ${publicOrigin}`,
     `media-src 'self' ${publicOrigin}`,

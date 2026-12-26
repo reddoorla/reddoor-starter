@@ -41,6 +41,8 @@ export function errorResponse(
   return Response.json({ error: { code, message, field } }, { status });
 }
 
+const isPreview = (path: string) => path === "/preview" || path.startsWith("/preview/");
+
 const notFound = () => errorResponse(404, "not_found", "There is nothing at this address.");
 const notSignedIn = () => errorResponse(401, "not_signed_in", "Sign in to do this.");
 
@@ -90,7 +92,10 @@ export function createGate(options: GateOptions): Gate {
     const { method, headers } = request;
     if (url.host !== editor.host) return notFound();
     // SvelteKit rewrites event.url for its data and remote requests, the latter from a header.
-    if (new URL(request.url).pathname !== url.pathname) return notFound();
+    // A preview's own data, asked for when its load runs again, is let through like the preview.
+    const asked = new URL(request.url).pathname;
+    const data = isPreview(url.pathname) && asked === `${url.pathname}/__data.json`;
+    if (asked !== url.pathname && !data) return notFound();
 
     const rows = routes.flatMap((route) => {
       const params = matchPath(route.path, url.pathname);
@@ -137,8 +142,7 @@ export function createGate(options: GateOptions): Gate {
 
   return async (request, url) => {
     const { pathname } = url;
-    const area: Area =
-      pathname === "/preview" || pathname.startsWith("/preview/") ? "preview" : "cms";
+    const area: Area = isPreview(pathname) ? "preview" : "cms";
     const nonce = randomBytes(16).toString("base64");
     const cookies: string[] = [];
     const finish = (from: Response): Response => {

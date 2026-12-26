@@ -25,9 +25,11 @@ const NAMED: Record<string, string> = {
   "GET /cms/api/v1/schema": "see",
   "GET /cms/api/v1/documents": "see",
   "GET /cms/api/v1/documents/:id": "see",
+  "GET /preview": "see",
+  "GET /preview/*": "see",
 };
 // A path of NAMED as PATHS writes it, with its ids filled in.
-const filled = (path: string) => path.replace(/:[a-z]+/gi, "a");
+const filled = (path: string) => path.replace(/:[a-z]+/gi, "a").replace("*", "contact");
 
 // Every path the spec gives the CMS, with ids filled in, and a few beside them. A path that is not
 // in NAMED must answer 404 to every method.
@@ -124,6 +126,7 @@ describe("the routes the hook serves", () => {
     const file = await readFile(new URL("../package.json", import.meta.url), "utf8");
     expect((JSON.parse(file) as { exports: unknown }).exports).toStrictEqual({
       ".": "./src/index.ts",
+      "./kit-config": "./src/kit-config.ts",
     });
     expect(Object.keys(site)).not.toContain("buildCms");
     expect(Object.keys(cms).sort()).toStrictEqual(["createClient", "handle"]);

@@ -10,6 +10,9 @@ export const PUBLIC = "http://localhost:4173";
 export const EDITOR = "http://127.0.0.1:4173";
 // The editor's host of the server that lets a test sign in (tests/signed-in).
 export const SIGNED_IN = "http://127.0.0.1:4174";
+// The server beside it whose folder holds drafts (tests/signed-in/drafts.ts).
+export const DRAFTS = "http://127.0.0.1:4175";
+export const DRAFTS_PUBLIC = "http://localhost:4175";
 export const KEY = "test-image-key-0123456789abcdefghij";
 
 // The seeded folder: the one the server was given (playwright.config.ts).
@@ -91,5 +94,6 @@ export async function signIn(
   context: BrowserContext,
   role: "viewer" | "editor" | "publisher" | "admin",
 ): Promise<void> {
+  // A cookie is the host's, whatever the port, so this signs in on DRAFTS too.
   await context.addCookies([{ name: "cms-test-role", value: role, url: SIGNED_IN }]);
 }
