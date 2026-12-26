@@ -12,14 +12,17 @@ it only where a file is being edited anyway; nobody converts one for its own sak
 
 | What                                                                      | Where                                            | Example                               |
 | ------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------- |
-| Anything one element needs                                                | a class on it                                    | `class="mt-6 w-[max(100%,1000px)]"`   |
+| Anything one element needs                                                | a class on it                                    | `class="mt-6 rounded-lg"`             |
 | A value the design repeats: a colour, a font, an easing, a length of time | a token in `@theme`, in `src/app.css`            | `--color-primary`, `--ease-fast-slow` |
-| A one-off value                                                           | an arbitrary value in the class, not a new token | `from-[#00263e]/75`                   |
+| A one-off length                                                          | an arbitrary value in the class, not a new token | `w-[max(100%,1000px)]`                |
 | A value only known when the page runs                                     | an inline style, for that value alone            | `style="max-width: {logo.maxWidth}"`  |
+
+Colours come only from tokens (rule R21 in [design.md](design.md)).
 
 Tailwind v4 builds classes from its own token names. `--ease-*` and
 `--breakpoint-*` work; the v3 names `--transition-*` and `--screen-*` compile to
-nothing, with no error. `src/theme-utilities.test.ts` fails on a class that does.
+nothing, with no error. `src/theme-utilities.test.ts` catches
+most classes that do.
 
 ## The exceptions
 
@@ -31,6 +34,9 @@ nothing, with no error. `src/theme-utilities.test.ts` fails on a class that does
   tokens,** is an `@utility` in `src/app.css`: `bump`, `stagger-in`.
 - **Elements nobody writes a class on:** base rules, the focus ring, the
   reduced-motion reset and rich text from the CMS, in `src/app.css`.
+- **What was in `src/app.css` before this standard:** the slices' layout hooks
+  (`.mt-media`, `.hero-band`, `.richtext-block`), the image blur-up and the noise
+  texture. Leave them, and add no more like them.
 - **CSS that no class can spell** may stay in a component's `<style>`. It needs a
   line in `EXCEPTIONS` in `src/styling-rules.test.ts` that says why.
 
@@ -38,12 +44,12 @@ nothing, with no error. `src/theme-utilities.test.ts` fails on a class that does
 
 `src/styling-rules.test.ts` runs with the unit tests. It fails on:
 
-- a `<style>` block or a new `.css` file that `EXCEPTIONS` does not name, and a
-  name whose CSS is gone;
+- a `<style>` block or a new `.css` file that `EXCEPTIONS` does not name;
 - an inline style with a fixed value, which belongs in a class.
 
 It never reads what a style says, so a design change cannot turn it red. It does
-not see a style string built in a script.
+not see a style that an expression builds (a script constant, a ternary, a
+spread) or one passed to a component.
 
 ## Motion
 

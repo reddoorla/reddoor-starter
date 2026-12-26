@@ -119,7 +119,7 @@
   onclick={handleBackdropClick}
   aria-label={label}
   aria-labelledby={labelledby}
-  class="m-auto w-[calc(100%-2rem)] max-w-lg bg-transparent p-0 backdrop:bg-black/50 backdrop:backdrop-blur-sm open:animate-fade-in"
+  class="m-auto w-[calc(100%-2rem)] max-w-lg bg-transparent p-0 backdrop:bg-black/50 backdrop:backdrop-blur-sm motion-safe:open:animate-fade-in"
 >
   <div
     class="relative bg-white rounded-lg shadow-xl w-full max-h-[90vh] overflow-y-auto {passedClasses}"

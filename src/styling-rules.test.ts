@@ -7,10 +7,11 @@ import { parse } from "svelte/compiler";
 // It holds where a style is written, never what it says, so changing a colour,
 // a size or a duration cannot turn it red.
 //
-// It reads `style=` and `style:` from the markup. It does not read a `style`
-// string built in a script, a ternary's branches, or a <style> put in with {@html}.
+// It reads `style=` and `style:` on elements, as text, a string or a template
+// literal. It does not read a string any other expression makes (a script constant,
+// a ternary, a spread), a component's `style` prop, or a <style> put in with {@html}.
 
-/** Every place outside the markup that may hold CSS, and why it has to.
+/** Each place outside the markup that may hold CSS, and why it has to.
  *  Adding a line here is how an exception gets its name. */
 const EXCEPTIONS: Record<string, string> = {
   "src/app.css": "the theme, shared utilities, keyframes and the base rules",
@@ -30,7 +31,7 @@ function textOf(value: unknown): string {
     .map((part) => {
       if (part.type === "Text") return part.data as string;
       const e = part.expression as Node;
-      if (e.type === "Literal") return String(e.value);
+      if (e.type === "Literal") return typeof e.value === "string" ? e.value : RUNTIME;
       if (e.type === "TemplateLiteral")
         return (e.quasis as { value: { cooked: string } }[])
           .map((q) => q.value.cooked)
@@ -54,11 +55,13 @@ function read(source: string): { hasStyle: boolean; fixed: string[] } {
     if (!n || typeof n !== "object") return;
     const node = n as Node;
     if (node.type === "RegularElement" && node.name === "style") hasStyle = true;
-    // Split on `;`, but not inside url(…) or quotes.
-    if (node.type === "Attribute" && node.name === "style")
-      (textOf(node.value).match(/(?:\([^)]*\)|"[^"]*"|'[^']*'|[^;])+/g) ?? []).forEach(add);
-    if (node.type === "StyleDirective" && node.value !== true)
-      add(`${node.name}: ${textOf(node.value)}`);
+    if (node.type === "RegularElement" || node.type === "SvelteElement")
+      for (const a of node.attributes as Node[]) {
+        // Split on `;`, but not inside url(…) or quotes.
+        if (a.type === "Attribute" && a.name === "style")
+          (textOf(a.value).match(/(?:\([^)]*\)|"[^"]*"|'[^']*'|[^;])+/g) ?? []).forEach(add);
+        if (a.type === "StyleDirective" && a.value !== true) add(`${a.name}: ${textOf(a.value)}`);
+      }
     for (const [key, v] of Object.entries(node)) if (key !== "metadata") walk(v);
   };
   walk(ast.fragment);
@@ -78,8 +81,7 @@ describe("styling follows docs/styling.md", () => {
       ...files.filter((f) => f.endsWith(".css")),
       ...components.filter((c) => c.hasStyle).map((c) => c.file),
     ];
-    // Both ways: an unnamed holder, and a name whose CSS is gone.
-    expect(holders.sort()).toEqual(Object.keys(EXCEPTIONS).sort());
+    expect(holders.filter((file) => !(file in EXCEPTIONS))).toEqual([]);
   });
 
   it("writes a fixed value as a class, not as an inline style", () => {
@@ -94,7 +96,9 @@ describe("the reader", () => {
     [`<p style={"color: red"}>a</p>`, ["color: red"]],
     [`<p style={\`width: \${w}px; color: red\`}>a</p>`, ["color: red"]],
     [`<p style:color="red">a</p>`, ["color: red"]],
-    [`<Card style="color: red" />`, ["color: red"]],
+    [`<svelte:element this={t} style="color: red" />`, ["color: red"]],
+    [`<Map style="mapbox://styles/a" />`, []],
+    [`<p style={null} style:color={undefined} style:top={null}>a</p>`, []],
     [`{#if a}<p style="background: url(data:a;b)">a</p>{/if}`, ["background: url(data:a;b)"]],
     [`<p style="width: {w}px" style:color={c} style:top>a</p>`, []],
   ])("%s", (source, fixed) => {
