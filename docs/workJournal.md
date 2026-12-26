@@ -858,3 +858,15 @@ The fix moves "message" inside both branches: `{#if s.turnstile}message and is u
 The new test asserts the full phrase both ways: "with your message and is used … real browser. It is not saved" with Turnstile on, and "with your message. It is not saved" with it off, so a fix that left a space before the full stop would also fail. It was red on the old page (1 of 15).
 
 To look for any other join of this kind, a throwaway audit (not committed) rendered the page for all 512 combinations of the nine services, with the draft flag both ways (1024 renders), and flagged every rendered word that does not appear in the page's own source text, and any space before `.,;:)`. On the old page it flagged exactly `messageand`; on the fixed page, nothing.
+
+## 2026-12-26 — The layout uses the site's name and logo: footer fallback and Organization data
+
+FIT Health Club went live with "© 2026 Company Name" on `/privacy` and its 404 page (reddoorla/fit-health-club#35), because nobody set `footer.owner` and nothing went red. `SITE_NAME` was set, so the layout now falls back to it; `footer.owner` still wins where someone else holds the copyright. `<Footer>` on its own keeps its placeholder.
+
+`organizationJsonLd` and the `jsonLd` prop on `<Seo>` had shipped here with a comment asking each site to wire them, and none of the six sites checked on 12-26 sent any structured data. `siteJsonLd` now sends the name and URL as an `Organization` on the home page only, because Google asks for one page. The logo is its own setting, `ORGANIZATION_LOGO`, not `nav.logo`: Google's minimum is 112x112, and FIT's nav logo is 600x99. It ships empty, so a clone never sends Reddoor's.
+
+The review found the first version of the layout test would go red on ordinary site edits (footer columns, another copyright holder, a more specific organization type), so the test now gives the layout a footer config of its own. An empty `footer.owner` falls back too.
+
+Sites already generated do not get this; each would need its own PR.
+
+Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26), because one session did two repos.

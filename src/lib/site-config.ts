@@ -32,8 +32,9 @@ export type SiteConfig = {
   };
   footer: {
     socials: FooterSocial[];
-    /** Who holds the copyright, e.g. "Roalson Interests". <Footer> supplies the
-     *  year at render. Set THIS, not `text`. */
+    /** Who holds the copyright, e.g. "Roalson Interests", where it is not
+     *  the site's own name: the layout falls back to SITE_NAME (src/lib/seo.ts).
+     *  <Footer> supplies the year at render. Set THIS, not `text`. */
     owner?: string;
     /** The whole rights line, verbatim — only for a line that is not
      *  "© <year> <owner>". It freezes the year it contains. */
