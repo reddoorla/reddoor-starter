@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { contrast, groundOf, inkOf, ownColor, themeColors, THEME, toHex } from "./theme-colors";
+import {
+  contrast,
+  groundOf,
+  inkOf,
+  ownColor,
+  tailwindCss,
+  themeColors,
+  THEME,
+  toHex,
+} from "./theme-colors";
 
 /** The innermost element of nested divs, one per class list. */
 function nested(...classLists: string[]): Element {
@@ -37,10 +46,13 @@ describe("toHex", () => {
     ]);
   });
 
-  it.each(["oklch(20.5% 0 none)", "oklch(21% 0.034 264.665 / 50%)", "var(--x)", "#11223344"])(
-    "refuses %s",
-    (value) => expect(toHex(value)).toBeUndefined(),
-  );
+  it.each([
+    "oklch(20.5% 0 none)",
+    "oklch(21% 0.034 264.665 / 50%)",
+    "oklch(2.1.0% 0.03 264)",
+    "var(--x)",
+    "#11223344",
+  ])("refuses %s", (value) => expect(toHex(value)).toBeUndefined());
 });
 
 describe("themeColors", () => {
@@ -52,8 +64,8 @@ describe("themeColors", () => {
     });
   });
 
-  it("includes Tailwind's palette", () => {
-    expect(THEME).toHaveProperty("slate-900");
+  it("reads Tailwind's palette", () => {
+    expect(themeColors(tailwindCss)).toHaveProperty("slate-900");
   });
 });
 
@@ -72,7 +84,7 @@ describe("what an element is painted in", () => {
   });
 
   it("reads a palette name, a hyphenated token and an arbitrary value", () => {
-    expect(groundOf(nested("bg-slate-900")).hex).toBe("#0f172b");
+    expect(groundOf(nested("bg-neutral-900")).hex).toBe(toHex(THEME["neutral-900"]));
     expect(groundOf(nested("bg-[#0b1d3a]")).hex).toBe("#0b1d3a");
     expect(inkOf(nested("text-[oklch(62.3%_0.214_259.815)]")).hex).toBe("#2b7fff");
   });
@@ -83,10 +95,39 @@ describe("what an element is painted in", () => {
   });
 
   it("is unmeasured, never the ancestor's, when its own value cannot be read", () => {
-    for (const cls of ["bg-[rgb(1_2_3)]", "bg-black/[var(--o)]"]) {
+    for (const cls of [
+      "bg-[rgb(1_2_3)]",
+      "bg-[rebeccapurple]",
+      "bg-(--x)",
+      "bg-black/[var(--o)]",
+    ]) {
       expect(groundOf(nested("bg-white", cls))).toEqual({ label: cls, hex: undefined, alpha: 1 });
     }
   });
+
+  // Each compiled with Tailwind 4: all four paint, and the first version of
+  // this reader answered every one with the ancestor's colour.
+  it.each(["text-(--color-dark)", "text-(color:--color-dark)", "text-[color:var(--color-dark)]"])(
+    "reads %s as the theme's colour",
+    (cls) => expect(inkOf(nested("text-white", cls)).hex).toBe(toHex(THEME.dark)),
+  );
+  it("reads a CSS colour keyword", () => {
+    expect(inkOf(nested("text-white", "text-[black]")).hex).toBe("#000000");
+  });
+
+  it("is unmeasured when two resting colours are on one element", () => {
+    expect(groundOf(nested("bg-black bg-white")).hex).toBeUndefined();
+  });
+
+  it.each([
+    "bg-[length:200px]",
+    "bg-[url(/a.png)]",
+    "bg-[center_top]",
+    "bg-(image:--x)",
+    "bg-[50%]",
+  ])("passes over %s, which is not a colour", (cls) =>
+    expect(groundOf(nested("bg-black", cls)).hex).toBe("#000000"),
+  );
 
   it("does not take a variant's colour for the resting one", () => {
     expect(ownColor(nested("hover:bg-black"), "bg")).toBeUndefined();

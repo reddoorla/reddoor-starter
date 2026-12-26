@@ -1,6 +1,14 @@
 import { describe, expect, it, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/svelte";
-import { contrast, groundOf, inkOf, over, ownColor, type Paint } from "../../../test/theme-colors";
+import {
+  contrast,
+  focusRingOf,
+  groundOf,
+  inkOf,
+  over,
+  ownColor,
+  type Paint,
+} from "../../../test/theme-colors";
 import CtaBanner from "./index.svelte";
 
 afterEach(() => cleanup());
@@ -52,6 +60,7 @@ describe("CtaBanner slice", () => {
       const pairs: [string, Paint, Paint, number][] = [
         ["heading", inkOf(heading), groundOf(heading), 4.5],
         ["CTA label", inkOf(cta), groundOf(cta), 4.5],
+        ["CTA focus ring", focusRingOf(cta).ring, ground, 3],
       ];
       // WCAG 1.4.11: the outline, or the CTA's own fill, is what draws the
       // button. With neither it is a text link, and its label is the measure.

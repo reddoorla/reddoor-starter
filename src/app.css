@@ -345,8 +345,9 @@ main > section.hero-band:first-child {
      the offset outline is drawn outside its element, on the container's ground:
      a dark button on a white card needs the card's ring, not its own. The light
      grounds are listed so one nested in a dark band gets its ring back.
-     src/focus-floor.test.ts measures each pair, and fails on a ground in the
-     markup that no rule here serves. */
+     src/focus-floor.test.ts measures each pair, and the ring around everything
+     focusable on /dev/a11y-fixtures. Name a brand's dark ground as a token and
+     add its class here: a `bg-[#…]` has no rule until one is written for it. */
   :where(.bg-dark, .bg-primary, .bg-black, .bg-neutral-900) > * {
     --focus-ring: var(--color-white);
   }

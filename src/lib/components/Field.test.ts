@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/svelte";
-import { contrast, hexOf, over, ownColor } from "../../test/theme-colors";
+import { contrast, hexOf, inkOf, over, ownColor } from "../../test/theme-colors";
 import Field from "./Field.svelte";
 
 afterEach(() => cleanup());
@@ -78,6 +78,33 @@ describe("Field styling", () => {
           contrast(over(border!, { label: ground, hex }).hex!, hex),
           `${type}: ${border!.label} on bg-${ground}`,
         ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("draws its error text, required mark and invalid border legibly on every light ground", () => {
+    const { getByRole, getByLabelText, getByText } = render(Field, {
+      name: "a",
+      label: "A",
+      required: true,
+      error: "Required",
+    });
+    const control = getByLabelText(/A/);
+    const invalid = document.createElement("i");
+    invalid.className = [...control.classList]
+      .filter((c) => c.startsWith("aria-invalid:border-"))
+      .map((c) => c.replace("aria-invalid:", ""))
+      .join(" ");
+    for (const [what, hex, floor] of [
+      ["error text", inkOf(getByRole("alert")).hex, 4.5],
+      ["required mark", inkOf(getByText("*")).hex, 4.5],
+      ["invalid border", ownColor(invalid, "border")?.hex, 3],
+    ] as const) {
+      expect(hex, `the ${what} is unmeasured`).toBeTruthy();
+      for (const ground of ["background", "white", "light"]) {
+        expect(contrast(hex!, hexOf(ground)), `${what} on bg-${ground}`).toBeGreaterThanOrEqual(
+          floor,
+        );
       }
     }
   });

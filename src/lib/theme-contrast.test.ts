@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, it, expect } from "vitest";
-import { APP_COLORS, contrast, hexOf, tailwindCss, themeColors } from "../test/theme-colors";
+import { APP_COLORS, contrast, hexOf, tailwindCss, THEME, themeColors } from "../test/theme-colors";
 
 /**
  * The palette a site sets in `app.css` has to be legible where the TEMPLATE
@@ -103,15 +103,15 @@ describe("theme contrast", () => {
    * one must be overridden in app.css (#152). Checked against Tailwind's own
    * sheet, so a dropped or reverted override fails.
    */
-  it("measures every colour app.css declares, and every none-hued one Tailwind ships", () => {
-    const own = Object.keys(APP_COLORS).filter((t) => !["transparent", "current"].includes(t));
+  it("leaves no none-hued colour of Tailwind's in the theme", () => {
     const noneHued = Object.entries(themeColors(tailwindCss))
       .filter(([, value]) => /\bnone\b/.test(value))
       .map(([token]) => token);
     expect(noneHued.length, "read no none-hued colour from Tailwind's theme.css").toBeGreaterThan(
       0,
     );
-    for (const token of [...own, ...noneHued]) expect(() => hexOf(token), token).not.toThrow();
+    // `--color-*: initial` clears the palette, which removes them too.
+    for (const token of noneHued) expect(THEME[token] ?? "", token).not.toMatch(/\bnone\b/);
   });
 
   /**
