@@ -1,4 +1,5 @@
 import { test, expect, devices, type Browser, type Page } from "@playwright/test";
+import { HYDRATED, HYDRATION_TIMEOUT } from "./routes";
 
 // A phone held sideways must not be locked out of the site (WCAG 2.1 SC 1.3.4,
 // Orientation). The template used to mount `LandscapeModal` from the root
@@ -16,24 +17,32 @@ import { test, expect, devices, type Browser, type Page } from "@playwright/test
 //
 //   - the two media queries LandscapeModal reads are read back from the page,
 //     so "no overlay" can never mean "the device was never emulated";
-//   - the overlay is WAITED FOR rather than counted, so the verdict cannot be
-//     taken before hydration has had its say;
+//   - the verdict waits for hydration (the marker the root layout writes), not
+//     for a fixed window, so it cannot be taken before hydration has had its say;
 //   - operability is probed with a retrying click, which is the positive half —
 //     a landscape phone can actually work the page, not merely lack an overlay.
+//     A click that an overlay covers is read as the overlay appearing, not as a
+//     timeout.
 const FIXTURES = "/dev/a11y-fixtures";
 const MODAL = '[role="dialog"][aria-modal="true"]';
-const OVERLAY_GRACE_MS = 8000;
 
 /** Retrying click: a single click can land on markup that has not hydrated yet,
  *  where it does nothing at all. Re-issued until the Svelte-state accordion
- *  actually opens, which only happens once the client bundle is live. */
+ *  actually opens, which only happens once the client bundle is live. Returns
+ *  false as soon as an overlay is up over the trigger: the click could never
+ *  land, so that is the verdict, not a 20 s timeout. */
 async function isOperable(page: Page) {
   const trigger = page.getByRole("button", { name: "What is this page?" });
+  let covered = false;
   await expect(async () => {
-    await trigger.click();
+    if ((await page.locator(MODAL).count()) > 0) {
+      covered = true;
+      return;
+    }
+    await trigger.click({ timeout: 1000 });
     await expect(trigger).toHaveAttribute("aria-expanded", "true", { timeout: 1000 });
   }).toPass({ timeout: 20000 });
-  return true;
+  return !covered;
 }
 
 async function measure(browser: Browser, device: (typeof devices)[string]) {
@@ -48,15 +57,22 @@ async function measure(browser: Browser, device: (typeof devices)[string]) {
         .matches,
     }));
 
-    const overlayAppeared = await page
-      .locator(MODAL)
-      .waitFor({ state: "attached", timeout: OVERLAY_GRACE_MS })
-      .then(() => true)
-      .catch(() => false);
+    // The root layout writes HYDRATED in its onMount. LandscapeModal, when it is
+    // mounted there, sets its overlay state in its own onMount, which runs
+    // first; Svelte applies that state in the same flush, before anything
+    // outside the page can read the marker. So the marker is the point at
+    // which the overlay, if any, is in the DOM. Waiting for it takes no window.
+    await expect(page.locator(HYDRATED)).toBeAttached({ timeout: HYDRATION_TIMEOUT });
+    const overlayBefore = await page.locator(MODAL).count();
 
     // Not probed when an overlay is up: it covers the viewport, so the click
     // would be measuring the overlay, and the overlay IS the failure.
-    const operable = overlayAppeared ? false : await isOperable(page);
+    const operable = overlayBefore > 0 ? false : await isOperable(page);
+
+    // Counted again after the probe, so a flush that lands just after the marker
+    // is still seen.
+    const overlayAfter = await page.locator(MODAL).count();
+    const overlayAppeared = overlayBefore > 0 || overlayAfter > 0;
 
     return { ...media, overlayAppeared, operable };
   } finally {
