@@ -67,10 +67,11 @@ function reporter(onError: ((error: unknown) => void) | undefined): (error: unkn
   };
 }
 
-// Rule 6: true when any parser reads the query as the media handler does: each pair is a plain
-// lower-case name, one "=" and a value, and no name comes twice. For any other, the edge cache might
-// keep one picture, or a redirect, under another's address.
-const PLAIN_PAIR = /^[a-z\d_-]+=(?:[^%=;]|%[\da-fA-F]{2})+$/;
+// Rule 6: true when any parser reads the query as the media handler does. Each pair is a lower-case
+// name, one "=" and a value of letters, digits and "_ . , -" (a comma may be encoded, as Prismic's
+// helpers write it), and no name comes twice. For any other query the edge cache might keep one
+// picture, or a redirect, under another's address.
+const PLAIN_PAIR = /^[a-z\d_-]+=(?:[\w.,-]|%2[Cc])+$/;
 function plainQuery(search: string): boolean {
   if (search === "") return true;
   const pairs = search.slice(1).split("&");

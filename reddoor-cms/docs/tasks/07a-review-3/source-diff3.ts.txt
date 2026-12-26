@@ -1,0 +1,47 @@
+import {createCms as N} from "/tmp/claude-0/s/595327065861/scratchpad/a3/source/reddoor-cms/packages/sveltekit/src/create-cms.ts"; import {createCms as O} from "/tmp/claude-0/s/595327065861/scratchpad/a3/source/reddoor-cms/packages/sveltekit/src/zz-old.ts";
+import {openDb,migrate,migrations,loadSchema} from "/tmp/claude-0/s/595327065861/scratchpad/a3/source/reddoor-cms/packages/core/src/index.ts";
+import {completeAddress} from "/tmp/claude-0/s/595327065861/scratchpad/a3/source/reddoor-cms/packages/core/src/client/images.ts";
+import * as pc from "/tmp/claude-0/s/595327065861/scratchpad/a3/source/reddoor-cms/node_modules/.pnpm/@prismicio+client@7.24.0/node_modules/@prismicio/client/dist/index.js";
+const PUB="https://www.example.com",ED="https://demo.example.app",KEY="test-image-key-0123456789abcdefghij";
+const db=openDb({url:"file:/tmp/claude-0/s/595327065861/scratchpad/a3/source/review/t-"+Date.now()+".db"});await migrate(db,migrations);
+const schema=loadSchema({customTypes:[{id:"home",label:"H",repeatable:false,status:true,format:"custom",json:{Main:{t:{type:"Text",config:{label:"T"}}}}}],slices:[]} as any);
+const originals={get:async()=>new Uint8Array([1,2,3]),put:async()=>{}} as any;
+const base:any={db,schema,originals,imageKey:KEY,publicOrigin:PUB,editorOrigin:ED};
+const t=(f:any,o:any)=>{try{const c=f(o);return "ok "+Object.keys(c)}catch(e:any){return e.constructor.name+": "+e.message+(e.cause?" <- "+e.cause.message:"")}};
+const cases:[string,()=>any][]=[["base",()=>base],["frozen",()=>Object.freeze({...base})],["extra keys",()=>({...base,customTypes:[],signal:1,origin:"x",schemaX:2})]];
+for(const k of ["variants","routes","linkResolver","locales","onError"])cases.push([k+" undefined",()=>({...base,[k]:undefined})]);
+const vals=[undefined,null,"",0,5,"x",[],{},"http://a.b","https://a.b/","https://a.b/x","https://A.b","https://u@a.b","https://a.b:443",PUB,ED,()=>1,Symbol("s"),[null],[{id:"en-us"}],[{id:"en-us",name:"E"}],[{type:"home",path:"/"}],[{type:"no",path:"/"}]];
+for(const k of [...Object.keys(base),"variants","routes","linkResolver","locales","onError"])vals.forEach((v,i)=>cases.push([k+"#"+i,()=>({...base,[k]:v})]));
+for(const v of ["","http://x.y"])for(const w of ["",PUB])for(const k of ["",KEY])cases.push(["combo"+v+w+k,()=>({...base,publicOrigin:v,editorOrigin:w,imageKey:k})]);
+for(const k of Object.keys(base))cases.push(["missing "+k,()=>{const o={...base};delete o[k];return o}]);
+cases.push(["own getters",()=>Object.defineProperties({},Object.fromEntries(Object.keys(base).map(k=>[k,{enumerable:true,get:()=>base[k]}])))]);
+cases.push(["non-enumerable own",()=>Object.defineProperties({},Object.fromEntries(Object.keys(base).map(k=>[k,{value:base[k]}])))]);
+cases.push(["Object.create(base)",()=>Object.create(base)]);
+class C{get db(){return db} get schema(){return schema} get originals(){return originals} get imageKey(){return KEY} get publicOrigin(){return PUB} get editorOrigin(){return ED}}
+cases.push(["class getters",()=>new C()]);
+class D extends (Object as any){db=db;schema=schema;originals=originals;publicOrigin=PUB;editorOrigin=ED;get imageKey(){return KEY}}
+cases.push(["class, imageKey getter only",()=>new D()]);
+const wrongs:any={imageKey:["","k",null],publicOrigin:["","http://a.b"],editorOrigin:["","http://a.b","https://a.b/","https://a.b.","https://A.b",PUB],routes:[[{type:"no",path:"/"}],null,7],locales:[[],[null],[{id:"en-us",name:"E"},{id:"en-us",name:"F"}]],schema:[null,{}],db:[null,{}],originals:[null],linkResolver:[7],onError:[7]};
+const ks=Object.keys(wrongs);for(let i=0;i<ks.length;i++)for(let j=i+1;j<ks.length;j++)for(const x of wrongs[ks[i]!])for(const y of wrongs[ks[j]!])cases.push([ks[i]+"/"+ks[j]+String(JSON.stringify(x))+JSON.stringify(y),()=>({...base,[ks[i]!]:x,[ks[j]!]:y})]);
+for(const k of [...Object.keys(base),"routes","locales"])for(const v of ["",null,[{type:"no",path:"/"}]])cases.push(["inherited "+k,()=>Object.create({...base,[k]:v})],["proto over "+k,()=>Object.assign(Object.create(base),{[k]:v})]);
+let same=0;for(const [n,m] of cases){const a=t(O,m()),b=t(N,m());if(a===b)same++;else console.log("DIFF",n,"\n  old",a,"\n  new",b)}
+console.log("cases",cases.length,"same",same);
+for (const k of Object.keys(base)){let n=0;const mk=()=>{n=0;return Object.defineProperty({...base},k,{enumerable:true,get(){n++;return base[k]}})};t(O,mk());const a=n;t(N,mk());console.log("reads",k,a,n)}
+// client and prismic addresses
+const cms=N(base);let bad=0,tot=0;const urls=new Set<string>();
+const configs:any[]=[{}, {auto:["compress","format"]},{fit:"max",ar:"16:9",crop:["faces","top"]},{rect:undefined,fpX:undefined},{rect:[1,2,3,4]},{sat:-100,txtFont:"a b+c;d&e=f",q:60,dpr:2,s:"x"},{w:300,h:200},{width:300,height:200,fpX:.5,fpY:.5}];
+import("node:fs");const names=(await import("node:fs")).readFileSync("names.txt","utf8").trim().split("\n");for(const n of names)for(const v of [5,"a b;c&d=e%+é",["x","y"],-1.5,true])configs.push({[n]:v});
+for(const q of ["","?rect=0,0,500,400","?fp-x=0.5&fp-y=0.25","?rect=1,2,300,400&fp-x=0.1&fp-y=1"]){const url=completeAddress(PUB,KEY,"/cms/media/a_-1/x.png"+q);const f:any={id:"i",url,alt:null,copyright:null,dimensions:{width:1000,height:500},edit:{x:0,y:0,zoom:1,background:"t"},thumb:{url,alt:null,copyright:null,dimensions:{width:100,height:50}}};urls.add(url);
+for(const c of configs){for(const r of [pc.asImageWidthSrcSet(f,c),pc.asImageWidthSrcSet(f,{...c,widths:"thumbnails"}),pc.asImagePixelDensitySrcSet(f,c)] as any[]){urls.add(r.src);for(const p of r.srcset.split(", "))urls.add(p.split(" ")[0])}urls.add((pc as any).asImageSrc(f,c))}}
+await db.kysely.insertInto("assets").values({id:"a_-1",filename:"x.png",mime:"image/svg+xml",size:3,width:null,height:null,sha256:"0".repeat(64),alt:null,credit:null,store_key:"k",replaced_by:null,created_by:"t",created_at:"2026-12-24T00:00:00.000Z",hidden_at:null} as any).execute();
+const go=(c:any,u:string,init?:any)=>{const request=new Request(u,init);return c.handle({event:{url:new URL(u),request} as any,resolve:async()=>new Response("page")})};
+const st:any={};for(const u of urls){tot++;let r=await go(cms,u);st[r.status]=(st[r.status]??0)+1;if(!r.headers.get("netlify-vary")||r.headers.get("cache-control")==="no-store"){bad++;console.log("NOSTORE",u)}if(r.status===302){const l=new URL(r.headers.get("location")!,u).href;r=await go(cms,l);if(r.status!==200||!r.headers.get("netlify-vary")){bad++;console.log("BAD target",l,r.status)}}}
+console.log("helper addresses",tot,st,"bad",bad);
+// wrapping
+const P2=O(base);let ws=0,wd=0;
+const dump=async(r:Response)=>JSON.stringify([r.status,r.statusText,[...r.headers].filter(([k])=>k!=="x"),r.body===null,[...new Uint8Array(await r.arrayBuffer())],r.redirected,r.type]);
+for(const mime of ["image/svg+xml","application/pdf","image/gif","text/html","image/png"]){await db.kysely.updateTable("assets").set({mime} as any).execute();
+for(const p of ["a_-1/x.png","a_-1/y.png","no/x.png","",])for(const q of ["","?width=768","?w=700","?x=1","?width="])for(const method of ["GET","HEAD","POST","OPTIONS"]){const u=PUB+"/cms/media/"+p+q;const a=await dump(await go(P2,u,{method})),b=await dump(await go(cms,u,{method}));ws++;if(a!==b){wd++;console.log("WRAP",method,u,a,b)}}}
+console.log("wrapped",ws,"diff",wd);
+for(const q of ["?width=","?width","?width=768&h=","?width=%zz","?Width=768","?&width=768","?&&width=768","?"]){const r=await go(cms,PUB+"/cms/media/a_-1/x.png"+q);console.log(q,r.status,r.headers.get("location"),r.headers.get("cache-control"),"NV:",!!r.headers.get("netlify-vary"))}
+for(const mime of ["image/svg+xml"]){for(const q of ["","?width=%FF","?w=%ff","?h=%FF","?width=%00","?width=%20","?width=+","?width=%EF%BB%BF","?width=768+","?note=%26width%3D768","?note=a;b","?note=%zz"]){const u=PUB+"/cms/media/a_-1/x.png"+q;await db.kysely.updateTable("assets").set({mime} as any).execute();const r=await go(cms,u);console.log(q||"(none)",r.status,"loc",r.headers.get("location"),"|",r.headers.get("cache-control"),"| NV",!!r.headers.get("netlify-vary"))}}

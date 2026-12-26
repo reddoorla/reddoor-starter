@@ -171,12 +171,14 @@ describe("createCms: a media answer is task 06's, whole", () => {
   });
 
   it("does not read the body into memory", async () => {
-    const taken = (["getReader", "values", "tee", Symbol.asyncIterator] as const).map((name) =>
-      vi.spyOn(ReadableStream.prototype, name),
+    const taken = (["getReader", "values", "tee", "pipeTo", Symbol.asyncIterator] as const).map(
+      (name) => vi.spyOn(ReadableStream.prototype, name),
     );
     const response = await ask(createCms(options()), PICTURE);
+    const odd = await ask(createCms(options()), `${PICTURE}?Width=768`);
     const calls = taken.map((spy) => spy.mock.calls.length);
-    expect([response.status, response.bodyUsed, ...calls]).toStrictEqual([200, false, 0, 0, 0, 0]);
+    expect([response.status, response.bodyUsed, odd.bodyUsed]).toStrictEqual([200, false, false]);
+    expect(calls).toStrictEqual([0, 0, 0, 0, 0]);
   });
 
   it("leaves an unknown id's 404 as it came", async () => {
@@ -229,9 +231,15 @@ describe("createCms: a query the edge cache may read another way (rule 6)", () =
     ["an empty value after a full one", "?width=768&h=", 302],
     ["a name with no value", "?width", 302],
     ["a value that is not well encoded", "?width=%zz", 302],
+    ["a value cut short in its code", "?width=%2", 302],
+    ["a value that is not UTF-8", "?width=%FF", 302],
+    ["a space for a value", "?width=+", 302],
+    ["an encoded name and value in a value", "?note=%26width%3D768", 200],
+    ["an encoded space in a value", "?width=768&note=a%20c", 200],
     ["a second equals sign", "?width=768=1", 302],
     ["a capital in a name", "?Width=768", 200],
     ["brackets in a name", "?width[]=768", 200],
+    ["a dot in a name", "?width.x=768", 200],
     ["an empty pair", "?width=768&", 200],
     ["a value with no name", "?width=768&=1", 200],
   ])("%s: kept nowhere, with no cache key", async (_name, query, status) => {
@@ -244,8 +252,12 @@ describe("createCms: a query the edge cache may read another way (rule 6)", () =
     ["a tag of someone else's", "?width=768&utm_source=x2", 200],
     ["a focal point", "?width=768&fp-x=0.5&fp-y=0.5", 302],
     ["a digit in a name, and small hex", "?width=768&a1=%2c", 200],
+    [
+      "a signed crop",
+      "?rect=0,109,100,100&fp-x=0.5&fp-y=0.5&sig=-P1UIGwfsxvQcJAbSy8G_8&width=640&height=640&q=60",
+      200,
+    ],
     ["an encoded value", "?width=768&rect=0%2C0%2C5%2C5", 302],
-    ["a percent and a plus in a value", "?width=768&note=a+b%20c", 200],
   ])("%s: kept, under the cache key", async (_name, query, status) => {
     await compare(query, status, "netlify-vary", NETLIFY_VARY);
   });

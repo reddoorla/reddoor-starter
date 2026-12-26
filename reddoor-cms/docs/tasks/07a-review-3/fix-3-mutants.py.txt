@@ -1,0 +1,15 @@
+import subprocess
+F="packages/sveltekit/src/create-cms.ts"; o=open(F).read()
+V="(?:[\\w.,-]|%2[Cc])+$/"
+M=[("base","","")]+[(n,V,b) for n,b in [("nodot","(?:[\\w,-]|%2[Cc])+$/"),("nocomma","(?:[\\w.-]|%2[Cc])+$/"),("nodash","(?:[\\w.,]|%2[Cc])+$/"),("noupper","(?:[a-z\\d_.,-]|%2[Cc])+$/"),("nounder","(?:[a-zA-Z\\d.,-]|%2[Cc])+$/"),("nocode","[\\w.,-]+$/"),("noC","(?:[\\w.,-]|%2[c])+$/"),("noc","(?:[\\w.,-]|%2[C])+$/"),("anycode","(?:[\\w.,-]|%[\\da-fA-F]{2})+$/"),("shortcode","(?:[\\w.,-]|%2[Cc]?)+$/"),("star","(?:[\\w.,-]|%2[Cc])*$/"),("noend","(?:[\\w.,-]|%2[Cc])+/"),("plus","(?:[\\w.,+-]|%2[Cc])+$/"),("semi","(?:[\\w.,;-]|%2[Cc])+$/"),("eq","(?:[\\w.,=-]|%2[Cc])+$/"),("cap20","(?:[\\w.,-]|%2[Cc]){1,20}$/"),("anyhex2","(?:[\\w.,-]|%2[\\da-fA-F])+$/")]]+[
+("nostart","/^[a-z\\d","/[a-z\\d"),("caps","/^[a-z\\d_-]","/^[a-zA-Z\\d_-]"),("anyname","/^[a-z\\d_-]+","/^[^=]+"),("noname","_-]+=","_-]*="),("namedash","\\d_-]+=","\\d_]+="),("nameunder","\\d_-]+=","\\d-]+="),("namedigit","\\d_-]+=","_-]+="),("namedot","\\d_-]+=","\\d_.-]+="),
+("empty",'  if (search === "") return true;\n',''),("dup","names.size === pairs.length && ",""),("some","pairs.every","pairs.some"),("max3","return names.size","return pairs.length < 4 && names.size"),
+("pipe","new Response(response.body, response)","new Response(await response.arrayBuffer(), response)")]
+for n,a,b in M:
+    if a and o.count(a)!=1: print(n,"COUNT",o.count(a)); continue
+    t=o.replace(a,b) if a else o
+    if n=="pipe": t=t.replace("function withNetlifyVary(response: Response, search: string): Response","async function withNetlifyVary(response: Response, search: string): Promise<Response>")
+    open(F,"w").write(t)
+    p=subprocess.run("pnpm exec vitest run --bail=1 packages/sveltekit/src/create-cms",shell=True,capture_output=True,text=True)
+    print(n,"green" if p.returncode==0 else "red",flush=True)
+open(F,"w").write(o)

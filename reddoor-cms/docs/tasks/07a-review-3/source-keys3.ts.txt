@@ -1,0 +1,47 @@
+import { snapParams } from "../reddoor-cms/packages/core/src/media/params.ts";
+import { imageSignature } from "../reddoor-cms/packages/core/src/media/sign.ts";
+import { plain, plainText, make } from "./plain.ts";
+const KEY="test-image-key-0123456789abcdefghij";
+const KN="rect|fp-x|fp-y|sig|width|height|w|h|q|dpr|fit|auto|fm".split("|");
+const S=(rect:string,fpX="",fpY="")=>"sig="+imageSignature(KEY,{id:"a",rect,fpX,fpY});
+const enc=(s:string)=>[...s].map(c=>"%"+c.charCodeAt(0).toString(16).padStart(2,"0")).join("");
+const PFX=["","rect=0,0,9,9&"+S("0,0,9,9"),"rect=0%2C0%2c9%2C9&"+S("0,0,9,9"),"fp-x=0.5&fp-y=0.25&"+S("","0.5","0.25"),"rect=1,2,3,4&fp-x=0.1&fp-y=1&"+S("1,2,3,4","0.1","1"),"rect=0,0,9,9&fp-x=0.5&fp-y=0.25&"+S("0,0,9,9"),"rect=0+0&"+S("0 0"),"rect=0%2B0&"+S("0+0"),"rect=%20&"+S(" "),"rect=+&"+S("")];
+const T:string[]=[];
+const vals=["768","700","76%38",enc("768"),"768+","+768","768%20","768%2B","768%26","768%26q%3D60","768%3D1","768%3B","%26","%3D","%2B","+","%20","%3B","%00","768%00","%0A","%FF","768%FF","%C3%A9","é","%EF%BB%BF","%EF%BB%BF768","%25","%2537","768?","768#".replace("#","%23"),"768,1","768/","[768]","%E2%80%8B","","%zz","768;","768=1"];
+for(const v of vals)T.push("width="+v);
+for(const v of ["768","+","%26","%FF","%00","%20","%EF%BB%BF"])T.push("w="+v);
+for(const v of ["432","433","+","%FF","%26","%3B",""])T.push("height="+v,"h="+v);
+for(const v of ["60","75","%36%30","+","%FF"])T.push("q="+v);
+for(const v of ["max","clip","MAX","m%61x","max+","crop","+","%FF","%00"])T.push("fit="+v);
+T.push("dpr=2","dpr=%FF","auto=format","auto=format,compress","auto=format%2Ccompress","auto=+","auto=%FF","fm=webp","fm=%26","x=1","x=","note=%26width%3D768","note=a%3Bwidth","é=1","utm_source=x","Width=768","width[]=768","%77idth=768","s=1","=1","sig=+","rect=%FF","fp-x=+","note=%zz","1a_-=2");
+const qs=new Set<string>();const add=(q:string)=>qs.add(new URL("https://x.test/p?"+q).search);
+for(const p of PFX){add(p.replace(/&$/,""));for(const a of T){add(p+a);for(const b of T)add(p+a+"&"+b)}}
+let seed=7;const rnd=(n:number)=>(seed=(seed*1103515245+12345)&0x7fffffff,(seed>>>8)%n);
+for(let i=0;i<120000;i++){const n=3+rnd(4),c=[] as string[];const used=new Set();while(c.length<n){const t=T[rnd(T.length)]!;const nm=t.split("=")[0];if(rnd(8)&&(used.has(nm)||!plain("?"+t)))continue;used.add(nm);c.push(t)}
+ const p=PFX[rnd(PFX.length)]!.split("&").filter(Boolean);add([...c,...p].sort(()=>rnd(2)-.5).join("&"))}
+const cache=new Map<string,string>();
+const ans=(s:string)=>{let r=cache.get(s);if(r===undefined){const x=snapParams("a",new URL("https://x.test/p"+s).searchParams,KEY);r=x.snapped?"200 "+JSON.stringify([x.picture]):"302 ?"+x.query;cache.set(s,r)}return r};
+type P=[string,string][];
+const split=(s:string):P=>s.slice(1).split("&").filter(Boolean).map(p=>{const i=p.indexOf("=");return i<0?[p,""]:[p.slice(0,i),p.slice(i+1)]});
+const lossy=(t:string)=>new URLSearchParams("a="+t.replace(/&/g,"%26")).get("a")!;
+const pct=(t:string)=>lossy(t.replace(/\+/g,"%2B"));
+const bytes=(t:string)=>Buffer.from(t.replace(/\+/g," ").replace(/%([0-9a-f]{2})/gi,(_,h)=>String.fromCharCode(parseInt(h,16))),"latin1").toString("hex");
+const strict=(t:string)=>{try{return decodeURIComponent(t.replace(/\+/g," "))}catch{return undefined}};
+const mv=(f:(v:string)=>string|undefined)=>(s:string):P=>split(s).flatMap(([n,v])=>{const N=f(n),V=f(v);return N===undefined||V===undefined?[]:[[N,V]] as P});
+const badPct=(t:string)=>/%(?![0-9a-f]{2})/i.test(t)||t.includes(";");
+const parsers:Record<string,(s:string)=>P>={raw:split,decoded:mv(lossy),percentOnly:mv(pct),bytes:s=>split(s).map(([n,v])=>[n,bytes(v)]),whatwg:s=>[...new URLSearchParams(s)],
+ dropsBadPercent:mv(t=>badPct(t)?undefined:lossy(t)),dropsBadPercentRaw:mv(t=>badPct(t)?undefined:t),
+ caselessNames:s=>split(s).map(([n,v])=>[lossy(n).toLowerCase(),lossy(v)]),brackets:s=>split(s).map(([n,v])=>[lossy(n).replace(/\[\]$/,""),lossy(v)]),
+ splitSemicolonToo:s=>split("?"+s.slice(1).replace(/;/g,"&")),
+ "~utf8 invalid -> dropped":mv(strict),"~utf8 invalid -> raw":mv(t=>strict(t)??t),"~trims values":s=>split(s).map(([n,v])=>[n,lossy(v).trim()]),"~strips BOM":s=>split(s).map(([n,v])=>[n,lossy(v).replace(/^\uFEFF/,"")]),"~cuts at NUL":s=>split(s).map(([n,v])=>[n,lossy(v).split("\0")[0]!]),
+ "!decodes before splitting":s=>split("?"+lossy(s.slice(1))),"!decodes twice":mv(t=>lossy(lossy(t))),"!caseless values":s=>split(s).map(([n,v])=>[n,v.toLowerCase()])};
+const fixes:Record<string,(s:string)=>boolean>={head:plain,
+ old:(s)=>{const n=s.slice(1).split("&").map(p=>p.split("=",1)[0]);return !s.includes(";")&&!/[%+]/.test(n.join())&&new Set(n).size===n.length},
+ tried:make(plainText.replace("(?:[^%=;]|%[\\da-fA-F]{2})+$/","(?:[^%=;]|%[\\da-fA-F]{2})+$/").replace("return names.size","try { if (pairs.some((p) => !decodeURIComponent(p.slice(p.indexOf('=')+1).replaceAll('+',' ')).replace(/[\\x00-\\x20]/g,''))) return false } catch { return false }\n return names.size"))};
+const all=[...qs].sort((a,b)=>a.length-b.length);
+for(const [pn,ok] of Object.entries(fixes)){const keyed=all.filter(ok);console.log("==",pn,"queries",all.length,"keyed",keyed.length);
+ for(const [name,parse] of Object.entries(parsers)){let bad=0,ex="";for(const pick of ["first","last"])for(const empty of [false,true]){const g=new Map<string,[string,string]>();
+  for(const s of keyed){const m=new Map<string,string>();for(const [n,v] of parse(s))if(pick==="last"||!m.has(n))m.set(n,v);
+   const key=KN.map(k=>{const v=m.get(k);return v===undefined||(empty&&v==="")?"\u0001":v}).join("\u0002");const a=ans(s),o=g.get(key);
+   if(!o)g.set(key,[s,a]);else if(o[1]!==a){bad++;ex||=`${pick}/${empty}: ${o[0]} [${o[1]}] vs ${s} [${a}]`}}}
+  console.log(name.padEnd(27),"conflicts",bad,ex)}}

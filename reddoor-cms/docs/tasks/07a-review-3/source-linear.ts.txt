@@ -1,0 +1,5 @@
+import { plain } from "./plain.ts";
+const fill=(u:string,n:number)=>u.repeat(Math.ceil(n/u.length)).slice(0,n);
+const pairs=(n:number)=>{let s="?",i=0;while(s.length<n)s+=`a${(i++).toString(36)}=1&`;return s.slice(0,-1)};
+const M:Record<string,(n:number)=>string>={"long value":n=>"?a="+fill("x",n),"value then =":n=>"?a="+fill("x",n)+"=","percent codes":n=>"?a="+fill("%41",Math.floor(n/3)*3),"percent then bad":n=>"?a="+fill("%41",Math.floor(n/3)*3)+"%","long name":n=>"?"+fill("a",n),"long name =":n=>"?"+fill("a",n)+"=","ampersands":n=>"?"+fill("&",n),"equals":n=>"?"+fill("=",n),"same pair":n=>"?"+fill("a=1&",n),"distinct pairs":pairs,"distinct then bad":n=>pairs(n)+"&%","non-ascii":n=>"?a="+fill("\u00e9",n),"newline end":n=>"?a="+fill("x",n)+"\n","many long bad":n=>"?"+fill("a".repeat(1000)+"&",n)};
+plain("?a=1");for(const [k,f] of Object.entries(M)){const o:string[]=[];for(const n of [1e6,2e6,4e6]){const s=f(n);let b=1e9,r;for(let i=0;i<5;i++){const t=performance.now();try{r=plain(s)}catch(e:any){r="THROWS "+e.message}b=Math.min(b,performance.now()-t)}o.push(b.toFixed(1)+"ms "+r)}console.log(k.padEnd(20),o.join(" | "))}
