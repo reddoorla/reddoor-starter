@@ -25,6 +25,8 @@ const NAMED: Record<string, string> = {
   "GET /cms/api/v1/schema": "see",
   "GET /cms/api/v1/documents": "see",
   "GET /cms/api/v1/documents/:id": "see",
+  "POST /cms/api/v1/documents": "editPage",
+  "PUT /cms/api/v1/documents/:id/draft": "editPage",
 };
 // A path of NAMED as PATHS writes it, with its ids filled in.
 const filled = (path: string) => path.replace(/:[a-z]+/gi, "a");

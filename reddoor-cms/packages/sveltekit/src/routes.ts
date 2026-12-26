@@ -2,6 +2,7 @@
 // in this list is not served. Rules 19 and 20 of docs/tasks/08-gate.md.
 import type { ClientOptions, GateRoute } from "@reddoorla/cms-core";
 import { readingRoutes } from "./reading.ts";
+import { writingRoutes } from "./writing.ts";
 
 export interface RouteParts {
   /** What createCms was given: the database, the schema, and what makes addresses. */
@@ -28,5 +29,6 @@ export function cmsRoutes({ content, report }: RouteParts): readonly GateRoute[]
       },
     },
     ...readingRoutes(content),
+    ...writingRoutes(content),
   ];
 }
