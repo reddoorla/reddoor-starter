@@ -5,7 +5,10 @@ import { CONTACT } from "../../src/lib/constants/contact.ts";
 
 const FONT = "/fonts/PPMori-SemiBold.otf";
 
-for (const path of ["/", "/our-story"]) {
+for (const { path, buttonCount } of [
+  { path: "/", buttonCount: 1 },
+  { path: "/our-story", buttonCount: 2 },
+]) {
   test(`E12 ${path}: each "Request Info" opens the panel, which submits nothing`, async ({
     page,
   }) => {
@@ -14,9 +17,8 @@ for (const path of ["/", "/our-story"]) {
     page.on("request", (request) => requests.push(new URL(request.url()).pathname));
 
     const buttons = page.getByRole("button", { name: "Request Info", exact: true });
-    const count = await buttons.count();
-    expect(count).toBeGreaterThan(0);
-    for (let index = 0; index < count; index++) {
+    await expect(buttons).toHaveCount(buttonCount);
+    for (let index = 0; index < buttonCount; index++) {
       await buttons.nth(index).click();
       const panel = page.getByRole("heading", { level: 3, name: /^Contact / });
       await expect(panel).toBeVisible();

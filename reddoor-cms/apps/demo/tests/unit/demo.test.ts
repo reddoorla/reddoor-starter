@@ -14,12 +14,18 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { asText } from "@prismicio/client";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { createClient, loadSchema, openDb, prepareDocuments, type Db } from "@reddoorla/cms-core";
+import editorHost, { config } from "../../netlify/edge-functions/editor-host.ts";
 import { variables } from "../../src/env.ts";
 import { cappedWidths } from "../../src/lib/images.ts";
 import { loadPage, pageHead } from "../../src/lib/page.ts";
 import type { AllDocumentTypes, PageDocument } from "../../prismicio-types";
+
+// What the edge function finds on Deno, and the stub gives it here.
+declare global {
+  var Netlify: { env: { get(name: string): string | undefined } };
+}
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SEED = join(APP, "scripts/seed.ts");
@@ -129,9 +135,12 @@ describe("the seeding", () => {
     expect(readFileSync(join(folder, SITE)).equals(before)).toBe(true);
   });
 
-  test("no second word, or another word, exits 1", () => {
-    expect(seed(folder).status).toBe(1);
-    expect(seed(folder, "other").status).toBe(1);
+  test("no second word, another word, or a third word prints the usage and exits 1", () => {
+    for (const words of [[], ["other"], ["made", "prismic"]]) {
+      const run = seed(folder, ...words);
+      expect(run.status, words.join(" ")).toBe(1);
+      expect(run.stderr.trim()).toBe("Usage: node scripts/seed.ts <folder> made|prismic");
+    }
   });
 });
 
@@ -219,6 +228,59 @@ describe("loadPage and pageHead", () => {
       meta_description: "Own description",
       meta_image: "https://www.example.com/own.jpg",
     });
+
+    const filled = {
+      ...home,
+      data: { ...home.data, meta_title: "Home title", meta_description: "Home description" },
+    };
+    const homes = {
+      meta_title: "Home title",
+      meta_description: "Home description",
+      meta_image: homeImage,
+    };
+    expect(pageHead(filled)).toEqual({ title: "Caltex Medical", ...homes });
+    const emptied: PageDocument = {
+      ...community,
+      data: { ...community.data, meta_title: "", meta_description: "" },
+    };
+    for (const page of [community, emptied]) {
+      expect(pageHead(filled, page)).toEqual({
+        title: "Grants & Community | Caltex Medical",
+        ...homes,
+      });
+    }
+  });
+});
+
+describe("the edge function", () => {
+  const origins = {
+    CMS_EDITOR_ORIGIN: "https://editor.example.com",
+    CMS_PUBLIC_ORIGIN: "https://www.example.com",
+  };
+  const stub = (variables: Record<string, string>) =>
+    vi.stubGlobal("Netlify", { env: { get: (name: string) => variables[name] } });
+  afterAll(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("it runs on every path; a page on the editor's host is an uncached 302 to the public one", async () => {
+    expect(config).toEqual({ path: "/*" });
+    stub(origins);
+    const answer = await editorHost(new Request("https://editor.example.com/contact?a=1"));
+    expect(answer?.status).toBe(302);
+    expect(answer?.headers.get("Location")).toBe("https://www.example.com/contact?a=1");
+    expect(answer?.headers.get("Cache-Control")).toBe("no-store");
+    expect(await editorHost(new Request("https://editor.example.com/cms"))).toBeUndefined();
+    expect(await editorHost(new Request("https://www.example.com/contact"))).toBeUndefined();
+  });
+
+  test("with either origin missing the request fails", async () => {
+    for (const name of Object.keys(origins)) {
+      stub({ ...origins, [name]: "" });
+      await expect(editorHost(new Request("https://editor.example.com/"))).rejects.toThrow(
+        "CMS_EDITOR_ORIGIN and CMS_PUBLIC_ORIGIN must both be set.",
+      );
+    }
   });
 });
 
@@ -264,6 +326,11 @@ describe("cappedWidths", () => {
     expect(cappedWidths(field(132), [160, 320, 480])).toEqual([160]);
   });
 
+  test("a width above the largest step, asked for or held, is offered once", () => {
+    expect(cappedWidths(field(4500), [5000, 640])).toEqual([640, 3840]);
+    expect(cappedWidths(field(3000), [5000, 640])).toEqual([640, 3840]);
+  });
+
   test("an empty field gives the list", () => {
     expect(cappedWidths({ dimensions: null })).toEqual([640, 828, 1200, 2048, 3840]);
     expect(cappedWidths(null)).toEqual([640, 828, 1200, 2048, 3840]);
@@ -275,6 +342,7 @@ describe("what stays out of git", () => {
     const paths = [
       "apps/demo/content/site.db",
       "apps/demo/content/media/originals/x",
+      "content/media/originals/x",
       "apps/demo/static/fonts/PPMori-SemiBold.otf",
     ];
     const ignored = execFileSync("git", ["check-ignore", ...paths], { encoding: "utf8" });

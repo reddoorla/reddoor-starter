@@ -13,3 +13,5 @@ playwright-report
 
 # The demo's seeded folders (apps/demo: .content-e2e, .content-unit): made by its tests, never committed.
 .content-*
+# The same folder when `seed.ts content prismic` is run from here by mistake: a client's pictures.
+/content/

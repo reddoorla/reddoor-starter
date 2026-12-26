@@ -43,6 +43,7 @@ test("E3 every asset of the seeded file answers with its own type and size", asy
     expect(original.status(), address).toBe(200);
     expect(original.headers()["content-type"], address).toBe(row.mime);
     expect((await original.body()).length, address).toBe(row.size);
+    expect(original.headers()["x-robots-tag"], address).toBe("noindex");
 
     if (row.mime !== "image/svg+xml") {
       const resized = await request.get(`${address}?width=640`, {
@@ -50,6 +51,7 @@ test("E3 every asset of the seeded file answers with its own type and size", asy
         maxRedirects: 0,
       });
       expect(resized.status(), address).toBe(200);
+      expect(resized.headers()["x-robots-tag"], address).toBe("noindex");
       const meta = await metadata(await resized.body());
       expect(meta.format, address).toBe("webp");
       expect(meta.width, address).toBe(Math.min(640, row.width ?? 640));

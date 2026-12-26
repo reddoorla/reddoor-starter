@@ -21,9 +21,9 @@ function stepFor(width: number): number {
  * The widths to offer for a picture, ascending and without repeats.
  *
  * Each given width is first taken up to its step. If the picture's own width is unknown, or is
- * not under the largest given width, all of them are offered. Otherwise the ones under the
- * picture's width are offered, then the first step that holds that width, so the list ends where
- * the picture does and never asks for more than it holds.
+ * not under the largest of them, all of them are offered. Otherwise the ones under the picture's
+ * width are offered, then the first step that holds that width. That last one can be larger than
+ * the picture; the endpoint then sends the pixels there are.
  */
 export function cappedWidths(
   field: ImageLike | null | undefined,
@@ -31,6 +31,6 @@ export function cappedWidths(
 ): number[] {
   const mapped = [...new Set(widths.map(stepFor))].sort((a, b) => a - b);
   const own = field?.dimensions?.width;
-  if (typeof own !== "number" || !(own < Math.max(...widths))) return mapped;
+  if (typeof own !== "number" || !(own < Math.max(...mapped))) return mapped;
   return [...mapped.filter((width) => width < own), stepFor(own)];
 }

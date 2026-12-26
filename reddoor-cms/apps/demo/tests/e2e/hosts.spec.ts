@@ -1,9 +1,19 @@
 // Tests E6 (its build check), E9, E10 and E11: the two hosts, what the built files hold, and the
 // sitemap.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { APP, documents, EDITOR, PUBLIC } from "./helpers.ts";
+import { APP, documents, EDITOR, KEY, PUBLIC, SEEDED } from "./helpers.ts";
 
 function built(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -38,12 +48,26 @@ test("E9 the health answer is on the editor's host alone; /cms and /preview are 
   }
 });
 
-test("E10 no page's data holds the legacy field of home nobody renders", () => {
+test("E10 the five pages are built, and no page's data holds what nobody renders", () => {
+  const pages = built(join(APP, "build"))
+    .filter((file) => file.endsWith(".html"))
+    .map((file) => file.slice(join(APP, "build").length + 1));
+  expect(pages.sort()).toEqual([
+    "aed-programs.html",
+    "community.html",
+    "contact.html",
+    "index.html",
+    "our-story.html",
+  ]);
   const holders = built(join(APP, "build"))
     .filter((file) => /\.html$|__data\.json$/.test(file))
-    .filter((file) =>
-      readFileSync(file, "utf8").includes("Caltex Medical transformed our emergency preparedness"),
-    )
+    .filter((file) => {
+      const text = readFileSync(file, "utf8");
+      return (
+        text.includes("Caltex Medical transformed our emergency preparedness") ||
+        text.includes("alternate_languages")
+      );
+    })
     .map((file) => file.slice(APP.length + 1));
   expect(holders).toEqual([]);
 });
@@ -72,4 +96,26 @@ test("E11 the sitemap holds exactly the five addresses, each with its lastmod; e
     .sort();
   expect(found.sort()).toEqual(expected);
   expect(found).toHaveLength(5);
+  expect(body.match(/<loc>/g)).toHaveLength(5);
+});
+
+test("E13 the built function finds apps/demo/content from its bundle's root, with no CMS_CONTENT_DIR", () => {
+  const root = mkdtempSync(join(tmpdir(), "demo-bundle-"));
+  try {
+    mkdirSync(join(root, "apps/demo"), { recursive: true });
+    symlinkSync(SEEDED, join(root, "apps/demo/content"));
+    const entry = join(APP, ".netlify/v1/functions/sveltekit-render.mjs");
+    const script = `const { default: run } = await import(${JSON.stringify(entry)});
+      const answer = await run(new Request("${EDITOR}/cms/api/v1/health"), {});
+      console.log(answer.status, await answer.text());
+      process.exit(0);`;
+    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      cwd: root,
+      encoding: "utf8",
+      env: { CMS_IMAGE_KEY: KEY, CMS_PUBLIC_ORIGIN: PUBLIC, CMS_EDITOR_ORIGIN: EDITOR },
+    });
+    expect(out.trim()).toBe('200 {"database":true}');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
