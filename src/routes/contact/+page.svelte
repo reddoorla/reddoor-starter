@@ -23,8 +23,7 @@
   });
 
   /** Focused on a failed send. The error sits just above the submit button, so
-   *  focus there puts the explanation on screen and keeps the keyboard user
-   *  where they were typing. `form` is a new object per result, so a repeat of
+   *  focus there shows the explanation without moving the visitor far. `form` is a new object per result, so a repeat of
    *  the same message focuses again. */
   let errorEl = $state<HTMLElement | null>(null);
   $effect(() => {
@@ -123,7 +122,8 @@
 
       <PrivacyNotice />
 
-      <!-- Sent with the failure above it, so focus has somewhere on screen to land. -->
+      <!-- Beside the button, where the visitor is: at the top of the form it was
+           off screen on a phone. For multi-field summaries see $lib/components/Form.svelte. -->
       {#if form?.error}
         <p
           bind:this={errorEl}

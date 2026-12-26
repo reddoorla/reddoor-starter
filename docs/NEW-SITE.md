@@ -22,7 +22,7 @@ grep -rn "your-prismic-repo-name\|reddoor-wireframer\|<Site name>\|<Client>" \
 | `src/app.html`                        | `<html lang>` if the primary language is not English.                                                                                                                                                            |
 | `static/favicon.png`                  | The client's icon.                                                                                                                                                                                               |
 | `README.md`                           | `<Site name>` and `<Client>`.                                                                                                                                                                                    |
-| `package.json` → `reddoor.a11yRoutes` | The site's real routes, once the Prismic repo has content. Ships `["/contact"]`, the one route that renders on the placeholder repo. **See "The a11y gate's routes" below.**                                     |
+| `package.json` → `reddoor.a11yRoutes` | The site's real routes, once the Prismic repo has content. Ships `["/contact"]`, which renders on the placeholder repo. **See "The a11y gate's routes" below.**                                                  |
 
 ## Design
 
