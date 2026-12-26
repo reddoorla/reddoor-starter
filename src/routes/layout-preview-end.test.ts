@@ -26,14 +26,17 @@ afterEach(() => {
 
 function endPreview(path: string) {
   window.history.replaceState(null, "", path);
-  window.dispatchEvent(new CustomEvent("prismicPreviewEnd", { cancelable: true }));
+  const event = new CustomEvent("prismicPreviewEnd", { cancelable: true });
+  window.dispatchEvent(event);
+  return event;
 }
 
 describe("ending a Prismic preview on SvelteKit 3", () => {
   it("navigates with kit 3's options: reset false, never noScroll or keepFocus", async () => {
     const { default: Layout } = await import("./+layout.svelte");
     render(Layout, { data: { isPreviewSession: true }, children: page });
-    endPreview("/preview/about");
+    // The toolbar reloads the whole page unless the event is handled.
+    expect(endPreview("/preview/about").defaultPrevented).toBe(true);
 
     expect(goto).toHaveBeenCalledTimes(1);
     const [url, opts] = vi.mocked(goto).mock.calls[0];
@@ -103,7 +106,7 @@ describe("during a Prismic preview", () => {
 
   it.each([
     ["another site", "https://other.com/x", null, null],
-    ["a file on this origin", "/brochure.pdf", null, null],
+    ["a file on this origin", "/files/brochure.pdf", null, null],
     ["a static route", "/privacy", "/privacy", {}],
     ["a page already in the preview", "/preview/services", UID_ROUTE, { preview: "preview" }],
   ])("leaves a link to %s alone", async (_, url, route, params) => {

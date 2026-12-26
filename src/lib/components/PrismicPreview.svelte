@@ -66,7 +66,7 @@
       fromParams[routePrefixName] === routePrefix &&
       !(routePrefixName in (navigation.to.params || {})) &&
       // Only a route that declares the preview param has a preview to go to.
-      // An external link has no route at all.
+      // An external or `data-sveltekit-reload` link has no route here.
       navigation.to.route.id?.includes(`[[${routePrefixName}`)
     ) {
       if (endingPreview) {
