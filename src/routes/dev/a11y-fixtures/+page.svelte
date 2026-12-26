@@ -8,6 +8,7 @@
   import HeroBackgroundImage from "$lib/components/HeroBackgroundImage.svelte";
   import Img from "$lib/components/Img.svelte";
   import ScreenWidthMedia from "$lib/components/ScreenWidthMedia.svelte";
+  import VideoToggle from "$lib/components/VideoToggle.svelte";
   import VimeoBanner from "$lib/components/VimeoBanner.svelte";
   import RichTextBody from "$lib/components/RichTextBody.svelte";
   import Slider from "$lib/components/Slider.svelte";
@@ -26,6 +27,7 @@
   import type { RichTextField } from "@prismicio/client";
 
   let modalOpen = $state(false);
+  let videoPaused = $state(false);
   let trapDemoOpen = $state(false);
   let email = $state("");
   let message = $state("");
@@ -193,7 +195,7 @@
   };
 </script>
 
-<main class="max-w-3xl mx-auto px-8 py-16 space-y-12">
+<div class="max-w-3xl mx-auto px-8 py-16 space-y-12">
   <header class="space-y-2">
     <h1 class="text-3xl font-bold">Accessibility fixtures</h1>
     <p class="text-secondary">
@@ -340,6 +342,13 @@
     <!-- No real video plays in CI: the iframe mounts only after genuine input,
          so axe sees the poster-only state. -->
     <VimeoBanner vimeoId="1" poster={runImport} alt="Placeholder banner reel" />
+    <!-- The banner's own control appears once a real video plays, which it never
+         does in CI, so the button is audited on its own. -->
+    <VideoToggle
+      paused={videoPaused}
+      label="example video"
+      onclick={() => (videoPaused = !videoPaused)}
+    />
   </section>
 
   <section aria-labelledby="screen-width-media-heading" class="space-y-4 overflow-x-clip">
@@ -396,7 +405,7 @@
   <AccordionSlice slice={accordionFixture} />
   <Testimonial slice={testimonialFixture} />
   <CtaBanner slice={ctaBannerFixture} />
-</main>
+</div>
 
 <!-- Renders nothing at rest (overlay only appears mid-navigation, aria-hidden);
      mounted so the axe gate covers its resting state. -->

@@ -871,6 +871,28 @@ Sites already generated do not get this; each would need its own PR.
 
 Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26), because one session did two repos.
 
+## 2026-12-26 — Issue cleanup: previews, contrast guards, the contact form's failures, video pause (#280 to #285, #287)
+
+Part of the fleet issue cleanup (reddoorla/reddoor-workspace `briefs/2026-12-26-issue-cleanup/pkg-starters.md`). It closed 27 issues here. #228 stays open: `@prismicio/svelte` 3.3.0 still has the two preview defects that #282 fixed in the local copy.
+
+**What a visitor meets.** The keyboard ring was `--color-primary` on every ground: 1.01:1 on the Hero, 1.21:1 on the dark CtaBanner. It now measures 17.93:1 and 14.68:1, from pixels. A failed contact send moves focus to the error, which sits above the button. A dropped connection used to replace the form, and the typed message, with an error page. Both background videos have a pause button.
+
+**Beliefs corrected.**
+
+- The reveal timers in `ScreenWidthMedia` looked safe because they had a cap. The cap showed the video whether or not it played, so a blocked player put an empty box over the poster. The video now waits for a heartbeat from its own iframe.
+- An error alert at the top of a form is not in view on a phone after a send, and with scripting off nothing moves the visitor to it. The form's action carries a fragment for that case.
+- `form?.error || sendError` in an effect stops reading the second value once the first is set, so a dropped send after a refused one did not move focus. All three reviewers found it. The tests had repeated one kind of failure, never two kinds in a row.
+
+**The reader of colours took the most rounds.** Four contrast guards each had a partial parser, and `src/test/theme-colors.ts` replaced them. Each review found an input it answered with the colour of the page behind: an arbitrary value, a `(--variable)`, then a gradient. The gradient fix of round 2 was itself wrong in two ways, so round 3's answer was a rewrite that follows what CSS paints: the element's own colour, then each stop over it, with a missing stop transparent. Round 4 still found a `via-transparent` that the rewrite dropped, and round 5 was clean. A reader that guesses is worse than one that refuses, because a wrong answer passes.
+
+**Tried and undone.** A short backdrop's pause button was moved up to stay on the video. It is fixed and the page scrolls over the backdrop, so it covered text. It is back in the window's corner.
+
+**Not checked.** No live Vimeo player was run with the button: the browser runs used a stub player. The preview fixes were not tried against a live Prismic repository.
+
+Small findings left over are in the rolling list, #288.
+
+Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26, starter issues), because one session did three repos.
+
 ## 2026-12-26 — figma-compare's README says where `FIGMA_PAT` lives (reddoorla/reddoor-maintenance#874)
 
 The tool reads `FIGMA_PAT` and said only to keep it in the environment, so a session without it had nowhere to look. The README now names the operator's credential store, says the token is not in it yet, names the cloud variable, and gives the one request that tells a dead token from a wrong one.
