@@ -50,6 +50,12 @@ wrongly in the shipped bundle, and fonts load by a different CSP directive in
 each.
 
 Keep `FIGMA_PAT` and the file key in the environment. Site repos are public.
+`FIGMA_PAT` lives in the operator's credential store,
+`~/.config/reddoor-maint/credentials.env`; a cloud session gets it as an
+environment variable. It is a personal access token, so never commit it or
+print it. Tokens expire: before a run, check it with
+`curl -s -H "X-Figma-Token: $FIGMA_PAT" https://api.figma.com/v1/me`. A 401 with
+"Token has expired" means the operator has to make a new one in Figma.
 
 ## The two things it finds that a screenshot cannot
 
