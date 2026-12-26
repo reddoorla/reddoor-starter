@@ -128,7 +128,9 @@ headers, and the 500 when a handler throws.
    its published revision, else its newest revision whose reason is not `conflict`, because that one
    holds a refused save. It may have neither. Values are bound, never written into the SQL. JSON columns
    and the title leave the database as bytes, because one byte that is not UTF-8, sent as text, ends the
-   process on a `file:` database.
+   process on a `file:` database. This holds for what our own code writes. By direct SQL alone, two rows
+   that the tables take still stop the whole list: `tags` with a NUL and more after its JSON, and a name,
+   an id or a `uid` that is not UTF-8.
 6. **A row tells of the draft when there is one**, else of the document as last saved: `title`, `uid`,
    `url`, `changed`, and what a search looks in. `on_site` and `archived` tell of the document. A draft with
    no `uid` has none, whatever is live under it.
@@ -193,6 +195,8 @@ headers, and the 500 when a handler throws.
 20. **It is in the tests' server and nowhere else.**
     - Only `tests/signed-in/vite.config.ts` puts it in the package's place. That build has no adapter, goes
       to `.svelte-kit/signed-in`, and is served on port 4174 over `.content-signed-in`, a folder of its own.
+      Only this machine can reach that port. The build leaves a `tsconfig.json` in `node_modules/$app` that names
+      the stand-in; the demo's next build writes the file anew.
     - The real package has no option, variable or export for it. `createCms(options)` passes an `identify`
       that gives null and reads nothing else from `options`. `buildCms` is not exported from `index.ts`,
       and `package.json` exports only `.`.
