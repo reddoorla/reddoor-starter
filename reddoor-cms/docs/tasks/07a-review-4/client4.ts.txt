@@ -1,0 +1,21 @@
+import { asImageWidthSrcSet as W, asImagePixelDensitySrcSet as D, asImageSrc as S } from "../reddoor-cms/packages/core/node_modules/@prismicio/client/dist/index.js";
+import { completeAddress } from "../reddoor-cms/packages/core/src/client/images.ts";
+import { snapParams } from "../reddoor-cms/packages/core/src/media/params.ts";
+import { plain } from "./plain.ts";
+const KEY="test-image-key-0123456789abcdefghij";
+let n=0,bad=0,snapBad=0,sigLost=0;const ex=new Set<string>();const forms=new Set<string>();
+const see=(u:string,signed:boolean,id:string)=>{const url=new URL(u);n++;forms.add(url.search.replace(/[\w.-]+(?==)/g,m=>m).replace(/=[^&]*/g,m=>m.includes("%")?"=%":"="));
+ if(!plain(url.search)){bad++;ex.add(u)}
+ const r=snapParams(id,url.searchParams,KEY);if(signed&&!r.query.includes("sig="))sigLost++;if(!plain(r.query&&"?"+r.query)){snapBad++;ex.add("302 "+r.query)}};
+const rects=["","0,0,1,1","0,109,100,100","99999,99999,99999,99999"], foc=["","0,0","0.5,0.25","1.0000,0.1234","1,1"];
+for(let i=0;i<400;i++)for(const r of rects)for(const f of foc)for(const junk of ["","auto=format%2Ccompress&","a%20b=%FF&"]){
+ const id="a_-"+i; const [x,y]=f.split(",");
+ const q=junk+[r&&"rect="+(i%2?encodeURIComponent(r):r),f&&`fp-x=${x}&fp-y=${y}`].filter(Boolean).join("&");
+ const url=completeAddress("https://www.example.com",KEY,`/cms/media/${id}/x.y-_Z.png`+(q?"?"+q:""));
+ const sg=!!(r||f);see(url,sg,id);
+ const v={url,alt:null,copyright:null,id:"z",edit:{x:0,y:0,zoom:1,background:"#fff"},dimensions:{width:1000+i,height:500}};
+ const field:any={...v,mobile:{...v,dimensions:{width:300,height:9}}};
+ const out=[S(field)!];
+ for(const o of [W(field)!,W(field,{widths:"thumbnails"})!,W(field,{widths:[1,400,767.5,5000]})!,D(field)!,D(field,{pixelDensities:[1,1.5,2,3]})!]){out.push(o.src,...o.srcset.split(", ").map(p=>p.slice(0,p.lastIndexOf(" "))))}
+ for(const o of out)see(o,sg,id);}
+console.log({addresses:n,refused:bad,redirectTargetsRefused:snapBad,sigLost},[...ex].slice(0,5));console.log([...forms].join("\n"));
