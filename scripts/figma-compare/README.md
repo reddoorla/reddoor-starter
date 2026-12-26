@@ -28,9 +28,20 @@ comp site is a number, not a look.
 D=/tmp/compare
 FIGMA_PAT=… FIGMA_FILE=<file key> node scripts/figma-compare/pull-figma.mjs $D home=<node-id> about=<node-id>
 pnpm build && pnpm preview --port 4173 &
-BASE=http://localhost:4173 OUT=$D node scripts/figma-compare/extract-dom.mjs
+ROUTES=/,/about BASE=http://localhost:4173 OUT=$D node scripts/figma-compare/extract-dom.mjs
 node scripts/figma-compare/compare.mjs $D home
 ```
+
+`extract-dom.mjs` needs `ROUTES`, a comma-separated list of the routes to measure.
+It has no default, because a default list measures some other site's pages. Unset
+or empty, it exits 2 before it opens a browser. A route fails, and exits 1 after
+the others have run, when it does not answer 2xx (the 404 page still renders a
+nav and a footer, so it looks measured) or when it renders no
+`section[data-slice-type]`. A failed route writes no file.
+
+chromium cannot launch inside the macOS Seatbelt sandbox: it dies with
+`mach_port_rendezvous ... Permission denied (1100)`, followed by a long list of
+launch flags. Run `extract-dom.mjs` unsandboxed.
 
 `pnpm build && pnpm preview`, not `pnpm dev` — deliberately. The dev server does
 not merely fail to reproduce some defects, it hides them: scroll-driven and

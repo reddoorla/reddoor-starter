@@ -47,7 +47,18 @@ describe("@lucide/svelte imports", () => {
   const found = lucideImports();
 
   it("sees an icon import that exists — the scan is not blind", () => {
-    expect(found).toContainEqual(["src/lib/components/Modal.svelte", "@lucide/svelte/icons/x"]);
+    // A literal proves the matcher, so a site with no icon import still checks
+    // something. The walk is proved by a listing of its own: every component
+    // that names a deep icon must have come out of the scan.
+    const literal = `<script>\n  import X from "@lucide/svelte/icons/x";\n</script>`;
+    expect([...literal.matchAll(SPECIFIER)].map((m) => m[2])).toEqual(["@lucide/svelte/icons/x"]);
+    const importers = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".svelte"))
+      .map((f) => `src/${f}`)
+      .filter((f) =>
+        /^\s*import\b.* from "@lucide\/svelte\/icons\//m.test(readFileSync(join(ROOT, f), "utf8")),
+      );
+    expect(found.map(([file]) => file)).toEqual(expect.arrayContaining(importers));
   });
 
   it("takes every icon by its deep path, never the barrel", () => {
