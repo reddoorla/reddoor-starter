@@ -873,7 +873,7 @@ Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26)
 
 ## 2026-12-26 — figma-compare's README says where `FIGMA_PAT` lives (reddoorla/reddoor-maintenance#874)
 
-The tool reads `FIGMA_PAT` and said only to keep it in the environment, so a session without it had nowhere to look. The README now names the operator's credential store and the cloud variable, and gives the one request that tells a dead token from a wrong one.
+The tool reads `FIGMA_PAT` and said only to keep it in the environment, so a session without it had nowhere to look. The README now names the operator's credential store, says the token is not in it yet, names the cloud variable, and gives the one request that tells a dead token from a wrong one.
 
 That request is there because of what it found today: the token cloud sessions carry answers 401 "Token has expired", where a made-up one answers "Invalid token". The issue asks for the token to be copied into the credential store, and copying this one would store a dead token. The operator has to make a new one first, so the issue stays open.
 
