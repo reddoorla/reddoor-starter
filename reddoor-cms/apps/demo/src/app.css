@@ -1,0 +1,278 @@
+/* Tailwind CSS v4 configuration */
+@import "tailwindcss";
+
+@theme {
+  /* Breakpoints — Tailwind 4 namespace (NOT --screen-*) */
+  --breakpoint-xs: 380px;
+  --breakpoint-sm: 560px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1340px;
+  --breakpoint-xxl: 1620px;
+
+  /* Colors */
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-black: #000;
+  --color-white: #fff;
+  --color-light: #ebebeb;
+  --color-dark: #131313;
+  --color-primary: #ea7724;
+
+  /* Easing utilities (ease-*) */
+  --ease-in-expo: cubic-bezier(0.95, 0.05, 0.795, 0.035);
+  --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-fast-slow: cubic-bezier(0.5, 0, 0, 1);
+
+  /* Custom heights */
+  --height-screen-75: 75vh;
+  --height-screen-50: 50vh;
+  --height-screen-25: 25vh;
+  --height-screen-10: 10vh;
+  --height-screen-5: 5vh;
+  --height-112: 28rem;
+  --height-128: 32rem;
+  --height-144: 36rem;
+  --height-160: 40rem;
+  --height-192: 48rem;
+  --height-256: 64rem;
+  --height-384: 96rem;
+}
+
+/* Safelist — classes applied dynamically (e.g. from Prismic) the scanner can't see */
+@source inline("justify-{center,start,end,between,around}");
+@source inline("sm:justify-{center,start,end}");
+@source inline("hidden");
+@source inline("aspect-{square,video}");
+@source inline("aspect-[16/9]");
+@source inline("aspect-[4/3]");
+@source inline("translate-y-1");
+@source inline("w-[360px]");
+@source inline("md:w-1/2");
+@source inline("h-[40vw]");
+
+body {
+  font-family: "Helvetica Neue LT Std", "helvetica", sans-serif;
+  transition-property: all;
+  transition-timing-function: cubic-bezier(0.5, 0, 0, 1);
+  transition-duration: 500ms;
+  max-width: 100vw;
+  overflow-x: clip;
+  scrollbar-width: none !important;
+  overflow-y: auto;
+}
+
+body::-webkit-scrollbar {
+  display: none !important; /* Safari and Chrome */
+}
+body::-webkit-scrollbar {
+  width: 0 !important; /* Remove scrollbar space */ /* Optional: just make scrollbar invisible */
+}
+
+.bump,
+.negative-bump {
+  transition: transform 300ms ease-out;
+}
+
+.bump:active {
+  transform: translateY(-8px);
+}
+
+.negative-bump:active {
+  transform: translateY(8px);
+}
+
+@keyframes pos-y-wiggle {
+  0% {
+    transform: translateY(1px);
+  }
+  50% {
+    transform: translateY(-1px);
+  }
+  100% {
+    transform: translateY(1px);
+  }
+}
+.bob-on-hover:hover {
+  animation-name: pos-y-wiggle;
+  animation-play-state: running;
+}
+
+.bob-always {
+  animation: 1s infinite forwards pos-y-wiggle ease-out;
+}
+
+@keyframes pulse-scale {
+  0% {
+    transform: scale(1.01);
+  }
+  50% {
+    transform: scale(0.99);
+  }
+  100% {
+    transform: scale(1.01);
+  }
+}
+
+.pulse-always {
+  animation: 1.5s infinite forwards pulse-scale ease-out;
+}
+
+a,
+button {
+  cursor: pointer;
+}
+
+h1 {
+  color: var(--orange, #ea7724);
+
+  /* Display - fill */
+  font-family: "Impact";
+  font-size: 115px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 100%; /* 115px */
+  letter-spacing: 2.3px;
+  text-transform: uppercase;
+}
+
+a h1 {
+  font-size: 64px;
+}
+
+h2 {
+  font-size: 56px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.14em; /* 114.286% */
+  letter-spacing: 1px;
+  font-family: "PP Mori";
+}
+
+h3,
+h4 {
+  font-size: 28px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1.3em;
+}
+
+h5 {
+  color: #131313;
+  font-feature-settings:
+    "liga" off,
+    "clig" off;
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 24px; /* 150% */
+}
+
+h6 {
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.71em; /* 171.429% */
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+p {
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.5em; /* 150% */
+}
+
+.label {
+  font-family: "helvetica";
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 18px; /* 150% */
+}
+
+footer {
+  color: #505d68;
+  text-align: center;
+  font-feature-settings:
+    "liga" off,
+    "clig" off;
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 24px; /* 150% */
+}
+
+span {
+  display: inline-block;
+}
+
+@media only screen and (max-width: 1024px) {
+  h1 {
+    font-size: 64px;
+  }
+  a h1 {
+    font-size: 36px;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 44px; /* 121.212% */
+  }
+
+  h2 {
+    font-size: 32px;
+  }
+
+  h3 {
+    font-size: 20px;
+    font-style: normal;
+    font-weight: 700;
+  }
+
+  h4 {
+    font-size: 28px;
+  }
+
+  h5 {
+  }
+
+  p {
+    font-size: 16px;
+  }
+}
+
+@media only screen and (max-width: 786px) {
+  a h1 {
+    font-size: 32px;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 44px; /* 121.212% */
+  }
+
+  h2 {
+    font-size: 28px;
+  }
+
+  h3 {
+    font-size: 18px;
+  }
+
+  h4 {
+    font-size: 28px;
+  }
+
+  h5 {
+  }
+
+  p {
+    font-size: 16px;
+  }
+}
+
+.filter-to-dark {
+  filter: invert(25%) sepia(15%) saturate(703%) hue-rotate(178deg) brightness(99%) contrast(85%);
+}
+
+.rich-text p {
+  min-height: 1em;
+}

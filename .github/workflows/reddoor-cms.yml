@@ -28,3 +28,5 @@ jobs:
           cache-dependency-path: reddoor-cms/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
+      - run: pnpm --filter @reddoorla/cms-demo exec playwright install --with-deps chromium
+      - run: pnpm test:e2e

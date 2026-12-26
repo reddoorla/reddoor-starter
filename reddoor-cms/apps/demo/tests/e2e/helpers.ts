@@ -1,0 +1,84 @@
+// Shared by the tests E (docs/tasks/07-demo.md). The expected texts come from the fixtures, and
+// the address and number from contact.ts, never from the page.
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Page } from "@playwright/test";
+
+export const APP = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+export const PUBLIC = "http://localhost:4173";
+export const EDITOR = "http://127.0.0.1:4173";
+export const KEY = "test-image-key-0123456789abcdefghij";
+
+// The seeded folder: the one the server was given (playwright.config.ts).
+export const SEEDED = resolve(APP, process.env.DEMO_CONTENT ?? ".content-e2e");
+
+const FIXTURES = resolve(APP, "../../fixtures/caltex/content");
+
+interface Rich {
+  type: string;
+  text: string;
+}
+interface Slice {
+  slice_type: string;
+  variation: string;
+  primary: Record<string, unknown>;
+}
+export interface FixtureDoc {
+  id: string;
+  uid: string | null;
+  type: string;
+  last_publication_date: string | null;
+  data: Record<string, unknown> & { slices?: Slice[] };
+}
+
+export const documents: FixtureDoc[] = JSON.parse(
+  readFileSync(join(FIXTURES, "documents.json"), "utf8"),
+);
+
+export function doc(type: string, uid?: string): FixtureDoc {
+  const found = documents.find((d) => d.type === type && (uid === undefined || d.uid === uid));
+  if (!found) throw new Error(`No fixture ${type} ${uid ?? ""}`);
+  return found;
+}
+
+export function slice(of: FixtureDoc, type: string): Slice {
+  const found = of.data.slices?.find((s) => s.slice_type === type);
+  if (!found) throw new Error(`No ${type} slice`);
+  return found;
+}
+
+// The text of a rich field, one entry per block.
+export function blocks(value: unknown): string[] {
+  return (value as Rich[]).map((block) => block.text);
+}
+
+// A key text field is a string; a rich text field is joined into one. Both as a visitor reads them.
+export function plain(value: unknown): string {
+  return norm(typeof value === "string" ? value : blocks(value).join(" "));
+}
+
+// White space counts as one space, as a visitor sees it.
+export function norm(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+// The pictures of a page, as the browser holds them: the src and every srcset candidate of each
+// <img> and <source>, as absolute addresses.
+export async function pictureUrls(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of Array.from(document.querySelectorAll("img, source"))) {
+      const src = el.getAttribute("src");
+      if (src) out.push(new URL(src, location.href).href);
+      const srcset = el.getAttribute("srcset");
+      if (srcset) {
+        for (const candidate of srcset.split(",")) {
+          const url = candidate.trim().split(/\s+/)[0];
+          if (url) out.push(new URL(url, location.href).href);
+        }
+      }
+    }
+    return out;
+  });
+}

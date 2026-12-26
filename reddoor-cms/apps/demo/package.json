@@ -1,0 +1,34 @@
+{
+  "name": "@reddoorla/cms-demo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "seed": "node scripts/seed.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@lucide/svelte": "^1.17.0",
+    "@libsql/client": "^0.18.0",
+    "@prismicio/client": "7.24.0",
+    "@prismicio/svelte": "3.3.0",
+    "@reddoorla/cms-core": "workspace:*",
+    "@reddoorla/cms-sveltekit": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@sveltejs/adapter-netlify": "^7.1.2",
+    "@sveltejs/kit": "^3.7.0",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tailwindcss/vite": "^4.3.0",
+    "sharp": "^0.35.6",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.4.8",
+    "tailwindcss": "^4.3.0",
+    "typescript": "^6.0.3",
+    "vite": "^8"
+  }
+}

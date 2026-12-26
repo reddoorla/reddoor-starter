@@ -1,0 +1,374 @@
+{
+  "format": "page",
+  "id": "home",
+  "label": "Home",
+  "repeatable": false,
+  "status": true,
+  "json": {
+    "Main": {
+      "logo": {
+        "type": "Image",
+        "config": {
+          "label": "logo",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "logo_mark": {
+        "type": "Image",
+        "config": {
+          "label": "logo mark",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "aed": {
+        "type": "Image",
+        "config": {
+          "label": "aed",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "background_image": {
+        "type": "Image",
+        "config": {
+          "label": "background_image",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "s1_title": {
+        "type": "Image",
+        "config": {
+          "label": "s1 title",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "s1_subtitle": {
+        "type": "Text",
+        "config": {
+          "label": "s1 subtitle",
+          "placeholder": ""
+        }
+      },
+      "s2_eyebrow": {
+        "type": "Text",
+        "config": {
+          "label": "s2 eyebrow",
+          "placeholder": ""
+        }
+      },
+      "s2_icons": {
+        "type": "Group",
+        "config": {
+          "label": "s2 icons",
+          "repeat": true,
+          "fields": {
+            "icon": {
+              "type": "Image",
+              "config": {
+                "label": "icon",
+                "constraint": {},
+                "thumbnails": []
+              }
+            },
+            "label": {
+              "type": "Text",
+              "config": {
+                "label": "label",
+                "placeholder": ""
+              }
+            }
+          }
+        }
+      },
+      "s2_closing_text": {
+        "type": "Text",
+        "config": {
+          "label": "s2 closing text",
+          "placeholder": ""
+        }
+      },
+      "s3_image": {
+        "type": "Image",
+        "config": {
+          "label": "s3 image",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "s3_title": {
+        "type": "Text",
+        "config": {
+          "label": "s3 title",
+          "placeholder": ""
+        }
+      },
+      "s3_bullets": {
+        "type": "Group",
+        "config": {
+          "label": "s3 bullets",
+          "repeat": true,
+          "fields": {
+            "text": {
+              "type": "Text",
+              "config": {
+                "label": "text",
+                "placeholder": ""
+              }
+            }
+          }
+        }
+      },
+      "s3_closing_text": {
+        "type": "Text",
+        "config": {
+          "label": "s3 closing text",
+          "placeholder": ""
+        }
+      },
+      "s4_title": {
+        "type": "Text",
+        "config": {
+          "label": "s4 title",
+          "placeholder": ""
+        }
+      },
+      "s4_body": {
+        "type": "Text",
+        "config": {
+          "label": "s4 body",
+          "placeholder": ""
+        }
+      },
+      "s4_image_blocks": {
+        "type": "Group",
+        "config": {
+          "label": "s4 image blocks",
+          "repeat": true,
+          "fields": {
+            "image": {
+              "type": "Image",
+              "config": {
+                "label": "image",
+                "constraint": {},
+                "thumbnails": []
+              }
+            },
+            "title": {
+              "type": "Text",
+              "config": {
+                "label": "title",
+                "placeholder": ""
+              }
+            },
+            "body": {
+              "type": "Text",
+              "config": {
+                "label": "body",
+                "placeholder": ""
+              }
+            }
+          }
+        }
+      },
+      "s4_quote": {
+        "type": "Text",
+        "config": {
+          "label": "s4 quote",
+          "placeholder": ""
+        }
+      },
+      "s4_attribution": {
+        "type": "Text",
+        "config": {
+          "label": "s4 attribution",
+          "placeholder": ""
+        }
+      },
+      "s5_background": {
+        "type": "Image",
+        "config": {
+          "label": "s5 background",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "s5_title": {
+        "type": "Image",
+        "config": {
+          "label": "s5 title",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "s6_title": {
+        "type": "Text",
+        "config": {
+          "label": "s6 title",
+          "placeholder": ""
+        }
+      },
+      "s6_body": {
+        "type": "Text",
+        "config": {
+          "label": "s6 body",
+          "placeholder": ""
+        }
+      },
+      "s6_steps": {
+        "type": "Group",
+        "config": {
+          "label": "s6 steps",
+          "repeat": true,
+          "fields": {
+            "number": {
+              "type": "Image",
+              "config": {
+                "label": "number",
+                "constraint": {},
+                "thumbnails": []
+              }
+            },
+            "title": {
+              "type": "Text",
+              "config": {
+                "label": "title",
+                "placeholder": ""
+              }
+            },
+            "body": {
+              "type": "Text",
+              "config": {
+                "label": "body",
+                "placeholder": ""
+              }
+            }
+          }
+        }
+      },
+      "s7_image": {
+        "type": "Image",
+        "config": {
+          "label": "s7 image",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "s7_title": {
+        "type": "Text",
+        "config": {
+          "label": "s7 title",
+          "placeholder": ""
+        }
+      },
+      "s7_body": {
+        "type": "StructuredText",
+        "config": {
+          "label": "s7 body",
+          "placeholder": "",
+          "allowTargetBlank": true,
+          "multi": "paragraph"
+        }
+      },
+      "s8_title": {
+        "type": "Image",
+        "config": {
+          "label": "s8 title",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "s8_aed": {
+        "type": "Image",
+        "config": {
+          "label": "s8 aed",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
+      "s8_subheader": {
+        "type": "StructuredText",
+        "config": {
+          "label": "s8 subheader",
+          "placeholder": "",
+          "allowTargetBlank": true,
+          "single": "heading3"
+        }
+      },
+      "s8_light_text": {
+        "type": "StructuredText",
+        "config": {
+          "label": "s8 light text",
+          "placeholder": "",
+          "allowTargetBlank": true,
+          "multi": "paragraph"
+        }
+      },
+      "navigation": {
+        "type": "Group",
+        "config": {
+          "label": "Navigation",
+          "repeat": true,
+          "fields": {
+            "label": {
+              "type": "Text",
+              "config": {
+                "label": "Label",
+                "placeholder": ""
+              }
+            },
+            "link": {
+              "type": "Link",
+              "config": {
+                "label": "Link",
+                "select": "document",
+                "customtypes": ["page"]
+              }
+            }
+          }
+        }
+      },
+      "slices": {
+        "type": "Slices",
+        "fieldset": "Slice Zone",
+        "config": {
+          "choices": {
+            "home_hero": {
+              "type": "SharedSlice"
+            }
+          }
+        }
+      }
+    },
+    "SEO & Metadata": {
+      "meta_title": {
+        "config": {
+          "label": "Meta Title",
+          "placeholder": "A title of the page used for social media and search engines"
+        },
+        "type": "Text"
+      },
+      "meta_description": {
+        "config": {
+          "label": "Meta Description",
+          "placeholder": "A brief summary of the page"
+        },
+        "type": "Text"
+      },
+      "meta_image": {
+        "config": {
+          "constraint": {
+            "height": 1260,
+            "width": 2400
+          },
+          "label": "Meta Image",
+          "thumbnails": []
+        },
+        "type": "Image"
+      }
+    }
+  }
+}
