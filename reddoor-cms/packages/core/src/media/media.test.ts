@@ -10,6 +10,7 @@ import {
   type CleanErrorCode,
   type CleanResult,
   cleanOriginal,
+  MAX_AVIF_PIXELS,
   MAX_ORIGINAL_BYTES,
   MAX_ORIGINAL_PIXELS,
   sniffMime,
@@ -413,6 +414,21 @@ describe("refused", () => {
     expect(codeOf(await cleanOriginal(big))).toBe("asset_pixels");
   });
 
+  test("an AVIF stops at 24 megapixels, and the other types do not (#276)", async () => {
+    const flat = (width: number, height: number) => block(width, height, "#000000");
+    const cheapest = { quality: 1, effort: 0 };
+    const over = await flat(6001, 4000).avif(cheapest).toBuffer();
+    const refused = await cleanOriginal(over);
+    expect(refused.ok ? refused : [refused.code, refused.message]).toEqual([
+      "asset_pixels",
+      "An AVIF can have at most 24 megapixels. Save it smaller, or as a JPEG.",
+    ]);
+    const at = await cleanOriginal(await flat(6000, 4000).avif(cheapest).toBuffer());
+    expect(at.ok && at.original.width).toBe(6000);
+    const jpeg = await cleanOriginal(await flat(6001, 4000).jpeg().toBuffer());
+    expect(jpeg.ok && jpeg.original.width).toBe(6001);
+  }, 60_000);
+
   test("asset_size: PDF prefix padded past the limit, and zeros past the limit", async () => {
     const pdf = new Uint8Array(MAX_ORIGINAL_BYTES + 1);
     pdf.set(bytesOf("%PDF-"));
@@ -527,9 +543,10 @@ async function animatedGif(width: number, height: number, count: number): Promis
 }
 
 describe("limits and signatures in full", () => {
-  test("the limits are 20 million bytes and 50 million pixels", () => {
+  test("the limits are 20 million bytes, 50 million pixels, and 24 million for an AVIF", () => {
     expect(MAX_ORIGINAL_BYTES).toBe(20_000_000);
     expect(MAX_ORIGINAL_PIXELS).toBe(50_000_000);
+    expect(MAX_AVIF_PIXELS).toBe(24_000_000);
   });
 
   const signatures: [string, number[]][] = [
