@@ -1,0 +1,38 @@
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import sharp from "../packages/core/node_modules/sharp";
+import { describe, it, afterAll, beforeAll } from "vitest";
+import { migrate, migrations, openDb, loadSchema, directoryStore, prepareDocuments, importDocuments } from "../packages/core/src/index.ts";
+import { caltexInput, readFixture } from "../packages/core/src/schema/caltex-fixtures.ts";
+const REPO = "caltex-landing", schema = loadSchema(caltexInput());
+const docs: any[] = readFixture("content/documents.json") as any;
+const log = (...a: any[]) => console.log(...a.map((x) => typeof x === "string" ? x : JSON.stringify(x)));
+const contact = (): any => structuredClone(docs.find((x) => x.uid === "contact"));
+const page = (id: string, extra?: any, o: any = {}) => { const d = contact(); d.data.slices = []; d.data.meta_image = {}; if (extra !== undefined) d.data.extra = extra; return { ...d, id, uid: id, ...o }; };
+const H = "https://images.prismic.io/caltex-landing";
+const pic = (id: string, q = "", o: any = {}) => ({ url: `${H}/${id}_p.png${q}`, id, dimensions: { width: 4, height: 4 }, alt: null, copyright: null, ...o });
+const prep = (x: any) => prepareDocuments(schema, REPO, x);
+let png: Uint8Array;
+const pdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+const mk = (calls?: string[]) => ({ async fetch(u: string) { calls?.push(u); return u.endsWith(".pdf") ? { bytes: pdf, contentType: "application/pdf" } : u.endsWith(".svg") ? { bytes: new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg"><path/></svg>`), contentType: "image/svg+xml" } : { bytes: png, contentType: "image/png" }; } });
+beforeAll(async () => { png = new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: "red" } }).png().toBuffer()); });
+const out = async (p: Promise<any>) => { try { return { ok: await p }; } catch (e: any) { return { err: e.issues ?? String(e.message).slice(0, 200) }; } };
+let seed = 11; const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 4294967296 * n); };
+
+const scen = (name: string, open: () => Promise<any>) => describe(name, () => {
+  const run = (x: any, documents: any, o: any = {}) => importDocuments({ db: x.db, schema, repository: REPO, documents, fetcher: mk(), store: directoryStore(x.store), ...o });
+  const all = async (x: any, sql: string) => (await x.db.client.execute(sql)).rows;
+  const dump = async (x: any) => { let o = ""; for (const t of ["documents", "revisions", "assets", "audit"]) o += JSON.stringify(await all(x, `select * from ${t} order by id`)); return o; };
+  it("many alternates", async () => { const x = await open(); await run(x, [page("h", pic("A"))]);
+    for (const n of [0, 30000, 300000]) { const a = performance.now(); const r: any = await out(run(x, [{ ...page("n" + n), alternate_languages: Array.from({ length: n }, (_, i) => ({ id: "i" + i })) }])); log(name, "ALTS", n, Math.round(performance.now() - a) + "ms", r.err ?? "ok"); } 
+    const a = performance.now(); const L = ["en","fr","de","es"]; const big = Array.from({ length: 2000 }, (_, i) => { const g = i >> 2; return { ...page("d" + i), uid: "u" + g, lang: L[i % 4], alternate_languages: [0,1,2,3].filter((q) => q !== i % 4).map((q) => ({ id: "d" + (g * 4 + q) })) }; });
+    const r: any = await out(run(x, big)); log(name, "2000", r.err ?? r.ok.documents.imported.length, Math.round(performance.now() - a) + "ms"); const r2: any = await out(run(x, big)); log(name, "2000 again", r2.err ?? r2.ok.documents.unchanged.length);
+  }, 300000);
+});
+let base = ""; const cl: any[] = []; let n = 0;
+beforeAll(async () => { base = await mkdtemp(join(tmpdir(), "rev2-")); });
+scen("file", async () => { const db = openDb({ url: `file:${join(base, `t${n++}.db`)}` }); cl.push(() => db.close()); await migrate(db, migrations); return { db, store: join(base, "s" + n) }; });
+scen("sqld", async () => { const port = 20000 + Math.floor(Math.random() * 40000); const c = spawn(process.env.SQLD_BIN!, ["--db-path", join(base, "q" + n++), "--http-listen-addr", `127.0.0.1:${port}`], { stdio: "ignore", env: { PATH: process.env.PATH } }); const url = `http://127.0.0.1:${port}`; for (let i = 0; i < 100; i++) { try { await fetch(url + "/health"); break; } catch { await new Promise((r) => setTimeout(r, 50)); } } const db = openDb({ url }); cl.push(async () => { await db.close(); c.kill(); }); await migrate(db, migrations); return { db, store: join(base, "s" + n) }; });
+afterAll(async () => { for (const c of cl) await c(); await rm(base, { recursive: true, force: true }); });

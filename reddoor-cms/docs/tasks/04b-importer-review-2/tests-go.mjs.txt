@@ -1,0 +1,37 @@
+// node go.mjs <setfile> <out.json> <workers> [ids...]
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { join } from "node:path";
+const S = "/tmp/claude-0/s/889283789662/scratchpad/r04b-2/tests", rel = "packages/core/src/import";
+const src = "/tmp/claude-0/s/889283789662/scratchpad/r04b-2/tests/clean";
+const [set, outName, n, ...ids] = process.argv.slice(2);
+const { M } = await import(join(S, "mut", set));
+const run = (w, files) => new Promise((done) => {
+  const c = spawn("pnpm", ["exec", "vitest", "run", "--bail=1", "--reporter=verbose", ...files.map((x) => `${rel}/${x}`)], { cwd: w, detached: true, env: { ...process.env, TMPDIR: join(w, "tmp") } });
+  let text = ""; c.stdout.on("data", (d) => (text += d)); c.stderr.on("data", (d) => (text += d));
+  const t = setTimeout(() => { text += "\n FAIL  > KILLED AFTER 150 S"; try { process.kill(-c.pid, "SIGKILL"); } catch {} }, 150000);
+  c.on("exit", (code) => { clearTimeout(t); done({ red: code !== 0, text }); });
+});
+const queue = M.filter((x) => !ids.length || ids.includes(x.id)), out = {};
+await Promise.all(Array.from({ length: Number(n) }, async (_, i) => {
+  const w = join(S, "work" + i);
+  if (!existsSync(w)) cpSync(join(S, "clean"), w, { recursive: true, verbatimSymlinks: true });
+  mkdirSync(join(w, "tmp"), { recursive: true });
+  for (const x of ["urls.ts", "fetch.ts", "prepare.ts", "run.ts", "import.test.ts", "import-extra.test.ts", "import-fix1.test.ts"]) copyFileSync(join(src, rel, x), join(w, rel, x));
+  for (let x; (x = queue.shift()); ) {
+    const file = join(w, rel, x.file), clean = readFileSync(join(src, rel, x.file), "utf8");
+    let text = clean, bad = false;
+    for (const [a, b] of [[x.a, x.b], ...(x.a2 ? [[x.a2, x.b2]] : [])]) { if (text.split(a).length !== 2) bad = true; text = text.replace(a, () => b); }
+    if (bad) { console.log(x.id, "BAD MATCH"); continue; }
+    writeFileSync(file, text);
+    let res = await run(w, ["import-fix1.test.ts", "import-extra.test.ts"]);
+    if (!res.red) res = await run(w, ["import.test.ts"]);
+    writeFileSync(file, clean);
+    const why = res.red ? (/FAIL +\S* ?>? ?(.*)/.exec(res.text)?.[1] ?? /(SyntaxError|Transform failed|PARSE_ERROR|Unhandled).*/.exec(res.text)?.[0] ?? res.text.slice(-300)) : "";
+    const err = /(\w*Error: .*|KILLED.*)/.exec(res.text.slice(res.text.indexOf("FAIL")))?.[1] ?? "";
+    out[x.id] = { killed: res.red, file: x.file, cls: x.cls, note: x.note, why, err: res.red ? err : "" };
+    writeFileSync(join(S, "mut", outName), JSON.stringify(out, null, 1));
+    console.log(x.id, res.red ? "killed" : "SURVIVED", x.note, "|", why.slice(0, 110), "|", err.slice(0, 80));
+  }
+}));
+const v = Object.values(out); console.log({ run: v.length, killed: v.filter((x) => x.killed).length });

@@ -1,0 +1,10 @@
+import {T,schema,R,contact,prep,sum} from "./h.ts";
+import { prepareDocuments } from "../packages/core/src/import/prepare.ts";
+const c=contact(); const find=(v:any,p:string):any=>{if(v&&typeof v==="object"){if(v.dimensions&&v.url)return [v,p];for(const k in v){const r=find(v[k],p+"/"+k);if(r)return r}}};
+const [im,p]=find(c.data,"");console.log(p,JSON.stringify(im));
+const base=prepareDocuments(schema,R,[contact()]).assets[0]!; const tail=`cms/media/${base.id}/${base.filename}`;
+for(const u of [`https://cms.invalid/${tail}`,`https:cms.invalid/${tail}`,`https:/cms.invalid/${tail}`,`HTTPS:cms.invalid/${tail}`,`https:\\cms.invalid/${tail}`,`https:cms.invalid/cms/media/other/x`,`//cms.invalid/${tail}`,`http:cms.invalid/${tail}`,`https://cms.invalid./${tail}`,`//evil.example/x.jpg`,`/\\evil.example/x.jpg`,`https:evil.example/x.jpg`,`/cms/media/../../x`,`/cms/media/${base.id}/${base.filename}`]){
+ const d=contact();const [i]=find(d.data,"");i.edit={...i.edit,url:u};const r=prepareDocuments(schema,R,[d]);
+ console.log("edit.url",JSON.stringify(u),"=>",r.issues[0]?r.issues[0].code+" "+r.issues[0].path:"STORED "+r.documents[0]!.data.includes(JSON.stringify(u)));
+ const w=prep({link_type:"Web",url:u});console.log("   web",w.issues[0]?.code??"STORED "+w.documents[0]!.data.includes(JSON.stringify(u)));
+}

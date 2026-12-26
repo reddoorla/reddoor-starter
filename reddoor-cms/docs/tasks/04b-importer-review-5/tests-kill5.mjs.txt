@@ -1,0 +1,11 @@
+// node review/kill5.mjs : each survivor against extra5.test.ts alone, in work0
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { M as C } from "./setC.mjs";
+import { M as D } from "./setD.mjs";
+const w = "review/work0", d = "/packages/core/src/import/", f = w + d + "prepare.ts", clean = readFileSync("." + d + "prepare.ts", "utf8");
+copyFileSync("review/extra5.test.ts", w + d + "import-extra5.test.ts");
+const run = () => { const r = spawnSync("pnpm", ["exec", "vitest", "run", "packages/core/src/import/import-extra5.test.ts"], { cwd: w, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } }); return (r.status ? "RED " : "GREEN ") + [...new Set([...r.stdout.matchAll(/^ *FAIL .*?> .*?> (.*)$/gm)].map((x) => x[1]))].join(" ; ") + " " + (/Error: .*/.exec(r.stdout)?.[0] ?? "") + " " + (/Tests .*/.exec(r.stdout)?.[0] ?? r.stdout.slice(-800)); };
+writeFileSync(f, clean); console.log("unmutated", run());
+for (const x of [...C, ...D].filter((m) => process.argv.slice(2).includes(m.id))) { let t = clean.replace(x.a, () => x.b); if (x.a2) t = t.replace(x.a2, () => x.b2); if (t === clean) throw new Error(x.id); writeFileSync(f, t); console.log(x.id, run()); }
+writeFileSync(f, clean);

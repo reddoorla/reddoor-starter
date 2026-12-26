@@ -1,0 +1,86 @@
+worker 0 unmutated passes Tests  321 passed | 16 skipped (337)
+worker 2 unmutated passes Tests  321 passed | 16 skipped (337)
+worker 1 unmutated passes Tests  321 passed | 16 skipped (337)
+Y01 RED encoded break read from the whole address | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ |  more rows: documents to rows > reads an encoded slash in the last part of an address only
+Y02 RED trim starts at 1 | Tests 26 ⎯⎯⎯⎯⎯⎯⎯ | > import, more rows: addresses and names > names the file other_ID_a.jpg as other_ID_a.jpg
+Y03 RED trim ends one early | Tests 26 ⎯⎯⎯⎯⎯⎯⎯ | > import, more rows: addresses and names > names the file other_ID_a.jpg as other_ID_a.jpg
+Y05 RED trim end by two | Tests 6 ⎯⎯⎯⎯⎯⎯⎯ | ix 1: addresses and names > S1: names a file with 200,000 hyphens inside it in linear time
+Y04 RED trim start by two | Tests 3 ⎯⎯⎯⎯⎯⎯⎯ | import-extra.test.ts > import, more rows: addresses and names > names the file ID_-a- as a
+Y06 RED dots collapse from three | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | port.test.ts > import, gate tests 1 to 15 > 12. file names > names the file ID_a..b as a.b
+Y07 RED dots not collapsed | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | port.test.ts > import, gate tests 1 to 15 > 12. file names > names the file ID_a..b as a.b
+Y10 NO MATCH cancel only for our own refusal
+Y11 NO MATCH cancel only for a read failure
+Y12 NO MATCH expiry ends the body as if complete
+Y13 NO MATCH race in the other order
+Y08 RED cut keeps 100 beside the extension | Tests 3 ⎯⎯⎯⎯⎯⎯⎯ | fix1.test.ts > fix 1: addresses and names > C8: leaves no dot or hyphen at the cut, case 0
+Y15 NO MATCH stand-in by host: any other port passes
+Y16 NO MATCH base over http
+Y09 RED trim after the extension is put back | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | fix1.test.ts > fix 1: addresses and names > C8: leaves no dot or hyphen at the cut, case 0
+Y17 RED calendar day: 9 characters | Tests 212 ⎯⎯⎯⎯⎯⎯ | port, more rows: documents to rows > refuses the outer key alternate_languages with [null]
+Y18 RED calendar day: first digit | Tests 212 ⎯⎯⎯⎯⎯⎯ | port, more rows: documents to rows > refuses the outer key alternate_languages with [null]
+Y14 RED stand-in host is another | Tests 28 ⎯⎯⎯⎯⎯⎯⎯ | s > refuses the stand-in host on any port, and with no slashes: https://cms.invalid:8443/x
+Y19 GREEN calendar read at noon | Tests  321 passed | 16 skipped (337) | 
+Y21 RED checked copy made of the source | Tests 34 ⎯⎯⎯⎯⎯⎯⎯ |  to rows > tells pages apart by type and language, and checks the address before the group
+Y20 RED NUL removed before the surrogates are replaced | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | ore rows: documents to rows > makes no character out of two halves with a NUL between them
+Y22 GREEN leftovers read from the checked copy | Tests  321 passed | 16 skipped (337) | 
+Y23 GREEN stand-in test after the objects | Tests  321 passed | 16 skipped (337) | 
+Y24 RED pictures in the reverse order | Tests 3 ⎯⎯⎯⎯⎯⎯⎯ | > takes texts and the address from the first use that has them, and none from a Media link
+Y25 RED locale checks after the files are fetched and stored | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ |  > fix 1, more rows: the import > tests the locale groups before it asks for a new picture
+Y26 RED held crops checked after the files are fetched and stored | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | ix 1, more rows: the import > tests a held picture's crop before it asks for a new picture
+Y27 RED fetched file stored before its crops are checked | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | t, gate tests 1 to 15 > refused after a fetch > refuses a 4 by 4 picture with rect 0,0,5,4
+Y28 RED no separator between group and language | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | s: the import > tells a group and a language apart from another pair with the same letters
+Y29 RED held translations found by group name, not id | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ |  fix 1: the import, on a file > C5: puts a later translation in the group of the held ones
+Y30 RED split tested against the first alternate only | Tests 5 ⎯⎯⎯⎯⎯⎯⎯ |  > fix 1, more rows: the import > tests the locale groups before it asks for a new picture
+Y31 RED held width read as height | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | s > fix 1: the import, on a file > C1: checks each crop of a held picture against its size
+Y32 RED held conflict skipped for a picture with no crop | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ |  is named at its first use when another name is held, and keeps an AssetFetchError's words
+Y33 RED a split across two new pages of one group | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ |  the import > refuses two pages of one new group whose held translations are in two groups
+{ run: 33, red: 24, green: 3 }
+worker 0 unmutated passes Tests  321 passed | 16 skipped (337)
+worker 1 unmutated passes Tests  321 passed | 16 skipped (337)
+worker 2 unmutated passes Tests  321 passed | 16 skipped (337)
+Z01 RED parsed: always against the site | Tests 3 ⎯⎯⎯⎯⎯⎯⎯ | ddress > refuses the stand-in host spelled "https:cms.invalid", in a picture and in a link
+Z02 RED parsed: never against the site | Tests 9 ⎯⎯⎯⎯⎯⎯⎯ | an address > refuses the stand-in host spelled "//cms.invalid", in a picture and in a link
+Z03 RED hostOf: trailing dots kept | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | ess > refuses the stand-in host spelled "https://cms.invalid.", in a picture and in a link
+Z05 RED isStandIn: host with its port | Tests 4 ⎯⎯⎯⎯⎯⎯⎯ | s > refuses the stand-in host on any port, and with no slashes: https://cms.invalid:8443/x
+Z04 RED hostOf: one trailing dot dropped | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | ss > refuses the stand-in host spelled "https://cms.invalid..", in a picture and in a link
+Z06 RED leavesSite: judges an address with a scheme too | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | uments to rows > lists every problem of every document, and returns no row beside an issue
+Z07 RED leavesSite: never | Tests 5 ⎯⎯⎯⎯⎯⎯⎯ |  for an address > refuses a picture's address that leaves the site: "//evil.example/x.jpg"
+Z08 RED leavesSite: every relative address | Tests 5 ⎯⎯⎯⎯⎯⎯⎯ | test.ts > import, more rows: documents to rows > takes a relative address inside a picture
+Z09 RED rewrite: refuses outside a picture too | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | : one parse for an address > takes the same address in a link, and in a picture's own link
+Z10 RED rewrite: not carried below the first level | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | rt-extra2.test.ts > fix 2: one parse for an address > refuses it at any depth of a picture
+Z10b RED rewrite: not carried into a list | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | rt-extra2.test.ts > fix 2: one parse for an address > refuses it at any depth of a picture
+Z11 RED fileObject: linkTo judged as a picture's address | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | : one parse for an address > takes the same address in a link, and in a picture's own link
+Z12 RED fileObject: a Media link judged as a picture | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | : one parse for an address > takes the same address in a link, and in a picture's own link
+Z14 RED alternates: 200 refused | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | rt-extra2.test.ts > fix 2: one parse for an address > takes 200 alternates and refuses 201
+Z13 RED fileObject: never in a picture | Tests 5 ⎯⎯⎯⎯⎯⎯⎯ |  for an address > refuses a picture's address that leaves the site: "//evil.example/x.jpg"
+Z15 RED alternates: no limit | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | rt-extra2.test.ts > fix 2: one parse for an address > takes 200 alternates and refuses 201
+Z16 RED span_range: the validator's message | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | fix 2: one parse for an address > gives a span outside its text the importer's own message
+Z17 RED isStandIn: host ends with the stand-in | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ |  address > takes an address that only looks like the stand-in host: https://xcms.invalid/x
+Z18 RED isStandIn: host holds the stand-in | Tests 3 ⎯⎯⎯⎯⎯⎯⎯ | s > takes an address that only looks like the stand-in host: https://cms.invalid.example/x
+Z20 RED the refusal's path without /url | Tests 9 ⎯⎯⎯⎯⎯⎯⎯ | an address > refuses the stand-in host spelled "//cms.invalid", in a picture and in a link
+Z19 RED isStandIn: never | Tests 28 ⎯⎯⎯⎯⎯⎯⎯ | s > refuses the stand-in host on any port, and with no slashes: https://cms.invalid:8443/x
+R31 RED rect refusal at the first use | Tests 3 ⎯⎯⎯⎯⎯⎯⎯ | re rows: the rows and the run > a refused file > is named at the use whose crop is outside
+R47 RED index among the new documents only | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | he run > tells a held address apart by type and language, and names its place in the input
+{ run: 23, red: 23, green: 0 }
+worker 2 unmutated passes Tests  321 passed | 16 skipped (337)
+worker 0 unmutated passes Tests  321 passed | 16 skipped (337)
+worker 1 unmutated passes Tests  321 passed | 16 skipped (337)
+W02 RED SITE is the stand-in | Tests 129 ⎯⎯⎯⎯⎯⎯ | ts to rows > holds the limits of 2,000 documents and 5,000 pictures, and ids of 64 letters
+W01 GREEN SITE over http (Y16 re-pointed) | Tests  321 passed | 16 skipped (337) | 
+W03 RED parsed: throws when nothing parses | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ |  the input > and no other: a relative address, another host, and one that cannot be parsed
+W04 RED isStandIn: unparseable address refused | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ |  the input > and no other: a relative address, another host, and one that cannot be parsed
+W05 GREEN leavesSite: unparseable address refused | Tests  321 passed | 16 skipped (337) | 
+W06 GREEN leavesSite: hostname, port ignored | Tests  321 passed | 16 skipped (337) | 
+W07 RED leavesSite: only a leading // is seen | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | for an address > refuses a picture's address that leaves the site: "/\\evil.example/x.jpg"
+W08 RED hostOf: one character too many kept | Tests 2 ⎯⎯⎯⎯⎯⎯⎯ | ess > refuses the stand-in host spelled "https://cms.invalid.", in a picture and in a link
+W09 RED hostOf: every dot dropped | Tests 28 ⎯⎯⎯⎯⎯⎯⎯ | s > refuses the stand-in host on any port, and with no slashes: https://cms.invalid:8443/x
+W10 RED rewrite: in a picture by default | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | : one parse for an address > takes the same address in a link, and in a picture's own link
+W11 RED rewrite: refusal removed | Tests 5 ⎯⎯⎯⎯⎯⎯⎯ |  for an address > refuses a picture's address that leaves the site: "//evil.example/x.jpg"
+W12 GREEN rewrite: refusal before the file test | Tests  321 passed | 16 skipped (337) | 
+W13 GREEN isPicture: only with no link_type | Tests  321 passed | 16 skipped (337) | 
+W14 RED isPicture: by its dimensions | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | : one parse for an address > takes the same address in a link, and in a picture's own link
+W15 GREEN fileObject: carries only edit | Tests  321 passed | 16 skipped (337) | 
+W16 GREEN alternates: limit after the ids | Tests  321 passed | 16 skipped (337) | 
+W17 RED MAX_ALTERNATES 2000 | Tests 1 ⎯⎯⎯⎯⎯⎯⎯ | rt-extra2.test.ts > fix 2: one parse for an address > takes 200 alternates and refuses 201
+W18 GREEN rewrite: a linkTo below a picture is let past too | Tests  321 passed | 16 skipped (337) | 
+{ run: 18, red: 10, green: 8 }

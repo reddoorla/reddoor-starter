@@ -1,0 +1,104 @@
+{
+ "O01": {
+  "killed": false,
+  "note": "SITE over http (Y16 re-pointed)",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "O05": {
+  "killed": false,
+  "note": "r unparseable address stays",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "O06": {
+  "killed": false,
+  "note": "r hostname, port ignored",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "O14": {
+  "killed": false,
+  "note": "r in a file by its dimensions",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "O18": {
+  "killed": false,
+  "note": "r a linkTo deeper in a file let past",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "O16": {
+  "killed": false,
+  "note": "alternates: limit after the ids",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V04": {
+  "killed": false,
+  "note": "canParse(url, site) guard dropped",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V02": {
+  "killed": false,
+  "note": "OTHER_SITE over http",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V03": {
+  "killed": false,
+  "note": "both sites over http",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V05": {
+  "killed": false,
+  "note": "origin for host",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V09": {
+  "killed": false,
+  "note": "a Media link with dimensions is, a plain one is not",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V13": {
+  "killed": false,
+  "note": "any key starting link is let past",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V15": {
+  "killed": false,
+  "note": "a file beneath a linkTo is not judged",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V14": {
+  "killed": false,
+  "note": "linkTo let past only when it is a Web link",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V18": {
+  "killed": false,
+  "note": "a list in the file: only its first item",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V26": {
+  "killed": false,
+  "note": "scheme seen by a pattern, not a parse",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ },
+ "V27": {
+  "killed": false,
+  "note": "only http(s) schemes seen",
+  "fails": [],
+  "tests": "Tests  346 passed (346)"
+ }
+}

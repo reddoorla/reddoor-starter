@@ -1,0 +1,21 @@
+import http from "node:http"; import zlib from "node:zlib";
+import { createAssetFetcher } from "../packages/core/src/import/fetch.ts";
+const hits:any[]=[]; let closed=0;
+const bomb=zlib.gzipSync(Buffer.alloc(300e6));
+const br=zlib.brotliCompressSync(Buffer.alloc(300e6),{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:1}});
+const nested=zlib.gzipSync(zlib.gzipSync(Buffer.alloc(300e6)));
+const s=http.createServer((q,r)=>{hits.push([q.url,q.headers]);const p=q.url!.split("/").pop();r.on("close",()=>closed++);
+ if(p==="gz"){r.writeHead(200,{"content-type":"image/png","content-encoding":"gzip"});r.end(bomb)}
+ else if(p==="br"){r.writeHead(200,{"content-type":"image/png","content-encoding":"br"});r.end(br)}
+ else if(p==="nest"){r.writeHead(200,{"content-type":"image/png","content-encoding":"gzip, gzip"});r.end(nested)}
+ else if(p==="redir"){r.writeHead(302,{location:"/caltex-landing/ok"});r.write("x".repeat(1000));setInterval(()=>r.write("x"),50).unref()}
+ else if(p==="drip"){r.writeHead(200);setInterval(()=>r.write("x"),20).unref()}
+ else if(p==="hang"){}
+ else if(p==="lie"){r.socket!.end("HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\n"+"y".repeat(1000))}
+ else if(p==="short"){r.socket!.end("HTTP/1.1 200 OK\r\ncontent-length: 1000\r\n\r\nabc")}
+ else {r.writeHead(200,{"content-type":"image/png","set-cookie":"a=b"});r.end("ok")}});
+await new Promise<void>(d=>s.listen(0,"127.0.0.1",d));const port=(s.address() as any).port;
+const f=createAssetFetcher({repository:"caltex-landing",timeoutMs:1500,fetch:((u:any,o:any)=>fetch(`http://127.0.0.1:${port}${new URL(u).pathname}`,o)) as any});
+const gcT=setInterval(()=>(globalThis as any).gc?.(),100);
+for(const p of ["ok","ok","redir","drip","hang","lie","short","gz","br","nest"]){const t=Date.now();let o;let peak=0;const m=setInterval(()=>peak=Math.max(peak,process.memoryUsage().rss),20);try{const r=await f.fetch(`https://images.prismic.io/caltex-landing/${p}`);o=`ok ${r.bytes.length} ${r.contentType}`}catch(e:any){o=`${e.code} ${e.message} cause=${e.cause}`}clearInterval(m);console.log(p,o,Date.now()-t+"ms",Math.round(peak/1e6)+"MB")}
+console.log(hits[1]);console.log("redir followups",hits.filter(h=>h[0].endsWith("ok")).length,"closed",closed);clearInterval(gcT);process.exit(0);

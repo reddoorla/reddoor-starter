@@ -1,0 +1,9 @@
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { M } from "./setB.mjs";
+const w = "review/work0", d = "/packages/core/src/import/", f = w + d + "prepare.ts", clean = readFileSync("." + d + "prepare.ts", "utf8");
+copyFileSync("review/extra4.test.ts", w + d + "import-extra4.test.ts");
+const run = () => { const r = spawnSync("pnpm", ["exec", "vitest", "run", "packages/core/src/import/import-extra4.test.ts"], { cwd: w, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } }); return (r.status ? "RED " : "GREEN ") + [...new Set([...r.stdout.matchAll(/^ *FAIL .*?> .*?> (.*)$/gm)].map((x) => x[1]))].join(" ; ") + (r.status ? " " + (/Error: .*/.exec(r.stdout)?.[0] ?? "") : ""); };
+console.log("unmutated", run());
+for (const id of process.argv.slice(2)) { const x = M.find((m) => m.id === id); let t = clean.replace(x.a, () => x.b); if (x.a2) t = t.replace(x.a2, () => x.b2); writeFileSync(f, t); console.log(id, run()); }
+writeFileSync(f, clean);

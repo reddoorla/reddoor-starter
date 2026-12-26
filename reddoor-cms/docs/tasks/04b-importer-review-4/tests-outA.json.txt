@@ -1,0 +1,362 @@
+{
+ "Z01": {
+  "killed": true,
+  "note": "parsed: always against the site",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:/cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"HTTPS:\\\\cms.invalid\", in a picture and in a link"
+  ],
+  "tests": "Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "Z02": {
+  "killed": true,
+  "note": "parsed: never against the site",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"//cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"/\\\\cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"\\t//cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > //cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg"
+  ],
+  "tests": "Tests 4 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "Z03": {
+  "killed": true,
+  "note": "hostOf: trailing dots kept",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid.\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid..\", in a picture and in a link"
+  ],
+  "tests": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "Z04": {
+  "killed": true,
+  "note": "hostOf: one trailing dot dropped",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid..\", in a picture and in a link"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "Z14": {
+  "killed": true,
+  "note": "alternates: 200 refused",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > takes 200 alternates and refuses 201"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "Z05": {
+  "killed": true,
+  "note": "isStandIn: host with its port",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 1, more rows: documents to rows > refuses the stand-in host on any port, and with no slashes: https://cms.invalid:8443/x",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid:8443\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid.\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid..\", in a picture and in a link"
+  ],
+  "tests": "Tests 4 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "Z16": {
+  "killed": true,
+  "note": "span_range: the validator's message",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > gives a span outside its text the importer's own message"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "Z15": {
+  "killed": true,
+  "note": "alternates: no limit",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > takes 200 alternates and refuses 201"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "Z17": {
+  "killed": true,
+  "note": "isStandIn: host ends with the stand-in",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > takes an address that only looks like the stand-in host: https://xcms.invalid/x",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > and no other: a relative address, another host, and one that cannot be parsed"
+  ],
+  "tests": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "Z18": {
+  "killed": true,
+  "note": "isStandIn: host holds the stand-in",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > takes an address that only looks like the stand-in host: https://cms.invalid.example/x",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > takes an address that only looks like the stand-in host: https://xcms.invalid/x",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > and no other: a relative address, another host, and one that cannot be parsed"
+  ],
+  "tests": "Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "R31": {
+  "killed": true,
+  "note": "rect refusal at the first use",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: the rows and the run > a refused file > is named at the use whose crop is outside",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: the import, on a file > C1: checks each crop of a held picture against its size",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: the import, on a file > C4: names the first use in a page that is written"
+  ],
+  "tests": "Tests 3 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "Z19": {
+  "killed": true,
+  "note": "isStandIn: never",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 1, more rows: documents to rows > refuses the stand-in host on any port, and with no slashes: https://cms.invalid:8443/x",
+   "packages/core/src/import/import-extra2.test.ts > fix 1, more rows: documents to rows > refuses the stand-in host on any port, and with no slashes: http:cms.invalid/x",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:/cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"HTTPS:\\\\cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:///cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"http:cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid:8443\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid.\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid..\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://CMS.INVALID\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms%2Einvalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms。invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://user@cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \" https://cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"ht\\ttps://cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"//cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"/\\\\cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"\\t//cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > HTTPS://CMS.INVALID/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid:443/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://u@cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > http://cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > //cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid/"
+  ],
+  "tests": "Tests 27 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "R47": {
+  "killed": true,
+  "note": "index among the new documents only",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: the rows and the run > tells a held address apart by type and language, and names its place in the input"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W01": {
+  "killed": true,
+  "note": "staysOnSite: an address with a scheme passes",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"https:evil.example/x.jpg\""
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W03": {
+  "killed": true,
+  "note": "staysOnSite: read against the other site only",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//other.invalid/x.jpg\""
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W02": {
+  "killed": true,
+  "note": "staysOnSite: read against one site",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//site.invalid/x.jpg\""
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W04": {
+  "killed": true,
+  "note": "staysOnSite: on either site",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//site.invalid/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//other.invalid/x.jpg\""
+  ],
+  "tests": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W05": {
+  "killed": true,
+  "note": "staysOnSite: any address with no scheme",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"/\\\\evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"\\t//evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//site.invalid/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//other.invalid/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > lists each one of a document, and a later refusal after them",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it in an object that calls itself a link, and in an image block's view",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it at any depth of a file"
+  ],
+  "tests": "Tests 8 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W06": {
+  "killed": true,
+  "note": "rewrite: judged outside a file too",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: documents to rows > keeps what is not a file, a link's own words, and every key of a file",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > takes an address that only looks like the stand-in host: https://cms.invalid.example/x",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > takes an address that only looks like the stand-in host: https://xcms.invalid/x",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > takes the same address in a link, and in a picture's own link",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > and no other: a relative address, another host, and one that cannot be parsed",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T5: gives the path of each leftover",
+   "packages/core/src/import/import.test.ts > import, gate tests 1 to 15 > 9. rewrites the shapes CalTex does not have, and keeps what it must"
+  ],
+  "tests": "Tests 7 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W07": {
+  "killed": true,
+  "note": "rewrite: not carried below the first level",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: documents to rows > lists every problem of every document, and returns no row beside an issue",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it at any depth of a file"
+  ],
+  "tests": "Tests 2 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W08": {
+  "killed": true,
+  "note": "rewrite: not carried into a list",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it at any depth of a file"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W09": {
+  "killed": true,
+  "note": "fileObject: linkTo judged as inside the file",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > takes the same address in a link, and in a picture's own link"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W10": {
+  "killed": true,
+  "note": "fileObject: nothing is inside a file",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"/\\\\evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"\\t//evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//site.invalid/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//other.invalid/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"https://evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"http://evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"https:evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"mailto:a@evil.example\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > lists each one of a document, and a later refusal after them",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it in an object that calls itself a link, and in an image block's view",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it at any depth of a file",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it in an image block of a field the schema knows"
+  ],
+  "tests": "Tests 13 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W11": {
+  "killed": true,
+  "note": "the issue's path without /url",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: documents to rows > lists every problem of every document, and returns no row beside an issue",
+   "packages/core/src/import/import-extra.test.ts > import, more rows: documents to rows > refuses an address made to look like ours: https://evil.example/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:/cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"HTTPS:\\\\cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:///cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"http:cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid:8443\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid.\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid..\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://CMS.INVALID\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms%2Einvalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms。invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://user@cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \" https://cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"ht\\ttps://cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"//cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"/\\\\cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"\\t//cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"/\\\\evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"\\t//evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//site.invalid/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//other.invalid/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"https://evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"http://evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"https:evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"mailto:a@evil.example\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > lists each one of a document, and a later refusal after them",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it in an object that calls itself a link, and in an image block's view",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it at any depth of a file",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it in an image block of a field the schema knows",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > HTTPS://CMS.INVALID/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid:443/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://u@cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > http://cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > //cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid/",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > S4: takes for our own only an address of the stand-in origin",
+   "packages/core/src/import/import.test.ts > import, gate tests 1 to 15 > refused before any request > refuses the image's edit holds a foreign url"
+  ],
+  "tests": "Tests 42 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W12": {
+  "killed": true,
+  "note": "the listed issues are not reported",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:/cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"HTTPS:\\\\cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https:///cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"http:cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid:8443\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid.\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms.invalid..\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://CMS.INVALID\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms%2Einvalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://cms。invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"https://user@cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \" https://cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"ht\\ttps://cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"//cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"/\\\\cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses the stand-in host spelled \"\\t//cms.invalid\", in a picture and in a link",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"/\\\\evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"\\t//evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//site.invalid/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"//other.invalid/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"https://evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"http://evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"https:evil.example/x.jpg\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses an address inside a file that does not stay on the site: \"mailto:a@evil.example\"",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it in an object that calls itself a link, and in an image block's view",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it at any depth of a file",
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > refuses it in an image block of a field the schema knows",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > HTTPS://CMS.INVALID/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid:443/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://u@cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > http://cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > //cms.invalid/cms/media/Z6vBlpbqstJ9-gJu/carried_aed.jpg",
+   "packages/core/src/import/import-fix1.test.ts > fix 1: documents to rows > T2: refuses an address on the stand-in host that is already in the input > https://cms.invalid/"
+  ],
+  "tests": "Tests 37 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W13": {
+  "killed": true,
+  "note": "the list is not emptied for the next document",
+  "fails": [
+   "packages/core/src/import/import-extra.test.ts > import, more rows: documents to rows > lists every problem of every document, and returns no row beside an issue"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ },
+ "W14": {
+  "killed": true,
+  "note": "a later refusal drops the listed issues",
+  "fails": [
+   "packages/core/src/import/import-extra2.test.ts > fix 2: one parse for an address > lists each one of a document, and a later refusal after them"
+  ],
+  "tests": "Tests 1 ⎯⎯⎯⎯⎯⎯⎯"
+ }
+}

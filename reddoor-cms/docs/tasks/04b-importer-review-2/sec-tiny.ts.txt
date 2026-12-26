@@ -1,0 +1,6 @@
+import http from "node:http";const F=await import(process.argv[2]!);const N=+process.argv[3]!;
+const seg=Buffer.from("1\r\na\r\n".repeat(10000));
+const s=http.createServer();s.on("connection",()=>{});s.on("request",(q,r)=>{const k=r.socket!;k.write("HTTP/1.1 200 OK\r\ncontent-type: image/png\r\ntransfer-encoding: chunked\r\n\r\n");let n=0;const go=()=>{while(n<N){n+=10000;if(!k.write(seg)){k.once("drain",go);return}}k.end("0\r\n\r\n")};go()});
+await new Promise<void>(d=>s.listen(0,"127.0.0.1",d));const p=(s.address()as any).port;
+const f=F.createAssetFetcher({repository:"caltex-landing",fetch:((u:any,o:any)=>fetch(`http://127.0.0.1:${p}/`,o))as any});const t=Date.now();
+const r=await f.fetch("https://images.prismic.io/caltex-landing/a").then((r:any)=>r.bytes.length,(e:any)=>e.code);console.log(process.argv[2],N,r,Date.now()-t+"ms",Math.round(process.memoryUsage().rss/1e6)+"MB");process.exit(0);
