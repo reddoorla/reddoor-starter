@@ -1,0 +1,25 @@
+p="packages/sveltekit/src/"
+s=open(p+"create-cms.test.ts").read().replace('"./create-cms.ts"','"../create-cms.ts"')
+s=s.replace('import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";','import { createMediaHandler } from "@reddoorla/cms-core";\nimport { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";\nlet fake: Response | undefined;\nvi.mock("@reddoorla/cms-core", async (orig) => { const real = await orig<typeof import("@reddoorla/cms-core")>(); return { ...real, createMediaHandler: (o: Parameters<typeof real.createMediaHandler>[0]) => { const h = real.createMediaHandler(o); return async (r: Request) => fake ?? h(r); } }; });\nvoid createMediaHandler;')
+i=s.index('describe("createCms: the matrix (K1)"')
+s=s[:i]+'''describe("tried fixes", () => {
+  it("F1 keeps every header and the stream", async () => {
+    let pulls = 0;
+    fake = new Response(new ReadableStream({ pull(c) { pulls += 1; if (pulls > 9) c.close(); else c.enqueue(new Uint8Array(8)); } }, { highWaterMark: 0 }), { headers: { "Content-Length": "72", "Content-Security-Policy": "sandbox", "Content-Disposition": "inline" } });
+    const before = [...fake.headers];
+    try {
+      const { response } = await ask(createCms(options()), `${PUBLIC}/cms/media/a_-1/x.png`);
+      expect(pulls).toBe(0);
+      expect(Object.fromEntries(response.headers)).toStrictEqual({ ...Object.fromEntries(before), "netlify-vary": NETLIFY_VARY });
+    } finally { fake = undefined; }
+  });
+  it("F2 hands resolve the event and returns its answer", async () => {
+    const event = { url: new URL(`${PUBLIC}/`), request: new Request(`${PUBLIC}/`) };
+    const page = new Response("page", { headers: { "X-A": "1" } });
+    const given: unknown[] = [];
+    const got = await createCms(options()).handle({ event, resolve: async (e: unknown) => { given.push(e); return page; } } as unknown as HandleInput);
+    expect(got).toBe(page); expect(given.length).toBe(1); expect(given[0]).toBe(event);
+  });
+});
+'''
+open(p+"zz-review/fix.test.ts","w").write(s)

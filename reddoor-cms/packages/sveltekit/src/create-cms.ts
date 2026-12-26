@@ -35,7 +35,6 @@ export interface Cms {
 const EDITOR_MESSAGE =
   "editorOrigin must be an https origin with nothing after the host, such as https://example.netlify.app.";
 const SAME_HOST = "editorOrigin and publicOrigin must be on different hosts.";
-const PUBLIC_MESSAGE_START = "publicOrigin must be";
 const HEALTH = "/cms/api/v1/health";
 const NETLIFY_VARY = "query=rect|fp-x|fp-y|sig|width|height|w|h|q|dpr|fit|auto|fm,header=Accept";
 const NOT_FOUND_BODY = JSON.stringify({
@@ -46,14 +45,14 @@ const METHOD_BODY = JSON.stringify({
 });
 
 // Rule 8: the headers of the health and not-found answers.
-function plainHeaders(extra: Record<string, string> = {}): Headers {
-  return new Headers({
+function plainHeaders(extra?: Record<string, string>): Record<string, string> {
+  return {
     "Content-Type": "application/json",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "X-Robots-Tag": "noindex",
     ...extra,
-  });
+  };
 }
 
 // Rule 9: an onError that throws, or returns a rejecting promise, is ignored.
@@ -68,62 +67,39 @@ function reporter(onError: ((error: unknown) => void) | undefined): (error: unkn
   };
 }
 
-// Rule 6: each media answer of 200 or 302 gains the cache key, on a new Response around the same body.
-async function withNetlifyVary(response: Response): Promise<Response> {
+// Rule 6: true when any parser reads the query as the media handler does. Each pair is a lower-case
+// name, one "=" and a value of letters, digits and "_ . , -" (a comma may be encoded, as Prismic's
+// helpers write it), and no name comes twice. For any other query the edge cache might keep one
+// picture, or a redirect, under another's address.
+const PLAIN_PAIR = /^[a-z\d_-]+=(?:[\w.,-]|%2[Cc])+$/;
+function plainQuery(search: string): boolean {
+  if (search === "") return true;
+  const pairs = search.slice(1).split("&");
+  const names = new Set(pairs.map((pair) => pair.split("=", 1)[0]));
+  return names.size === pairs.length && pairs.every((pair) => PLAIN_PAIR.test(pair));
+}
+
+// Rule 6: a media answer of 200 or 302 gains the cache key, on a new Response around the same body.
+function withNetlifyVary(response: Response, search: string): Response {
   if (response.status !== 200 && response.status !== 302) return response;
-  const headers = new Headers(response.headers);
-  headers.set("Netlify-Vary", NETLIFY_VARY);
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
+  const keyed = new Response(response.body, response);
+  if (plainQuery(search)) keyed.headers.set("Netlify-Vary", NETLIFY_VARY);
+  else keyed.headers.set("Cache-Control", "no-store");
+  return keyed;
 }
 
 export function createCms(options: CmsOptions): Cms {
-  const {
-    db,
-    schema,
-    originals,
-    variants,
-    imageKey,
-    publicOrigin,
-    editorOrigin,
-    routes,
-    linkResolver,
-    locales,
-    onError,
-  } = options;
-  const report = reporter(onError);
-
-  const media = createMediaHandler({
-    db,
-    imageKey,
-    originals,
-    ...(variants !== undefined ? { variants } : {}),
-    ...(onError !== undefined ? { onError } : {}),
-  });
-
-  const clientOptions = {
-    db,
-    schema,
-    publicOrigin,
-    imageKey,
-    ...(routes !== undefined ? { routes } : {}),
-    ...(linkResolver !== undefined ? { linkResolver } : {}),
-    ...(locales !== undefined ? { locales } : {}),
-  };
-  const client = createClient(clientOptions);
+  const { db, schema, imageKey, publicOrigin, editorOrigin } = options;
+  const report = reporter(options.onError);
+  const media = createMediaHandler(options);
+  const client = createClient(options);
 
   // Rule 1: task 05's origin check (its rule 9) is private to packages/core, so the editor's
-  // origin goes through createClient, which runs it. Its own message is replaced by this one.
+  // origin goes through createClient. The other options have just passed, so only it can fail.
   try {
-    createClient({ ...clientOptions, publicOrigin: editorOrigin });
-  } catch (error) {
-    if (error instanceof Error && error.message.startsWith(PUBLIC_MESSAGE_START)) {
-      throw new Error(EDITOR_MESSAGE, { cause: error });
-    }
-    throw error;
+    createClient({ db, schema, imageKey, publicOrigin: editorOrigin });
+  } catch (cause) {
+    throw new Error(EDITOR_MESSAGE, { cause });
   }
   const publicHost = new URL(publicOrigin).host;
   const editorHost = new URL(editorOrigin).host;
@@ -144,8 +120,7 @@ export function createCms(options: CmsOptions): Cms {
       database = false;
       report(error);
     }
-    const body = JSON.stringify({ database });
-    return new Response(method === "HEAD" ? null : body, {
+    return new Response(method === "HEAD" ? null : JSON.stringify({ database }), {
       status: database ? 200 : 503,
       headers: plainHeaders(),
     });
@@ -166,7 +141,9 @@ export function createCms(options: CmsOptions): Cms {
     const onMediaHost = onEditor || url.host === publicHost;
     const path = url.pathname;
     if (isUnder(path, "/cms/media")) {
-      return onMediaHost ? withNetlifyVary(await media(request)) : notFound(request.method);
+      return onMediaHost
+        ? withNetlifyVary(await media(request), url.search)
+        : notFound(request.method);
     }
     if (path === HEALTH && onEditor) return health(request.method);
     if (isUnder(path, "/cms") || isUnder(path, "/preview")) return notFound(request.method);

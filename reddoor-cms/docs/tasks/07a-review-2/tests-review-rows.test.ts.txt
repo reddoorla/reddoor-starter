@@ -1,0 +1,202 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  createMediaHandler,
+  directoryStore,
+  loadSchema,
+  migrate,
+  migrations,
+  openDb,
+  type Db,
+  type OriginalsStore,
+} from "@reddoorla/cms-core";
+import sharp from "sharp";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createCms, type Cms, type CmsOptions } from "./create-cms.ts";
+import { editorHostRedirect } from "./editor-host.ts";
+
+const KEY = "test-image-key-0123456789abcdefghij";
+const PUBLIC = "https://www.example.com";
+const EDITOR = "https://demo.example.app";
+const HEALTH = `${EDITOR}/cms/api/v1/health`;
+const PICTURE = `${PUBLIC}/cms/media/a_-1/x.png`;
+const NETLIFY_VARY = "query=rect|fp-x|fp-y|sig|width|height|w|h|q|dpr|fit|auto|fm,header=Accept";
+const NOT_FOUND = JSON.stringify({
+  error: { code: "not_found", message: "There is nothing at this address." },
+});
+const RULE_8 = {
+  "cache-control": "no-store",
+  "content-type": "application/json",
+  "x-content-type-options": "nosniff",
+  "x-robots-tag": "noindex",
+};
+const SCHEMA = loadSchema({
+  customTypes: [
+    {
+      id: "home",
+      label: "Home",
+      repeatable: false,
+      status: true,
+      format: "custom",
+      json: { Main: { hero: { type: "Image", config: { label: "Hero" } } } },
+    },
+  ],
+  slices: [],
+});
+
+let picture: Uint8Array;
+let dir: string;
+let db: Db;
+let originals: OriginalsStore;
+let errors: unknown[];
+
+beforeAll(async () => {
+  picture = new Uint8Array(
+    await sharp({ create: { width: 1000, height: 500, channels: 3, background: "#ff0000" } })
+      .png()
+      .toBuffer(),
+  );
+});
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "cms-07a-extra-"));
+  db = openDb({ url: `file:${join(dir, "cms.db")}` });
+  await migrate(db, migrations);
+  originals = directoryStore(join(dir, "originals"));
+  errors = [];
+  await originals.put("originals/a-1", picture);
+  await db.client.execute({
+    sql: "insert into assets (id, filename, mime, size, width, height, sha256, store_key, created_by, created_at) values ('a_-1', 'x.png', 'image/png', ?, 1000, 500, ?, 'originals/a-1', 'tester', '2026-12-24T00:00:00.000Z')",
+    args: [picture.byteLength, "0".repeat(64)],
+  });
+  await addHome("home", "en-us");
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await db.close().catch(() => undefined);
+  await rm(dir, { recursive: true, force: true });
+});
+
+// A published home document whose picture is cropped to its left 100 by 100.
+async function addHome(id: string, lang: string): Promise<void> {
+  const data = JSON.stringify({
+    hero: {
+      url: "/cms/media/a_-1/x.png?rect=0,0,100,100",
+      alt: null,
+      copyright: null,
+      dimensions: { width: 100, height: 100 },
+    },
+  });
+  await db.client.execute({
+    sql: "insert into documents (id, type, uid, lang, locale_group, published_revision, first_published_at, last_published_at, created_at, created_by) values (?, 'home', 'home', ?, 'home', null, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'system:import')",
+    args: [id, lang],
+  });
+  const result = await db.client.execute({
+    sql: "insert into revisions (document_id, data, uid, tags, reason, author, created_at) values (?, ?, 'home', '[]', 'import', 'system:import', '2026-01-01T00:00:00.000Z')",
+    args: [id, data],
+  });
+  await db.client.execute({
+    sql: "update documents set published_revision = ? where id = ?",
+    args: [Number(result.lastInsertRowid), id],
+  });
+}
+
+function options(overrides: Partial<CmsOptions> = {}): CmsOptions {
+  return {
+    db,
+    schema: SCHEMA,
+    originals,
+    imageKey: KEY,
+    publicOrigin: PUBLIC,
+    editorOrigin: EDITOR,
+    onError: (error: unknown) => {
+      errors.push(error);
+    },
+    ...overrides,
+  };
+}
+
+type HandleInput = Parameters<Cms["handle"]>[0];
+
+// The event's address and the request's are the same unless requestAddress is given.
+async function ask(
+  cms: Cms,
+  address: string,
+  init?: RequestInit,
+  requestAddress = address,
+): Promise<Response> {
+  const event = { url: new URL(address), request: new Request(requestAddress, init) };
+  const resolve = async (): Promise<Response> => new Response("page");
+  return cms.handle({ event, resolve } as unknown as HandleInput);
+}
+
+async function whole(response: Response) {
+  return {
+    status: response.status,
+    headers: Object.fromEntries(response.headers),
+    body: Buffer.from(await response.arrayBuffer()).toString("base64"),
+  };
+}
+
+function messageOf(action: () => unknown): string | undefined {
+  try {
+    action();
+  } catch (error) {
+    return error instanceof Error ? error.message : undefined;
+  }
+  return undefined;
+}
+
+describe("round 2 rows", () => {
+  it.each([
+    ["200 WebP", "?%77idth=640", { headers: { Accept: "image/webp" } }],
+    ["HEAD", "?%77idth=640", { method: "HEAD", headers: { Accept: "image/webp" } }],
+    ["302", "?width=768&width=768", {}],
+  ] as [string, string, RequestInit][])(
+    "A: odd query, %s: only Cache-Control differs from the media handler's",
+    async (_name, query, init) => {
+      const media = createMediaHandler({ db, originals, imageKey: KEY });
+      const expected = await whole(await media(new Request(`${PICTURE}${query}`, init)));
+      expected.headers["cache-control"] = "no-store";
+      const response = await ask(createCms(options()), `${PICTURE}${query}`, init);
+      expect(await whole(response)).toStrictEqual(expected);
+    },
+  );
+  it("B: the editor's host gets the cache key and the no-store too", async () => {
+    const cms = createCms(options());
+    const got = [];
+    for (const query of ["?width=768", "?w=700", "?%77idth=768"]) {
+      const { headers } = await ask(cms, `${EDITOR}/cms/media/a_-1/x.png${query}`);
+      got.push([headers.get("Netlify-Vary"), headers.get("Cache-Control") === "no-store"]);
+    }
+    expect(got).toStrictEqual([
+      [NETLIFY_VARY, false],
+      [NETLIFY_VARY, false],
+      [null, true],
+    ]);
+  });
+  it.each([
+    ["encoded inside, not last", "?wid%74h=768&q=75"],
+    ["encoded first, not last", "?%77idth=768&q=75"],
+    ["twice, once with no value", "?width&width=768"],
+    ["twice, a name not in the key", "?note=1&note=2"],
+  ])("C: %s", async (_name, query) => {
+    const { headers } = await ask(createCms(options()), `${PICTURE}${query}`);
+    expect([headers.get("Netlify-Vary"), headers.get("Cache-Control")]).toStrictEqual([
+      null,
+      "no-store",
+    ]);
+  });
+  it("D: no reader is taken on the body", async () => {
+    const reader = vi.spyOn(ReadableStream.prototype, "getReader");
+    const values = vi.spyOn(ReadableStream.prototype, "values");
+    const iterator = vi.spyOn(ReadableStream.prototype, Symbol.asyncIterator);
+    const tee = vi.spyOn(ReadableStream.prototype, "tee");
+    await ask(createCms(options()), PICTURE);
+    expect(
+      [reader, values, iterator, tee].map((spy) => spy.mock.calls.length),
+    ).toStrictEqual([0, 0, 0, 0]);
+  });
+});

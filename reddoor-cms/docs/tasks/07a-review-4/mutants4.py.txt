@@ -1,0 +1,27 @@
+import subprocess,sys,time
+R="/tmp/claude-0/s/595327065861/scratchpad/a4/both/reddoor-cms/"
+F=R+"packages/sveltekit/src/create-cms.ts"; o=open(F).read()
+V="(?:[\\w.,-]|%2[Cc])+$/"; N="/^[a-z\\d_-]+="
+A=lambda x:(V,"(?:[\\w.,-]|%2[Cc]|"+x+")+$/")
+D="names.size === pairs.length && pairs.every((pair) => PLAIN_PAIR.test(pair))"
+K="const keyed = new Response(response.body, response);"
+M=[("base","",""),("nul",*A("%00")),("space",*A("%20")),("amp",*A("%26")),("equals",*A("%3D")),("semi3B",*A("%3B")),("highbytes",*A("%[89A-Fa-f][\\dA-Fa-f]")),
+("anychar",V,"[^&]+$/"),("lonepct",*A("%")),("commaname",N,"/^(?:[a-z\\d_-]|%2[Cc])+="),("codename",N,"/^(?:[a-z\\d_-]|%[\\da-f]{2})+="),("seminame",N,"/^[a-z\\d_;-]+="),
+("gflag",V,V+"g"),("iflag",V,V+"i"),("onecode",V,"[\\w.,-]*(?:%2[Cc])?[\\w.,-]*$/"),("or",D,D.replace("&&","||")),
+("adjdup","new Set(pairs.map((pair) => pair.split(\"=\", 1)[0]))","new Set(pairs)"),
+("firstlast","pairs.every((pair) =>","[pairs[0]!, pairs.at(-1)!].every((pair) =>"),
+("knownonly","PLAIN_PAIR.test(pair)","(!/^(rect|fp-x|fp-y|sig|width|height|w|h|q|dpr|fit|auto|fm)=/.test(pair) || PLAIN_PAIR.test(pair))"),
+("oddread",K,"const keyed = new Response(plainQuery(search) ? response.body : await response.arrayBuffer(), response);"),
+("oddclone",K,"const keyed = plainQuery(search) ? new Response(response.body, response) : new Response(response.clone().body, response);")]
+a,b=int(sys.argv[1]),int(sys.argv[2])
+try:
+  for n,x,y in M[a:b]:
+    if x: assert o.count(x)==1,n
+    t=o.replace(x,y) if x else o
+    if n=="oddread": t=t.replace("function withNetlifyVary(response: Response, search: string): Response","async function withNetlifyVary(response: Response, search: string): Promise<Response>")
+    open(F,"w").write(t)
+    p=subprocess.run("pnpm exec vitest run packages/sveltekit/src/create-cms",shell=True,cwd=R,capture_output=True,text=True)
+    fails=[l.strip()[:150] for l in p.stdout.splitlines() if l.strip().startswith("FAIL")]
+    tail=[l.strip() for l in p.stdout.splitlines() if l.strip().startswith("Tests")]
+    print(n,"green" if p.returncode==0 else "red",tail,fails[:2],flush=True)
+finally: open(F,"w").write(o)
