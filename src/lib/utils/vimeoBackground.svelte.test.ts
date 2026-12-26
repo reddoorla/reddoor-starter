@@ -81,4 +81,61 @@ describe("VimeoBackground", () => {
     expect(v.visible).toBe(true);
     stop();
   });
+
+  /** An iframe that records what is posted to it and can fire its `load`. */
+  function player() {
+    const el = document.createElement("iframe");
+    const posted: { method: string; value?: string }[] = [];
+    const contentWindow = { postMessage: (data: string) => posted.push(JSON.parse(data)) };
+    Object.defineProperty(el, "contentWindow", { value: contentWindow });
+    const beat = () => {
+      const message = new MessageEvent("message", {
+        origin: VIMEO_PLAYER_ORIGIN,
+        data: JSON.stringify({ event: "playProgress" }),
+      });
+      Object.defineProperty(message, "source", { value: contentWindow });
+      window.dispatchEvent(message);
+    };
+    return { el, posted, beat };
+  }
+
+  it("asks the player for progress events, without which no beat arrives", () => {
+    const { el, posted } = player();
+    const stop = new VimeoBackground().watch(el);
+    el.dispatchEvent(new Event("load"));
+    const asked = posted.filter((p) => p.method === "addEventListener").map((p) => p.value);
+    expect(asked).toEqual(expect.arrayContaining(["playProgress", "timeupdate"]));
+    stop();
+  });
+
+  it("does not play a video the visitor paused when its iframe loads again", () => {
+    const { el, posted } = player();
+    const v = new VimeoBackground();
+    const stop = v.watch(el);
+    el.dispatchEvent(new Event("load"));
+    expect(posted.map((p) => p.method)).toContain("play");
+    v.toggle();
+    posted.length = 0;
+    el.dispatchEvent(new Event("load"));
+    expect(posted.map((p) => p.method)).not.toContain("play");
+    stop();
+  });
+
+  it("keeps the control when the beat stalls", () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+    try {
+      const { el, beat } = player();
+      const v = new VimeoBackground();
+      v.mounted = true;
+      const stop = v.watch(el);
+      beat();
+      expect(v.beating).toBe(true);
+      vi.advanceTimersByTime(30_000);
+      expect(v.beating).toBe(false);
+      expect(v.controllable).toBe(true);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

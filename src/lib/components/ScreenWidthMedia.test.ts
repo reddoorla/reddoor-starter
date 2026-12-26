@@ -55,6 +55,17 @@ async function advancePastDefer() {
   await tick();
 }
 
+/** A heartbeat as the component's own player would post it. */
+function beat(iframe: HTMLIFrameElement) {
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      origin: "https://player.vimeo.com",
+      source: iframe.contentWindow as unknown as MessageEventSource,
+      data: JSON.stringify({ event: "playProgress" }),
+    }),
+  );
+}
+
 beforeEach(() => {
   MockPlayer.instances = [];
   mockMatchMedia(false);
@@ -156,6 +167,8 @@ describe("ScreenWidthMedia quality reveal", () => {
 
   it("keeps the iframe transparent until 1080p has buffered, then reveals", async () => {
     const { iframe, player } = await renderWithPlayer();
+    beat(iframe);
+    await tick();
     expect(iframe.className).toContain("opacity-0");
 
     player.resolveQuality();
@@ -170,6 +183,7 @@ describe("ScreenWidthMedia quality reveal", () => {
 
   it("soft cap: reveals once the quality change is accepted, ahead of the hard cap", async () => {
     const { iframe, player } = await renderWithPlayer();
+    beat(iframe);
     player.resolveQuality();
     await Promise.resolve();
     await tick();
@@ -182,6 +196,7 @@ describe("ScreenWidthMedia quality reveal", () => {
 
   it("hard cap: reveals even if setQuality never settles", async () => {
     const { iframe } = await renderWithPlayer();
+    beat(iframe);
     // Still hidden just short of the exported cap, and shown at it: that is
     // what proves VIDEO_REVEAL_HARD_CAP_MS is the delay the hard cap uses.
     await vi.advanceTimersByTimeAsync(VIDEO_REVEAL_HARD_CAP_MS - 1);
@@ -192,11 +207,31 @@ describe("ScreenWidthMedia quality reveal", () => {
     expect(iframe.className).not.toContain("opacity-0");
   });
 
+  // The caps used to reveal an embed that never played: a blocked player's
+  // empty box over the poster, or a moving video with no way to stop it.
+  it("keeps the poster, and offers no control, while its player has sent no heartbeat", async () => {
+    const { container, iframe, player } = await renderWithPlayer();
+    player.resolveQuality();
+    await vi.advanceTimersByTimeAsync(VIDEO_REVEAL_HARD_CAP_MS * 2);
+    await tick();
+    expect(iframe.className).toContain("opacity-0");
+    expect(container.querySelector("[data-screen-media-toggle]")).toBeNull();
+
+    beat(iframe);
+    await tick();
+    expect(iframe.className).not.toContain("opacity-0");
+    expect(container.querySelector("[data-screen-media-toggle]")).toBeTruthy();
+  });
+
   it("falls back to the poster and destroys the player on error", async () => {
-    const { container, player } = await renderWithPlayer();
+    const { container, iframe, player } = await renderWithPlayer();
+    beat(iframe);
+    await vi.advanceTimersByTimeAsync(VIDEO_REVEAL_HARD_CAP_MS);
+    expect(container.querySelector("[data-screen-media-toggle]")).toBeTruthy();
     player.handlers.get("error")!();
     await tick();
     expect(container.querySelector("iframe")).toBeNull();
+    expect(container.querySelector("[data-screen-media-toggle]")).toBeNull();
     expect(container.querySelector("img")).toBeTruthy();
     expect(player.destroyed).toBe(true);
   });
@@ -215,25 +250,26 @@ describe("ScreenWidthMedia pause control", () => {
   const toggle = (c: HTMLElement) =>
     c.querySelector<HTMLButtonElement>("[data-screen-media-toggle]");
 
-  function beat(iframe: HTMLIFrameElement) {
-    window.dispatchEvent(
-      new MessageEvent("message", {
-        origin: "https://player.vimeo.com",
-        source: iframe.contentWindow as unknown as MessageEventSource,
-        data: JSON.stringify({ event: "playProgress" }),
-      }),
-    );
+  /** Past the defer, moving, and past the cap: a video on screen. */
+  async function showing(iframe: HTMLIFrameElement) {
+    beat(iframe);
+    await vi.advanceTimersByTimeAsync(VIDEO_REVEAL_HARD_CAP_MS);
+    await tick();
   }
 
-  it("offers none until its own player has sent a heartbeat", async () => {
-    const { container } = render(ScreenWidthMedia, props);
+  it("offers one with the video, not while it is still hidden", async () => {
+    const { container, getByRole } = render(ScreenWidthMedia, props);
     await advancePastDefer();
     const iframe = container.querySelector("iframe")!;
-    expect(toggle(container)).toBeNull();
-
     beat(iframe);
     await tick();
-    expect(toggle(container)).toBeTruthy();
+    expect(iframe.className).toContain("opacity-0");
+    expect(toggle(container)).toBeNull();
+
+    await showing(iframe);
+    expect(iframe.className).not.toContain("opacity-0");
+    // By role, so a control hidden from a screen reader fails; and in tab order.
+    expect(getByRole("button", { name: "Pause the background video" }).tabIndex).toBe(0);
   });
 
   it("pauses on press: posts `pause` AND hides a revealed video", async () => {
@@ -314,8 +350,7 @@ describe("ScreenWidthMedia pause control", () => {
   it("names the clip in the control's label when given one", async () => {
     const { container } = render(ScreenWidthMedia, { ...props, label: "hero reel" });
     await advancePastDefer();
-    beat(container.querySelector("iframe")!);
-    await tick();
+    await showing(container.querySelector("iframe")!);
     expect(toggle(container)!.getAttribute("aria-label")).toBe("Pause the hero reel");
   });
 
@@ -324,8 +359,7 @@ describe("ScreenWidthMedia pause control", () => {
   it("seats a backdrop's control outside the backdrop", async () => {
     const { container } = render(ScreenWidthMedia, { ...props, backdrop: true });
     await advancePastDefer();
-    beat(container.querySelector("iframe")!);
-    await tick();
+    await showing(container.querySelector("iframe")!);
     const seat = toggle(container)!.parentElement!;
     expect(seat.closest("section")).toBeNull();
   });

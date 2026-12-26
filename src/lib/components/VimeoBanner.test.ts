@@ -242,13 +242,15 @@ describe("VimeoBanner pause control", () => {
     c.querySelector<HTMLButtonElement>("[data-vimeo-banner-toggle]");
 
   it("offers none until the video has proved it moves", async () => {
-    const { container } = render(VimeoBanner, props);
+    const { container, getByRole } = render(VimeoBanner, props);
     await engageAndIntersect();
     expect(toggle(container)).toBeNull();
 
     window.dispatchEvent(vimeoMessage("playProgress", { source: sourceOf(container) }));
     await tick();
     expect(toggle(container)).toBeTruthy();
+    // By role, so a control hidden from a screen reader fails; and in tab order.
+    expect(getByRole("button", { name: "Pause the background video" }).tabIndex).toBe(0);
   });
 
   it("pauses on press: posts `pause` AND hides the video, then offers Play", async () => {
@@ -302,7 +304,7 @@ describe("VimeoBanner pause control", () => {
 
     window.dispatchEvent(vimeoMessage("playProgress", { source }));
     await tick();
-    expect(iframe.parentElement!.className).toContain("opacity-100");
+    expect(iframe.parentElement!.className).not.toContain("opacity-0");
   });
 
   it("a heartbeat that arrives after Pause does not reveal the video", async () => {

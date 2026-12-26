@@ -8,6 +8,7 @@
   import HeroBackgroundImage from "$lib/components/HeroBackgroundImage.svelte";
   import Img from "$lib/components/Img.svelte";
   import ScreenWidthMedia from "$lib/components/ScreenWidthMedia.svelte";
+  import VideoToggle from "$lib/components/VideoToggle.svelte";
   import VimeoBanner from "$lib/components/VimeoBanner.svelte";
   import RichTextBody from "$lib/components/RichTextBody.svelte";
   import Slider from "$lib/components/Slider.svelte";
@@ -26,6 +27,7 @@
   import type { RichTextField } from "@prismicio/client";
 
   let modalOpen = $state(false);
+  let videoPaused = $state(false);
   let trapDemoOpen = $state(false);
   let email = $state("");
   let message = $state("");
@@ -340,6 +342,13 @@
     <!-- No real video plays in CI: the iframe mounts only after genuine input,
          so axe sees the poster-only state. -->
     <VimeoBanner vimeoId="1" poster={runImport} alt="Placeholder banner reel" />
+    <!-- The banner's own control appears once a real video plays, which it never
+         does in CI, so the button is audited on its own. -->
+    <VideoToggle
+      paused={videoPaused}
+      label="example video"
+      onclick={() => (videoPaused = !videoPaused)}
+    />
   </section>
 
   <section aria-labelledby="screen-width-media-heading" class="space-y-4 overflow-x-clip">

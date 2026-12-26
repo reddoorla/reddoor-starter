@@ -8,7 +8,7 @@
   import Img from "@zerodevx/svelte-img";
   import { onMount } from "svelte";
   import VideoToggle from "$lib/components/VideoToggle.svelte";
-  import { VimeoBackground } from "$lib/utils/vimeoBackground.svelte";
+  import { backgroundEmbedSrc, VimeoBackground } from "$lib/utils/vimeoBackground.svelte";
   import { viewport } from "$stores/viewport.svelte";
 
   // The player.js SDK type lives on window (src/global.d.ts) — derive the
@@ -41,14 +41,16 @@
   // WCAG 2.2.2 (#174): the embed loops, so it needs a pause control. The
   // controller supplies it: `watch` latches `offered` on the first real
   // heartbeat, and `toggle` posts pause/play AND holds the iframe hidden. The
-  // SDK below still owns the quality reveal.
+  // SDK below owns the quality reveal, but its caps are only timers, so the
+  // video shows on both: a player that never beat stays under the poster, and
+  // no video is ever on screen without its button.
   const video = new VimeoBackground();
   $effect(() => {
     const el = iframeElement;
     if (!el) return;
     return video.watch(el);
   });
-  const controllable = $derived(Boolean(videoSrc) && !videoError && video.offered);
+  const playable = $derived(!videoError && videoReady && video.offered);
 
   const coverStyle = $derived(
     ((viewport.height * percentHeight) / 100) * 16 > viewport.width * 9
@@ -71,7 +73,7 @@
       return;
     }
     const load = () => {
-      videoSrc = `https://player.vimeo.com/video/${vimeoId}?background=1&muted=1&loop=1&autoplay=1&dnt=1`;
+      videoSrc = backgroundEmbedSrc(vimeoId);
     };
     if ("requestIdleCallback" in window) {
       const idleId = window.requestIdleCallback(load, { timeout: 2000 });
@@ -202,7 +204,7 @@
         bind:this={iframeElement}
         title="background video"
         src={videoSrc}
-        class="aspect-video absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 contrast-[1.15] -z-10 border-0 transition-opacity duration-700 {videoReady &&
+        class="aspect-video absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 contrast-[1.15] -z-10 border-0 transition-opacity duration-700 {playable &&
         !video.paused
           ? 'opacity-100'
           : 'opacity-0'}"
@@ -229,7 +231,7 @@
 {#snippet control(position: "absolute" | "fixed")}
   {#if vimeoId}
     <div data-screen-media-controls class="{position} right-5 bottom-5 z-10 flex">
-      {#if controllable}
+      {#if playable}
         <VideoToggle
           data-screen-media-toggle=""
           paused={video.paused}
