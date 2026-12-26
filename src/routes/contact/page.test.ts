@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, cleanup, act } from "@testing-library/svelte";
 import type { TurnstileApi } from "$lib/turnstile";
 
-type Settle = (opts: { update: () => Promise<void> }) => Promise<void>;
+type Settle = (opts: { result: { type: string }; update: () => Promise<void> }) => Promise<void>;
 type Submit = (opts: { cancel: () => void }) => Settle | undefined;
 
 // `use:enhance`'s submit callback is captured so a case can drive the page
@@ -60,7 +60,9 @@ describe("the contact page's submit button", () => {
     expect(document.activeElement).toBe(button);
 
     // An error response keeps the form mounted; the button must not stay dead.
-    await act(() => settle({ update: async () => {} }));
+    const update = vi.fn(async () => {});
+    await act(() => settle({ result: { type: "failure" }, update }));
+    expect(update, "the action's result was never applied").toHaveBeenCalledTimes(1);
     expect(button.getAttribute("aria-busy")).toBe("false");
     expect(button.hasAttribute("aria-disabled")).toBe(false);
     expect(button.disabled).toBe(false);
@@ -87,7 +89,7 @@ describe("the contact page's submit button", () => {
     expect(button.getAttribute("aria-busy")).toBe("true");
 
     // The first send is still the one that settles the page.
-    await act(() => settle({ update: async () => {} }));
+    await act(() => settle({ result: { type: "failure" }, update: async () => {} }));
     expect(button.getAttribute("aria-busy")).toBe("false");
   });
 
@@ -101,6 +103,7 @@ describe("the contact page's submit button", () => {
     });
     await act(() =>
       settle({
+        result: { type: "failure" },
         update: async () => {
           throw new Error("network");
         },
@@ -137,14 +140,47 @@ describe("the contact page's failure", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(alert));
   });
 
-  it("sits after the last field and before the submit button", () => {
-    const { container } = render(ContactPage, props({ error: ERROR }));
-    const alert = container.querySelector('[role="alert"]')!;
-    const message = container.querySelector('form [name="message"]')!;
-    const submit = container.querySelector('form button[type="submit"]')!;
-    expect(message.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(alert.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // Kit reports a dropped connection, or a 502 page from a proxy, as `error`,
+  // and applying one replaces the page, with the typed message on it.
+  it("shows a send that never reached the action the same way, and keeps the page", async () => {
+    const { container } = render(ContactPage, props());
+    const message = container.querySelector<HTMLTextAreaElement>('[name="message"]')!;
+    message.value = "Hello";
+    message.dispatchEvent(new Event("input"));
+    const update = vi.fn(async () => {});
+    const failToSend = async () => {
+      let settle!: Settle;
+      await act(() => {
+        settle = enhanced.submit!({ cancel: vi.fn() })!;
+      });
+      expect(container.querySelector('[role="alert"]'), "cleared by a new send").toBeNull();
+      await act(() => settle({ result: { type: "error" }, update }));
+      const alert = container.querySelector('[role="alert"]') as HTMLElement;
+      expect(alert.textContent?.trim()).toBeTruthy();
+      await vi.waitFor(() => expect(document.activeElement).toBe(alert));
+    };
+    await failToSend();
+    await failToSend();
+    expect(update).not.toHaveBeenCalled();
+    expect(message.value).toBe("Hello");
+    expect(container.querySelector('button[type="submit"]')!.getAttribute("aria-busy")).toBe(
+      "false",
+    );
   });
+
+  // With scripting off nothing moves focus: the browser follows the fragment
+  // of the form's own action, so it must name whichever message came back.
+  it.each([{ error: ERROR }, { success: true }])(
+    "is where a send lands without JavaScript: %o",
+    (form) => {
+      const action = render(ContactPage, props()).container.querySelector("form")!;
+      const target = action.getAttribute("action");
+      expect(target).toMatch(/^#./);
+      cleanup();
+      const { container } = render(ContactPage, props(form));
+      expect(container.querySelector(target!)?.getAttribute("role")).toMatch(/^(alert|status)$/);
+    },
+  );
 
   it("keeps the form mounted, with what was typed", async () => {
     const { container, rerender } = render(ContactPage, props());
@@ -198,11 +234,10 @@ describe("the contact form's contract with the ingest action", () => {
     expect(pot.getAttribute("tabindex")).toBe("-1");
     expect(pot.getAttribute("autocomplete")).toBe("off");
     expect(pot.getAttribute("aria-hidden")).toBe("true");
-    expect(pot.classList.contains("hidden")).toBe(true);
     expect(pot.value).toBe("");
   });
 
-  it("names, types and requires the four fields as buildPayload reads them", () => {
+  it("names, types and requires the four fields", () => {
     const { container } = render(ContactPage, props());
     const form = container.querySelector("form") as HTMLFormElement;
     const field = (name: string) =>

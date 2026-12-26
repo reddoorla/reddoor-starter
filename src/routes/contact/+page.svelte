@@ -13,6 +13,12 @@
   let message = $state("");
   let submitting = $state(false);
 
+  /** On whichever message a send comes back with. It is also the form action's
+   *  fragment, so with scripting off, where nothing can move focus, the browser
+   *  itself lands on the message instead of at the top of the page. */
+  const STATUS_ID = "contact-status";
+  const SEND_ERROR = "We couldn't send that. Check your connection and try again.";
+
   /** Focused when the confirmation replaces the form. Without this, focus is
    *  left on a submit button that no longer exists, which drops it to <body> —
    *  a keyboard or screen-reader user is then sitting at the top of the
@@ -22,12 +28,19 @@
     if (form?.success) confirmationEl?.focus();
   });
 
+  /** Set when a send got no answer from the action: a dropped connection, or a
+   *  proxy's own error page. Applying that result would swap the page, and the
+   *  typed message with it, for the site's error page. */
+  let sendError = $state("");
+  const error = $derived(sendError || form?.error);
+
   /** Focused on a failed send. The error sits just above the submit button, so
-   *  focus there shows the explanation without moving the visitor far. `form` is a new object per result, so a repeat of
-   *  the same message focuses again. */
+   *  focus there shows the explanation without moving the visitor far. `form`
+   *  is a new object per result, so a repeat of the same message focuses again;
+   *  the effect reads it directly because `error` is an equal string then. */
   let errorEl = $state<HTMLElement | null>(null);
   $effect(() => {
-    if (form?.error) errorEl?.focus();
+    if (form?.error || sendError) errorEl?.focus();
   });
 </script>
 
@@ -56,6 +69,7 @@
          from someone who is already elsewhere on the page. -->
     <p
       bind:this={confirmationEl}
+      id={STATUS_ID}
       role="status"
       tabindex="-1"
       class="border-2 border-green-600 bg-green-50 rounded p-4 text-green-900"
@@ -65,6 +79,7 @@
   {:else}
     <form
       method="POST"
+      action="#{STATUS_ID}"
       class="space-y-4"
       use:enhance={({ cancel }) => {
         // A second submit while one is in flight is dropped, so the message goes out once.
@@ -73,9 +88,11 @@
           return;
         }
         submitting = true;
-        return async ({ update }) => {
+        sendError = "";
+        return async ({ result, update }) => {
           try {
-            await update();
+            if (result.type === "error") sendError = SEND_ERROR;
+            else await update();
           } finally {
             submitting = false;
           }
@@ -124,14 +141,15 @@
 
       <!-- Beside the button, where the visitor is: at the top of the form it was
            off screen on a phone. For multi-field summaries see $lib/components/Form.svelte. -->
-      {#if form?.error}
+      {#if error}
         <p
+          id={STATUS_ID}
           bind:this={errorEl}
           role="alert"
           tabindex="-1"
           class="border-2 border-red-600 bg-red-50 rounded p-4 text-red-900"
         >
-          {form.error}
+          {error}
         </p>
       {/if}
 

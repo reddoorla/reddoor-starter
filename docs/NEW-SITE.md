@@ -234,7 +234,7 @@ Note the ordering trap: `/new-site` step 3c asks for the gates to be pointed at
 real routes at bootstrap, which is before step 6 replaces the sentinel. Between
 those two steps `/` still 404s, so `["/"]` is red for a reason that is not a
 defect in the site. Until the audit is sentinel-aware
-(reddoor-maintenance#863), a site in that window keeps `[]` and adds its routes
+(reddoor-maintenance#863), a site in that window keeps `["/contact"]` and adds its routes
 with the repository name, in one commit.
 
 ## Before pushing
