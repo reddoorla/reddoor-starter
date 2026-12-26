@@ -20,7 +20,7 @@
   type="button"
   aria-label={paused ? `Play the ${label}` : `Pause the ${label}`}
   {onclick}
-  class="flex h-11 w-11 items-center justify-center rounded-full bg-black/70 text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black focus-visible:outline-none"
+  class="flex h-11 w-11 items-center justify-center rounded-full bg-black/70 text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black focus-visible:outline-hidden"
 >
   {#if paused}
     <Play aria-hidden="true" class="size-5" fill="currentColor" />

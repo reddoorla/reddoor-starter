@@ -236,7 +236,7 @@ describe("VimeoBanner", () => {
   });
 });
 
-// WCAG 2.2.2 (#81). The embed is `loop=1`, so a pause mechanism is required.
+// WCAG 2.2.2 (#174). The embed is `loop=1`, so a pause mechanism is required.
 describe("VimeoBanner pause control", () => {
   const toggle = (c: HTMLElement) =>
     c.querySelector<HTMLButtonElement>("[data-vimeo-banner-toggle]");

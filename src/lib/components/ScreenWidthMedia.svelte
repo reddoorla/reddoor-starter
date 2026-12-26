@@ -38,7 +38,7 @@
   let videoReady: boolean = $state(false);
   let iframeElement: HTMLIFrameElement | undefined = $state();
 
-  // WCAG 2.2.2 (#81): the embed loops, so it needs a pause control. The
+  // WCAG 2.2.2 (#174): the embed loops, so it needs a pause control. The
   // controller supplies it: `watch` latches `offered` on the first real
   // heartbeat, and `toggle` posts pause/play AND holds the iframe hidden. The
   // SDK below still owns the quality reveal.

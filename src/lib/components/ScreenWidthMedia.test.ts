@@ -209,7 +209,7 @@ describe("ScreenWidthMedia quality reveal", () => {
   });
 });
 
-// WCAG 2.2.2 (#81): the embed loops, so the control is offered once the
+// WCAG 2.2.2 (#174): the embed loops, so the control is offered once the
 // video's own player has proved it moves.
 describe("ScreenWidthMedia pause control", () => {
   const toggle = (c: HTMLElement) =>
