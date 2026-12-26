@@ -5,7 +5,7 @@ import ScreenWidthMedia, { VIDEO_REVEAL_HARD_CAP_MS } from "./ScreenWidthMedia.s
 
 class MockPlayer {
   static instances: MockPlayer[] = [];
-  handlers = new Map<string, () => void>();
+  handlers = new Map<string, (data?: { method?: string }) => void>();
   destroyed = false;
   resolveQuality!: () => void;
   private qualityPromise: Promise<string>;
@@ -15,7 +15,7 @@ class MockPlayer {
       this.resolveQuality = () => resolve("1080p");
     });
   }
-  on(event: string, callback: () => void) {
+  on(event: string, callback: (data?: { method?: string }) => void) {
     this.handlers.set(event, callback);
   }
   ready() {
@@ -223,12 +223,22 @@ describe("ScreenWidthMedia quality reveal", () => {
     expect(container.querySelector("[data-screen-media-toggle]")).toBeTruthy();
   });
 
+  it("keeps the video when only a play or pause command is refused", async () => {
+    const { container } = render(ScreenWidthMedia, props);
+    await advancePastDefer();
+    container.querySelector("iframe")!.dispatchEvent(new Event("load"));
+    await vi.waitFor(() => expect(MockPlayer.instances).toHaveLength(1));
+    MockPlayer.instances[0].handlers.get("error")!({ method: "play" });
+    await tick();
+    expect(container.querySelector("iframe")).not.toBeNull();
+  });
+
   it("falls back to the poster and destroys the player on error", async () => {
     const { container, iframe, player } = await renderWithPlayer();
     beat(iframe);
     await vi.advanceTimersByTimeAsync(VIDEO_REVEAL_HARD_CAP_MS);
     expect(container.querySelector("[data-screen-media-toggle]")).toBeTruthy();
-    player.handlers.get("error")!();
+    player.handlers.get("error")!({});
     await tick();
     expect(container.querySelector("iframe")).toBeNull();
     expect(container.querySelector("[data-screen-media-toggle]")).toBeNull();
