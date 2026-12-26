@@ -31,17 +31,14 @@ const TYPES = {
   bytes: { pattern: /^application\/octet-stream$/i, name: "application/octet-stream" },
 };
 
-/** The error body of every route: `{ error: { code, message, field? } }`. */
+/** The error body of every route. JSON leaves `field` out when it is not given. */
 export function errorResponse(
   status: number,
   code: string,
   message: string,
   field?: string,
 ): Response {
-  return Response.json(
-    { error: { code, message, ...(field === undefined ? {} : { field }) } },
-    { status },
-  );
+  return Response.json({ error: { code, message, field } }, { status });
 }
 
 const notFound = () => errorResponse(404, "not_found", "There is nothing at this address.");
