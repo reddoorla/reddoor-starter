@@ -1,52 +1,17 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/svelte";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import {
+  contrast,
+  groundsOf,
+  hexOf,
+  inkOf,
+  over,
+  ownColor,
+  worstOn,
+} from "../../test/theme-colors";
 import Field from "./Field.svelte";
 
 afterEach(() => cleanup());
-
-/** app.css, cwd-relative: under jsdom `import.meta.url` is not a file: URL —
- *  see theme-contrast.test.ts. */
-const CSS = readFileSync(resolve(process.cwd(), "src/app.css"), "utf8");
-
-/** app.css's `@theme` block. */
-const THEME_BODY = /@theme\s*\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? "";
-
-/** The theme's colours, read from app.css as #rrggbb: 3- and 6-digit hex,
- *  white/black, and the achromatic `oklch(L 0 H)` greys (linear sRGB is L³ on
- *  every channel — see theme-contrast.test.ts's achromaticOklch). */
-const THEME: Record<string, string> = (() => {
-  const out: Record<string, string> = {};
-  for (const m of THEME_BODY.matchAll(
-    /--color-([a-z0-9-]+):\s*(#[0-9a-f]{3}(?:[0-9a-f]{3})?|white|black)\s*;/gi,
-  )) {
-    const hex = m[2] === "white" ? "#ffffff" : m[2] === "black" ? "#000000" : m[2];
-    out[m[1]] = hex.length === 4 ? hex.replace(/[0-9a-f]/gi, (c) => c + c) : hex;
-  }
-  for (const m of THEME_BODY.matchAll(
-    /--color-([a-z0-9-]+):\s*oklch\(\s*([\d.]+)(%?)\s+0(?:\.0+)?%?\s+-?[\d.]+(?:deg)?\s*\)\s*;/gi,
-  )) {
-    const linear = (Number(m[2]) / (m[3] ? 100 : 1)) ** 3;
-    const encoded = linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055;
-    const byte = Math.round(Math.min(1, Math.max(0, encoded)) * 255);
-    out[m[1]] = `#${byte.toString(16).padStart(2, "0").repeat(3)}`;
-  }
-  return out;
-})();
-
-/** WCAG 2.x contrast between two #rrggbb values. */
-function contrast(a: string, b: string): number {
-  const luminance = (hex: string) => {
-    const [r, g, bl] = [1, 3, 5].map((i) => {
-      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
 
 describe("Field", () => {
   it("renders a label associated with the input", () => {
@@ -112,21 +77,42 @@ describe("Field styling", () => {
     // app.css rather than named, on both controls.
     for (const type of ["text", "textarea"] as const) {
       const { getByLabelText, unmount } = render(Field, { name: "a", label: "A", type });
-      const cls = getByLabelText("A").getAttribute("class") ?? "";
+      const border = ownColor(getByLabelText("A"), "border");
       unmount();
-      const resting = cls.split(/\s+/).filter((c) => !c.includes(":"));
-      const borders = resting
-        .map((c) => /^border-([a-z][a-z0-9-]*)$/.exec(c)?.[1])
-        .filter((token): token is string => !!token && token in THEME);
-      expect(
-        borders,
-        `exactly one measurable resting border colour on the ${type} (#171: forms not yet read)`,
-      ).toHaveLength(1);
+      expect(border?.hex, `the ${type}'s border is unmeasured: ${border?.label}`).toBeTruthy();
       for (const ground of ["background", "white", "light"]) {
+        const hex = hexOf(ground);
         expect(
-          contrast(THEME[borders[0]], THEME[ground]),
-          `${type}: border-${borders[0]} on bg-${ground}`,
+          contrast(over(border!, { label: ground, hex }).hex!, hex),
+          `${type}: ${border!.label} on bg-${ground}`,
         ).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("draws its error text, required mark and invalid border legibly on every light ground", () => {
+    const { container, getByRole, getByLabelText, queryByText } = render(Field, {
+      name: "a",
+      label: "A",
+      required: true,
+      error: "Required",
+    });
+    const alert = getByRole("alert");
+    // The mark and the border are the design's to drop; the error text is not.
+    const mark = queryByText("*");
+    const invalid = document.createElement("i");
+    invalid.className = [...getByLabelText(/A/).classList]
+      .filter((c) => c.startsWith("aria-invalid:border-"))
+      .map((c) => c.replace("aria-invalid:", ""))
+      .join(" ");
+    const border = ownColor(invalid, "border");
+    for (const ground of ["bg-background", "bg-white", "bg-light"]) {
+      container.className = ground;
+      const pairs = [{ ...worstOn(inkOf(alert), groundsOf(alert)), floor: 4.5 }];
+      if (mark) pairs.push({ ...worstOn(inkOf(mark), groundsOf(mark)), floor: 4.5 });
+      if (border) pairs.push({ ...worstOn(border, groundsOf(container)), floor: 3 });
+      for (const { pair, ratio, floor } of pairs) {
+        expect(ratio, pair).toBeGreaterThanOrEqual(floor);
       }
     }
   });

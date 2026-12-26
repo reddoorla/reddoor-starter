@@ -25,5 +25,13 @@ for (const { path, name } of pages) {
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
     expect(results.violations).toEqual([]);
+    // A rule that throws is filed under `incomplete` and skipped for the whole
+    // page, so an empty `violations` proves nothing by itself (#152).
+    const crashed = results.incomplete.filter(({ nodes }) =>
+      nodes.some((n) => [...n.any, ...n.all, ...n.none].some((c) => c.id === "error-occurred")),
+    );
+    expect(crashed, "axe rules that crashed").toEqual([]);
+    const contrast = results.passes.find(({ id }) => id === "color-contrast");
+    expect(contrast?.nodes.length ?? 0, "text nodes measured for contrast").toBeGreaterThan(0);
   });
 }
