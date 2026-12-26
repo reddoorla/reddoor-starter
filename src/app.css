@@ -2,10 +2,8 @@
 @import "tailwindcss";
 
 @theme {
-  --screen-sm: 560px;
-  --screen-md: 768px;
-  --screen-lg: 1024px;
-  --screen-xl: 1340px;
+  /* Breakpoints are Tailwind's defaults. To change one, set `--breakpoint-*`:
+     v4 does not read the v3 `--screen-*` names (#176). */
 
   --color-transparent: transparent;
   --color-current: currentColor;

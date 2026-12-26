@@ -68,11 +68,11 @@ template ships the tiers that site adopted (roalson-interests#256), so every
 site generated from it starts with them. The suite is tiered by what a red
 _means_:
 
-| Tier                | Command                                     | Runs                                    | Holds                                                                                                                                       |
-| ------------------- | ------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Gate** (contract) | `pnpm test` (vitest + Playwright `@smoke`)  | every PR, inside the required `ci / ci` | what a client would call a bug: links and their targets, the form, keyboard and focus, no-JS, accessible names, AA contrast, data, SEO, CSP |
-| **Nightly**         | `pnpm test:nightly`                         | `nightly.yml`, never blocks a merge     | the reveal first-frame trace and the modal scroll lock: real behaviour, but every assertion is a race against a clock                       |
-| **Scaffold**        | `pnpm test:scaffold` (`pnpm test:e2e`: all) | on demand, while building               | comp geometry, pixel and computed-style pins, the numbers a slice was built to                                                              |
+| Tier                | Command                                     | Runs                                    | Holds                                                                                                                                             |
+| ------------------- | ------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Gate** (contract) | `pnpm test` (vitest + Playwright `@smoke`)  | every PR, inside the required `ci / ci` | what a client would call a bug: links and their targets, the form, keyboard and focus, no-JS, accessible names, AA contrast, data, SEO, CSP       |
+| **Nightly**         | `pnpm test:nightly`                         | `nightly.yml`, never blocks a merge     | the reveal first-frame trace, the modal scroll lock and its page shift: real behaviour, but a race against a clock or in need of a real scrollbar |
+| **Scaffold**        | `pnpm test:scaffold` (`pnpm test:e2e`: all) | on demand, while building               | comp geometry, pixel and computed-style pins, the numbers a slice was built to                                                                    |
 
 - **A human's design change wins.** When a size, spacing, colour that still
   passes AA, duration, border, or an added button or link turns a test red,
