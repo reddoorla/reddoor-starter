@@ -1,6 +1,7 @@
 // Site-wide SEO configuration + helpers.
-// PER-SITE: `/new-site` sets SITE_NAME, SITE_LOCALE and DEFAULT_OG_IMAGE (and
-// sites with a social presence fill in organizationJsonLd in the layout).
+// PER-SITE: `/new-site` sets SITE_NAME, SITE_LOCALE and DEFAULT_OG_IMAGE;
+// ORGANIZATION_LOGO is set once the site has a logo file. SITE_NAME is also the
+// footer's copyright name, unless site-config's `footer.owner` says otherwise.
 
 import { imgix, isPrismicImageUrl } from "$lib/utils/image";
 
@@ -18,6 +19,13 @@ export const DEFAULT_DESCRIPTION = "";
  *  Reddoor-branded default is deliberately NOT shipped, since every cloned
  *  site would then leak the Reddoor card until the owner replaced it. */
 export const DEFAULT_OG_IMAGE = "";
+
+/** The logo search engines are given, in the home page's Organization data: a
+ *  root-relative static asset. Empty = no logo. Google wants at least 112x112
+ *  and an image that reads on pure white, which a wide nav logo often fails, so
+ *  this is its own file rather than site-config's `nav.logo`. Empty here for the
+ *  same reason as DEFAULT_OG_IMAGE: a clone would leak Reddoor's. */
+export const ORGANIZATION_LOGO = "";
 
 /** Social-card canvas. Prismic og images are cropped to this exact box so a
  *  card never ships a multi-MB original, and width/height can be advertised. */
@@ -204,4 +212,19 @@ export function organizationJsonLd(input: OrganizationInput): object {
         }
       : {}),
   };
+}
+
+/**
+ * The structured data a page carries: the organization's name, address on the
+ * web and logo on the home page, nothing elsewhere. Google asks for it on one
+ * page, not all: https://developers.google.com/search/docs/appearance/structured-data/organization
+ */
+export function siteJsonLd(url: Pick<URL, "origin" | "pathname">): object | undefined {
+  if (url.pathname !== "/") return undefined;
+  const origin = siteOrigin(url);
+  return organizationJsonLd({
+    name: SITE_NAME,
+    url: canonicalUrl(url),
+    logo: ORGANIZATION_LOGO && `${origin}${ORGANIZATION_LOGO}`,
+  });
 }

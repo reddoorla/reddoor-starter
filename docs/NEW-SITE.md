@@ -29,11 +29,12 @@ grep -rn "your-prismic-repo-name\|reddoor-wireframer\|<Site name>\|<Client>" \
 Before building any slice, read [design.md](design.md): the design rules every
 Reddoor site is reviewed against, and what to do when the comp draws nothing.
 
-| File                          | Change                                                                                                                                                                                                                                                           |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app.css` → `@theme`      | Brand palette and `--font-heading` / `--font-body`. The shipped values are a deliberately mismatched placeholder set, so a token you forgot to set is visible rather than silent. **`--color-secondary` is a TEXT token** — see "Fill-only brand colours" below. |
-| `src/lib/site-config.json`    | Nav items, `footer.owner` (the copyright holder — set this, not `footer.text`), and footer columns/socials. Ships empty (logo-only Nav, placeholder Footer). Swap the module for a Prismic `settings` loader behind the same exports if the client edits chrome. |
-| `sveltekit.config.js` → `csp` | Add every third-party host the design needs. The baseline allows Prismic, Vimeo, Turnstile and Google Fonts only — a font kit, YouTube embed, donation platform or analytics tag is blocked until listed. Self-hosted fonts need nothing.                        |
+| File                          | Change                                                                                                                                                                                                                                                                                        |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app.css` → `@theme`      | Brand palette and `--font-heading` / `--font-body`. The shipped values are a deliberately mismatched placeholder set, so a token you forgot to set is visible rather than silent. **`--color-secondary` is a TEXT token** — see "Fill-only brand colours" below.                              |
+| `src/lib/site-config.json`    | Nav items, `footer.owner` (the copyright holder, where it is not `SITE_NAME` — set this, not `footer.text`), and footer columns/socials. Ships empty (logo-only Nav, placeholder Footer). Swap the module for a Prismic `settings` loader behind the same exports if the client edits chrome. |
+| `src/lib/seo.ts`              | `ORGANIZATION_LOGO`: the logo the home page gives search engines, beside `SITE_NAME`, in its Organization data. At least 112x112 and readable on white; pad a wide nav logo onto a white square. Ships empty (no logo sent).                                                                  |
+| `sveltekit.config.js` → `csp` | Add every third-party host the design needs. The baseline allows Prismic, Vimeo, Turnstile and Google Fonts only — a font kit, YouTube embed, donation platform or analytics tag is blocked until listed. Self-hosted fonts need nothing.                                                     |
 
 ### Fill-only brand colours
 
@@ -61,7 +62,9 @@ to `LIGHT_GROUND_TEXT` or `DARK_GROUND_TEXT` rather than deleting the check.
 
 ### The copyright year
 
-Set **`footer.owner`** ("Acme Holdings"), not `footer.text`. `<Footer>` supplies
+The copyright line names `SITE_NAME` (`src/lib/seo.ts`) by default. Where a
+different party holds the copyright, set **`footer.owner`** ("Acme Holdings"),
+not `footer.text`. `<Footer>` supplies
 the year at render, so it cannot go stale. `footer.text` overrides the whole
 line verbatim and freezes whatever year it contains — correct the January it is
 written, wrong every January after. It exists only for lines that are not of the

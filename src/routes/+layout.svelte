@@ -6,7 +6,14 @@
   import { repositoryName } from "$lib/prismicio";
   import "../app.css";
   import Seo from "$lib/components/Seo.svelte";
-  import { composeTitle, DEFAULT_OG_IMAGE, isNoindexPage, NOINDEX_ENFORCED } from "$lib/seo";
+  import {
+    composeTitle,
+    DEFAULT_OG_IMAGE,
+    isNoindexPage,
+    NOINDEX_ENFORCED,
+    SITE_NAME,
+    siteJsonLd,
+  } from "$lib/seo";
   import TransitionOverlay from "$lib/components/TransitionOverlay.svelte";
   import Nav from "$lib/components/Nav.svelte";
   import Footer from "$lib/components/Footer.svelte";
@@ -44,6 +51,7 @@
   imageAlt={page.data.meta_image_alt}
   url={page.url}
   noindex={NOINDEX_ENFORCED && isNoindexPage(page.url.pathname, page.data)}
+  jsonLd={siteJsonLd(page.url)}
 />
 <a
   href="#main-content"
@@ -64,7 +72,7 @@
   <Footer
     columns={footerColumns(page.data.footerColumns, siteConfig)}
     socials={siteConfig.footer.socials}
-    owner={siteConfig.footer.owner}
+    owner={siteConfig.footer.owner ?? SITE_NAME}
     text={siteConfig.footer.text}
   />
 </div>
