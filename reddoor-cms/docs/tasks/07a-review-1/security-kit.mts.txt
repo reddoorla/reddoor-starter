@@ -1,0 +1,15 @@
+import { setup, PUBLIC, EDITOR } from "./setup.mts";
+import { Server } from "./app/.svelte-kit/output/server/index.js";
+import * as M from "./app/.svelte-kit/output/server/manifest-full.js";
+const s=await setup();(globalThis as any).__cms=s.cms;
+const srv:any=new (Server as any)((M as any).manifest);await srv.init({env:{}});
+const paths=["/","/contact","/cms","/cms/","//cms/x","//cms//api/v1/health","/cms//api/v1/health","/cms/api//v1/health","/cms/./api/v1/health","/x/../cms/api/v1/health","/cms/api/v1/health","/cms/api/v1/health/","/cms/api/v1/health?x=1","/cms/api/v1/healt%68","/%63ms/api/v1/health","/CMS/api/v1/health","/cms%2fapi/v1/health","/cms\\api\\v1\\health","/cms/api/v1/health/__data.json","/cms/api/v1/health/__route.js","/cms/__data.json","/%63ms","/%63ms/secret","/%2563ms/x","/cms;x/y","/cms%00","/cms/%ff","/%ff","/previe%77/x","/preview/..%2fcontact","/preview/..%5ccontact","/_app/..%2fcontact","/_app/%2e%2e/contact","/.netlify/..%2fcontact","/.netlify/x","/_app/x","/cms/media/a_-1/x.png?width=640","/cms/media/a_-1/x.png/__data.json?width=640","/cms/media/a_-1/x.png/__data.json?w=700","/%63ms/media/a_-1/x.png?width=640","/cms/media/../api/v1/health","/cms/media/..%2fapi/v1/health"];
+for(const p of paths){const row:string[]=[];for(const h of [PUBLIC,EDITOR]){(globalThis as any).__resolved=0;
+ const r:Response=await srv.respond(new Request(h+p),{getClientAddress:()=>"1.1.1.1"});const t=(r.headers.get("content-type")??"").startsWith("image")?"IMG":(await r.text());
+ const b=/<h1>(.*?)<\/h1>/.exec(t)?.[1]??t.slice(0,40);row.push(`${r.status} res=${(globalThis as any).__resolved} ${r.headers.get("location")??""} ${b.replace(/\n/g," ")}`)}
+ console.log(p.padEnd(46),"|",row[0],"|",row[1]===row[0]?"same":row[1]);}
+const rem=(h:string,pn:string,extra={})=>srv.respond(new Request(h+"/_app/remote/abc/x",{headers:{"x-sveltekit-pathname":pn,origin:h,...extra}}),{getClientAddress:()=>"1"});
+for(const h of [PUBLIC,EDITOR])for(const pn of ["/cms/api/v1/health","/cms/media/a_-1/x.png","//demo.example.app/cms/api/v1/health","/cms"]){const r=await rem(h,pn);console.log("remote",h,pn,r.status,r.headers.get("cache-control"),(await r.text()).slice(0,60))}
+for(const hh of [{host:"demo.example.app"},{"x-forwarded-host":"demo.example.app"},{"x-original-host":"demo.example.app"},{forwarded:"host=demo.example.app"},{"x-rewrite-url":"/cms/api/v1/health"},{"x-original-url":"/cms/api/v1/health"}])console.log("hdr",JSON.stringify(hh),(await srv.respond(new Request(PUBLIC+"/cms/api/v1/health",{headers:hh as any}),{getClientAddress:()=>"1"})).status);
+for(const u of ["https://demo.example.app./cms/api/v1/health","https://x@demo.example.app/cms/api/v1/health","https://demo.example.app@www.example.com/cms/api/v1/health","http://demo.example.app/cms/api/v1/health","https://demo.example.app:444/cms/api/v1/health","https://d%65mo.example.app/cms/api/v1/health"]){let q;try{q=(await s.cms.handle({event:{url:new URL(u),request:{method:"GET"}},resolve:()=>new Response()} as any)).status}catch(e){q=e}console.log("host",u,q)}
+await s.db.close();

@@ -1,0 +1,19 @@
+cd /tmp/claude-0/s/595327065861/scratchpad/a1/correctness/reddoor-cms
+F=packages/sveltekit/src/create-cms.ts; cp $F ../review/create-cms.orig.ts
+m(){ cp ../review/create-cms.orig.ts $F; perl -0pi -e "$2" $F; if cmp -s $F ../review/create-cms.orig.ts; then echo "$1: NOT APPLIED"; else pnpm exec vitest run packages/sveltekit/src/create-cms.test.ts >../review/m.log 2>&1 && echo "$1: GREEN" || echo "$1: red ($(grep -c '×' ../review/m.log))"; fi; cp ../review/create-cms.orig.ts $F; }
+m buffer 's/new Response\(response\.body,/new Response(response.body === null ? null : await response.arrayBuffer(),/'
+m dropHeaders 's/const headers = new Headers\(response\.headers\);/const headers = new Headers(response.headers); headers.delete("Content-Length"); headers.delete("Content-Security-Policy"); headers.delete("Content-Disposition");/'
+m resolveCopy 's/return resolve\(event\);/return resolve({ ...event });/'
+m resolveNewResponse 's/return resolve\(event\);/const r = await resolve(event); return new Response(r.body, { status: r.status });/'
+m headNotFoundBody 's/method === "HEAD" \? null : NOT_FOUND_BODY/NOT_FOUND_BODY/'
+m noMediaOnError 's/\.\.\.\(onError !== undefined \? \{ onError \} : \{\}\),//'
+m noVariants 's/\.\.\.\(variants !== undefined \? \{ variants \} : \{\}\),//'
+m noRoutes 's/\.\.\.\(routes !== undefined \? \{ routes \} : \{\}\),//'
+m noResolver 's/\.\.\.\(linkResolver !== undefined \? \{ linkResolver \} : \{\}\),//'
+m noLocales 's/\.\.\.\(locales !== undefined \? \{ locales \} : \{\}\),//'
+m hostnameBoth 's/const onMediaHost = onEditor \|\| url\.host === publicHost/const onMediaHost = onEditor || url.hostname === new URL(publicOrigin).hostname/'
+m decode 's/const path = url\.pathname;/const path = url.pathname.replace(\/\\\/+\/g, "\/");/'
+m vary405 's/response\.status !== 200 && response\.status !== 302/response.status === 404/'
+m healthNoReport405Headers 's/headers: plainHeaders\(\{ Allow: "GET, HEAD" \}\)/headers: { Allow: "GET, HEAD" }/'
+m no503store 's/status: database \? 200 : 503,\n      headers: plainHeaders\(\)/status: database ? 200 : 503, headers: database ? plainHeaders() : {}/'
+cmp $F ../review/create-cms.orig.ts && echo restored

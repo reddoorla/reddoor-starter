@@ -1,0 +1,199 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  directoryStore,
+  loadSchema,
+  migrate,
+  migrations,
+  openDb,
+  type Db,
+  type OriginalsStore,
+} from "@reddoorla/cms-core";
+import sharp from "sharp";
+import { createMediaHandler } from "@reddoorla/cms-core";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+let fake: Response | undefined;
+vi.mock("@reddoorla/cms-core", async (orig) => { const real = await orig<typeof import("@reddoorla/cms-core")>(); return { ...real, createMediaHandler: (o: Parameters<typeof real.createMediaHandler>[0]) => { const h = real.createMediaHandler(o); return async (r: Request) => fake ?? h(r); } }; });
+void createMediaHandler;
+import { createCms, type Cms, type CmsOptions } from "../create-cms.ts";
+
+const KEY = "test-image-key-0123456789abcdefghij";
+const PUBLIC = "https://www.example.com";
+const EDITOR = "https://demo.example.app";
+const PREVIEW = "https://deploy-preview-1--demo.example.app";
+const NETLIFY_VARY = "query=rect|fp-x|fp-y|sig|width|height|w|h|q|dpr|fit|auto|fm,header=Accept";
+const PICTURE_CACHE = "public, max-age=31536000, immutable";
+const NO_STORE = "no-store";
+const NOT_FOUND = JSON.stringify({
+  error: { code: "not_found", message: "There is nothing at this address." },
+});
+const METHOD = JSON.stringify({
+  error: { code: "method_not_allowed", message: "Only GET and HEAD are answered here." },
+});
+
+const SCHEMA = loadSchema({
+  customTypes: [
+    {
+      id: "home",
+      label: "Home",
+      repeatable: false,
+      status: true,
+      format: "custom",
+      json: {
+        Main: {
+          title: { type: "Text", config: { label: "Title" } },
+          hero: { type: "Image", config: { label: "Hero" } },
+        },
+      },
+    },
+  ],
+  slices: [],
+});
+
+let picture: Uint8Array;
+
+beforeAll(async () => {
+  picture = new Uint8Array(
+    await sharp({ create: { width: 1000, height: 500, channels: 3, background: "#ff0000" } })
+      .png()
+      .toBuffer(),
+  );
+});
+
+let dir: string;
+let db: Db;
+let originals: OriginalsStore;
+let errors: unknown[];
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "cms-07a-"));
+  db = await openMigrated(join(dir, "cms.db"));
+  originals = directoryStore(join(dir, "originals"));
+  errors = [];
+  await addAsset(db);
+  await addHome(db);
+});
+
+afterEach(async () => {
+  await db.close().catch(() => undefined);
+  await rm(dir, { recursive: true, force: true });
+});
+
+async function openMigrated(file: string): Promise<Db> {
+  const opened = openDb({ url: `file:${file}` });
+  await migrate(opened, migrations);
+  return opened;
+}
+
+async function addAsset(target: Db): Promise<void> {
+  await originals.put("originals/a-1", picture);
+  await target.kysely
+    .insertInto("assets")
+    .values({
+      id: "a_-1",
+      filename: "x.png",
+      mime: "image/png",
+      size: picture.byteLength,
+      width: 1000,
+      height: 500,
+      sha256: "0".repeat(64),
+      alt: null,
+      credit: null,
+      store_key: "originals/a-1",
+      replaced_by: null,
+      created_by: "tester",
+      created_at: "2026-12-24T00:00:00.000Z",
+      hidden_at: null,
+    })
+    .execute();
+}
+
+// One published home document, with a title and a picture.
+async function addHome(target: Db): Promise<void> {
+  const data = JSON.stringify({
+    title: "Hello",
+    hero: {
+      url: "/cms/media/a_-1/x.png",
+      alt: "A red picture",
+      copyright: null,
+      dimensions: { width: 1000, height: 500 },
+    },
+  });
+  await target.client.execute({
+    sql: "insert into documents (id, type, uid, lang, locale_group, published_revision, first_published_at, last_published_at, created_at, created_by) values ('home', 'home', 'home', 'en-us', 'home', null, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'system:import')",
+    args: [],
+  });
+  const result = await target.client.execute({
+    sql: "insert into revisions (document_id, data, uid, tags, reason, author, created_at) values ('home', ?, 'home', '[]', 'import', 'system:import', '2026-01-01T00:00:00.000Z')",
+    args: [data],
+  });
+  await target.client.execute({
+    sql: "update documents set published_revision = ? where id = 'home'",
+    args: [Number(result.lastInsertRowid)],
+  });
+}
+
+function options(overrides: Partial<CmsOptions> = {}): CmsOptions {
+  return {
+    db,
+    schema: SCHEMA,
+    originals,
+    imageKey: KEY,
+    publicOrigin: PUBLIC,
+    editorOrigin: EDITOR,
+    onError: (error: unknown) => {
+      errors.push(error);
+    },
+    ...overrides,
+  };
+}
+
+type HandleInput = Parameters<Cms["handle"]>[0];
+
+// Calls handle for one address, with a resolve that counts its calls and answers 200 "page".
+async function ask(
+  cms: Cms,
+  address: string,
+  init?: RequestInit,
+): Promise<{ response: Response; resolved: number }> {
+  const url = new URL(address);
+  const request = new Request(url, init);
+  let resolved = 0;
+  const resolve = async (): Promise<Response> => {
+    resolved += 1;
+    return new Response("page", { status: 200 });
+  };
+  const input = { event: { url, request }, resolve } as unknown as HandleInput;
+  const response = await cms.handle(input);
+  return { response, resolved };
+}
+
+function messageOf(action: () => unknown): string | undefined {
+  try {
+    action();
+  } catch (error) {
+    return error instanceof Error ? error.message : undefined;
+  }
+  return undefined;
+}
+
+describe("tried fixes", () => {
+  it("F1 keeps every header and the stream", async () => {
+    let pulls = 0;
+    fake = new Response(new ReadableStream({ pull(c) { pulls += 1; if (pulls > 9) c.close(); else c.enqueue(new Uint8Array(8)); } }, { highWaterMark: 0 }), { headers: { "Content-Length": "72", "Content-Security-Policy": "sandbox", "Content-Disposition": "inline" } });
+    const before = [...fake.headers];
+    try {
+      const { response } = await ask(createCms(options()), `${PUBLIC}/cms/media/a_-1/x.png`);
+      expect(pulls).toBe(0);
+      expect(Object.fromEntries(response.headers)).toStrictEqual({ ...Object.fromEntries(before), "netlify-vary": NETLIFY_VARY });
+    } finally { fake = undefined; }
+  });
+  it("F2 hands resolve the event and returns its answer", async () => {
+    const event = { url: new URL(`${PUBLIC}/`), request: new Request(`${PUBLIC}/`) };
+    const page = new Response("page", { headers: { "X-A": "1" } });
+    const given: unknown[] = [];
+    const got = await createCms(options()).handle({ event, resolve: async (e: unknown) => { given.push(e); return page; } } as unknown as HandleInput);
+    expect(got).toBe(page); expect(given.length).toBe(1); expect(given[0]).toBe(event);
+  });
+});

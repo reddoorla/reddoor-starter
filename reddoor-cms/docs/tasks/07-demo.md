@@ -154,7 +154,10 @@ export function editorHostRedirect(
    `Netlify-Vary: query=rect|fp-x|fp-y|sig|width|height|w|h|q|dpr|fit|auto|fm,header=Accept`.
    Those are the names of task 06's rule 5. Any other status is returned as it came. Without this
    header Netlify puts the whole query in the key [M, `verification.md` claim 18] and could give a
-   browser an AVIF it cannot read [I]. Make a new `Response` around the same body stream: never read
+   browser an AVIF it cannot read [I]. **But a query with a `;`, or with a name that is encoded (a `%`
+   or a `+` in it) or written twice, gets `Cache-Control: no-store` instead and no `Netlify-Vary`**:
+   the edge may read such names another way than our handler does, and would then keep
+   `?%77idth=768`'s picture as the plain address's [I; round 1 of 07a's review]. Make a new `Response` around the same body stream: never read
    the body into memory.
 7. **Nothing here:** 404, JSON `{ "error": { "code": "not_found", "message": "There is nothing at
 this address." } }`.
@@ -525,7 +528,9 @@ and answers 200 `page`.
 4. **A 404's body** is exactly rule 7's, with rule 8's headers.
 5. **The media answers.** `?width=640`, `Accept: image/webp`: 200, `image/webp`, `Vary: Accept`, and
    `Netlify-Vary` exactly rule 6's text. `?w=700`: 302 to `/cms/media/a_-1/x.png?width=768`, with it
-   too. An unknown id: 404 without it, `no-store`. Each keeps every header task 06 set.
+   too. An unknown id: 404 without it, `no-store`. Each keeps every header task 06 set, and its bytes,
+   which are not read into memory. `?%77idth=768`, `?width=768&+h=3`, `?width=768&width=768` and
+   `?width=768;h=3`: `no-store` and no `Netlify-Vary`; an encoded value keeps both.
 6. **The client.** `createClient().getSingle(…)` gives the row, and a picture's address begins with
    `PUBLIC`.
 7. **Refusals**, whole messages: an `editorOrigin` of `""`, `http://demo.example.app`,
@@ -537,6 +542,10 @@ and answers 200 `page`.
    `//evil.example/x` gives an address whose host is `www.example.com`. `/cms`, `/cms/media/a/b.png`,
    `/preview/x`, `/_app/immutable/a.js` and `/.netlify/x` give `undefined`. On `PUBLIC` and on the
    deploy preview's host all of these give `undefined`.
+
+`create-cms-extra.test.ts` holds the rows round 1's tests reviewer wrote: whole answers against the media
+handler's own, rule 8 on every answer, each option reaching its part, `resolve`'s event and Response
+unchanged, and the edges of rule 10.
 
 ### Tests U: `tests/unit/demo.test.ts` (07b)
 
@@ -747,6 +756,8 @@ scripts/seed.ts content prismic`. It only reads, from Prismic's public addresses
      every page and is the largest. Then the same address with `Accept:
 image/avif`, then `image/webp`, then again: each gets its own type, and the last comes from the
      cache. Then with `&x=1` added: from the cache too.
+   - `?%77idth=768` on a picture nobody has asked for yet, twice, then its plain address: the first two
+     say `no-store` and are not from the cache, and the third is the original.
    - The function's memory setting, against task 06's figure: 955 MB for a 48 megapixel AVIF. CalTex's
      largest picture is 19 megapixels and a PNG.
 6. **The browser check** at 1280, 900 and 390, with screenshots, and **the plan's comparison with
@@ -773,10 +784,13 @@ image/avif`, then `image/webp`, then again: each gets its own type, and the last
   `ImageAndText` compares `slice.variation`, and `HomeHero` draws one picture twice.
 - **Phase 1** adds `/cms`, `/preview` and the rest of `/cms/api/v1` inside `handle`, on the editor's
   host. K1's matrix is where each new path gets its row. `/preview/…` needs the `[[preview=preview]]`
-  routes, which are not here. The CSP starts there too.
+  routes, which are not here. The CSP starts there too. **No SvelteKit route that needs protecting may
+  live under `/cms` or `/preview`**: rule 3 compares the raw path, so `/%63ms/x` goes to `resolve`, and
+  SvelteKit decodes it and would run such a route [M].
 - **The Blobs store** replaces `directoryStore(…)` in `cms.ts` and lets `included_files` go.
 - **The Turso database** replaces the `file:` address with `CMS_DB_URL` and its tokens (spec section
-  1), in `cms.ts` and `src/env.ts`.
+  1), in `cms.ts` and `src/env.ts`. Health then needs a time limit: a server that accepts and never
+  answers holds it for as long as the function lives [M, 20 s measured]. A file cannot do that.
 - **`/cms-live.json`** and the package's Vite plugin come with publishing.
 
 ## A note for the lead

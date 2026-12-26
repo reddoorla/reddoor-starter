@@ -1,0 +1,23 @@
+import { setup, PUBLIC, EDITOR } from "./setup.mts";
+import { createCms } from "../reddoor-cms/packages/sveltekit/src/create-cms.ts";
+import { openDb } from "../reddoor-cms/packages/core/src/index.ts";
+import net from "node:net";
+const un:any[]=[];process.on("unhandledRejection",e=>un.push(e));process.on("uncaughtException",e=>{console.log("UNCAUGHT",e);un.push(e)});
+const s=await setup();const H=EDITOR+"/cms/api/v1/health";
+const go=async(cms:any,u:string,init:any={},ms=4000)=>{const t=Date.now();const r=await Promise.race([cms.handle({event:{url:new URL(u),request:new Request(u,init)},resolve:()=>new Response("page")}).catch((e:any)=>"REJECTED "+e),new Promise(f=>setTimeout(()=>f("HANG>"+ms),ms))]) as any;return typeof r==="string"?r:[r.status,(await r.text()).slice(0,90),JSON.stringify(Object.fromEntries(r.headers)).slice(0,330),Date.now()-t+"ms"]};
+const boom=new Error("secret /var/task/content/site.db token=abc");
+const fake=(f:any)=>({...s.db,kysely:{selectFrom:f}} as any);
+const ons:Record<string,any>={throws:()=>{throw boom},rejects:async()=>{throw boom},throwUndef:()=>{throw undefined},thenThrows:()=>({get then(){throw boom}}),thenRej:()=>({then:(_:any,j:any)=>j(boom)}),thenNever:()=>({then(){}}),
+ lateThrow:async()=>{await 1;throw boom},proxy:()=>new Proxy({},{get(){throw boom}}),notFn:"str"};
+const dbs:Record<string,any>={throwsSync:fake(()=>{throw boom}),throwsNull:fake(()=>{throw null}),rejects:fake(()=>({select:()=>({limit:()=>({execute:()=>Promise.reject(boom)})})}))};
+for(const [dn,db] of Object.entries(dbs))for(const [on,o] of Object.entries(ons))for(const u of [H,PUBLIC+"/cms/media/a_-1/x.png"]){const r:any=await go(createCms({...s.options,db,onError:o}),u);
+ if(r[0]!==503||/secret|task|abc/.test(JSON.stringify(r)))console.log("BAD",dn,on,u,r)}
+await new Promise(f=>setTimeout(f,50));console.log("onError matrix",Object.keys(dbs).length*Object.keys(ons).length*2,"unhandled",un.length,un.slice(0,3).map(String));
+for(const m of ["GET","HEAD","POST","PUT","DELETE","OPTIONS","PATCH","get","FOO"])for(const u of [H,EDITOR+"/cms/x",PUBLIC+"/cms/media/zz/x.png",PUBLIC+"/cms/media/a_-1/x.png"]){const r:any=await go(s.cms,u,{method:m});console.log(m,u.slice(19),r[0],r[1].length>85?"<bytes>":r[1],m==="GET"||m==="HEAD"?r[2]:"")}
+// locked file
+const lock=openDb({url:`file:${s.dir}/c.db`});await lock.client.execute("PRAGMA locking_mode=EXCLUSIVE");await lock.client.execute("BEGIN EXCLUSIVE");console.log("locked",await go(s.cms,H));await lock.close();
+// silent server
+const silent=net.createServer(()=>{}).listen(0,"127.0.0.1");await new Promise(f=>silent.once("listening",f));
+const rdb=openDb({url:`http://127.0.0.1:${(silent.address() as any).port}`});console.log("silent server",await go(createCms({...s.options,db:rdb}),H,{},20000));
+const dead=openDb({url:`http://127.0.0.1:1`});console.log("refused",await go(createCms({...s.options,db:dead}),H));
+console.log("unhandled",un.map(String));process.exit(0);

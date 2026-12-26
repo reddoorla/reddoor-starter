@@ -1,0 +1,84 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { directoryStore, loadSchema, migrate, migrations, openDb, type Db } from "@reddoorla/cms-core";
+import sharp from "sharp";
+import { expect, it } from "vitest";
+import { createCms, editorHostRedirect } from "../index.ts";
+const P = "https://www.example.com", E = "https://demo.example.app", D = "https://deploy-preview-1--demo.example.app";
+const KEY = "k".repeat(40);
+const schema = loadSchema({ customTypes: [{ id: "home", label: "H", repeatable: false, status: true, format: "custom", json: { Main: { t: { type: "Text", config: { label: "T" } } } } }], slices: [] });
+const log = (...a: unknown[]) => process.stdout.write(a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ") + "\n");
+async function setup() {
+  const dir = await mkdtemp(join(tmpdir(), "rev-"));
+  const db = openDb({ url: `file:${join(dir, "a.db")}` });
+  await migrate(db, migrations);
+  const originals = directoryStore(join(dir, "o"));
+  const png = new Uint8Array(await sharp({ create: { width: 1000, height: 500, channels: 3, background: "#f00" } }).png().toBuffer());
+  const rows: [string, string, string, Uint8Array, number | null][] = [
+    ["a", "x.png", "image/png", png, 1000],
+    ["s", "x.svg", "image/svg+xml", new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'/>"), null],
+    ["p", "x.pdf", "application/pdf", new TextEncoder().encode("%PDF-1.4"), null],
+    ["gone", "x.png", "image/png", png, 1000],
+  ];
+  for (const [id, filename, mime, bytes, w] of rows) {
+    if (id !== "gone") await originals.put(`originals/${id}`, bytes);
+    await db.kysely.insertInto("assets").values({ id, filename, mime, size: bytes.length, width: w, height: w && 500, sha256: id.padEnd(64, "0"), alt: null, credit: null, store_key: `originals/${id}`, replaced_by: null, created_by: "t", created_at: "2026-12-24T00:00:00.000Z", hidden_at: null }).execute();
+  }
+  return { dir, db, originals };
+}
+async function ask(cms: ReturnType<typeof createCms>, address: string, init?: RequestInit) {
+  const event = { url: new URL(address), request: new Request(address, init) };
+  const got: unknown[] = []; const page = new Response("page");
+  const response = await cms.handle({ event, resolve: async (...a: unknown[]) => { got.push(...a); return page; } } as never);
+  return { response, n: got.length, same: response === page && got[0] === event };
+}
+it("rules 2-8", async () => {
+  const { db, originals, dir } = await setup();
+  const errs: unknown[] = [];
+  const base = { db, schema, originals, imageKey: KEY, publicOrigin: P, editorOrigin: E, onError: (e: unknown) => { errs.push(e); } };
+  const cms = createCms(base);
+  const paths = ["/", "//", "//cms/media/a/x.png", "//cms", "/cms", "/cms/", "/cms//", "/cms//media/a/x.png", "/cms/media", "/cms/media/", "/cms/media//a/x.png", "/cms/media/a/x.png", "/cms/media/a/x.png/", "/cms/mediax", "/CMS", "/CMS/media/a/x.png", "/cms/Media/a/x.png", "/%63ms", "/cms%2Fmedia/a/x.png", "/cms/%6dedia/a/x.png", "/cms/media/%61/x.png", "/a/../cms/media/a/x.png", "/a/%2e%2e/cms/media/a/x.png", "/cms/media/../api/v1/health", "\\cms\\api\\v1\\health", "/cms/api/v1/health", "/cms/api/v1/health/", "/cms/api/v1//health", "/cms/api/v1/health?x=1", "/cms/api/v1/healthz", "/preview", "/preview/", "/previewx", "/Preview", "/cmsx", "/cms.json", "/cms;x"];
+  for (const p of paths) {
+    const r = [];
+    for (const h of [P, E, D]) { const { response, n, same } = await ask(cms, h + p); r.push(`${response.status}/${n}${n ? (same ? "same" : "DIFF") : ""}${response.headers.get("Netlify-Vary") ? "V" : ""}`); }
+    log(p.padEnd(40), r.join("  "));
+  }
+  for (const h of ["https://DEMO.Example.APP", E + ":443", E + ":8443", "http://demo.example.app", E + ".", "https://x@demo.example.app"]) {
+    const url = new URL(h + "/cms/api/v1/health");
+    const r = await cms.handle({ event: { url, request: new Request(E + "/cms/api/v1/health") }, resolve: async () => new Response("p") } as never);
+    log("host", h, r.status);
+  }
+  for (const m of ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"]) for (const p of ["/cms/api/v1/health", "/cms", "/cms/media/a/x.png", "/cms/media/zz/x.png"]) {
+    const { response: r, n } = await ask(cms, E + p, { method: m });
+    const len = (await r.clone().arrayBuffer()).byteLength;
+    log(m, p, r.status, n, "len", len, [...r.headers]);
+  }
+  for (const p of ["a/x.png?width=640", "a/x.png?w=700", "s/x.svg", "p/x.pdf", "gone/x.png", "a/x.png?%77idth=640", "a/x.png?width=640&utm=1", "a/x.png?W=640", "a/x.png?width=640&width=640"]) {
+    const { response: r } = await ask(cms, `${P}/cms/media/${p}`);
+    log(p, r.status, [...r.headers]);
+  }
+  log("errs", errs.map(String)); errs.length = 0;
+  // health
+  const empty = openDb({ url: `file:${join(dir, "e.db")}` }); await migrate(empty, migrations);
+  const un = openDb({ url: `file:${join(dir, "u.db")}` });
+  await writeFile(join(dir, "g.db"), "garbage ".repeat(1000));
+  let garb: Db | undefined; try { garb = openDb({ url: `file:${join(dir, "g.db")}` }); } catch (e) { log("garb open", String(e)); }
+  const thrower = { get kysely(): never { throw new Error("getter"); } } as unknown as Db;
+  const un2: unknown[] = []; process.on("unhandledRejection", (e) => un2.push(e));
+  await db.close();
+  for (const [name, d] of Object.entries({ empty, unmigrated: un, garb, closed: db, thrower })) if (d) for (const [on, f] of Object.entries({ log: base.onError, throws: () => { throw new Error("x"); }, rejects: async () => { throw new Error("y"); }, thenThrows: () => ({ get then() { throw new Error("z"); } }), absent: undefined })) {
+    errs.length = 0;
+    const { onError: _o, ...rest } = base; void _o;
+    const c = createCms({ ...rest, db: d, ...(f ? { onError: f as never } : {}) });
+    for (const method of ["GET", "HEAD"]) { const { response: r } = await ask(c, E + "/cms/api/v1/health", { method }); log("health", name, on, method, r.status, await r.text(), errs.length); }
+    const { response: m } = await ask(c, E + "/cms/media/a/x.png"); log("  media", m.status, m.headers.get("Netlify-Vary"));
+  }
+  await new Promise((r) => setTimeout(r, 50)); log("unhandled", un2.length);
+  // construction
+  const t = (o: object) => { try { createCms({ ...base, ...o } as never); return "ok"; } catch (e) { return (e as Error).constructor.name + ": " + (e as Error).message; } };
+  const cases: object[] = [{ imageKey: "s", publicOrigin: "x", editorOrigin: "y" }, { publicOrigin: "x", editorOrigin: "y" }, { editorOrigin: "y" }, { editorOrigin: undefined }, { editorOrigin: null }, { editorOrigin: new URL(E) }, { editorOrigin: "https://DEMO.example.app" }, { editorOrigin: E + ":443" }, { editorOrigin: E + "?a" }, { editorOrigin: E + "#" }, { editorOrigin: "http://localhost:5173" }, { editorOrigin: "https://www.example.com" }, { editorOrigin: "https://www.example.com:8443" }, { publicOrigin: "http://localhost:1", editorOrigin: "https://localhost:1" }, { routes: [{ type: "nope", path: "/" }], editorOrigin: "y" }, { locales: [], editorOrigin: "y" }, { publicOrigin: "x", locales: [] }, { routes: [{ type: "home", path: "/" }] }];
+  for (const c of cases) log("ctor", c, "=>", t(c));
+  for (const p of ["/", "/contact?a=1#h", "/cms", "/cms/", "//cms/x", "/_app", "/_app/x", "/.netlify/functions/x", "/.netlifyx", "/%63ms", "/?", "//evil.example/x", "/\\evil.example"]) log("redir", p, String(editorHostRedirect(new URL(E + p), E, P)));
+  expect(1).toBe(1);
+}, 60000);

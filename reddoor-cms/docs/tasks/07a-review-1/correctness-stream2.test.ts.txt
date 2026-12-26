@@ -1,0 +1,19 @@
+import { expect, it, vi } from "vitest";
+let next: () => Response = () => new Response("");
+vi.mock("@reddoorla/cms-core", async (orig) => ({ ...(await orig<object>()), createMediaHandler: () => async () => next() }));
+const { createCms } = await import("../create-cms.ts");
+it("streams", async () => {
+  const cms = createCms({ db: {} as never, schema: {} as never, originals: {} as never, imageKey: "k".repeat(40), publicOrigin: "https://a.example", editorOrigin: "https://b.example" });
+  const go = () => cms.handle({ event: { url: new URL("https://a.example/cms/media/a/b"), request: new Request("https://a.example/cms/media/a/b") }, resolve: async () => new Response("no") } as never);
+  let pulls = 0, cancelled: unknown;
+  next = () => new Response(new ReadableStream({ pull(c) { pulls++; if (pulls > 50) return c.close(); c.enqueue(new Uint8Array(65536)); }, cancel(r) { cancelled = r; } }, { highWaterMark: 0 }), { status: 200, statusText: "Fine", headers: [["Set-Cookie", "a=1"], ["Set-Cookie", "b=2"], ["X-A", "1"]] });
+  const r = await go();
+  const before = pulls;
+  const reader = r.body!.getReader(); await reader.read(); await reader.read(); await reader.cancel("bye");
+  ((...a: unknown[]) => process.stdout.write(JSON.stringify(a) + "\n"))({ before, pulls, cancelled, st: r.statusText, cookies: r.headers.getSetCookie(), xa: r.headers.get("x-a"), v: r.headers.get("netlify-vary") });
+  for (const s of [200, 201, 204, 206, 301, 302, 303, 304, 307, 400, 404, 405, 416, 500, 503]) {
+    const o = new Response(null, { status: s, headers: { "Netlify-Vary": "old" } }); next = () => o; const g = await go();
+    ((...a: unknown[]) => process.stdout.write(JSON.stringify(a) + "\n"))(s, g.headers.get("netlify-vary")?.slice(0, 10), g === o);
+  }
+  expect(before).toBe(0);
+});
