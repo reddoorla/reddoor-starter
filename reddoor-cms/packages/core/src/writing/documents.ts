@@ -1,4 +1,4 @@
-// A new page, and a saved draft. Rules 5 to 24 of docs/tasks/14-writing.md.
+// A new page, and a saved draft. Rules 5 to 25 of docs/tasks/14-writing.md.
 import { randomUUID } from "node:crypto";
 import { sql, type Transaction } from "kysely";
 import { DEFAULT_LOCALES, type ClientOptions } from "../client/client.ts";
@@ -6,12 +6,11 @@ import { ReadOnlyError } from "../db/migrate.ts";
 import type { Database, ReleaseStatus, RevisionReason } from "../db/schema.ts";
 import type { Who } from "../gate/roles.ts";
 import { createReader, type DocumentDetail } from "../reading/documents.ts";
-import { emptyValue } from "../schema/empty.ts";
 import { isRecord, isString, type Dict } from "../schema/guards.ts";
 import type { TypeDef } from "../schema/types.ts";
 import { bad, checkData, checkMeta, checkPictures, Refused, type Refusal } from "./check.ts";
 
-/** The page as `GET /documents/:id` gives it, and the fields it keeps that no model names. */
+/** The page as `GET /documents/:id` gives it, and the paths of what it keeps outside the rules. */
 export type WrittenDocument = DocumentDetail & { unknown: string[] };
 export type WriteAnswer = { document: WrittenDocument } | { refused: Refusal };
 
@@ -173,11 +172,7 @@ export function createWriter(options: ClientOptions): Writer {
         if (release === undefined && who.kind === "token") throw noRelease();
         if (!isString(release)) throw bad("release", "Name the release this goes into.");
         const uid = checkAddress(type, input.uid ?? null);
-        const empty = Object.entries(type.fields).flatMap(([id, field]) =>
-          field.type === "UID" ? [] : [[id, emptyValue(field)]],
-        );
-        const given = input.data === undefined ? {} : dataOf(input);
-        const data = { ...(Object.fromEntries(empty) as Dict), ...given };
+        const data = input.data === undefined ? {} : dataOf(input);
         const checked = checkData(schema, type.id, data, () => []);
         const meta = checkMeta(input.meta === undefined ? {} : input.meta);
 

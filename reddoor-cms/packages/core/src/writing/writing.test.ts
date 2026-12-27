@@ -330,7 +330,7 @@ describe.each(["file", "sqld"] as const)("writing over %s", (kind) => {
         uid: "new",
         url: "/new",
         unpublish: false,
-        data: { title: "Two" },
+        data: { ...EMPTY, title: "Two" },
         meta: notes,
       };
       expect(first).toStrictEqual({
@@ -360,7 +360,7 @@ describe.each(["file", "sqld"] as const)("writing over %s", (kind) => {
       const input = { version: 8, release: "r-fix", uid: "newer", data: {}, meta: {} };
       const second = kept(await writer.save("p", input, BOT));
       expect([second.draft, second.changed.by]).toStrictEqual([
-        { ...draft, version: 9, uid: "newer", url: "/newer", data: {}, meta: {} },
+        { ...draft, version: 9, uid: "newer", url: "/newer", data: EMPTY, meta: {} },
         "t-bot",
       ]);
       expect((await db.client.execute("select * from revisions")).rows).toHaveLength(1);
@@ -387,7 +387,7 @@ describe.each(["file", "sqld"] as const)("writing over %s", (kind) => {
           uid: "live",
           url: "/live",
           unpublish: false,
-          data: { title: "Mine" },
+          data: { ...EMPTY, title: "Mine" },
           meta: notes,
         },
         NEXT,
@@ -423,7 +423,7 @@ describe.each(["file", "sqld"] as const)("writing over %s", (kind) => {
         );
         const winner = answers.findIndex((answer) => "document" in answer);
         const draft = kept(answers[winner] as WriteAnswer).draft;
-        expect(draft?.data).toStrictEqual({ title: `n${winner}` });
+        expect(draft?.data).toStrictEqual({ ...EMPTY, title: `n${winner}` });
         for (const answer of answers.filter((_, n) => n !== winner)) {
           const { code, document } = refused(answer);
           expect([code, document]).toMatchObject(["stale", { draft }]);
@@ -902,7 +902,6 @@ describe("writing", () => {
     const places: [(address: string) => object, string][] = [
       [(a) => ({ link: web(a) }), "data/link"],
       [(a) => ({ link: { link_type: "Any", url: a } }), "data/link"],
-      [(a) => ({ link: { link_type: "Document", id: "x", url: a } }), "data/link"],
       [(a) => ({ link: { link_type: "Media", url: a } }), "data/link"],
       [(a) => ({ text: span(web(a)) }), "data/text/0/spans/0/data"],
       [(a) => ({ rows: [{ link: web(a) }] }), "data/rows/0/link"],
@@ -960,9 +959,15 @@ describe("writing", () => {
       uid: null,
       size: -0.5,
     };
-    expect(
-      kept(await writer.save("p", { version: 1, data: fine }, ERIN)).draft?.data,
-    ).toStrictEqual(fine);
+    const saved = kept(await writer.save("p", { version: 1, data: fine }, ERIN)).draft?.data;
+    const noted = fine.rows.map((row) => ({ ...row, note: null }));
+    expect(saved).toStrictEqual({ ...EMPTY, ...fine, rows: noted });
+    // Of a link to a page the address is not kept, so a script in it is not either.
+    for (const [n, address] of SPELLED.entries()) {
+      const data = { link: { link_type: "Document", id: "x", url: address } };
+      const { draft } = kept(await writer.save("p", { version: n + 2, data }, ERIN));
+      expect(draft?.data).toStrictEqual({ ...EMPTY, link: { link_type: "Document", id: "x" } });
+    }
   });
 
   it("W15 keeps an unknown field that is as it was, wherever its block or row went", async () => {
@@ -1000,7 +1005,13 @@ describe("writing", () => {
       body: [b2, b1, { ...b1, id: "q3" }],
     };
     const first = kept(await writer.save("p", { ...start, data }, ERIN));
-    expect(first.draft?.data).toStrictEqual(data);
+    const link = { link_type: "Any" };
+    expect(first.draft?.data).toStrictEqual({
+      ...EMPTY,
+      legacy: data.legacy,
+      rows: data.rows.map((row) => ({ ...row, link })),
+      body: data.body.map((one) => ({ ...one, primary: { said: null, link, ...one?.primary } })),
+    });
     expect(first.unknown).toStrictEqual([
       "legacy",
       "rows/0/was",
@@ -1101,9 +1112,7 @@ describe("writing", () => {
     }
     const nested: [object, string][] = [
       [image(mine, { phone: pic("https://evil.example/x") }), "data/image/phone/url"],
-      [image(mine, { edit: { url: "https://evil.example/x" } }), "data/image/edit/url"],
       [block({ url: "https://evil.example/x" }), "data/text/0/url"],
-      [block({ edit: { url: "//evil.example/x" } }), "data/text/0/edit/url"],
       [
         block({ linkTo: { link_type: "Media", url: "https://evil.example/x" } }),
         "data/text/0/linkTo/url",
@@ -1111,6 +1120,13 @@ describe("writing", () => {
     ];
     for (const [data, field] of nested) {
       expect(told(await save(1, data)), field).toStrictEqual([400, "foreign_asset", field]);
+    }
+    // An address is no key of what is inside a picture.
+    for (const [data, field] of [
+      [image(mine, { edit: { url: "https://evil.example/x" } }), "data/image/edit/url"],
+      [block({ edit: { url: "//evil.example/x" } }), "data/text/0/edit/url"],
+    ] as const) {
+      expect(told(await save(1, data))).toStrictEqual([400, "bad_key", field]);
     }
     expect(told(await save(1, image(mine, { onerror: "alert(1)" })))).toStrictEqual([
       400,
@@ -1147,7 +1163,7 @@ describe("writing", () => {
       ],
     };
     const { draft, pictures } = kept(await save(1, good));
-    expect(draft?.data).toStrictEqual(good);
+    expect(draft?.data).toStrictEqual({ ...EMPTY, ...good });
     expect(Object.keys(pictures)).toStrictEqual([good.image.url, good.text[0]?.url]);
   });
 
@@ -1191,6 +1207,606 @@ describe("writing", () => {
       });
       expect([rows[0]?.data, rows[0]?.uid]).toStrictEqual([data, uid]);
     }
+  });
+
+  // Everything a model can hold, some of it twice nested, and ids that are easily mistaken.
+  const FIELDS = {
+    text: { type: "Text" },
+    rich: { type: "StructuredText" },
+    link: { type: "Link" },
+    image: { type: "Image" },
+    on: { type: "Boolean", config: { default_value: true } },
+    off: { type: "Boolean" },
+    size: { type: "Number" },
+    kind: { type: "Select", config: { options: ["Loud"] } },
+    colour: { type: "Color" },
+    day: { type: "Date" },
+    time: { type: "Timestamp" },
+  };
+  const inner = { type: "Group", config: { fields: FIELDS } };
+  const nested = { type: "Group", config: { fields: { ...FIELDS, inner } } };
+  const WIDE = Object.fromEntries(Array.from({ length: 300 }, (_, n) => [`f${n}`, FIELDS.text]));
+  const FULL = loadSchema({
+    customTypes: [
+      {
+        id: "page",
+        label: "Page",
+        repeatable: true,
+        json: {
+          Main: {
+            uid: { type: "UID" },
+            ...FIELDS,
+            nested,
+            wide: { type: "Group", config: { fields: WIDE } },
+            data: { type: "Text" },
+            links: {
+              type: "Group",
+              config: { fields: { link_type: { type: "Text" }, id: { type: "Text" } } },
+            },
+            zone: { type: "Slices", config: { choices: { all: {} } } },
+          },
+        },
+      },
+    ],
+    slices: [
+      { id: "all", variations: [{ id: "one", primary: { ...FIELDS, nested }, items: FIELDS }] },
+    ],
+  });
+  const PLAIN = {
+    text: null,
+    rich: [],
+    link: { link_type: "Any" },
+    image: {},
+    on: true,
+    off: false,
+    size: null,
+    kind: null,
+    colour: null,
+    day: null,
+    time: null,
+  };
+  const FILLED = { ...PLAIN, nested: [], wide: [], data: null, links: [], zone: [] };
+  const own = "/cms/media/a1/a1.png";
+  const shot = { url: own, dimensions: { width: 10, height: 10 } };
+  const zone = (more: object) => ({
+    zone: [{ id: "s", slice_type: "all", variation: "one", ...more }],
+  });
+
+  /** Makes a page of this data, or says why not. */
+  const store = async (data: unknown) =>
+    writer.create(
+      { type: "page", uid: `u${Math.random()}`.replace(".", ""), release: "next-publish", data },
+      ERIN,
+    );
+  const bytesOf = async (id: string) =>
+    (await db.client.execute({ sql: "select data from drafts where document_id = ?", args: [id] }))
+      .rows[0]?.data;
+  /** The page as stored, after it was saved back twice as it was read, which changed no byte. */
+  async function stays(answer: WriteAnswer): Promise<unknown> {
+    const { id, draft, unknown } = kept(answer);
+    const bytes = await bytesOf(id);
+    for (const more of [0, 1]) {
+      const version = Number(draft?.version) + more;
+      const again = kept(await writer.save(id, { version, data: draft?.data }, ERIN));
+      expect(await bytesOf(id)).toBe(bytes);
+      expect(again.unknown).toStrictEqual(unknown);
+    }
+    return draft?.data;
+  }
+
+  describe("what is stored", () => {
+    beforeEach(async () => {
+      await asset("a1", 1000);
+      writer = createWriter(optionsOf(db, { schema: FULL }));
+    });
+
+    it("W20 is what was checked: a link to a page is cut only where the model has a link", async () => {
+      const mark = { link_type: "Document", id: "x" };
+      const label = (data: object) => [p("abc", [{ start: 0, end: 1, type: "label", data }])];
+      const bare: [object, string][] = [
+        [{ rich: [{ ...p("All of my words"), ...mark }] }, "rich/0/link_type"],
+        [
+          { rich: [p("abc", [{ start: 0, end: 2, type: "strong", ...mark }])] },
+          "rich/0/spans/0/link_type",
+        ],
+        [{ rich: label({ label: "x", ...mark }) }, "rich/0/spans/0/data/link_type"],
+        [{ rich: [{ type: "image", ...shot, ...mark }] }, "rich/0/link_type"],
+        [{ image: { ...shot, phone: { ...shot, ...mark } } }, "image/phone/link_type"],
+        [
+          { image: { ...shot, dimensions: { ...shot.dimensions, ...mark } } },
+          "image/dimensions/link_type",
+        ],
+        [{ image: { ...shot, edit: mark } }, "image/edit/link_type"],
+        // The client would take this row for a link, and drop what else is in it.
+        [{ links: [mark] }, "links/0/link_type"],
+      ];
+      for (const [data, field] of bare) {
+        expect(told(await store(data)), field).toStrictEqual([400, "bad_key", `data/${field}`]);
+      }
+      for (const data of [
+        { rich: [{ ...p("x"), link_type: "Document" }] },
+        { image: { ...shot, phone: { ...shot, link_type: "Document" } } },
+      ]) {
+        expect(told(await store(data))[1]).toBe("bad_key");
+      }
+      expect(
+        await stays(
+          await store({ links: [{ link_type: "Web", id: "x" }, { link_type: "Document" }] }),
+        ),
+      ).toStrictEqual({
+        ...FILLED,
+        links: [
+          { link_type: "Web", id: "x" },
+          { link_type: "Document", id: null },
+        ],
+      });
+
+      const mine = { ...mark, key: "k", text: "Go", variant: "a", target: "_blank" };
+      const sent = {
+        ...mine,
+        uid: "u",
+        url: "/u",
+        type: "page",
+        lang: "en-us",
+        tags: [],
+        data: { a: 1 },
+      };
+      const put = (link: object) => ({
+        link,
+        rich: [...span(link), { type: "image", ...shot, linkTo: link }],
+        nested: [{ link, inner: [{ link }] }],
+        ...zone({ primary: { link }, items: [{ link }] }),
+      });
+      const [one, other] = [
+        await stays(await store(put(sent))),
+        await stays(await store(put(mine))),
+      ];
+      expect(one).toStrictEqual(other);
+      expect(one).toMatchObject(put(mine));
+      expect(JSON.stringify(one).split('"uid"')).toHaveLength(1);
+    });
+
+    it("W21 has every field of the model, at every depth, and is not changed by saving it", async () => {
+      expect(await stays(await store({}))).toStrictEqual(FILLED);
+      expect(await stays(await store(undefined))).toStrictEqual(FILLED);
+      const all = { ...PLAIN, nested: [] };
+      const row = { ...PLAIN, inner: [] };
+      const slice = { id: "s", slice_type: "all", variation: "one" };
+      const rows: [object, object][] = [
+        [{ nested: [{}, { inner: [{}] }] }, { nested: [row, { ...row, inner: [PLAIN] }] }],
+        [zone({}), { zone: [{ ...slice, primary: all, items: [] }] }],
+        [zone({ primary: {} }), { zone: [{ ...slice, primary: all, items: [] }] }],
+        [
+          zone({ primary: { nested: [{ inner: [{}] }] }, items: [{}, { off: true }] }),
+          {
+            zone: [
+              {
+                ...slice,
+                primary: { ...all, nested: [{ ...row, inner: [PLAIN] }] },
+                items: [PLAIN, { ...PLAIN, off: true }],
+              },
+            ],
+          },
+        ],
+        // What is sent stays, an empty value that is none of the field's included.
+        [
+          { on: false, text: "", link: { link_type: "Web" } },
+          { on: false, text: "", link: { link_type: "Web" } },
+        ],
+      ];
+      for (const [data, filled] of rows) {
+        const made = await store(data);
+        expect(await stays(made), JSON.stringify(data)).toStrictEqual({ ...FILLED, ...filled });
+        // The same page, had it been saved and not made.
+        const id = `s${rows.findIndex(([one]) => one === data)}`;
+        await make(id, { draft: { version: 1 } });
+        kept(await writer.save(id, { version: 1, data }, ERIN));
+        expect(await bytesOf(id)).toBe(await bytesOf(kept(made).id));
+      }
+      // Fields that were sent keep their order, before the rest.
+      const { id } = kept(await store({ size: 1, text: "x" }));
+      expect(String(await bytesOf(id)).startsWith('{"size":1,"text":"x","rich":[]')).toBe(true);
+      const wrong: [object, string, string][] = [
+        [{ nested: null }, "bad_shape", "nested"],
+        [{ nested: [null] }, "bad_shape", "nested/0"],
+        [{ nested: [{ inner: {} }] }, "bad_shape", "nested/0/inner"],
+        [{ rich: null }, "bad_shape", "rich"],
+        [{ rich: [null] }, "bad_shape", "rich/0"],
+        [{ rich: [{ type: "paragraph" }] }, "bad_shape", "rich/0/text"],
+        [{ link: null }, "bad_shape", "link"],
+        [{ link: {} }, "bad_shape", "link/link_type"],
+        [{ link: { link_type: "constructor" } }, "bad_shape", "link/link_type"],
+        [{ image: null }, "bad_shape", "image"],
+        [{ off: null }, "bad_shape", "off"],
+        [{ zone: {} }, "bad_shape", "zone"],
+        [{ zone: [null] }, "bad_shape", "zone/0"],
+        [zone({ primary: null }), "bad_shape", "zone/0/primary"],
+        [zone({ items: null }), "bad_shape", "zone/0/items"],
+        [zone({ items: [null] }), "bad_shape", "zone/0/items/0"],
+        [zone({ slice_type: "gone" }), "slice_not_allowed", "zone/0/slice_type"],
+        [zone({ slice_type: "constructor" }), "slice_not_allowed", "zone/0/slice_type"],
+        [zone({ variation: "gone" }), "unknown_variation", "zone/0/variation"],
+        [zone({ variation: "constructor" }), "unknown_variation", "zone/0/variation"],
+      ];
+      for (const [data, code, field] of wrong) {
+        expect(told(await store(data)), field).toStrictEqual([400, code, `data/${field}`]);
+      }
+    });
+
+    it("W22 is no more, once filled, than can be sent back", async () => {
+      const large = [400, "too_large", "data"];
+      // 11 empties a row, the rows and the rest: 200,000 values and no more, whoever put them there.
+      expect(
+        told(await store({ nested: Array.from({ length: 330_000 }, () => ({})) })),
+      ).toStrictEqual(large);
+      expect(
+        told(await store({ nested: Array.from({ length: 12_000 }, () => ({})) })),
+      ).toStrictEqual(large);
+      // Filled to the end these would be 100 million, and more memory than there is.
+      const wide = Array.from({ length: 330_000 }, () => ({}));
+      expect(told(await store({ wide }))).toStrictEqual(large);
+      const empty = Buffer.byteLength(JSON.stringify(FILLED)) - "null".length + '""'.length;
+      const sized = (size: number) =>
+        store({ text: "é".repeat(100) + "x".repeat(size - empty - 200) });
+      expect(told(await sized(999_971))).toStrictEqual(large);
+      const { id, draft } = kept(await sized(999_970));
+      expect(await bytesOf(id)).toHaveLength(999_870);
+      const back = JSON.stringify({ version: 1_234_567_890, data: draft?.data });
+      expect(Buffer.byteLength(back)).toBe(1_000_000);
+    }, 20_000);
+
+    // Each kind of object, whole: every key it may have.
+    const LINK = { key: "k", text: "Go", variant: "a", target: "_blank" };
+    const EDIT = { x: 0, y: 0, zoom: 1, background: "#fff" };
+    const PIC = { ...shot, id: "a1", alt: "A", copyright: "C", edit: EDIT };
+    const MEDIA = {
+      link_type: "Media",
+      ...LINK,
+      id: "a1",
+      url: own,
+      name: "N",
+      kind: "image",
+      size: "1",
+      width: "10",
+      height: "10",
+    };
+    const WEB = { link_type: "Web", ...LINK, url: "https://x.example/100%" };
+    const at0 = (data: object) => ({ start: 0, end: 1, ...data });
+    // What puts one object of a kind, its whole form, and the field it is at.
+    const KINDS: [string, (value: object) => object, object, string][] = [
+      ["an empty link", (link) => ({ link }), { link_type: "Any", ...LINK }, "link"],
+      ["a web link", (link) => ({ link }), WEB, "link"],
+      ["a file", (link) => ({ link }), MEDIA, "link"],
+      [
+        "a hyperlink",
+        (data) => ({ rich: [p("abc", [at0({ type: "hyperlink", data })])] }),
+        WEB,
+        "rich/0/spans/0/data",
+      ],
+      [
+        "a picture's link",
+        (linkTo) => ({ rich: [{ type: "image", ...shot, linkTo }] }),
+        MEDIA,
+        "rich/0/linkTo",
+      ],
+      ["a view", (phone) => ({ image: { ...shot, phone } }), PIC, "image/phone"],
+      [
+        "its size",
+        (dimensions) => ({ image: { ...shot, dimensions } }),
+        shot.dimensions,
+        "image/dimensions",
+      ],
+      ["its edit", (edit) => ({ image: { ...shot, edit } }), EDIT, "image/edit"],
+      [
+        "a view's size",
+        (dimensions) => ({ image: { ...shot, phone: { ...shot, dimensions } } }),
+        shot.dimensions,
+        "image/phone/dimensions",
+      ],
+      [
+        "an image block",
+        (one) => ({ rich: [one] }),
+        { type: "image", ...PIC, linkTo: WEB },
+        "rich/0",
+      ],
+      ["a text block", (one) => ({ rich: [one] }), { ...p("abc"), direction: "rtl" }, "rich/0"],
+      ["a span", (one) => ({ rich: [p("abc", [one])] }), at0({ type: "em" }), "rich/0/spans/0"],
+      [
+        "a link's span",
+        (one) => ({ rich: [p("abc", [one])] }),
+        at0({ type: "hyperlink", data: WEB }),
+        "rich/0/spans/0",
+      ],
+      [
+        "a label",
+        (data) => ({ rich: [p("abc", [at0({ type: "label", data })])] }),
+        { label: "x" },
+        "rich/0/spans/0/data",
+      ],
+    ];
+    const HARM = {
+      href: "javascript:alert(1)",
+      style: "background:url(https://evil.example/x)",
+      src: "https://evil.example/x",
+      srcset: "https://evil.example/x",
+      onclick: "alert(1)",
+      class: "fixed inset-0",
+      srcdoc: "<script>alert(1)</script>",
+      oembed: { html: "<script>alert(1)</script>" },
+      constructor: "x",
+      only: null,
+      "": "x",
+    };
+
+    it.each(KINDS)(
+      "W23 has in %s the keys of its kind and no other",
+      async (_name, put, whole, field) => {
+        expect(await stays(await store(put(whole)))).toMatchObject(put(whole));
+        for (const [key, value] of Object.entries(HARM)) {
+          const answer = await store(put({ ...whole, [key]: value }));
+          expect(told(answer), key).toStrictEqual([400, "bad_key", `data/${field}/${key}`]);
+        }
+        expect(told(await store(put({ ...whole, "a/b": 1 })))).toStrictEqual([
+          400,
+          "bad_key",
+          `data/${field}`,
+        ]);
+      },
+    );
+
+    it("W24 has nothing that stops a page from being drawn or a site from being built", async () => {
+      const link = (more: object) => ({ link: { link_type: "Web", url: "/x", ...more } });
+      const picture = (more: object) => ({ image: { ...shot, ...more } });
+      const block24 = (more: object) => ({ rich: [{ type: "image", ...shot, ...more }] });
+      const rows: [object, string, string][] = [
+        ...["text", "target", "variant"].flatMap((key) =>
+          [7, true, {}, [], { toString: 1, valueOf: 1 }].flatMap(
+            (value): [object, string, string][] => [
+              [link({ [key]: value }), "bad_shape", `link/${key}`],
+              [
+                { link: { link_type: "Document", id: "x", [key]: value } },
+                "bad_shape",
+                `link/${key}`,
+              ],
+              [
+                block24({ linkTo: { link_type: "Any", [key]: value } }),
+                "bad_shape",
+                `rich/0/linkTo/${key}`,
+              ],
+            ],
+          ),
+        ),
+        [link({ key: {} }), "bad_shape", "link/key"],
+        [{ link: { ...MEDIA, name: { toString: 1 } } }, "bad_shape", "link/name"],
+        [picture({ copyright: [] }), "bad_shape", "image/copyright"],
+        [picture({ id: true }), "bad_shape", "image/id"],
+        [picture({ edit: "x" }), "bad_shape", "image/edit"],
+        [picture({ edit: { x: {} } }), "bad_shape", "image/edit/x"],
+        [{ rich: [{ ...p("x"), direction: {} }] }, "bad_shape", "rich/0/direction"],
+        [zone({ version: {} }), "bad_shape", "zone/0/version"],
+        [zone({ slice_label: 1 }), "bad_shape", "zone/0/slice_label"],
+        [block24({ text: "x" }), "bad_key", "rich/0/text"],
+        [block24({ text: "x", spans: [] }), "bad_key", "rich/0/text"],
+        [block24({ spans: [] }), "bad_key", "rich/0/spans"],
+        [block24({ items: [null] }), "bad_key", "rich/0/items"],
+        [
+          { rich: [p("abc", [at0({ type: "em", data: { label: "x" } })])] },
+          "bad_key",
+          "rich/0/spans/0/data",
+        ],
+        [block24({ linkTo: {} }), "bad_shape", "rich/0/linkTo"],
+        [block24({ linkTo: { link_type: 5, url: "/x" } }), "bad_shape", "rich/0/linkTo"],
+        [block24({ linkTo: "x" }), "bad_shape", "rich/0/linkTo"],
+        ...["/100%", "/%E0%A4%A", "/\\[", "#50%", "/x#%", " /100%"].flatMap(
+          (url): [object, string, string][] => [
+            [link({ url }), "bad_address", "link/url"],
+            [{ rich: span({ link_type: "Web", url }) }, "bad_address", "rich/0/spans/0/data/url"],
+          ],
+        ),
+      ];
+      for (const [data, code, field] of rows) {
+        expect(told(await store(data)), JSON.stringify(data)).toStrictEqual([
+          400,
+          code,
+          `data/${field}`,
+        ]);
+      }
+      const fine = [
+        ...[
+          "/100%25",
+          "/é",
+          "",
+          "#",
+          "/x?a=50%",
+          "//x.example/100%",
+          "https://x.example/100%",
+          "mailto:a@x.example?subject=5%",
+          null,
+        ].map((url) => link({ url })),
+        link({ text: null, target: null, variant: null }),
+        { link: { ...MEDIA, size: 1, width: null } },
+        { link: { ...MEDIA, url: null } },
+        { link: { ...MEDIA, url: "" } },
+        picture({ online: null, tablet: {}, "a/b": shot, edit: null, copyright: null }),
+        block24({ linkTo: null }),
+        zone({ version: "x", slice_label: null }),
+      ];
+      for (const data of fine) {
+        expect(await stays(await store(data)), JSON.stringify(data)).toMatchObject(data);
+      }
+    });
+
+    it("W25 keeps what an imported page holds, where it is and as it is, and no more", async () => {
+      const LIVE = "https://images.prismic.io/repo/a1_a1.png";
+      const old = {
+        url: LIVE,
+        id: "a1",
+        alt: null,
+        copyright: null,
+        dimensions: { width: 10, height: 10 },
+      };
+      const go = (more: object) => ({
+        start: 0,
+        end: 1,
+        type: "hyperlink",
+        data: { link_type: "Web", url: "/x", ...more },
+      });
+      const held: [object, string[]][] = [
+        [{ image: { ...old, online: null } }, []],
+        [{ image: { ...old, "a/b": old } }, []],
+        [{ link: { link_type: "Media", url: "" } }, []],
+        [{ link: { link_type: "Web", url: "/x", only: 1 } }, ["link/only"]],
+        [{ link: { link_type: "Web", url: "/x", "a/b": 1 } }, ["link/a/b"]],
+        [{ link: { link_type: "Any", url: "/x" } }, ["link/url"]],
+        [{ image: { ...old, edit: { url: "/x" } } }, ["image/edit/url"]],
+        [{ image: { ...old, phone: { ...old, on: "x" } } }, ["image/phone/on"]],
+        [{ uid: "z", text: "x" }, ["uid"]],
+        [
+          {
+            rich: [
+              { ...p("x"), on: 1 },
+              { type: "image", ...old, linkTo: { url: "/x" }, on: 1 },
+            ],
+          },
+          ["rich/0/on", "rich/1/on", "rich/1/linkTo"],
+        ],
+        [
+          { rich: [p("abc", [{ ...at0({ type: "em" }), on: 1 }, go({ on: 1 })])] },
+          ["rich/0/spans/0/on", "rich/0/spans/1/data/on"],
+        ],
+        [
+          zone({ primary: { was: { b: 1 } }, items: [{ was: 1 }] }),
+          ["zone/0/primary/was", "zone/0/items/0/was"],
+        ],
+        [{ "a/b": 1, was: { "c/d": 1 } }, ["a/b", "was"]],
+      ];
+      const day = "2026-01-01T00:00:00+0000";
+      for (const [n, [data, unknown]] of held.entries()) {
+        const outer = {
+          id: `h${n}`,
+          type: "page",
+          uid: `h${n}`,
+          lang: "en-us",
+          tags: [],
+          first_publication_date: day,
+          last_publication_date: day,
+          alternate_languages: [],
+        };
+        const { documents, issues } = prepareDocuments(FULL, "repo", [{ ...outer, data }]);
+        expect(issues).toStrictEqual([]);
+        const stored = JSON.parse(documents[0]?.data ?? "") as object;
+        // The importer names a file after its address, and the asset is kept under that name.
+        await db.client.execute({
+          sql: "update assets set filename = ? where id = 'a1'",
+          args: [documents[0]?.pictures[0]?.filename ?? "a1.png"],
+        });
+        const [live] = await make(`h${n}`, { saved: [{ data: stored, uid: `h${n}` }], live: 0 });
+        const start = { base_revision: live, release: "next-publish" };
+        const answer = await writer.save(`h${n}`, { ...start, data: stored }, ERIN);
+        expect(kept(answer).unknown, JSON.stringify(data)).toStrictEqual(unknown);
+        expect(await stays(answer)).toMatchObject(stored);
+        // A new page may have none of it.
+        const fresh = await store(stored);
+        if (unknown.length === 0) kept(fresh);
+        else expect(refused(fresh).status).toBe(400);
+      }
+
+      const page = {
+        link: { link_type: "Any", href: "javascript:x" },
+        rich: [
+          p("abc", [
+            go({ style: "color:red" }),
+            { ...at0({ type: "label" }), data: { label: "x", class: "y" } },
+          ]),
+          { ...p("b"), as: "h1" },
+        ],
+        image: { ...shot, phone: { ...shot, src: "/x" } },
+      };
+      await make("k", { draft: { version: 1, data: page } });
+      const [first, second] = page.rich;
+      const again = async (data: object) => writer.save("k", { version: 1, data }, ERIN);
+      const gone: [object, string][] = [
+        [{ link: { link_type: "Any", href: "javascript:y" } }, "link/href"],
+        // It did no harm where no link was.
+        [{ link: { link_type: "Web", url: "/x", href: "javascript:x" } }, "link/href"],
+        [
+          { rich: span({ link_type: "Web", url: "/x", href: "javascript:x" }) },
+          "rich/0/spans/0/data/href",
+        ],
+        [{ link: { link_type: "Web", url: "/x", style: "color:red" } }, "link/style"],
+        [{ rich: span({ link_type: "Web", url: "/x", class: "y" }) }, "rich/0/spans/0/data/class"],
+        [{ rich: [{ ...p("abc", first?.spans), style: "color:red" }] }, "rich/0/style"],
+        [{ rich: [{ ...second, type: "heading1" }] }, "rich/0/as"],
+        [{ rich: [{ type: "image", ...shot, as: "h1" }] }, "rich/0/as"],
+        [{ image: { ...shot, tablet: { ...shot, src: "/x" } } }, "image/tablet/src"],
+        [{ rich: [{ type: "image", ...shot, src: "/x" }] }, "rich/0/src"],
+        [zone({ primary: page }), "zone/0/primary/link/href"],
+      ];
+      for (const [data, field] of gone) {
+        expect(told(await again(data)), field).toStrictEqual([400, "bad_key", `data/${field}`]);
+      }
+      // Moved in its own text, and with the rest of its link changed.
+      const moved = {
+        rich: [
+          second,
+          p("new"),
+          p("abcd", [at0({ type: "em" }), go({ style: "color:red", url: "/y" })]),
+        ],
+      };
+      expect(kept(await again(moved)).unknown).toStrictEqual([
+        "rich/0/as",
+        "rich/2/spans/1/data/style",
+      ]);
+      // What would stop the page is not kept, even so.
+      for (const [n, data] of [
+        { rich: [{ type: "image", ...shot, text: "x" }] },
+        { rich: [{ type: "image", ...shot, spans: [] }] },
+        { rich: [{ type: "image", ...shot, items: [] }] },
+        { link: { link_type: "Web", url: "/x", target: { toString: 1 } } },
+        { link: { link_type: "Web", url: "/100%" } },
+        { rich: [{ ...p("x"), link_type: "Document", id: "x" }] },
+      ].entries()) {
+        await make(`w${n}`, { draft: { version: 1, data } });
+        expect(refused(await writer.save(`w${n}`, { version: 1, data }, ERIN)).status).toBe(400);
+      }
+    });
+
+    it("W26 is refused by a field that is right and short", async () => {
+      const long = "k".repeat(250);
+      const deep = Array.from({ length: 20 }).reduce<object>((value) => ({ [long]: value }), {
+        url: "javascript:x",
+      });
+      const field = refused(await store({ text: "x", [long]: deep })).field;
+      expect(field).toBe(`data/${long}`.slice(0, 200));
+      expect(told(await writer.create({ [long]: 1 }, ERIN))[2]).toBe(long.slice(0, 200));
+      // Beside many wrong keys, a key of 400,000 characters once took all the memory there is.
+      const keys = Object.fromEntries(Array.from({ length: 40_000 }, (_, n) => [`o${n}`, 0]));
+      const view = { image: { ...shot, ["k".repeat(400_000)]: { ...shot, ...keys } } };
+      expect(told(await store(view))).toStrictEqual([400, "bad_key", "data/image"]);
+      const rows: [object, string, string][] = [
+        [{ data: 5 }, "bad_shape", "data/data"],
+        [{ data: "a\u200Bb" }, "hidden_character", "data/data"],
+        [{ url: "javascript:x" }, "bad_link_scheme", "data"],
+        [{ data: { url: "javascript:x" } }, "bad_link_scheme", "data/data"],
+        [{ ["k".repeat(257)]: 1 }, "bad_key", "data"],
+        [{ data: { ["k".repeat(257)]: 1 } }, "bad_key", "data/data"],
+        [
+          {
+            rich: Array.from({ length: 51 }, () =>
+              p(
+                "ab",
+                Array.from({ length: 100 }, () => at0({ type: "em" })),
+              ),
+            ),
+          },
+          "too_many_spans",
+          "data",
+        ],
+      ];
+      for (const [data, code, name] of rows) {
+        expect(told(await store(data)), name).toStrictEqual([400, code, name]);
+      }
+    });
   });
 
   it("W19 writes nothing through a connection that is for reading", async () => {

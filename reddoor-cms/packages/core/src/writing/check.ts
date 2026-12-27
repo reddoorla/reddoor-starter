@@ -1,5 +1,5 @@
 // What a page may hold when it is written: the validator's rules, and those that need more than
-// the schema. Rules 13 to 20 of docs/tasks/14-writing.md.
+// the schema. Rules 13 to 19 of docs/tasks/14-writing.md.
 import { sql, type Kysely } from "kysely";
 import { idsIn } from "../client/client.ts";
 import { completeAddress } from "../client/images.ts";
@@ -9,6 +9,7 @@ import { isRecord, isString, type Dict } from "../schema/guards.ts";
 import { messageOf } from "../schema/messages.ts";
 import type { Schema } from "../schema/types.ts";
 import { validateDocument } from "../schema/validate.ts";
+import { storedForm } from "./stored.ts";
 
 export interface Refusal {
   status: 400 | 404 | 409;
@@ -31,8 +32,9 @@ export class Refused extends Error {
   }
 }
 
+// The field may be made of the sender's own keys, which can be as long as the body.
 export const bad = (field: string, message: string, code = "bad_body"): Refused =>
-  new Refused({ status: 400, code, message, field });
+  new Refused({ status: 400, code, message, field: field.slice(0, 200) });
 
 export interface PictureUse {
   field: string;
@@ -42,111 +44,56 @@ export interface PictureUse {
 export interface CheckedData {
   json: string;
   pictures: PictureUse[];
+  /** The paths of what the page keeps though a new one could not have it. */
   unknown: string[];
 }
 
-const DOCUMENT_LINK_KEYS = new Set(["link_type", "id", "key", "text", "variant", "target"]);
+// Filled in, a page must still fit in the body that saves it back: `{"version":…,"data":…}`.
+const DATA_MAX = 999_970;
 const NOT_OURS = "This picture or file is not one of this site's.";
 const PICTURE = /^\/cms\/media\/([\w-]{1,64})\/([\w.-]+)(?:\?.*)?$/;
 const SIGNATURE = /&sig=[\w-]+$/;
 
-const isFile = (value: Dict): boolean =>
-  isString(value.url) && (value.link_type === "Media" || isRecord(value.dimensions));
-
-// The data as it is stored: a link to a document keeps its id and what is its own, and the rest is
-// filled in when it is read. On the way, notes every address inside a picture or a file.
-function tidy(value: unknown, field: string, pictures: PictureUse[], inFile = false): unknown {
-  if (Array.isArray(value)) {
-    return value.map((item, index) => tidy(item, `${field}/${index}`, pictures, inFile));
-  }
-  if (!isRecord(value)) return value;
-  const file = isFile(value);
-  const markup = file || Object.hasOwn(value, "link_type") || Array.isArray(value.spans);
-  for (const [key, child] of Object.entries(value)) {
-    // The validator joins a field's path with "/", and the unknown ones are looked up by it.
-    if (key.includes("/")) throw bad(field, "A key can't have a slash in it.", "bad_key");
-    // Spread onto an element by a component, `onclick` would run. A picture's views are objects.
-    if (markup && /^on/i.test(key) && !isRecord(child)) {
-      throw bad(`${field}/${key}`, "A link, a picture or a text can't have this.", "bad_key");
-    }
-  }
-  const link = value.link_type === "Document";
-  const inside = inFile || file;
-  if (inside && !link && isString(value.url)) {
-    pictures.push({ field: `${field}/url`, url: value.url });
-  }
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => !link || DOCUMENT_LINK_KEYS.has(key))
-      .map(([key, child]) => [
-        key,
-        // A picture's linkTo is a link, and may go where a link may.
-        tidy(child, `${field}/${key}`, pictures, inside && key !== "linkTo"),
-      ]),
-  );
-}
-
-// An unknown field as one text: where it is, and what it holds whatever the order of its keys. A
-// row's number is left out and a block is told by its layout, so a field keeps its place when its
-// row or block is moved or duplicated.
-function placed(data: unknown, path: string): string {
-  let value = data;
-  const place = path.split("/").map((part) => {
-    if (!Array.isArray(value)) {
-      value = isRecord(value) ? value[part] : undefined;
-      return part;
-    }
-    value = value[Number(part)];
-    return isRecord(value) && isString(value.slice_type) ? [value.slice_type, value.variation] : 0;
-  });
-  return JSON.stringify([place, value], (_key, part: unknown) =>
-    isRecord(part)
-      ? Object.fromEntries(Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)))
-      : part,
-  );
-}
-
-/** Checks a page's data. `held` gives what the page holds already: its unknown fields may stay. */
+/**
+ * Checks a page's data. What is checked is the text that is stored, and nothing is changed after.
+ * `held` gives what the page holds already, some of which it may keep.
+ */
 export function checkData(
   schema: Schema,
   type: string,
   data: Dict,
   held: () => unknown[],
 ): CheckedData {
+  const { data: stored, pictures, wrong, odd } = storedForm(schema, type, data);
+  const json = JSON.stringify(stored);
   // The validator wants a picture's address whole, and ours are stored without their domain.
-  const whole = JSON.parse(JSON.stringify(data), (key, value: unknown) =>
+  const whole = JSON.parse(json, (key, value: unknown) =>
     key === "url" && isString(value) && value.startsWith("/cms/media/")
       ? `https://cms.invalid${value}`
       : value,
   ) as Dict;
-  const { errors, unknown } = validateDocument(schema, { type, data: whole });
-  const [first] = errors;
+  const at = (path: string) => (path === "" ? "data" : `data/${path}`);
+  const [first] = validateDocument(schema, { type, data: whole }, { root: "" }).errors;
   if (first !== undefined) {
     const { path, code } = first;
-    const message = code === "bad_image_url" ? NOT_OURS : messageOf(first);
-    throw bad(path === "data" ? path : `data/${path}`, message, code);
+    throw bad(at(path), code === "bad_image_url" ? NOT_OURS : messageOf(first), code);
   }
-  for (const [id, field] of Object.entries(schema.types[type]?.fields ?? {})) {
-    if (field.type === "UID" && Object.hasOwn(data, id) && data[id] !== null) {
-      throw bad(`data/${id}`, "Give the address as uid, beside data.");
-    }
+  if (Buffer.byteLength(json) > DATA_MAX) {
+    throw bad("data", "With its empty fields filled in, this page is too large.", "too_large");
   }
-  const pictures: PictureUse[] = [];
-  const stored = tidy(data, "data", pictures);
-  if (unknown.length > 0) {
+  const [worst] = wrong;
+  if (worst !== undefined) throw bad(at(worst.field()), worst.message, worst.code);
+  if (odd.length > 0) {
     const known = new Set(
       held().flatMap((old) =>
-        validateDocument(schema, { type, data: old as Dict }).unknown.map((path) =>
-          placed(old, path),
-        ),
+        storedForm(schema, type, old as Dict).odd.map(({ place }) => place()),
       ),
     );
-    const added = unknown.find((path) => !known.has(placed(data, path)));
-    if (added !== undefined) {
-      throw bad(`data/${added}`, "This kind of page has no such field.", "unknown_field");
-    }
+    const added = odd.find(({ place }) => !known.has(place()));
+    if (added !== undefined) throw bad(at(added.field()), added.message, added.code);
   }
-  return { json: JSON.stringify(stored), pictures, unknown };
+  const uses = pictures.map(({ field, url }) => ({ field: at(field()), url }));
+  return { json, pictures: uses, unknown: odd.map(({ path }) => path()) };
 }
 
 /** Every address inside a picture or a file is of an asset we hold, as the client writes it. */

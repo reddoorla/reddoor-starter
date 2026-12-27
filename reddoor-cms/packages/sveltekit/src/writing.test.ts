@@ -257,6 +257,10 @@ describe("the writing routes", () => {
       [body('{"link":{"link_type":"Web","__proto__":null}}'), key("data/link")],
       [body("{}", ',"__proto__":{"role":"admin"}'), key()],
       [body('{"title":1e999}'), error("bad_number", "This number is too big.", "data/title")],
+      [
+        body(`{"${"k".repeat(250)}":{"a":1e999}}`),
+        error("bad_number", "This number is too big.", `data/${"k".repeat(195)}`),
+      ],
       [body('{"title":-1e999}'), error("bad_number", "This number is too big.", "data/title")],
     ];
     for (const [sent, answer] of rows) {

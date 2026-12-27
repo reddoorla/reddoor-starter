@@ -33,7 +33,7 @@ async function bytesOf(request: Request): Promise<Uint8Array | undefined> {
 // surrogate pair has no UTF-8, and a page with a key `__proto__` cannot be built.
 function badValue(value: unknown, field: string, depth: number): Response | undefined {
   const bad = (code: string, message: string) =>
-    errorResponse(400, code, message, field || undefined);
+    errorResponse(400, code, message, field.slice(0, 200) || undefined);
   if (depth > DEPTH_MAX) return bad("too_deep", `Nest no deeper than ${DEPTH_MAX}.`);
   const isBad = (text: string) => text.includes("\0") || LONE_SURROGATE.test(text);
   if (typeof value === "string") {
