@@ -1,0 +1,32 @@
+{
+  "name": "@reddoorla/cms-editor",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "index.d.ts",
+    "OFL.txt"
+  ],
+  "scripts": {
+    "prepare": "node build.ts",
+    "build": "node build.ts",
+    "check": "svelte-check --tsconfig ./tsconfig.json"
+  },
+  "devDependencies": {
+    "@fontsource/besley": "^6.0.0",
+    "@reddoorla/cms-core": "workspace:*",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/node": "^24.19.2",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.4.8",
+    "typescript": "^6.0.3",
+    "vite": "^8"
+  }
+}

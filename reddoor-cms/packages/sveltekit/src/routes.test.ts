@@ -11,6 +11,7 @@ import {
   type Db,
   type GateRoute,
 } from "@reddoorla/cms-core";
+import { files } from "@reddoorla/cms-editor";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCms, type Cms, type CmsOptions } from "./create-cms.ts";
 import * as site from "./index.ts";
@@ -27,9 +28,16 @@ const NAMED: Record<string, string> = {
   "GET /cms/api/v1/documents/:id": "see",
   "POST /cms/api/v1/documents": "editPage",
   "PUT /cms/api/v1/documents/:id/draft": "editPage",
+  "GET /cms": "open",
+  "GET /cms/pages/:id": "open",
+  "GET /cms/help": "open",
+  // The editor app's files. Their names change with each build: editor.test.ts looks at each one.
+  "GET /cms/app/FILE": "open",
 };
+const FILES = Object.keys(files).map((name) => `/cms/app/${name}`);
 // A path of NAMED as PATHS writes it, with its ids filled in.
-const filled = (path: string) => path.replace(/:[a-z]+/gi, "a");
+const filled = (path: string) =>
+  path.replace(/:[a-z]+/gi, "a").replace("/cms/app/FILE", FILES[0] ?? "");
 
 // Every path the spec gives the CMS, with ids filled in, and a few beside them. A path that is not
 // in NAMED must answer 404 to every method.
@@ -44,7 +52,19 @@ const API = `health schema setup auth auth/sign-in documents documents/a documen
   audit export me`.split(/\s+/);
 const PATHS = [
   ...API.map((path) => `/cms/api/v1/${path}`),
-  ...["/cms", "/cms/", "/cms/setup", "/cms/sign-in", "/cms/pages", "/cms/people", "/cms/mcp"],
+  ...["/cms", "/cms/pages/a", "/cms/help", FILES[0] ?? "", "/cms/app", "/cms/app/app.js"],
+  ...[
+    "/cms/app/index.html",
+    "/cms/index.html",
+    "/cms/help/a",
+    "/cms/pages/a/b",
+    "/cms/",
+    "/cms/setup",
+    "/cms/sign-in",
+    "/cms/pages",
+    "/cms/people",
+    "/cms/mcp",
+  ],
   ...["/cms/api", "/cms/api/v1", "/cms/health", "/preview", "/preview/", "/preview/contact"],
 ];
 
@@ -73,7 +93,8 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const line = ({ method, path }: GateRoute) => `${method} ${path}`;
+const line = ({ method, path }: GateRoute) =>
+  `${method} ${FILES.includes(path) ? "/cms/app/FILE" : path}`;
 
 /** The rows that NAMED does not have, or has with another access, and NAMED's with no row. */
 function wrong(routes: readonly GateRoute[]): string[] {

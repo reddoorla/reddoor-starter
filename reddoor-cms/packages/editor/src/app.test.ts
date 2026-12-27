@@ -1,0 +1,276 @@
+// Tests U of docs/tasks/15-editor-app.md: what the app works out without a browser.
+import type { DocumentSummary } from "@reddoorla/cms-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addresses, screenAt } from "./addresses.ts";
+import { ask, trouble } from "./api.ts";
+import {
+  forget,
+  changedBy,
+  counted,
+  grouped,
+  lastSeen,
+  listed,
+  readList,
+  statusWord,
+  waitingIn,
+  type List,
+} from "./pages.ts";
+import { readSearch, writeSearch } from "./search.ts";
+import { when } from "./when.ts";
+
+const doc = (id: string, more: Partial<DocumentSummary> = {}): DocumentSummary => ({
+  id,
+  type: "page",
+  lang: "en-us",
+  title: id,
+  uid: id,
+  url: `/${id}`,
+  status: "live",
+  on_site: true,
+  archived: false,
+  release: null,
+  changed: { by: "u1", at: "2026-01-01T00:00:00.000Z" },
+  ...more,
+});
+const list = (documents: DocumentSummary[], more: Partial<List> = {}): List => ({
+  search: { q: "", archived: false },
+  documents,
+  more: false,
+  labels: new Map([
+    ["home", "Home"],
+    ["page", "Page"],
+  ]),
+  ...more,
+});
+const signal = () => new AbortController().signal;
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("U1 addresses", () => {
+  it("each has a screen of its own", () => {
+    const shown = addresses.map((path) => screenAt(path.replace(":id", "aB_-9"))?.name);
+    expect(shown).toStrictEqual(["pages", "page", "help"]);
+    expect(screenAt("/cms/pages/aB_-9")).toStrictEqual({ name: "page", id: "aB_-9" });
+    expect(screenAt(`/cms/pages/${"a".repeat(64)}`)).toBeDefined();
+  });
+  it.each([
+    "/",
+    "",
+    "/cms/",
+    "/CMS",
+    "/cms/pages",
+    "/cms/pages/",
+    "/cms/pages/a/b",
+    "/cms/pages/a.b",
+    "/cms/pages/a%2Fb",
+    `/cms/pages/${"a".repeat(65)}`,
+    "/cms/pages/a\n",
+    "/cms/help/x",
+    "/x/cms",
+    "/cms/api/v1/health",
+    "/cms/media/a/b.png",
+  ])("%j has none", (path) => {
+    expect(screenAt(path)).toBeUndefined();
+  });
+});
+
+describe("U2 the search in the address", () => {
+  it.each([
+    ["", { q: "", archived: false }, ""],
+    ["?q=aed", { q: "aed", archived: false }, "?q=aed"],
+    ["?q=%20aed%20kit%20", { q: "aed kit", archived: false }, "?q=aed+kit"],
+    ["?q=%20", { q: "", archived: false }, ""],
+    ["?archived=true", { q: "", archived: true }, "?archived=true"],
+    ["?archived=1", { q: "", archived: false }, ""],
+    ["?q=a&q=b&x=1", { q: "a", archived: false }, "?q=a"],
+    ["?q=%26type%3Dx%23%25", { q: "&type=x#%", archived: false }, "?q=%26type%3Dx%23%25"],
+    ["?q=%", { q: "%", archived: false }, "?q=%25"],
+    ["?q=%F0%9F%98%80", { q: "😀", archived: false }, "?q=%F0%9F%98%80"],
+  ])("%j", (search, wanted, written) => {
+    expect(readSearch(search)).toStrictEqual(wanted);
+    expect(writeSearch(wanted)).toBe(written);
+  });
+  it("is never longer than the API takes", () => {
+    expect(readSearch(`?q=${"a".repeat(200)}`).q).toHaveLength(200);
+    expect(readSearch(`?q=${"a".repeat(201)}`).q).toHaveLength(200);
+    expect(readSearch(`?q=${"a".repeat(199)}%20b`).q).toHaveLength(199);
+  });
+});
+
+describe("U3 what the API said", () => {
+  const answered = async (answer: () => Response | Promise<Response>) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => answer()),
+    );
+    return ask("documents", signal());
+  };
+  const error = (status: number) => () =>
+    Response.json({ error: { code: "x", message: "Said by the server." } }, { status });
+  it.each<[string, () => Response | Promise<Response>, unknown]>([
+    ["200", () => Response.json({ a: 1 }), { kind: "ok", value: { a: 1 } }],
+    ["401", error(401), { kind: "signedOut" }],
+    ["403", error(403), { kind: "refused", message: "Said by the server." }],
+    ["404", error(404), { kind: "missing" }],
+    ["400", error(400), { kind: "failed" }],
+    ["500", error(500), { kind: "failed" }],
+    ["502 with a page", () => new Response("<h1>", { status: 502 }), { kind: "failed" }],
+    ["200 with a page", () => new Response("<h1>"), { kind: "failed" }],
+    ["200 with nothing", () => new Response(""), { kind: "failed" }],
+    ["403 with a page", () => new Response("<h1>", { status: 403 }), { kind: "failed" }],
+    ["403 with no error", () => Response.json({}, { status: 403 }), { kind: "failed" }],
+    ["no connection", () => Promise.reject(new TypeError("x")), { kind: "failed" }],
+  ])("%s", async (_, answer, wanted) => {
+    expect(await answered(answer)).toStrictEqual(wanted);
+    expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("/cms/api/v1/documents");
+  });
+  it("in words", () => {
+    const words = (["failed", "missing", "signedOut"] as const).map((kind) =>
+      trouble({ kind }, "Gone."),
+    );
+    expect(words).toStrictEqual(["We couldn't load this. Check your connection.", "Gone.", ""]);
+    expect(trouble({ kind: "refused", message: "No." }, "Gone.")).toBe("No.");
+  });
+});
+
+describe("U4 the list", () => {
+  it("goes by type in the models' order, keeps the API's order within one, and drops none", () => {
+    const given = [
+      doc("a"),
+      doc("h", { type: "home" }),
+      doc("z", { type: "gone" }),
+      doc("b"),
+      doc("p", { type: "constructor" }),
+    ];
+    const shown = grouped(list(given)).map((group) => [
+      group.label,
+      group.documents.map(({ id }) => id),
+    ]);
+    expect(shown).toStrictEqual([
+      ["Home", ["h"]],
+      ["Page", ["a", "b"]],
+      ["gone", ["z"]],
+      ["constructor", ["p"]],
+    ]);
+    expect(grouped(list([]))).toStrictEqual([]);
+  });
+  it("says how many it holds", () => {
+    const many = Array.from({ length: 1000 }, (_, index) => doc(`d${index}`));
+    const search = { q: "aed", archived: false };
+    expect([
+      counted(list([])),
+      counted(list([], { search })),
+      counted(list([doc("a")])),
+      counted(list([doc("a"), doc("b")])),
+      counted(list(many)),
+      counted(list(many, { more: true })),
+    ]).toStrictEqual([
+      "No pages to show.",
+      "Nothing matches 'aed'.",
+      "1 page",
+      "2 pages",
+      "1,000 pages",
+      "Showing the 1,000 pages changed last. Search to find the others.",
+    ]);
+  });
+  it("has a word for each status, where its changes are, and who made them", () => {
+    const status = (word: string) => statusWord(doc("a", { status: word as "live" }));
+    expect(["live", "changed", "draft", "unpublished", "in review"].map(status)).toStrictEqual([
+      "Live",
+      "Changed",
+      "Draft",
+      "Unpublished",
+      "in review",
+    ]);
+    expect(statusWord(doc("a", { archived: true }))).toBe("Archived");
+    const release = (id: string, name: string) => waitingIn(doc("a", { release: { id, name } }));
+    expect([
+      waitingIn(doc("a")),
+      release("next-publish", "Next publish"),
+      release("r", "Next publish"),
+    ]).toStrictEqual(["", "", "In 'Next publish'"]);
+    const by = (name: string) => changedBy(doc("a", { changed: { by: name, at: "" } }));
+    expect([by("system:import"), by("Erik")]).toStrictEqual(["Reddoor", "Erik"]);
+  });
+
+  it("reads the models once, keeps the five lists seen last, not one that was aborted, and forgets", async () => {
+    const calls: string[] = [];
+    let schema = 500;
+    vi.stubGlobal("fetch", async (path: string) => {
+      calls.push(path.replace("/cms/api/v1/", ""));
+      if (path.endsWith("schema")) {
+        return Response.json(
+          { types: { page: { id: "page", label: "Page" } } },
+          { status: schema },
+        );
+      }
+      return Response.json({ documents: [doc(path.includes("q=") ? "found" : "a")], more: false });
+    });
+    const all = { q: "", archived: false };
+    const some = { q: "x", archived: false };
+    expect(await readList(all, signal())).toStrictEqual({ kind: "failed" });
+    expect(lastSeen(all)).toBeUndefined();
+    schema = 200;
+    const first = await readList(all, signal());
+    const value = list([doc("a")], { search: all, labels: new Map([["page", "Page"]]) });
+    expect(first).toStrictEqual({ kind: "ok", value });
+    expect(lastSeen(all)).toStrictEqual(value);
+    expect(lastSeen(some)).toBeUndefined();
+    expect([listed("a")?.id, listed("found")]).toStrictEqual(["a", undefined]);
+    const late = new AbortController();
+    late.abort();
+    await readList(some, late.signal);
+    expect(lastSeen(some)).toBeUndefined();
+    await readList(some, signal());
+    expect([lastSeen(all), lastSeen(some)?.documents[0]?.id]).toStrictEqual([value, "found"]);
+    expect([listed("a")?.id, listed("found")?.id]).toStrictEqual(["a", "found"]);
+    expect(calls).toStrictEqual([
+      ...["schema", "documents", "schema", "documents"],
+      ...["documents?q=x", "documents?q=x"],
+    ]);
+    // `all` is seen again, so `some` is the oldest when a sixth comes.
+    for (const q of ["b", "c", "d"]) await readList({ q, archived: false }, signal());
+    await readList(all, signal());
+    await readList({ q: "e", archived: false }, signal());
+    expect([lastSeen(some), lastSeen(all)]).toStrictEqual([undefined, value]);
+    forget();
+    expect([lastSeen(all), listed("a")]).toStrictEqual([undefined, undefined]);
+  });
+
+  it("keeps five lists, each under its whole search, takes the newest word on a page, and tells the models' trouble", async () => {
+    let schema = 401;
+    let count = 0;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.endsWith("schema")) return Response.json({ types: {} }, { status: schema });
+      count += 1;
+      return Response.json({ documents: [doc("a", { title: `${count}` })], more: false });
+    });
+    const searches = ["", "b", "c", "d"].map((q) => ({ q, archived: false }));
+    searches.push({ q: "", archived: true });
+    forget();
+    expect(await readList({ q: "", archived: false }, signal())).toStrictEqual({
+      kind: "signedOut",
+    });
+    schema = 200;
+    count = 0;
+    for (const search of searches) await readList(search, signal());
+    const titles = searches.map((search) => lastSeen(search)?.documents[0]?.title);
+    expect(titles).toStrictEqual(["1", "2", "3", "4", "5"]);
+    expect(listed("a")?.title).toBe("5");
+  });
+});
+
+describe("U5 a time", () => {
+  const now = new Date(2026, 11, 26, 18, 0);
+  it.each([
+    [new Date(2026, 11, 26, 14, 5), "today, 2:05 PM"],
+    [new Date(2026, 11, 26, 0, 0), "today, 12:00 AM"],
+    [new Date(2026, 11, 25, 23, 59), "Dec 25, 2026"],
+    [new Date(2025, 11, 26, 14, 5), "Dec 26, 2025"],
+  ])("%s", (at, wanted) => {
+    expect(when(at.toISOString(), now).replace(/\s/g, " ")).toBe(wanted);
+  });
+  it.each(["", "yesterday", "2026-13-45", "null"])("%j is none, and does not throw", (at) => {
+    expect(when(at, now)).toBe("");
+  });
+});
