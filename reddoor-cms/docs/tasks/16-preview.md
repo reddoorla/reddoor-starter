@@ -135,7 +135,7 @@ the layout's included.
 
 ## Tests that are the gate
 
-**C** (`packages/core/src/client/preview.test.ts`, 38 over `file:` and the same 38 over `sqld`).
+**C** (`packages/core/src/client/preview.test.ts`, 46 over `file:` and the same 46 over `sqld`).
 
 | Row     | What it holds                                                                                                                                       |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -153,11 +153,11 @@ the layout's included.
 **G19** (`packages/core/src/gate/gate.test.ts`): 22 pairs of address and `event.url` for rule 8, and the
 three refusals for data. The header rows there hold the whole policy.
 
-**H** (`packages/sveltekit/src/preview.test.ts`, 22): H1 to H8 the page's bytes and headers, a missing
-`PREVIEW_CSP` in four forms, answers with no script, dropped cache headers, failures. H9 to H14 who reads
+**H** (`packages/sveltekit/src/preview.test.ts`, 24): H1 to H8 the page's bytes and headers, a missing
+`PREVIEW_CSP` in three forms, answers with no script, dropped cache headers, failures. H9 to H14 who reads
 drafts: page and data; 36 public and other requests that ask by parameter, header, cookie or a near
 address; refusals never reach the site's code; a kept client during and after a preview; data still
-arriving; what `index.ts` exports. H15 and H16 the site's other pages. H17 a page that a preview's `load` fetches.
+arriving; what `index.ts` exports. H15 the site's other pages. H17 a page that a preview's `load` fetches.
 
 **V** (`apps/demo/tests/e2e/preview.spec.ts`, at 1280, 900 and 390).
 
@@ -173,6 +173,7 @@ arriving; what `index.ts` exports. H15 and H16 the site's other pages. H17 a pag
 | V8  | A link leads out, as a whole page, and hovering fetches nothing                                                                                                                                                                                                        |
 | V9  | `invalidateAll` on a preview works and gives the draft; the headers of data                                                                                                                                                                                            |
 | V10 | The five built pages hold no nonce and no policy, and the demo's own build holds nothing of the raw HTML slice                                                                                                                                                         |
+| V12 | Only the word `preview` is the preview, and the demo's own build has the config line (in `hosts.spec.ts`)                                                                                                                                                              |
 | V11 | Built with the config line and without it, every public file is the same but for the build's time stamp and the name SvelteKit makes from it. The slice and `params.ts` do add to the public build: one 511-byte chunk that each page preloads, and other hashed names |
 
 **Existing tests that changed:** the preview's policy in `gate.test.ts`; the two names and the export in

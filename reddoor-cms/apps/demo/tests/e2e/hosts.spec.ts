@@ -124,3 +124,12 @@ test("E13 the built function finds apps/demo/content from its bundle's root, wit
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("V12 only the word preview is the preview, and the site's own build has its config line", async ({
+  request,
+}) => {
+  for (const word of ["previews", "Preview", "x"]) {
+    expect((await request.get(`${PUBLIC}/${word}/contact`)).status(), word).toBe(404);
+  }
+  expect(await (await request.get(`${PUBLIC}/nope`)).text()).toMatch(/<script nonce="[^"]{24}">/);
+});

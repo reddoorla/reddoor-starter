@@ -221,15 +221,13 @@ const PUBLISHED: View = {
 // Rules 5 to 7 of docs/tasks/16-preview.md. `r` is what is live, else the newest revision, whose
 // tags a publish would carry. A page marked to be unpublished is gone, but from its own preview.
 function draftsOf({ release, page }: Preview): View {
-  const pick = (draft: string, live: string) =>
-    sql`case when w.document_id is null then ${sql.ref(live)} else ${sql.ref(draft)} end`;
   return {
     from: sql`from documents as d
       left join drafts as w on w.document_id = d.id and w.release_id = ${release}
       left join revisions as r on r.document_id = d.id and r.id = coalesce(d.published_revision,
         (select max(id) from revisions where document_id = d.id and reason <> 'conflict'))`,
-    uid: pick("w.uid", "d.uid"),
-    data: pick("w.data", "r.data"),
+    uid: sql`case when w.document_id is null then d.uid else w.uid end`,
+    data: sql`coalesce(w.data, r.data)`,
     tags: sql`coalesce(r.tags, '[]')`,
     page,
     more: sql`, w.document_id is not null as drafted`,

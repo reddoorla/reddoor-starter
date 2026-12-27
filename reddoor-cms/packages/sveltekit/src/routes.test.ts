@@ -45,7 +45,7 @@ const API = `health schema setup auth auth/sign-in documents documents/a documen
 const PATHS = [
   ...API.map((path) => `/cms/api/v1/${path}`),
   ...["/cms", "/cms/", "/cms/setup", "/cms/sign-in", "/cms/pages", "/cms/people", "/cms/mcp"],
-  ...["/cms/api", "/cms/api/v1", "/cms/health", "/preview", "/preview/", "/preview/contact"],
+  ...["/cms/api", "/cms/api/v1", "/cms/health", "/preview", "/preview//", "/preview/contact"],
 ];
 
 let dir: string;

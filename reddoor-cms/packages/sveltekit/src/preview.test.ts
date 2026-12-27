@@ -13,7 +13,6 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildCms, type Cms } from "./create-cms.ts";
 import * as site from "./index.ts";
-import { PREVIEW_CSP } from "./kit-config.ts";
 
 const EDITOR = "https://demo.example.app";
 const PUBLIC = "https://www.example.com";
@@ -140,6 +139,14 @@ describe("the page (H1 to H5)", () => {
     });
   });
 
+  it("H1b gives the nonce to a script of app.html's own, and to no <head> in the content", async () => {
+    const own = `<html><head><script nonce="${KITS}">a</script></head><body><script a="<head>"></script><script nonce="${KITS}">1</script></body></html>`;
+    const { text, nonce } = await ask("/preview/contact", () => page(own));
+    expect(text).toBe(
+      `<html><head><meta property="csp-nonce" nonce="${nonce}"><script nonce="${nonce}">a</script></head><body data-sveltekit-reload><script a="<head>"></script><script nonce="${nonce}">1</script></body></html>`,
+    );
+  });
+
   it("H2 reads the nonce of a site that has a policy of its own", async () => {
     const own = {
       "content-security-policy": `default-src 'self'; script-src 'self' 'nonce-${KITS}'`,
@@ -188,6 +195,12 @@ describe("the page (H1 to H5)", () => {
     ],
     ["a redirect", () => new Response(null, { status: 308, headers: { location: "/" } }), 308, ""],
     ["a plain error", () => new Response(`${KITS}<body>`, { status: 500 }), 500, `${KITS}<body>`],
+    [
+      "HTML that is no page of SvelteKit's",
+      () => new Response(HTML, { headers: { "content-type": "text/html" } }),
+      200,
+      HTML,
+    ],
     ["nothing", () => new Response(null, { status: 204 }), 204, ""],
   ])("H5 leaves %s as it is", async (_, answer, status, text) => {
     const got = await ask("/preview/contact", answer);
@@ -402,11 +415,5 @@ describe("the site's other pages (H15)", () => {
     const kept = await ask("/nope", () => page(HTML, headers), at);
     expect(kept.answer.headers.get("content-security-policy-report-only")).toBe(theirs);
     expect(kept.answer.headers.get("content-security-policy")).toBe("a");
-  });
-
-  it("H16 PREVIEW_CSP is what SvelteKit's header is told by", () => {
-    expect(PREVIEW_CSP).toStrictEqual({
-      reportOnly: { "script-src": ["self"], "report-to": ["cms-preview"] },
-    });
   });
 });

@@ -146,6 +146,7 @@ async function world(): Promise<void> {
   await make("next", { draft: { title: "Next, draft", uid: "next" } });
   // Off the site, with nothing being written: the first once had a draft of its own refused.
   const off = [
+    { title: "Before", tags: ["older"] },
     { title: "Off", tags: ["kept"] },
     { title: "Refused", reason: "conflict" as const },
   ];
@@ -189,6 +190,14 @@ describe.each(servers)("over %s", (_, server) => {
       ({ data }) => data.title,
       (error: unknown) => (error instanceof NotFoundError ? "none" : error),
     );
+
+  // Tags that are not UTF-8, on the page that "moves" is drafted over.
+  const badTags = () =>
+    db.client.batch([
+      `insert into revisions (document_id, data, uid, tags, reason, author, created_at)
+        values ('moves', '{}', 'from', cast(x'5b22ff225d' as text), 'edit', 'u', '${at(9)}')`,
+      "update documents set published_revision = last_insert_rowid() where id = 'moves'",
+    ]);
 
   describe("findPreview: an address names a release (C1)", () => {
     it.each<[string, string, string | undefined]>([
@@ -269,6 +278,34 @@ describe.each(servers)("over %s", (_, server) => {
       expect((await findPreview(options(), "/same")).page).toBe("a-new");
       await make("a-ends", { draft: { ...draft, release: "r-b", minute: 7, unpublish: 1 } });
       expect((await findPreview(options(), "/same")).page).toBe("a-new");
+      await make("zz-newest", { draft: { ...draft, release: "r-a", minute: 8 } });
+      expect((await findPreview(options(), "/same")).page).toBe("zz-newest");
+    });
+
+    it("an address in another language, whichever language is the site's main one", async () => {
+      await make("es", { lang: "es-us", draft: { title: "x", uid: "hola", release: "r-b" } });
+      const wanted = { release: "r-b", page: "es" };
+      expect(await findPreview(options(), "/es-us/hola")).toStrictEqual(wanted);
+      const locales = [{ id: "es-us", name: "Spanish" }];
+      expect(await findPreview(options({ locales }), "/hola")).toStrictEqual(wanted);
+    });
+
+    it("gives the resolver the tags and dates that a link has", async () => {
+      const linkResolver = (link: DocumentLink) =>
+        `/${link.tags.join()}/${link.first_publication_date?.slice(0, 16) ?? "new"}/${link.last_publication_date?.slice(0, 16) ?? "new"}/${link.uid ?? ""}`;
+      const site = options({ linkResolver, routes: [] });
+      await db.client.execute(
+        `update documents set last_published_at = '${at(2)}' where id = 'changed'`,
+      );
+      const { url } = await showing({ release: "r-a", page: "changed" }, site).getByID("changed");
+      expect(url).toBe("/old/2026-01-01T00:01/2026-01-01T00:02/changed");
+      expect((await findPreview(site, url ?? "")).page).toBe("changed");
+      expect((await findPreview(site, "/kept/new/new/again")).page).toBe("again");
+    });
+
+    it("one document whose tags are not UTF-8 stops no other's preview", async () => {
+      await badTags();
+      expect((await findPreview(options(), "/nope")).release).toBe("next-publish");
     });
 
     it("a draft's new address comes before one that another draft leaves", async () => {
@@ -405,6 +442,21 @@ describe.each(servers)("over %s", (_, server) => {
     expect([again.tags, again.data]).toStrictEqual([["kept"], { title: "Again, draft" }]);
   });
 
+  it("C4b a draft whose uid was cleared has none, and no address", async () => {
+    await db.client.execute("update drafts set uid = null where document_id = 'changed'");
+    const { uid, url } = await showing({ release: "r-a", page: undefined }).getByID("changed");
+    expect([uid, url]).toStrictEqual([null, null]);
+  });
+
+  it("C5b a link inside fetched data leads where the release has its page", async () => {
+    await db.client.execute(
+      `update drafts set data = '{"link":{"link_type":"Document","id":"moves"}}' where document_id = 'new'`,
+    );
+    const client = showing({ release: "r-a", page: undefined });
+    const { link } = (await client.getSingle("home", { fetchLinks: "page.link" })).data;
+    expect(link).toMatchObject({ data: { link: { url: "/to", uid: "to" } } });
+  });
+
   it("C5 a link leads where the release has its page, and is broken where it has none", async () => {
     const linkOf = async (preview: Preview | undefined, id: string) => {
       const { link } = (await showing(preview).getByID(id)).data as {
@@ -444,6 +496,9 @@ describe.each(servers)("over %s", (_, server) => {
       group: "changed",
       draft: { title: "Cambiado", uid: "cambiado", release: "r-a" },
     });
+    // No language of a page that is off the site, or is only drafted in another release.
+    await make("fr", { lang: "fr-fr", group: "changed", saved: [{ title: "Off" }] });
+    await make("de", { lang: "de-de", group: "changed", draft: { title: "x", uid: "x" } });
     const client = showing({ release: "r-a", page: undefined });
     const home = await client.getSingle("home", { fetchLinks: "page.title" });
     expect(home.data.link).toMatchObject({ data: { title: "New, draft" } });
@@ -483,6 +538,13 @@ describe.each(servers)("over %s", (_, server) => {
         message: 'The draft data of document "changed" cannot be read as UTF-8 JSON.',
       });
     }
+    await badTags();
+    await expect(broken.getByID("moves")).rejects.toMatchObject({
+      message: 'The published tags of document "moves" cannot be read as UTF-8 JSON.',
+    });
+    await db.client.execute(
+      "update documents set published_revision = (select min(id) from revisions where document_id = 'moves') where id = 'moves'",
+    );
     // It is found, a link to it still leads there, and the live page is as it was.
     expect((await findPreview(options(), "/changed")).page).toBe("changed");
     expect(await titleAt(broken, "to")).toBe("Moves, draft");

@@ -160,12 +160,14 @@ test("V3 nothing on a preview tells another site of it", async ({ browser }) => 
       }
     });
     await seen.page.goto(`${PREVIEW}/plant-beacons`, { waitUntil: "load" });
-    await seen.page.waitForTimeout(500);
-    return sent.sort();
+    return { page: seen.page, sent };
   };
   const all = [...BEACONS.matchAll(/third\.example(\/[\w./]+)/g)].map((match) => match[1]);
-  expect(await visit(true)).toEqual(all.sort());
-  expect(await visit(false)).toEqual([]);
+  const control = await visit(true);
+  await expect.poll(() => control.sent.sort()).toEqual(all.sort());
+  const held = await visit(false);
+  await held.page.waitForTimeout(500);
+  expect(held.sent).toEqual([]);
 });
 
 test("V4 the nonce is on SvelteKit's own script and on no imitation of it", async ({
@@ -389,11 +391,16 @@ test("V11 PREVIEW_CSP changes no byte of what is built for the public", async ()
       }),
     );
   };
-  const [without, withIt] = [await build({}), await build({ WITH_CSP: "1" })];
+  // The hook's own code holds the policy's text once. SvelteKit's options hold it with the line alone.
+  const told = () => {
+    const server = files(join(out, "server")).map((file) => readFileSync(file, "utf8"));
+    return server.join("").match(/"report-to": ?\["cms-preview"\]/g)?.length ?? 0;
+  };
+  const without = await build({});
+  const before = told();
+  const withIt = await build({ WITH_CSP: "1" });
+  expect(told()).toBeGreaterThan(before);
   expect(Object.keys(withIt).filter((file) => file.endsWith(".html"))).toHaveLength(5);
   expect(Object.keys(withIt)).toEqual(Object.keys(without));
   expect(Object.keys(withIt).filter((file) => withIt[file] !== without[file])).toEqual([]);
-  // The line did something: the server that was built with it knows of the policy.
-  const server = files(join(out, "server")).map((file) => readFileSync(file, "utf8"));
-  expect(server.some((text) => /"report-to": ?\["cms-preview"\]/.test(text))).toBe(true);
 });
