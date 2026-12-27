@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
-import { accessSync, constants, mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { sql } from "kysely";
 import { describe, expect, it } from "vitest";
+import { findSqld, freePort } from "./local-server.ts";
 import { migrate, type Migration } from "./migrate.ts";
 import { migrations } from "./migrations.ts";
 import { openDb, type Db } from "./open.ts";
@@ -15,38 +15,8 @@ import { openDb, type Db } from "./open.ts";
 // no sqld: set SQLD_BIN to its path, or put it on PATH. Nothing else is
 // contacted, and no TURSO_* variable is read.
 
-function findSqld(): string | undefined {
-  const fromEnv = process.env.SQLD_BIN;
-  if (fromEnv) return fromEnv;
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-    if (!dir) continue;
-    const candidate = join(dir, "sqld");
-    try {
-      accessSync(candidate, constants.X_OK);
-      return candidate;
-    } catch {
-      // not in this directory
-    }
-  }
-  return undefined;
-}
-
 const binary = findSqld();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() => {
-        if (typeof address === "object" && address !== null) resolve(address.port);
-        else reject(new Error("no port"));
-      });
-    });
-  });
-}
 
 /**
  * Starts sqld on a free 127.0.0.1 port with a fresh data directory, runs `run`,
