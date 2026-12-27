@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import type { GateContext } from "@reddoorla/cms-core";
 import { files, page } from "@reddoorla/cms-editor";
 import { describe, expect, it } from "vitest";
-import { editorRoutes } from "./editor.ts";
+import { editorRoutes, lostPage } from "./editor.ts";
 
 const EDITOR = new URL("../../editor/", import.meta.url);
 const names = Object.keys(files);
@@ -48,6 +48,15 @@ describe("the editor app's rows", () => {
     );
     const wanted = [200, "text/html; charset=utf-8", page("N0+/==")];
     expect(answers).toStrictEqual([wanted, wanted, wanted]);
+  });
+
+  it("A9 answers a lost address with that page too, as a 404", async () => {
+    const response = lostPage("N0+/==");
+    expect([
+      response.status,
+      response.headers.get("content-type"),
+      await response.text(),
+    ]).toStrictEqual([404, "text/html; charset=utf-8", page("N0+/==")]);
   });
 
   it("A4 names only its own files, and puts the nonce on all that the policy asks one of", () => {

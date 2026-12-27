@@ -21,6 +21,8 @@ export interface GateOptions {
   editorOrigin: string;
   publicOrigin: string;
   identify: Identify;
+  /** What a person sees at an address under /cms that has no route. A program gets JSON. */
+  lostPage?: (nonce: string) => Response;
   /** Told of every error a handler or `identify` throws. It must not throw. */
   report: (error: unknown) => void;
 }
@@ -97,7 +99,13 @@ export function createGate(options: GateOptions): Gate {
       const params = matchPath(route.path, url.pathname);
       return params === undefined ? [] : [{ route, params }];
     });
-    if (rows.length === 0) return notFound();
+    if (rows.length === 0) {
+      // The browser says it of an address that somebody opened, and no page's script can.
+      const opened = method === "GET" && headers.get("sec-fetch-dest") === "document";
+      const lost =
+        opened && url.pathname.startsWith("/cms/") ? options.lostPage?.(nonce) : undefined;
+      return lost ?? notFound();
+    }
 
     const row = rows.find(({ route }) => route.method === (method === "HEAD" ? "GET" : method));
     if (row === undefined) {

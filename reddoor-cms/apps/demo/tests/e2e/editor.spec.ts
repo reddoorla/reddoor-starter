@@ -100,6 +100,7 @@ const STATES: Record<string, State> = {
     shows: FAILED,
   },
   "a page that is not there": { at: "/pages/nope", shows: "There is no page at this address." },
+  "a mistyped address": { at: "/people", shows: "There is no page at this address." },
   help: { at: "/help", shows: "Visitors see the page as it is here." },
 };
 
@@ -183,7 +184,19 @@ test("B2 every address answers a reload and a deep link; an unknown one is a 404
   await expect(heading(page, "Help")).toBeVisible();
   for (const unknown of ["/pages", "/people", "/help/x", "/app/app-00000000.js", "/pages/a.b"]) {
     expect((await page.goto(CMS + unknown))?.status(), unknown).toBe(404);
+    await expect(heading(page, "Page not found")).toBeVisible();
   }
+  await page.getByRole("link", { name: "All pages" }).click();
+  await expect(row(page, "Contact Us")).toBeVisible();
+  // What somebody types for /cms, and a script's own question, which gets JSON.
+  await page.goto(`${CMS}/?q=grants`);
+  await expect(row(page, "Grants & Community")).toBeVisible();
+  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/cms?q=grants");
+  const asked = await page.evaluate(async () => {
+    const response = await fetch("/cms/people");
+    return [response.status, ((await response.json()) as { error: { code: string } }).error.code];
+  });
+  expect(asked).toEqual([404, "not_found"]);
 });
 
 test("B3 the files are kept for good, the page never is, and a second opening asks for no file", async ({

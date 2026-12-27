@@ -83,6 +83,13 @@ immutable?: true;
     gate gives it only to a 200, and refuses to be made with such a row that is not an open `GET`.
     Every other header stays.
 
+### An address that is not there
+
+12. **Someone who opens an unknown address under `/cms` gets the app, which says "Page not found".** The
+    answer is a 404 with every header of the gate. The gate tells an opened address by
+    `Sec-Fetch-Dest: document`, which a browser writes and a page's script cannot; a program, a script and
+    a frame get the JSON as before. `/cms/` shows the list, at `/cms`. (Ruled by the lead.)
+
 ### The look
 
 11. Reddoor's system, kept quiet: white, one red, gray hairlines, square corners, Besley for a
@@ -141,7 +148,7 @@ C3 the same address without the mark is `no-store`; C4 the rows the gate refuses
 **A, the rows** (`sveltekit/src/editor.test.ts`): A1 the table; A2 the file names; A3 one page at
 every address, with its nonce; A4 every tag of the page; A5 each file's bytes against its source; A6 a
 new answer each time; A7 the built module imports nothing and the package depends on nothing; A8 no
-HTML from strings. `routes.test.ts` names the four new lines.
+HTML from strings; A9 the lost page. `routes.test.ts` names the four new lines.
 
 **U, without a browser** (`editor/src/app.test.ts`): U1 addresses; U2 the search; U3 each answer of
 the API; U4 the list; U5 times.
@@ -200,6 +207,9 @@ Run in frozen copies of the source. The unmutated copy was green in the same run
 | 42, 43     | A `style` attribute in the page; a picture put inside the script as `data:`                  | B1                 |
 | 44         | `more: true` is not told                                                                     | B7, B14            |
 
+Added with rule 12 (run by the lead, unit tests alone): the page for any `Sec-Fetch-Dest`; for a `POST`;
+outside `/cms`; with status 200. All four red (`gate.test.ts`, A9).
+
 30, 33 and 40 were green at first. The tests were too weak and were tightened: B12 looked before the
 question had arrived, B14 left from too far down (the focus alone scrolled to the top), and B17 and
 B19 took a ring with no width for a ring.
@@ -216,7 +226,7 @@ B19 took a ring with no width for a ring.
 | Words for someone signed out                                          | "You're not signed in", with "Try again", until task 18                                             |
 | Whom to ask for help                                                  | Help ends with info@reddoorla.com, the address the style guide gives. **The operator's to confirm** |
 | The house sans comes from Adobe's servers, which the policy refuses   | Helvetica, then Arial, which are next in the brand's own stack                                      |
-| An unknown address under `/cms` is the gate's JSON                    | Left. A person who mistypes one sees one line of JSON                                               |
+| An unknown address under `/cms` is the gate's JSON                    | Rule 12                                                                                             |
 
 **Lines of `spec.md` that should change.** Section 7, "Headers on everything under `/cms`": `no-store`
 "but for the editor app's own files, whose names hold a hash". Section 2.2: the status words gain

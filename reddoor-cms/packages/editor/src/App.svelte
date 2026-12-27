@@ -3,6 +3,7 @@
   import { app, onclick, onpopstate } from "./app.svelte.ts";
   import door from "./door.png";
   import Help from "./Help.svelte";
+  import NotFound from "./NotFound.svelte";
   import Page from "./Page.svelte";
   import Pages from "./Pages.svelte";
   import SignedOut from "./SignedOut.svelte";
@@ -33,11 +34,13 @@
 </header>
 
 <main>
-  {#if screen?.name === "help"}
+  {#if screen === undefined}
+    <NotFound />
+  {:else if screen.name === "help"}
     <Help />
   {:else if app.signedOut}
     <SignedOut />
-  {:else if screen?.name === "page"}
+  {:else if screen.name === "page"}
     {#key screen.id}<Page id={screen.id} />{/key}
   {:else}
     <Pages />
