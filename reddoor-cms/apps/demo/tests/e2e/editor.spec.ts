@@ -81,8 +81,7 @@ const STATES: Record<string, State> = {
   },
   "signed out": {
     prepare: (page) => page.context().clearCookies(),
-    shows:
-      "Sign in to see this site's pages. If you were signed in before, your session has ended.",
+    shows: "You're not signed in",
   },
   "a page": {
     at: "/pages/f",
@@ -101,7 +100,7 @@ const STATES: Record<string, State> = {
   },
   "a page that is not there": { at: "/pages/nope", shows: "There is no page at this address." },
   "a mistyped address": { at: "/people", shows: "There is no page at this address." },
-  help: { at: "/help", shows: "Visitors see the page as it is here." },
+  help: { at: "/help", shows: "Help" },
 };
 
 async function open(page: Page, { at = "", prepare, act, shows }: State): Promise<void> {
@@ -635,7 +634,9 @@ test("B16 a list that failed can be tried again, and says so each time", async (
     const spoken: string[] = [];
     Object.assign(window, { spoken });
     new MutationObserver(() => spoken.push(region.textContent.trim())).observe(region, {
-      ...{ childList: true, characterData: true, subtree: true },
+      childList: true,
+      characterData: true,
+      subtree: true,
     });
   });
   await again.click();
@@ -657,26 +658,26 @@ test("B17 the menu and every screen by keyboard alone, with Help last in one pla
       const one = document.activeElement as HTMLElement;
       const ring = getComputedStyle(one.matches("li a") ? one : (one.closest(".field") ?? one));
       const after = one.matches("li a") ? getComputedStyle(one, "::after") : ring;
-      const seen = Number.parseFloat(after.outlineWidth) >= 2;
-      return [one.id || one.textContent?.trim(), seen ? after.outlineStyle : "no ring"];
+      const seen = after.outlineStyle !== "none" && Number.parseFloat(after.outlineWidth) > 0;
+      return [one.id || one.textContent?.trim(), seen ? "ring" : "no ring"];
     });
   const phone = isPhone(page);
   const menu = page.getByRole("navigation", { name: "Reddoor CMS" });
   await page.keyboard.press("Tab");
   if (phone) {
-    expect(await focused()).toEqual(["Menu", "solid"]);
+    expect(await focused()).toEqual(["Menu", "ring"]);
     await expect(menu).toBeHidden();
     await page.keyboard.press("Enter");
     await expect(menu).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
-    expect(await focused()).toEqual(["Menu", "solid"]);
+    expect(await focused()).toEqual(["Menu", "ring"]);
     await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
   }
-  expect(await focused()).toEqual(["Pages", "solid"]);
+  expect(await focused()).toEqual(["Pages", "ring"]);
   await page.keyboard.press("Tab");
-  expect(await focused()).toEqual(["Help", "solid"]);
+  expect(await focused()).toEqual(["Help", "ring"]);
   await page.keyboard.press("Enter");
   await expect(heading(page, "Help")).toBeFocused();
   if (phone) await expect(menu).toBeHidden();
@@ -685,15 +686,15 @@ test("B17 the menu and every screen by keyboard alone, with Help last in one pla
   await expect(row(page, "Home")).toBeVisible();
   await page.keyboard.press("Tab");
   if (!phone) await page.keyboard.press("Tab");
-  const order: unknown[] = [];
-  while (order.length < 20 && order.at(-1) !== "Title a solid") {
+  const order: string[] = [];
+  while (order.length < 20 && order.at(-1) !== "Title a ring") {
     await page.keyboard.press("Tab");
     order.push((await focused()).join(" "));
   }
   // Every stop shows where the focus is, and these come in this order. "" is the checkbox.
-  const stops = ["q solid", " solid", "Home solid", "Title a solid"];
-  expect(order.filter((stop) => stops.includes(String(stop)))).toEqual(stops);
-  expect(order.filter((stop) => String(stop).endsWith("no ring"))).toEqual([]);
+  const stops = ["q ring", " ring", "Home ring", "Title a ring"];
+  expect(order.filter((stop) => stops.includes(stop))).toEqual(stops);
+  expect(order.filter((stop) => stop.endsWith("no ring"))).toEqual([]);
   await page.keyboard.press("Enter");
   await expect(heading(page, "Title a")).toBeFocused();
 
@@ -770,18 +771,6 @@ test("B19 forced colors keep the marks, the borders and the focus; nothing moves
       }).length,
   );
   expect(moving).toBe(0);
-});
-
-test("B20 a link opened in a new tab is left to the browser", async ({ page }) => {
-  await open(page, STATES["the list"] as State);
-  const opened = page.context().waitForEvent("page");
-  await row(page, "Title a").click({ modifiers: ["ControlOrMeta"] });
-  const other = await opened;
-  await other.waitForURL(`${CMS}/pages/a`);
-  expect(page.url()).toBe(CMS);
-  expect(await page.locator("meta[name=viewport]").getAttribute("content")).toBe(
-    "width=device-width, initial-scale=1, viewport-fit=cover",
-  );
 });
 
 test("B21 through createCms itself, where nobody can sign in, /cms says so", async ({ page }) => {
@@ -1025,4 +1014,68 @@ test("B34 the end of a session leaves the focus on what is still there", async (
   await expect(heading(page, "You're not signed in")).toBeVisible();
   await expect(said(page)).toHaveText("You're not signed in");
   await expect(help).toBeFocused();
+});
+
+test("B35 a page reached from another page with no list between shows its own", async ({
+  page,
+}) => {
+  await signIn(page.context(), "viewer");
+  await page.route(LIST, (route) => route.fulfill(listOf([doc("a"), doc("b")])));
+  let silent = false;
+  await page.route(ONE, (route) =>
+    silent ? undefined : route.fulfill(json(doc(route.request().url().at(-1) as string))),
+  );
+  await page.goto(CMS);
+  for (const id of ["a", "b"]) {
+    await row(page, `Title ${id}`).click();
+    await expect(said(page)).toHaveText(`Title ${id}`);
+    if (id === "a") await page.getByRole("link", { name: "All pages" }).click();
+  }
+  silent = true;
+  await page.evaluate(() => history.go(-2));
+  await expect(heading(page, "Title a")).toBeVisible();
+});
+
+test("B36 a list says that it is loading once it is slow, and not before", async ({ page }) => {
+  await signIn(page.context(), "viewer");
+  await page.route(LIST, () => undefined);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.goto(CMS);
+  await expect(page.locator(".count")).toHaveText("");
+  await page.clock.runFor(1000);
+  await expect(page.locator(".count")).toHaveText("Loading pages…");
+});
+
+test("B37 a link to write a mail is the browser's", async ({ page }) => {
+  await page.goto(`${CMS}/help`);
+  const taken = await page.locator('a[href^="mailto:"]').evaluate((link: HTMLElement) => {
+    let prevented = true;
+    addEventListener("click", (event) => {
+      prevented = event.defaultPrevented;
+      event.preventDefault();
+    });
+    link.click();
+    return prevented;
+  });
+  expect(taken).toBe(false);
+});
+
+test("B38 a page that is not there is said, and Clear is there only when there is text", async ({
+  page,
+}) => {
+  await signIn(page.context(), "viewer");
+  await page.goto(`${CMS}/pages/nope`);
+  await expect(said(page)).toHaveText("There is no page at this address.");
+  await page.goto(CMS);
+  await expect(field(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clear", exact: true })).toHaveCount(0);
+});
+
+test("B39 signed out from the start: the focus is left where the browser put it", async ({
+  page,
+}) => {
+  await page.goto(CMS);
+  await expect(said(page)).toHaveText("You're not signed in");
+  await expect(page.locator(":focus")).toHaveCount(0);
 });

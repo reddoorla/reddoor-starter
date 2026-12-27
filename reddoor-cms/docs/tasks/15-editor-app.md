@@ -42,9 +42,10 @@ immutable?: true;
 ### The build, and how it reaches a site
 
 1. **The app is one JavaScript module.** `build.ts` runs Vite in memory and writes the page and every
-   file into `dist/index.js`, text as text and the rest as base64. The hook imports it, so any
+   file into `dist/index.js`, text as text and the rest as base64. It is built as for production,
+   whatever `NODE_ENV` says (measured in review; no test has it). The hook imports it, so any
    bundler takes it along. Nothing is read from a folder when a request comes.
-2. **A site does not build the editor.** It is built as for production, whatever `NODE_ENV` says. `dist/` is not in git. It is made by `prepare`, which
+2. **A site does not build the editor.** `dist/` is not in git. It is made by `prepare`, which
    `pnpm install` runs in this workspace, and goes into the package that is packed (`files`). The
    package has no `dependencies`: Svelte, Vite and the font are needed to build it alone. A missing
    `dist/` stops a site's build, and never shows first as an empty `/cms`.
@@ -148,7 +149,7 @@ row's; C2 HEAD, 404, 405, 204, 302, 500, a handler that throws, a body already u
 C4 the rows the gate refuses.
 
 **A, the rows** (`sveltekit/src/editor.test.ts`): A1 the table; A2 the file names; A3 one page at
-every address, with its nonce; A4 every tag of the page; A5 each file's bytes against its source; A6 a
+every address, with its nonce; A4 every tag of the page; A5 each file is what its name says; A6 a
 new answer each time; A7 the built module imports nothing and the package depends on nothing; A9 the lost page. `routes.test.ts` names the four new lines.
 
 **U, without a browser** (`editor/src/app.test.ts`): U1 addresses; U2 the search; U3 each answer of
@@ -171,16 +172,19 @@ the API; U4 the list; U5 times.
 | B14        | 1,000 rows with `more: true`; Back and Forward: search, place and focus                                                                                                                   |
 | B15, B16   | A session that ends in the middle; a list that fails twice                                                                                                                                |
 | B17, B18   | Keyboard alone; Help last in the menu on each screen; the open menu                                                                                                                       |
-| B19 to B21 | Forced colors and no motion; a link in a new tab; through `createCms` itself, nobody is signed in                                                                                         |
+| B19 to B21 | Forced colors and no motion; through `createCms` itself, nobody is signed in                                                                                                              |
 | B22 to B24 | An ended session leaves nothing behind; the focus when its row is gone; Back past a second list, and with the menu open                                                                   |
 | B25 to B31 | One step of history a screen; clicks with a key held; the field, the filter and the title follow the address; what is said, and what is not                                               |
 | B32 to B34 | The opened row keeps the focus when it has moved; Back from one list to another; a session's end leaves the focus on what stays                                                           |
+| B35 to B39 | From one page to another by history; a slow list says so; a mail link; a page that is missing; signed out from the start                                                                  |
 | E13        | The built function serves the app from its own code                                                                                                                                       |
 
 Changed in older tests, because `/cms` now answers: E9, `routes.test.ts` (names and paths), and the
 404 rows of `create-cms.test.ts` and `create-cms-extra.test.ts`, which now ask `/cms/nothing`.
 
 ## Mutations
+
+Two review rounds planted 116 more. The 31 that somebody could see and no test caught have rows now: B22 to B39 and two in U4.
 
 Run in frozen copies of the source. The unmutated copy was green in the same run (19 of them by Vitest; 25 in the browser, those of the layout and the policy at three widths, the rest at 1280).
 
@@ -204,7 +208,7 @@ Run in frozen copies of the source. The unmutated copy was green in the same run
 | 28, 29     | A waiting search follows to Help; the field does not follow the address                      | B13                |
 | 30         | One question for each letter                                                                 | B12                |
 | 31, 32, 33 | The list is not kept for Back; Back focuses the heading; the old scroll stays                | B14                |
-| 34         | A click with Ctrl stays in the app                                                           | B20                |
+| 34         | A click with Ctrl stays in the app                                                           | B26                |
 | 36, 37     | Pale text; columns that large text widens                                                    | B7                 |
 | 38, 39     | A box that scrolls inside the page; buttons 24 pixels high                                   | B7                 |
 | 40, 41     | No ring on a row; Help is not last                                                           | B17 and B19; B17   |

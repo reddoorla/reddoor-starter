@@ -114,7 +114,7 @@ test("E13 the built function finds apps/demo/content from its bundle's root, wit
     const script = `const { default: run } = await import(${JSON.stringify(entry)});
       const answer = await run(new Request("${EDITOR}/cms/api/v1/health"), {});
       console.log(answer.status, await answer.text());
-      // B22 of docs/tasks/15-editor-app.md: the editor app is in the function's own code.
+      // E13 of docs/tasks/15-editor-app.md: the editor app is in the function's own code.
       const page = await (await run(new Request("${EDITOR}/cms"), {})).text();
       for (const [, path] of page.matchAll(/(?:src|href)="([^"]+)"/g)) {
         const file = await run(new Request("${EDITOR}" + path), {});

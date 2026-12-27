@@ -44,9 +44,9 @@ export class Load<T> {
         clearTimeout(timer);
         this.slow = false;
         const had = document.activeElement as HTMLElement;
-        if (answer.kind === "signedOut") forget();
         this.answer = answer;
         if (answer.kind === "signedOut") {
+          forget();
           app.signedOut = true;
           say("You're not signed in");
           await tick();

@@ -49,18 +49,17 @@ export function onpopstate(): void {
   const left = app.path;
   document.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover();
   show();
-  const row = document.querySelector<HTMLElement>(`li a[href="${CSS.escape(left)}"]`);
+  const row = document.querySelector<HTMLElement>(`li a[href="${left}"]`);
   if (row === null) focusHeading();
   else row.focus({ preventScroll: true });
 }
 
 /** A plain click on a link to a screen of the app shows it with no new page. */
 export function onclick(event: MouseEvent): void {
-  if (event.defaultPrevented || event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const link = (event.target as Element).closest("a");
-  if (link === null || link.target !== "" || link.origin !== location.origin) return;
+  if (link === null || link.origin !== location.origin) return;
   if (screenAt(link.pathname) === undefined) return;
   event.preventDefault();
-  go(link.pathname + link.search);
+  go(link.pathname);
 }

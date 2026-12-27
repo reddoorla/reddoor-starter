@@ -187,8 +187,8 @@ describe("U4 the list", () => {
     expect([
       waitingIn(doc("a")),
       release("next-publish", "Next publish"),
-      release("r", "Contact fixes"),
-    ]).toStrictEqual(["", "", "In 'Contact fixes'"]);
+      release("r", "Next publish"),
+    ]).toStrictEqual(["", "", "In 'Next publish'"]);
     const by = (name: string) => changedBy(doc("a", { changed: { by: name, at: "" } }));
     expect([by("system:import"), by("Erik")]).toStrictEqual(["Reddoor", "Erik"]);
   });
@@ -235,6 +235,28 @@ describe("U4 the list", () => {
     expect([lastSeen(some), lastSeen(all)]).toStrictEqual([undefined, value]);
     forget();
     expect([lastSeen(all), listed("a")]).toStrictEqual([undefined, undefined]);
+  });
+
+  it("keeps five lists, each under its whole search, takes the newest word on a page, and tells the models' trouble", async () => {
+    let schema = 401;
+    let count = 0;
+    vi.stubGlobal("fetch", async (path: string) => {
+      if (path.endsWith("schema")) return Response.json({ types: {} }, { status: schema });
+      count += 1;
+      return Response.json({ documents: [doc("a", { title: `${count}` })], more: false });
+    });
+    const searches = ["", "b", "c", "d"].map((q) => ({ q, archived: false }));
+    searches.push({ q: "", archived: true });
+    forget();
+    expect(await readList({ q: "", archived: false }, signal())).toStrictEqual({
+      kind: "signedOut",
+    });
+    schema = 200;
+    count = 0;
+    for (const search of searches) await readList(search, signal());
+    const titles = searches.map((search) => lastSeen(search)?.documents[0]?.title);
+    expect(titles).toStrictEqual(["1", "2", "3", "4", "5"]);
+    expect(listed("a")?.title).toBe("5");
   });
 });
 
