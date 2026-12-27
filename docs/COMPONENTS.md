@@ -17,7 +17,7 @@ source. It is the fastest way to recognise what a thing does.
 
 | module | surface | tests | its own first paragraph |
 | --- | --- | --- | --- |
-| [`animateIn.ts`](../src/lib/actions/animateIn.ts) | `AnimateInOptions`, `AnimateInParam`, `animateIn` | 34 |  |
+| [`animateIn.ts`](../src/lib/actions/animateIn.ts) | `AnimateInOptions`, `AnimateInParam`, `animateIn` | 35 |  |
 | [`trapFocus.ts`](../src/lib/actions/trapFocus.ts) | `TrapFocusOptions`, `trapFocus` | 24 | Focus management for modal overlays (WCAG 2.4.3 focus order + 2.1.2 no keyboard trap). Apply with `use:trapFocus` to an overlay element that is gated by an `{#if}` block, so the action's mount/destroy lifecycle matches open/close |
 | [`cms-href.ts`](../src/lib/cms-href.ts) | `withDocumentLinks` | 2 | Document links as the hrefs the routes-free client cannot fill |
 | [`Accordion.svelte`](../src/lib/components/Accordion.svelte) | `items`, `allowMultiple` | 4 |  |
@@ -76,4 +76,4 @@ source. It is the fastest way to recognise what a thing does.
 | [`vimeo.ts`](../src/lib/utils/vimeo.ts) | `checkVimeoVideo` | 5 | True when the Vimeo video exists and is embeddable (oEmbed responds 200) |
 | [`vimeoBackground.svelte.ts`](../src/lib/utils/vimeoBackground.svelte.ts) | `VIMEO_PLAYER_ORIGIN`, `backgroundEmbedSrc`, `VimeoBackground` | 8 | The gate, the heartbeat and the pause flag behind the chrome-less Vimeo background embeds (VimeoBanner, ScreenWidthMedia). Shared so the two cannot drift on the reveal rules or the pause control |
 
-58 modules, 426 tests behind them.
+58 modules, 427 tests behind them.

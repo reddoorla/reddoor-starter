@@ -916,3 +916,19 @@ The operator chose "Tailwind first, with named exceptions", for the starters and
 **The first check was a fence.** It also failed when a named exception's CSS was gone, so a designer who dropped the quote marks would have met a red test. That half is cut.
 
 Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26), because one session did several repos.
+
+## 2026-12-26: A hung Prismic, and a page whose script never arrives (reddoorla/hedloc#88, #66, #71)
+
+**The contact form can no longer lose a message to a hung Prismic, once the package catches up.** The limit itself is in `@reddoorla/maintenance` (`resolveReplyCopy` gives each read 2 seconds); this starter gets it with its next version bump. What had to change here is the adapter in `src/lib/server/reply-copy.ts`: it dropped the second argument of each read, and that argument carries the signal that ends a hung request. Prismic's client shares one in-flight request per URL and signal across the process, so without it one hang would hold up every later page load in a warm function.
+
+**A page whose script never arrives shows itself after 5 seconds** (reddoorla/hedloc#66). The `<noscript>` style covers scripting being off, not a blocked or failed bundle, which left reveal blocks at opacity 0 and images blurred for good. If the script turns up after that, nothing hides again for the visit.
+
+**The 5-second clock runs on `<html>`, not on the hidden things.** Hedloc's version animates each block and image. Review showed what that costs a template: an image lost its own opacity and its own entrance animation to the fallback, and on a page with no marked block the layout could not tell the fallback had run, so a late script hid content being read. With the clock on `<html>` the layout can always read it, and an image has only its blur lifted.
+
+**The first version on `<html>` did nothing for images in Safari.** WebKit ignores a keyframe's `to` for a custom property that has no start value, so the image stayed at `blur(40px)` for good while every test, all in Chromium, passed. The keyframes now start from 40px, and a unit test holds that number to the one `.progressive-img` falls back to. With the start value removed, 4 of the browser tests fail in WebKit.
+
+**A leftover timer is stopped** (reddoorla/hedloc#71): under reduced motion, a server-rendered reveal block removed from the page kept its release timer.
+
+**The blur half is watched on `/dev/a11y-fixtures`**, the only page here that renders `Img`.
+
+Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26), because one session did three repos.
