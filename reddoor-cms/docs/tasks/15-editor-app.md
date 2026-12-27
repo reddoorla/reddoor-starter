@@ -62,8 +62,8 @@ immutable?: true;
    click on a link to a screen changes the screen with no new page; any other click is the browser's.
 6. **Where the person is.** A new screen starts at its top, with the focus on its heading. Back to
    a list shows it as it was at once (and reads it again), at the same place, with the focus on the row
-   that was opened. The five lists seen last are kept for that. The focus is never left on something
-   that is gone. Back closes the menu.
+   that was opened, wherever that row now is. The five lists seen last are kept for that. The focus is
+   never left on something that is gone, nor taken from something that is there. Back closes the menu.
 
 ### What it shows
 
@@ -173,6 +173,8 @@ the API; U4 the list; U5 times.
 | B17, B18   | Keyboard alone; Help last in the menu on each screen; the open menu                                                                                                                       |
 | B19 to B21 | Forced colors and no motion; a link in a new tab; through `createCms` itself, nobody is signed in                                                                                         |
 | B22 to B24 | An ended session leaves nothing behind; the focus when its row is gone; Back past a second list, and with the menu open                                                                   |
+| B25 to B31 | One step of history a screen; clicks with a key held; the field, the filter and the title follow the address; what is said, and what is not                                               |
+| B32 to B34 | The opened row keeps the focus when it has moved; Back from one list to another; a session's end leaves the focus on what stays                                                           |
 | E13        | The built function serves the app from its own code                                                                                                                                       |
 
 Changed in older tests, because `/cms` now answers: E9, `routes.test.ts` (names and paths), and the

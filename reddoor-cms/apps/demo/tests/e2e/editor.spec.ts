@@ -968,3 +968,61 @@ test("B31 an empty list says that archived pages are left out only when they are
   await expect(page.locator("main").getByText("No pages to show.")).toBeVisible();
   await expect(note).toHaveCount(0);
 });
+
+test("B32 the opened row that has moved up keeps the focus, and the page its place", async ({
+  page,
+}) => {
+  await signIn(page.context(), "viewer");
+  const docs = Array.from({ length: 100 }, (_, index) => doc(`n${index}`));
+  let answer = listOf(docs);
+  await page.route(LIST, (route) => route.fulfill(answer));
+  await page.route(ONE, (route) => route.fulfill(json(doc("n50"))));
+  await page.goto(CMS);
+  await row(page, "Title n50").scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => scrollY);
+  expect(before).toBeGreaterThan(0);
+  await row(page, "Title n50").click();
+  await expect(heading(page, "Title n50")).toBeFocused();
+  answer = listOf([docs[50]!, ...docs.filter((_, index) => index !== 50)]);
+  await page.goBack();
+  await expect(page.locator("main li").first()).toContainText("Title n50");
+  await expect(row(page, "Title n50")).toBeFocused();
+  // The browser holds the place by a row beside it, so it may differ by a row's height.
+  expect(Math.abs((await page.evaluate(() => scrollY)) - before)).toBeLessThan(300);
+});
+
+test("B33 Back from one list straight to another shows that one at once", async ({ page }) => {
+  await signIn(page.context(), "viewer");
+  let open = true;
+  await page.route(LIST, (route) => {
+    if (!open) return;
+    const found = new URL(route.request().url()).searchParams.get("q") === "aed";
+    return route.fulfill(listOf(found ? [doc("a")] : [doc("a"), doc("b"), doc("c")]));
+  });
+  await page.goto(`${CMS}?q=aed`);
+  await expect(page.locator("main li")).toHaveCount(1);
+  await openMenu(page);
+  await page.getByRole("link", { name: "Pages", exact: true }).click();
+  await expect(page.locator("main li")).toHaveCount(3);
+  open = false;
+  await page.goBack();
+  await expect(page.locator("main li")).toHaveCount(1);
+});
+
+test("B34 the end of a session leaves the focus on what is still there", async ({ page }) => {
+  await signIn(page.context(), "viewer");
+  let answered = (): void => undefined;
+  const wait = new Promise<void>((resolve) => (answered = resolve));
+  await page.route(/\/cms\/api\//, async (route) => {
+    await wait;
+    await route.fulfill({ status: 401 });
+  });
+  await page.goto(CMS);
+  await openMenu(page);
+  const help = page.getByRole("link", { name: "Help" });
+  await help.focus();
+  answered();
+  await expect(heading(page, "You're not signed in")).toBeVisible();
+  await expect(said(page)).toHaveText("You're not signed in");
+  await expect(help).toBeFocused();
+});

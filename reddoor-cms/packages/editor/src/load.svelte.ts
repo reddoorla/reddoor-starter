@@ -12,6 +12,14 @@ interface Words<T> {
   done: (value: T) => string;
 }
 
+// A new answer takes the focus with what it replaces, and from a row it only moves. The row takes
+// it again, where the person is; for what is gone the heading does.
+function refocus(had: HTMLElement): void {
+  if (had === document.body || document.activeElement !== document.body) return;
+  if (had.isConnected) had.focus({ preventScroll: true });
+  else focusHeading();
+}
+
 /**
  * What a screen loads. It loads again when a value that `read` looks at before its first `await`
  * changes, and an answer to the question before that one is dropped, however late it comes.
@@ -35,21 +43,19 @@ export class Load<T> {
         if (control.signal.aborted) return;
         clearTimeout(timer);
         this.slow = false;
-        const focused = document.activeElement !== document.body;
+        const had = document.activeElement as HTMLElement;
         if (answer.kind === "signedOut") forget();
         this.answer = answer;
         if (answer.kind === "signedOut") {
-          // The screen goes, and with it whatever had the focus.
           app.signedOut = true;
           say("You're not signed in");
           await tick();
-          if (focused) focusHeading();
+          refocus(had);
           return;
         }
         say(answer.kind === "ok" ? words.done(answer.value) : trouble(answer, words.missing));
         await tick();
-        // What had the focus went with the last answer: "Try again", or a row.
-        if (focused && document.activeElement === document.body) focusHeading();
+        refocus(had);
       });
       return () => {
         control.abort();
