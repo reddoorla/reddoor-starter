@@ -65,6 +65,8 @@ describe("the editor app's rows", () => {
     const asked = [...html.matchAll(/(?:src|href)="([^"]*)"/g)].map((match) => match[1]);
     expect(asked).toHaveLength(3);
     for (const path of asked) expect(names.map((name) => `/cms/app/${name}`)).toContain(path);
+    // Without this a phone draws the app as wide as a desktop, and small.
+    expect(html).toContain("width=device-width");
     // No script or style in the page itself, and nothing left where a nonce goes.
     expect(html).not.toMatch(/<script[^>]*>[^<]|<style|\sstyle=|\son[a-z]+=|__NONCE__/);
   });

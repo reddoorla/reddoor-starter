@@ -39,29 +39,32 @@ export class Load<T> {
         this.slow = true;
         say(words.loading);
       }, SLOW);
-      void read(control.signal).then(async (answer) => {
+      void read(control.signal).then((answer) => {
         if (control.signal.aborted) return;
         clearTimeout(timer);
         this.slow = false;
-        const had = document.activeElement as HTMLElement;
-        this.answer = answer;
+        void this.show(answer);
         if (answer.kind === "signedOut") {
           forget();
           app.signedOut = true;
           say("You're not signed in");
-          await tick();
-          refocus(had);
-          return;
+        } else {
+          say(answer.kind === "ok" ? words.done(answer.value) : trouble(answer, words.missing));
         }
-        say(answer.kind === "ok" ? words.done(answer.value) : trouble(answer, words.missing));
-        await tick();
-        refocus(had);
       });
       return () => {
         control.abort();
         clearTimeout(timer);
       };
     });
+  }
+
+  /** The one way in for an answer, new or kept: what it replaces may have had the focus. */
+  async show(answer: Answer<T>): Promise<void> {
+    const had = document.activeElement as HTMLElement;
+    this.answer = answer;
+    await tick();
+    refocus(had);
   }
 
   again = (): void => {

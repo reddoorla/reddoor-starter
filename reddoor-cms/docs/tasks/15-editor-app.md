@@ -177,6 +177,7 @@ the API; U4 the list; U5 times.
 | B25 to B31 | One step of history a screen; clicks with a key held; the field, the filter and the title follow the address; what is said, and what is not                                               |
 | B32 to B34 | The opened row keeps the focus when it has moved; Back from one list to another; a session's end leaves the focus on what stays                                                           |
 | B35 to B39 | From one page to another by history; a slow list says so; a mail link; a page that is missing; signed out from the start                                                                  |
+| B40        | The focus when a kept list takes the place of the row that had it                                                                                                                         |
 | E13        | The built function serves the app from its own code                                                                                                                                       |
 
 Changed in older tests, because `/cms` now answers: E9, `routes.test.ts` (names and paths), and the
@@ -184,7 +185,7 @@ Changed in older tests, because `/cms` now answers: E9, `routes.test.ts` (names 
 
 ## Mutations
 
-Two review rounds planted 116 more. The 31 that somebody could see and no test caught have rows now: B22 to B39 and two in U4.
+Two review rounds planted 116 more. The 31 that somebody could see and no test caught have rows now: B22 to B40 and two in U4.
 
 Run in frozen copies of the source. The unmutated copy was green in the same run (19 of them by Vitest; 25 in the browser, those of the layout and the policy at three widths, the rest at 1280).
 

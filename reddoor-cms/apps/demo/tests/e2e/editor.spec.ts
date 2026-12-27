@@ -1079,3 +1079,21 @@ test("B39 signed out from the start: the focus is left where the browser put it"
   await expect(said(page)).toHaveText("You're not signed in");
   await expect(page.locator(":focus")).toHaveCount(0);
 });
+
+test("B40 a kept list that replaces the focused row gives the focus to the heading", async ({
+  page,
+}) => {
+  await signIn(page.context(), "viewer");
+  await page.route(LIST, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q");
+    return route.fulfill(listOf([doc(q ?? "a")]));
+  });
+  await page.goto(CMS);
+  await expect(row(page, "Title a")).toBeVisible();
+  await field(page).fill("x");
+  await expect(row(page, "Title x")).toBeVisible();
+  await field(page).press("Backspace");
+  await row(page, "Title x").focus();
+  await expect(row(page, "Title a")).toBeVisible();
+  await expect(heading(page, "Pages")).toBeFocused();
+});

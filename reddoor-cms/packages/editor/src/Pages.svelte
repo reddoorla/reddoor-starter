@@ -46,7 +46,7 @@
   // Before the screen is drawn: Back may come from another list, with this screen still here.
   $effect.pre(() => {
     const seen = lastSeen(search);
-    if (seen !== undefined) load.answer = { kind: "ok", value: seen };
+    if (seen !== undefined) void load.show({ kind: "ok", value: seen });
   });
   const list = $derived(load.answer?.kind === "ok" ? load.answer.value : undefined);
 </script>
