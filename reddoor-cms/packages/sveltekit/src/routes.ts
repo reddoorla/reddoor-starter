@@ -1,13 +1,15 @@
 // Every route the hook answers under /cms and /preview, but for /cms/media. A route that is not
 // in this list is not served. Rules 19 and 20 of docs/tasks/08-gate.md.
-import type { Db, GateRoute } from "@reddoorla/cms-core";
+import type { ClientOptions, GateRoute } from "@reddoorla/cms-core";
+import { readingRoutes } from "./reading.ts";
 
 export interface RouteParts {
-  db: Db;
+  /** What createCms was given: the database, the schema, and what makes addresses. */
+  content: ClientOptions;
   report: (error: unknown) => void;
 }
 
-export function cmsRoutes({ db, report }: RouteParts): readonly GateRoute[] {
+export function cmsRoutes({ content, report }: RouteParts): readonly GateRoute[] {
   return [
     {
       // One row of documents is read; the answer says only whether that worked.
@@ -17,7 +19,7 @@ export function cmsRoutes({ db, report }: RouteParts): readonly GateRoute[] {
       handler: async () => {
         let database = true;
         try {
-          await db.kysely.selectFrom("documents").select("id").limit(1).execute();
+          await content.db.kysely.selectFrom("documents").select("id").limit(1).execute();
         } catch (error) {
           database = false;
           report(error);
@@ -25,5 +27,6 @@ export function cmsRoutes({ db, report }: RouteParts): readonly GateRoute[] {
         return Response.json({ database }, { status: database ? 200 : 503 });
       },
     },
+    ...readingRoutes(content),
   ];
 }

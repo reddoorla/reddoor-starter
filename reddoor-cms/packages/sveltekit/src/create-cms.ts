@@ -6,6 +6,7 @@ import {
   type CmsDocument,
   type ContentClient,
   type Db,
+  type Identify,
   type LinkResolver,
   type Locale,
   type OriginalsStore,
@@ -72,7 +73,14 @@ function withNetlifyVary(response: Response, search: string): Response {
   return keyed;
 }
 
+// Task 08. Nobody is signed in until the sign-in task writes this.
 export function createCms(options: CmsOptions): Cms {
+  return buildCms(options, async () => null);
+}
+
+// The hook, given who a request is from. Never exported from index.ts, and no option of createCms
+// may stand in for it: a site could then switch sign-in off. The tests' server calls it.
+export function buildCms(options: CmsOptions, identify: Identify): Cms {
   const { db, schema, imageKey, publicOrigin, editorOrigin } = options;
   const report = reporter(options.onError);
   const media = createMediaHandler(options);
@@ -89,12 +97,11 @@ export function createCms(options: CmsOptions): Cms {
   const editorHost = new URL(editorOrigin).host;
   if (editorHost === publicHost) throw new Error(SAME_HOST);
 
-  // Task 08. Nobody is signed in until the sign-in task gives the gate its `identify`.
   const gate = createGate({
-    routes: cmsRoutes({ db, report }),
+    routes: cmsRoutes({ content: options, report }),
     editorOrigin,
     publicOrigin,
-    identify: async () => null,
+    identify,
     report,
   });
 

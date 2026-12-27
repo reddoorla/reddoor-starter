@@ -87,7 +87,9 @@ export interface ContentClient<TDocuments extends CmsDocument = CmsDocument> {
 }
 
 type Rec = Record<string, unknown>;
-const DEFAULT_LOCALES: readonly Locale[] = [{ id: "en-us", name: "English - United States" }];
+export const DEFAULT_LOCALES: readonly Locale[] = [
+  { id: "en-us", name: "English - United States" },
+];
 const LOCALE_ID = /^[A-Za-z0-9-]{1,64}$/;
 const MUST_BE_HTTPS =
   "publicOrigin must be an https origin with nothing after the host, such as https://www.example.com.";
@@ -205,7 +207,7 @@ async function selectPublished(
 }
 
 // Rule 6: the ids go in as one parameter, read by json_each.
-function idsIn(column: string, ids: Iterable<string>): RawBuilder<unknown> {
+export function idsIn(column: string, ids: Iterable<string>): RawBuilder<unknown> {
   return sql`${sql.ref(column)} in (select value from json_each(${JSON.stringify([...ids])}))`;
 }
 
@@ -258,7 +260,7 @@ function isFile(value: Rec): boolean {
   );
 }
 
-function linkOf(target: Published): DocumentLink {
+export function linkOf(target: Omit<Published, "group" | "data">): DocumentLink {
   const link: DocumentLink = {
     link_type: "Document",
     id: target.id,
@@ -274,7 +276,10 @@ function linkOf(target: Published): DocumentLink {
 }
 
 // Rule 18: the resolver first; a string it gives is used, even empty. Otherwise the routes decide.
-function urlOf(link: DocumentLink, ctx: Context): string | null {
+export function urlOf(
+  link: DocumentLink,
+  ctx: Pick<Context, "routes" | "resolver" | "mainLang">,
+): string | null {
   const answer = ctx.resolver?.(link);
   if (typeof answer === "string") return answer;
   return routeUrl(

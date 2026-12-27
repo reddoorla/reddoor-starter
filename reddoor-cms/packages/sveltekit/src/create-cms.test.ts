@@ -210,7 +210,7 @@ describe("createCms: the matrix (K1)", () => {
       "/cms",
       "/cms/",
       "/cms/api/v1/health/",
-      "/cms/api/v1/documents",
+      "/cms/api/v1/nothing",
       "/preview",
       "/preview/contact",
     ];

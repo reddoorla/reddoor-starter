@@ -3,11 +3,13 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 
 export const APP = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const PUBLIC = "http://localhost:4173";
 export const EDITOR = "http://127.0.0.1:4173";
+// The editor's host of the server that lets a test sign in (tests/signed-in).
+export const SIGNED_IN = "http://127.0.0.1:4174";
 export const KEY = "test-image-key-0123456789abcdefghij";
 
 // The seeded folder: the one the server was given (playwright.config.ts).
@@ -81,4 +83,13 @@ export async function pictureUrls(page: Page): Promise<string[]> {
     }
     return out;
   });
+}
+
+// Signs the tests of one browser context in, on SIGNED_IN alone. Asking as a token instead: the
+// header `Authorization: Bearer cms-test-full-editor`.
+export async function signIn(
+  context: BrowserContext,
+  role: "viewer" | "editor" | "publisher" | "admin",
+): Promise<void> {
+  await context.addCookies([{ name: "cms-test-role", value: role, url: SIGNED_IN }]);
 }
