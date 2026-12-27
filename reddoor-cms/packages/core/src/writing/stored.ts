@@ -99,17 +99,18 @@ export interface Making {
   isNew: boolean;
 }
 
-// SvelteKit reads each address of its own site while it builds, and ends at one it cannot. This
-// does as its `resolve` and `prerender` do: only what starts with `//` or a scheme can be another
-// site's, whatever a browser makes of a space or a `\` before it; and this origin is its own.
+// SvelteKit reads each address of its own site while it builds, and ends at one it cannot. To it
+// only what starts with `//` or a scheme can be another site's, whatever a browser makes of a space
+// or a `\` before it; and this origin is its own. This refuses all it ends at, and a few broken
+// addresses more.
 const BUILDING = "http://sveltekit-prerender";
 function isReadable(url: string, publicOrigin: string): boolean {
   const ours = [BUILDING, publicOrigin].map((origin) => new URL(origin).host);
   try {
     const { protocol, host, pathname, hash } = new URL(url, "a:///page");
     if (protocol === "a:" && !url.startsWith("//")) {
-      const read = new URL(pathname + hash, BUILDING);
-      if (!pathname.startsWith("//")) decodeURI(read.pathname + read.hash);
+      new URL(pathname + hash, BUILDING);
+      decodeURI(pathname + hash);
     } else if (ours.includes(host)) decodeURI(pathname + hash);
     return true;
   } catch {
