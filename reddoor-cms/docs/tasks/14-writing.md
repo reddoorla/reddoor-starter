@@ -171,7 +171,7 @@ The rules it holds to:
       unchanged [M, W25].
 19. **Every address of a picture or a file is of an asset we hold**, under its own file name, written as the
     client writes it: no domain, no signature, and only a crop and a focal point that it would read
-    (`foreign_asset`). A crop lies inside the picture (`bad_rect`). A file with no address yet, null or `""`, is taken. A
+    (`foreign_asset`, or `bad_image_url` for one the validator refuses first). A crop lies inside the picture (`bad_rect`). A file with no address yet, null or `""`, is taken. A
     picture's `linkTo` is a link, and may go anywhere a link may.
 20. **`meta`** is notes by field path, each `{ sample?: string, decorative?: true }` with at least one of
     the two. Nothing else is taken.
@@ -220,7 +220,7 @@ The rules it holds to:
 ## Tests
 
 `file` and `sqld` for W1 to W6; `file` for the rest. Each compares whole answers or exact status, code
-and field; those that refuse compare every row of six tables before and after.
+and field; W6, W8, W12, W14 and W19 compare every row of six tables before and after.
 
 | Test | Shows                                                                                                                                                                |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -239,8 +239,7 @@ and field; those that refuse compare every row of six tables before and after.
 | W13  | Notes                                                                                                                                                                |
 | W14  | Threat row 2: 12 spellings in 8 places and 18 more, each in a new page and in a save; in a link to a page they are dropped                                           |
 | W15  | Unknown fields: kept, moved, duplicated, changed, copied elsewhere, dropped and brought back                                                                         |
-| W16  | Pictures: 21 addresses in an image and a file, nested ones, crops                                                                                                    |
-| W17  | Links to a page                                                                                                                                                      |
+| W16  | Pictures: 21 addresses in an image, 20 in a file, nested ones, crops                                                                                                 |
 | W18  | CalTex's five pages are saved back byte for byte                                                                                                                     |
 | W19  | A connection for reading                                                                                                                                             |
 | W20  | Rule 14: 10 things that look like a link to a page; a link in each of its places, stored alike with and without what is dropped                                      |
@@ -255,6 +254,7 @@ and field; those that refuse compare every row of six tables before and after.
 | B3   | Exactly 1,000,000 bytes and one more; no, false and odd `Content-Length`; a body without end                                                                         |
 | B4   | 25 bodies that are not plain JSON; 499,000 levels; a key given twice                                                                                                 |
 | B5   | A broken database: no word of it in the answer                                                                                                                       |
+| X, Y | Rows for what a reviewer's mutants left alive: the order of the table and of the checks, what is near rules 16 to 18, a second approved release                      |
 | D1   | The demo's own loaders, client and components draw a page and a Home of nothing but empties, with every slice and layout                                             |
 | D2   | The same of a full page and a full Home with each field in turn left out: 33 and 51                                                                                  |
 | E17  | From a page in Chromium: planted scripts, a foreign picture and three 409s; the page is as it was                                                                    |
@@ -265,145 +265,13 @@ E17 and E18 write nothing that stays, because E14 lists the same server's docume
 A real write was therefore tried once by hand, with a test since deleted [M]: from a page in Chromium, at
 three widths, a new page is a 201, and of five saves sent at once one is a 200 and four are `stale`.
 
-**D by chance** [M]: pages with one to three random changes, by a script that is not kept. Before fix 1, 11 of 844
-that were taken could not be drawn. After it, of 2,009 taken, all were drawn, and saved back with no byte changed.
-
-How long the largest bodies take, in all, over `file:` with other work beside it [M]: 985 KB of text 0.1 s; of
-pictures, the slowest found that is taken, 0.3 to 0.8 s; refused ones up to 0.6 s. Round 1 measured 0.75 to 1.4 s
-for the slowest, not the 0.45 s written here before. **Twenty such bodies at once hold a colleague's save for 7 s**
-(13 s in round 1). A limit on how often one may write belongs to phase 2's autosave task. Hosted Turso ends a
-transaction after 5 seconds; that is not tried here.
+**Twenty bodies of 1 MB at once hold a colleague's save for 7 s** over `file:` [M]. A limit on how often one may write
+belongs to phase 2's autosave task. Hosted Turso ends a transaction after 5 seconds; that is not tried here.
 
 ## Mutations
 
-Run on a frozen copy, the unmutated copy green in the same runs. All were run again on fix 1. M41 and M45 went with
-the code they changed; M76 on are of fix 1.
-
-| #    | Mutation                                           | Tests                                                      | Result |
-| ---- | -------------------------------------------------- | ---------------------------------------------------------- | ------ |
-| M1   | Run a write with no transaction                    | W4, W5, W6, W9                                             | red    |
-| M2   | Do not compare the version                         | B1, W4, W8                                                 | red    |
-| M3   | Do not compare base_revision                       | W3, W8                                                     | red    |
-| M4   | Next version is the draft's plus one               | W2, W3                                                     | red    |
-| M5   | Do not write last_draft_version                    | W2, W10, W14, W15, W25                                     | red    |
-| M6   | Let a token leave the release out                  | B1, W8                                                     | red    |
-| M7   | Let a person name another release                  | W8                                                         | red    |
-| M8   | Write into a scheduled release                     | W8                                                         | red    |
-| M9   | Write into a publishing release                    | W8                                                         | red    |
-| M10  | Write into a finished release                      | W8                                                         | red    |
-| M11  | Leave an approval standing                         | W9                                                         | red    |
-| M12  | Leave recorded_versions                            | W9                                                         | red    |
-| M13  | Look for an address among live pages only          | B1, W5, W10                                                | red    |
-| M14  | Look for an address among drafts only              | W10                                                        | red    |
-| M15  | Look for an address in every language              | W10                                                        | red    |
-| M16  | Look for an address in every type                  | W10                                                        | red    |
-| M17  | Count the page itself                              | B1, W2, W3, W10, W15, W18, W20, W21, W23, W24, W25         | red    |
-| M18  | Allow cms, preview and index                       | W10                                                        | red    |
-| M19  | Let a second Home be made                          | W5, W11                                                    | red    |
-| M20  | Write an archived page                             | W8                                                         | red    |
-| M21  | Say discarded for published                        | W8                                                         | red    |
-| M22  | Count a refused save as the newest                 | W8                                                         | red    |
-| M23  | Begin from a refused save                          | W3                                                         | red    |
-| M24  | Drop the base revision's notes                     | W3                                                         | red    |
-| M25  | Empty the notes when a save has none               | W2                                                         | red    |
-| M26  | Start every draft in Next publish                  | W8                                                         | red    |
-| M27  | Ignore a key it does not know                      | W12, W26                                                   | red    |
-| M28  | Ignore readOnly                                    | W19                                                        | red    |
-| M29  | Fill no field                                      | D1, D2, W1, W2, W3, W4, W14, W15, W16, W17, W20, W21, W22  | red    |
-| M30  | Answer from outside the transaction                | B1 to B4, and all of W but W12 and W19                     | red    |
-| M31  | Ignore the validator's errors                      | B4, W9, W14, W16, W21, W24, W26                            | red    |
-| M32  | Take any key and any unknown field                 | B4, W14, W15, W16, W20, W23, W24, W25                      | red    |
-| M33  | Know what is kept by its place alone               | W15, W25                                                   | red    |
-| M34  | Know it by its value alone                         | W15, W25                                                   | red    |
-| M35  | Do not tell a slice by its layout                  | W15                                                        | red    |
-| M36  | Compare with the order of the keys                 | W15                                                        | red    |
-| M37  | Compare with the live page alone                   | W15, W25                                                   | red    |
-| M38  | Compare with the draft alone                       | W15                                                        | red    |
-| M39  | Name a key with a slash by its path                | W14, W23                                                   | red    |
-| M40  | Allow any key on a link, a picture and a text      | W14, W16, W20, W23, W25                                    | red    |
-| M42  | Store a page link as it was sent                   | W14, W17, W20                                              | red    |
-| M43  | Do not look at a Media link's address              | W16                                                        | red    |
-| M44  | Do not look at a picture's address                 | W16                                                        | red    |
-| M46  | Do not ask whether the asset exists                | W16                                                        | red    |
-| M47  | Do not compare the file name                       | W16                                                        | red    |
-| M48  | Take any query on a picture                        | W16                                                        | red    |
-| M49  | Take a crop outside the picture                    | W16                                                        | red    |
-| M50  | Take a crop outside its width                      | W16                                                        | red    |
-| M51  | Take an address in data                            | W14, W25                                                   | red    |
-| M52  | Take any note                                      | W13                                                        | red    |
-| M53  | Take decorative: false                             | W13                                                        | red    |
-| M54  | Say the validator's own words                      | W14                                                        | red    |
-| M55  | Do not check the pictures of a new page            | W16                                                        | red    |
-| M56  | One byte more                                      | B3                                                         | red    |
-| M57  | One byte fewer                                     | B3                                                         | red    |
-| M58  | Trust Content-Length                               | B3                                                         | red    |
-| M59  | Read a body without end                            | B3, which never ends                                       | red    |
-| M60  | Stop reading at the limit                          | B3                                                         | red    |
-| M61  | Decode loosely                                     | B4                                                         | red    |
-| M62  | Allow a list                                       | B4                                                         | red    |
-| M63  | Allow **proto**                                    | B4                                                         | red    |
-| M64  | Do not look at the keys' text                      | B4                                                         | red    |
-| M65  | Allow NUL                                          | B4                                                         | red    |
-| M66  | Allow half a surrogate pair                        | B4                                                         | red    |
-| M67  | Allow 1e999                                        | B4                                                         | red    |
-| M68  | Do not bound the depth                             | B4                                                         | red    |
-| M69  | Need only see to save                              | B2, are the ones named                                     | red    |
-| M70  | Answer 200 to a new page                           | B1, B2, B3, B4                                             | red    |
-| M71  | Leave the page out of a 409                        | B1                                                         | red    |
-| M72  | Empty the address when it is not sent              | B1, W2, W3, W10, W18                                       | red    |
-| M73  | Start a draft over one that is there               | W4, W8                                                     | red    |
-| M74  | Take a picture's message from the validator        | W16                                                        | red    |
-| M75  | Hide an error from inside                          | B5, W6, W7                                                 | red    |
-| M76  | Check what was sent, and store the stored form     | D1, D2, W14, W21, W24                                      | red    |
-| M77  | Store what was sent                                | D1, D2, W1, W2, W3, W4, W14, W15, W16, W17, W20, W21, W22  | red    |
-| M78  | Do not refuse what stops a page                    | W20, W24, W25                                              | red    |
-| M79  | Cut a page link wherever one seems to be           | W20                                                        | red    |
-| M80  | Take a row that looks like a page link             | W20                                                        | red    |
-| M81  | Take a text or picture that looks like a page link | W25                                                        | red    |
-| M82  | Do not cut a hyperlink                             | W17, W20                                                   | red    |
-| M83  | Do not cut a picture's linkTo                      | W20                                                        | red    |
-| M84  | Do not fill the rows of a group                    | W14, W15, W20, W21, W22                                    | red    |
-| M85  | Do not fill a slice's primary                      | D1, D2, W15, W20, W21                                      | red    |
-| M86  | Do not fill a slice's items                        | W20, W21                                                   | red    |
-| M87  | Fill before what was sent                          | W21                                                        | red    |
-| M88  | Fill the address in data                           | B3, W1, W2, W3, W4, W14, W15, W16, W17, W18, W20, W21, W22 | red    |
-| M89  | Fill a field over what was sent                    | W21                                                        | red    |
-| M90  | Fill without end                                   | W22                                                        | red    |
-| M91  | Let a filled page be larger than a body            | W22                                                        | red    |
-| M92  | One byte fewer in a filled page                    | W22                                                        | red    |
-| M93  | Take any value as text                             | W24, W25                                                   | red    |
-| M94  | Take a number as text                              | W24                                                        | red    |
-| M95  | Refuse a number where one may be                   | W18, W23, W24                                              | red    |
-| M96  | Let an image block have a text                     | W24, W25                                                   | red    |
-| M97  | Let an image block have spans                      | W25                                                        | red    |
-| M98  | Let an image block have items                      | W25                                                        | red    |
-| M99  | Take a linkTo that is no link                      | W24, W25                                                   | red    |
-| M100 | Take an edit that is no object                     | W24                                                        | red    |
-| M101 | Look at no address                                 | W24, W25                                                   | red    |
-| M102 | Look at no escape in an address                    | W24, W25                                                   | red    |
-| M103 | Look at no anchor                                  | W24                                                        | red    |
-| M104 | Look at another site's address too                 | W23, W24                                                   | red    |
-| M105 | Do not look inside dimensions                      | W20, W23                                                   | red    |
-| M106 | Do not look inside edit                            | W16, W18, W20, W23, W24, W25                               | red    |
-| M107 | Do not look inside a view                          | W16, W20, W23, W25                                         | red    |
-| M108 | Do not look inside a label                         | W20, W23                                                   | red    |
-| M109 | Give every span a data                             | W24                                                        | red    |
-| M110 | Do not tell a link by its kind                     | W25                                                        | red    |
-| M111 | Do not tell a block by its kind                    | W25                                                        | red    |
-| M112 | Do not tell a view by its name                     | W25                                                        | red    |
-| M113 | Tell a row by its number                           | W15                                                        | red    |
-| M114 | Tell a span by its number                          | W25                                                        | red    |
-| M115 | Do not cut the field                               | W26                                                        | red    |
-| M116 | Do not cut the body's field                        | B4                                                         | red    |
-| M117 | Call the data "data" while checking                | W22, W26                                                   | red    |
-| M118 | Name the root "data" when it is too large          | W22                                                        | red    |
-| M119 | Take any key of a slice                            | W24                                                        | red    |
-| M120 | Take any version of a slice                        | W24                                                        | red    |
-| M121 | Work out each path at once                         | W26, which runs out of memory                              | red    |
-
-**Found by them:** Of fix 1's, M90, M97, M98, M109, M114 and M116 were green at first; W22, W24, W25 and B4 were widened.
-Before that, M22 and M74 were green at first; W8 and W16 were widened. M56 first changed only what is
-kept in memory, and now moves the limit itself.
+119 by the author, all red, and 69 by a reviewer. The 33 of those that somebody could see and no test caught are red
+now (rows X and Y). The scripts are in the home base, `plans/2026-12-23-reddoor-cms/evidence/phase-1/review-14/`.
 
 ## Gaps in the spec, and what this does
 

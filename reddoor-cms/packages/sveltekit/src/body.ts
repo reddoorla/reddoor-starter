@@ -1,7 +1,7 @@
 // Reads what a write sends. Rules 1 to 4 of docs/tasks/14-writing.md.
 import { errorResponse } from "@reddoorla/cms-core";
 
-export const BODY_MAX = 1_000_000;
+const BODY_MAX = 1_000_000;
 // Cut off sooner, a browser that is still sending sees its connection end and never the 413.
 const READ_MAX = 10 * BODY_MAX;
 const DEPTH_MAX = 100;

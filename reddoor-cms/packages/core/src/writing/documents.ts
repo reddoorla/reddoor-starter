@@ -6,7 +6,7 @@ import { ReadOnlyError } from "../db/migrate.ts";
 import type { Database, ReleaseStatus, RevisionReason } from "../db/schema.ts";
 import type { Who } from "../gate/roles.ts";
 import { createReader, type DocumentDetail } from "../reading/documents.ts";
-import { isRecord, isString, type Dict } from "../schema/guards.ts";
+import { isRecord, isString, own, type Dict } from "../schema/guards.ts";
 import type { TypeDef } from "../schema/types.ts";
 import { bad, checkData, checkMeta, checkPictures, Refused, type Refusal } from "./check.ts";
 
@@ -79,7 +79,7 @@ function dataOf(input: Dict): Dict {
 }
 
 const strict = new TextDecoder("utf-8", { fatal: true });
-const textOf = (bytes: ArrayBuffer | null): string => strict.decode(bytes ?? new ArrayBuffer(0));
+const textOf = (bytes: ArrayBuffer): string => strict.decode(bytes);
 
 export function createWriter(options: ClientOptions): Writer {
   const { db, schema, imageKey } = options;
@@ -159,10 +159,7 @@ export function createWriter(options: ClientOptions): Writer {
     create: (input, who) =>
       write(async (tx) => {
         only(input, ["type", "lang", "uid", "release", "data", "meta"]);
-        const type =
-          isString(input.type) && Object.hasOwn(schema.types, input.type)
-            ? schema.types[input.type]
-            : undefined;
+        const type = own(schema.types, input.type);
         if (type === undefined) throw bad("type", "There is no type with this id.");
         const { lang = locales[0]?.id } = input;
         if (!isString(lang) || !locales.some((locale) => locale.id === lang)) {
@@ -272,7 +269,7 @@ export function createWriter(options: ClientOptions): Writer {
         if (row.archived_at !== null) {
           throw conflict("archived", "This page is archived. Bring it back to change it.");
         }
-        const type = Object.hasOwn(schema.types, row.type) ? schema.types[row.type] : undefined;
+        const type = own(schema.types, row.type);
         if (type === undefined) {
           throw conflict("unknown_type", "This site no longer has this kind of page.");
         }
@@ -290,7 +287,7 @@ export function createWriter(options: ClientOptions): Writer {
             throw await moved("stale", "This page was changed while you were away.");
           }
           if (release !== undefined && release !== held.id) throw noRelease(held);
-        } else if (version === undefined ? base !== row.published_revision : true) {
+        } else if (version !== undefined || base !== row.published_revision) {
           // Publishing writes a revision that says so; a discard keeps the draft as another kind.
           const published =
             version === undefined ||

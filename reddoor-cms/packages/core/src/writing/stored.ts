@@ -2,7 +2,7 @@
 // 18 of docs/tasks/14-writing.md. It throws nothing: a value that is not of its field's shape is
 // left as it is, for the validator to refuse.
 import { emptyValue } from "../schema/empty.ts";
-import { isRecord, isString, type Dict } from "../schema/guards.ts";
+import { isRecord, isString, own, type Dict } from "../schema/guards.ts";
 import type { FieldDef, Schema } from "../schema/types.ts";
 import { MAX_VALUES } from "../schema/validate.ts";
 
@@ -91,9 +91,6 @@ const SLICE: Keys = {
   primary: "checked",
   items: "checked",
 };
-
-const own = <T>(of: Readonly<Record<string, T>> | undefined, key: unknown): T | undefined =>
-  of !== undefined && isString(key) && Object.hasOwn(of, key) ? of[key] : undefined;
 
 /** What the stored form needs to know beside the model. */
 export interface Making {

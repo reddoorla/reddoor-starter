@@ -51,7 +51,7 @@ export interface CheckedData {
 // Filled in, a page must still fit in the body that saves it back, with a version and a release.
 const DATA_MAX = 999_900;
 const NOT_OURS = "This picture or file is not one of this site's.";
-const PICTURE = /^\/cms\/media\/([\w-]{1,64})\/([\w.-]+)(?:\?.*)?$/;
+const PICTURE = /^\/cms\/media\/([\w-]+)\/([\w.-]+)(?:\?.*)?$/;
 const SIGNATURE = /&sig=[\w-]+$/;
 
 /**

@@ -305,4 +305,14 @@ describe("the writing routes", () => {
     ]);
     expect(await count()).toBe(0);
   });
+  it("Y61 Y62 Y64 depth and a BOM", async () => {
+    const x = (n: number) =>
+      `{"type":"page","uid":"x","release":"next-publish","data":{"x":${"[".repeat(n)}${"]".repeat(n)}}}`;
+    const said = async (n: number) =>
+      ((await post(x(n)))[1] as { error: { code: string; message: string } }).error;
+    expect((await said(60)).code).toBe("unknown_field");
+    expect((await said(99)).message).toContain("not read past");
+    expect((await said(100)).message).toBe("Nest no deeper than 100.");
+    expect((await post(`\ufeff${JSON.stringify(page("bom"))}`))[0]).toBe(201);
+  });
 });

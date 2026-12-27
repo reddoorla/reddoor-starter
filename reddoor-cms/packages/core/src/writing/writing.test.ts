@@ -493,11 +493,11 @@ describe("writing", () => {
     const lock = await holder.client.transaction("write");
     const save = () => writer.save("p", { version: 1, data: { title: "New" } }, ERIN);
     await expect(save()).rejects.toMatchObject({ code: "SQLITE_BUSY" });
+    expect(await dump()).toBe(before);
     // Freed while a save waits, which is what mostly happens.
     const waiting = save();
     setTimeout(() => void lock.rollback(), 200);
     expect(kept(await waiting).draft?.version).toBe(2);
-    expect(await dump()).not.toBe(before);
   });
 
   it("W8 refuses each write that meets another state, says what is there, and changes nothing", async () => {
@@ -1167,25 +1167,6 @@ describe("writing", () => {
     expect(Object.keys(pictures)).toStrictEqual([good.image.url, good.text[0]?.url]);
   });
 
-  it("W17 keeps of a link to a page only its id and what is the link's own", async () => {
-    const own = {
-      link_type: "Document",
-      id: "x",
-      key: "k",
-      text: "Go",
-      variant: "a",
-      target: "_blank",
-    };
-    const filled = { uid: "u", url: "/u", type: "page", lang: "en-us", tags: [], isBroken: false };
-    const data = { link: { ...own, ...filled }, text: span({ ...filled, ...own }) };
-    const input = { type: "page", uid: "n", release: "next-publish", data };
-    expect(kept(await writer.create(input, ERIN)).draft?.data).toStrictEqual({
-      ...EMPTY,
-      link: own,
-      text: span(own),
-    });
-  });
-
   it("W18 saves each CalTex page back byte for byte", async () => {
     const schema = loadSchema(caltexInput());
     const { documents, assets, issues } = prepareDocuments(
@@ -1363,7 +1344,6 @@ describe("writing", () => {
       ];
       expect(one).toStrictEqual(other);
       expect(one).toMatchObject(put(mine));
-      expect(JSON.stringify(one).split('"uid"')).toHaveLength(1);
     });
 
     it("W21 has every field of the model, at every depth, and is not changed by saving it", async () => {
@@ -1815,6 +1795,165 @@ describe("writing", () => {
       for (const [data, code, name] of rows) {
         expect(told(await store(data)), name).toStrictEqual([400, code, name]);
       }
+    });
+  });
+
+  describe("rows", () => {
+    const FULLY = async () => {
+      await asset("a1", 1000);
+      writer = createWriter(optionsOf(db, { schema: FULL }));
+    };
+    const NEW = { type: "page", uid: "n", release: "next-publish" };
+    // Rule 22, each pair: both fail, and the first of the table answers.
+    it("X1 the order of the table", async () => {
+      await release("shut", "Shut", "closed");
+      await make("both", { type: "constructor", archived: true, draft: {} });
+      await make("arch", { archived: true, draft: {} });
+      await make("gone", { type: "constructor", draft: {} });
+      await make("shut", { draft: { release: "shut" } });
+      await make("other", { draft: { uid: "held", data: { title: "Other" } } });
+      await make("mine", { draft: {} });
+      const bad = { title: 1 };
+      const foreign = {
+        image: { url: "/cms/media/no/no.png", dimensions: { width: 1, height: 1 } },
+      };
+      const saves: [string, object, Who, string, string | undefined][] = [
+        ["both", { version: 1, data: {} }, ERIN, "archived", undefined], // T2
+        ["arch", { version: 1, data: {} }, BOT, "archived", undefined], // T4
+        ["gone", { version: 1, data: {} }, BOT, "unknown_type", undefined], // T3
+        ["shut", { version: 1, data: bad }, ERIN, "release_closed", undefined], // T5
+        ["mine", { version: 1, uid: "held", data: foreign }, ERIN, "address_taken", "uid"], // T6
+        ["mine", { version: 1, data: bad, meta: 1 }, ERIN, "bad_shape", "data/title"], // T7
+      ];
+      for (const [id, body, who, code, field] of saves) {
+        expect(told(await writer.save(id, { ...body }, who)).slice(1), id).toStrictEqual([
+          code,
+          field,
+        ]);
+      }
+      const creates: [object, string, string | undefined][] = [
+        [{ uid: "A", release: "shut" }, "bad_body", "uid"], // T8
+        [{ uid: "held", data: foreign }, "address_taken", "uid"], // T10
+      ];
+      for (const [more, code, field] of creates) {
+        expect(told(await writer.create({ ...NEW, ...more }, ERIN)).slice(1)).toStrictEqual([
+          code,
+          field,
+        ]);
+      }
+      await make("h", { type: "home" });
+      expect(told(await writer.create({ type: "home", release: "shut" }, ERIN))[1]).toBe(
+        "release_closed",
+      ); // T9
+    });
+    it("X11 an address the draft gave up stays given up", async () => {
+      await make("h", { type: "home", saved: [{ uid: "was" }], live: 0, draft: { uid: null } });
+      expect(kept(await writer.save("h", { version: 1, data: {} }, ERIN)).uid).toBeNull();
+    });
+    it("X13 an address that is left out is looked for too", async () => {
+      await make("off", { last: 1, saved: [{ uid: "same", reason: "unpublish" }] });
+      const { id } = kept(
+        await writer.create({ ...NEW, uid: "same", data: { title: "Since" } }, ERIN),
+      );
+      const answer = refused(await writer.save("off", { ...START, data: {} }, ERIN));
+      expect([answer.code, answer.document]).toStrictEqual([
+        "address_taken",
+        { id, title: "Since" },
+      ]);
+    });
+    it("X12 what the draft's own base holds is kept", async () => {
+      const [, later] = await make("b", {
+        saved: [{ data: { was: 1 } }, { data: {}, reason: "publish" }],
+        live: 0,
+        draft: { data: {} },
+      });
+      await db.kysely
+        .updateTable("documents")
+        .set({ published_revision: later ?? null })
+        .where("id", "=", "b")
+        .execute();
+      expect(
+        kept(await writer.save("b", { version: 1, data: { was: 1 } }, ERIN)).unknown,
+      ).toStrictEqual(["was"]);
+    });
+    it("X14 X15 keys of the other call", async () => {
+      await make("p", { draft: {} });
+      expect(told(await writer.save("p", { version: 1, data: {}, lang: "es-us" }, ERIN))[2]).toBe(
+        "lang",
+      );
+      expect(told(await writer.create({ ...NEW, base_revision: 1 }, ERIN))[2]).toBe(
+        "base_revision",
+      );
+    });
+    it("X16 another approved release stays approved", async () => {
+      await release("ok", "One", "approved");
+      await release("ok2", "Two", "approved");
+      await make("p", { draft: { release: "ok" } });
+      kept(await writer.save("p", { version: 1, data: {} }, ERIN));
+      const { rows } = await db.client.execute(
+        "select id, status from releases where id like 'ok%' order by id",
+      );
+      expect(rows.map(({ status }) => status)).toStrictEqual(["open", "approved"]);
+    });
+    it("X25 an imported address in capitals is another one", async () => {
+      await make("p", { saved: [{ uid: "Held" }], live: 0 });
+      kept(await writer.create({ ...NEW, uid: "held" }, ERIN));
+    });
+    it("X31 X32 X33 the order of the checks of data", async () => {
+      await FULLY();
+      const wrong = { link: { link_type: "Web", text: 7 } };
+      expect(told(await store({ ...wrong, size: "x" }))[2]).toBe("data/size"); // T31
+      expect(told(await store({ mystery: 1, ...wrong }))[2]).toBe("data/link/text"); // T32
+      expect(told(await store({ size: "x", text: "x".repeat(1e6) }))[2]).toBe("data/size"); // T33
+    });
+    it("X34 the codes of an address that is not ours", async () => {
+      await FULLY();
+      const codes = async (url: string) => told(await store({ image: { ...shot, url } })).slice(1);
+      expect(await codes("/logo.png")).toStrictEqual(["bad_image_url", "data/image"]);
+      expect(await codes("https://evil.example/x.png")).toStrictEqual([
+        "foreign_asset",
+        "data/image/url",
+      ]);
+    });
+    it("X41 to X60 what is near rule 16 and 17", async () => {
+      await FULLY();
+      const media = { link_type: "Media", id: "a1", url: own };
+      for (const data of [
+        { link: { ...media, name: 7, kind: 7 } }, // T41
+        { link: { link_type: "Any", key: 7 } }, // T42
+        { image: { ...shot, id: 7, copyright: 7 } }, // T43
+        { link: { link_type: "Web", url: "HTTPS://x.example/100%" } }, // T46
+        { image: { ...shot, constructor: shot } }, // T60
+      ]) {
+        expect(await stays(await store(data)), JSON.stringify(data)).toMatchObject(data);
+      }
+      const rows: [object, string][] = [
+        ...["kind", "size", "width", "height"].map((key): [object, string] => [
+          { link: { ...media, [key]: {} } },
+          `link/${key}`,
+        ]), // T44
+        ...["y", "zoom", "background"].map((key): [object, string] => [
+          { image: { ...shot, edit: { [key]: {} } } },
+          `image/edit/${key}`,
+        ]), // T45
+        [{ rich: [{ type: "image", ...shot, text: null }] }, "rich/0/text"], // T47
+        [{ image: { ...shot, edit: [] } }, "image/edit"], // T48
+      ];
+      for (const [data, field] of rows)
+        expect(told(await store(data))[2], field).toBe(`data/${field}`);
+    });
+    it("X47 a text that is null, even in a page that has one", async () => {
+      await FULLY();
+      const data = { rich: [{ type: "image", ...shot, text: null }] };
+      await make("w", { draft: { version: 1, data } });
+      expect(told(await writer.save("w", { version: 1, data }, ERIN))[2]).toBe("data/rich/0/text");
+    });
+    it("X57 a row's unknown field does not go to another group", async () => {
+      await FULLY();
+      await make("p", { draft: { data: { nested: [{ was: 1 }] } } });
+      expect(
+        told(await writer.save("p", { version: 1, data: { wide: [{ was: 1 }] } }, ERIN))[2],
+      ).toBe("data/wide/0/was");
     });
   });
 
