@@ -9,8 +9,8 @@ import { expect, test, type Page } from "@playwright/test";
 // server-rendered markup carries (`[data-reveal]`), so the element is hidden
 // BEFORE the first paint and animateIn's inline write is a no-op re-write.
 //
-// The price of that fix is that pre-hidden content depends on JS to ever
-// appear. These three tests are the bill:
+// The price of that fix is that pre-hidden content depends on JS to appear on
+// time. The first tests are the bill:
 //
 //   - the server actually ships a hidden target (without this the other two
 //     can pass on a page that has no reveal at all);

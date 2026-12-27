@@ -56,6 +56,21 @@ const hiddenByAction = (() => {
 
 const DEFAULT_TRAVEL = /^translateY\((.+)\)$/.exec(hiddenByAction.transform)?.[1]?.trim();
 
+describe("the fallback for a script that never arrives", () => {
+  // Chromium and Firefox run a keyframe for a custom property from its `to`
+  // alone; WebKit does nothing unless there is a start value, and the image
+  // stays blurred. The browser specs run in Chromium only, so they cannot see it.
+  it("starts --blur-up from the blur .progressive-img falls back to", () => {
+    const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const fallback = /blur\(var\(--blur-up,\s*([^)]+)\)\)/.exec(bare)?.[1];
+    expect(fallback, "no blur(var(--blur-up, …)) in app.css").toBeTruthy();
+    const at = bare.indexOf("@keyframes without-js {");
+    expect(at, "no without-js keyframes").toBeGreaterThan(-1);
+    const from = /^[^{]*\{\s*from\s*\{([^}]*)\}/.exec(bare.slice(at))?.[1] ?? null;
+    expect(declared(from, "--blur-up")).toBe(fallback);
+  });
+});
+
 describe("the scroll reveal's first-paint hidden state", () => {
   // If the CSS hides an element 50% down and the action reveals it from 24px,
   // hydration is a jump rather than the byte-identical no-op the whole design

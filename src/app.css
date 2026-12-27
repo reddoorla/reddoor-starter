@@ -418,8 +418,9 @@ main > section.hero-band:first-child {
 
 /* Scripting is on but the app never ran: a blocked or failed bundle, or an
    error before hydration. Only JS lifts the `.progressive-img` blur and the
-   `[data-reveal]` hidden state above, and app.html's <noscript> style does not apply, so after
-   5s the page shows its content without them (reddoorla/hedloc#66). The root
+   `[data-reveal]` hidden state above, and app.html's <noscript> style does not
+   apply, so after 5s the page shows its content without them
+   (reddoorla/hedloc#66). The root
    layout sets `data-reveal-ready` once it has hydrated, which takes this away.
    If the 5s had passed when the layout started, it sets `data-reveal-shown` as
    well, and everything stays shown for the visit: content the reader is looking
@@ -428,6 +429,10 @@ main > section.hero-band:first-child {
    The clock runs on <html>, so the layout can read it on every page, and an
    image only has its blur lifted: its own opacity and animations are its own. */
 @keyframes without-js {
+  /* Safari ignores the `to` below unless the property also has a start value. */
+  from {
+    --blur-up: 40px;
+  }
   to {
     --blur-up: 0px;
   }

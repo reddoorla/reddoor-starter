@@ -17,7 +17,7 @@
 
        The two halves are one decision. `failSafe` is what makes shipping the
        attribute safe — an element hidden by server markup depends on JS to
-       ever appear, so a broken observer would leave it invisible rather than
+       appear on time, so a broken observer would leave it invisible rather than
        merely unanimated. And the travel must stay the action's default, which
        is the distance app.css hides it at.
 
