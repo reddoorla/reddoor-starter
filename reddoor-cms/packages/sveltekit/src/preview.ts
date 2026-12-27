@@ -60,7 +60,7 @@ async function render(
 function withNonce(html: string, sent: Headers, nonce: string): string {
   const reported = sent.get(REPORT_ONLY);
   if (reported === NO_SCRIPT) return html;
-  const theirs = KIT_NONCE.exec(`${sent.get(POLICY)} ${reported}`)?.[1];
+  const theirs = KIT_NONCE.exec(`${reported} ${sent.get(POLICY)}`)?.[1];
   if (theirs === undefined) throw new Error("vite.config.ts needs csp: PREVIEW_CSP.");
   // SvelteKit drew `theirs` for this answer alone, so no content can hold it. The meta is where
   // Vite looks for the nonce of the preloads it adds. A link loads its page whole.

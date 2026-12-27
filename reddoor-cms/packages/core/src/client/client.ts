@@ -531,10 +531,12 @@ function byPublication(a: Row, b: Row): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-// Rule 7: who has an address that several could: the draft being looked at, then a draft, then
-// what is live. A draft may take that of a live page that another release moves or takes off.
-function claim(row: Row, page: string | undefined): number {
-  return row.drafted !== 1 ? 0 : row.id === page ? 2 : 1;
+// Rule 7: who has an address that several could. A draft may take that of a live page in its
+// language, which another release moves or takes off. The page being looked at comes first.
+function holders(rows: Row[], page: string | undefined): Row[] {
+  const taken = new Set(rows.filter((row) => row.drafted === 1).map((row) => row.lang));
+  const left = rows.filter((row) => row.drafted === 1 || !taken.has(row.lang));
+  return left.sort((a, b) => Number(b.id === page) - Number(a.id === page));
 }
 
 // The statements of one call: the documents, their alternates, their link targets, and the
@@ -546,10 +548,10 @@ async function findDocuments(
   filter: Filter,
   read: ReadOptions,
 ): Promise<CmsDocument[]> {
-  const rows = await selectRows(db, view, conditionsOf(filter, view));
+  let rows = await selectRows(db, view, conditionsOf(filter, view));
   if (rows.length === 0) return [];
   rows.sort(byPublication);
-  if (filter.uid !== undefined) rows.sort((a, b) => claim(b, view.page) - claim(a, view.page));
+  if (filter.uid !== undefined) rows = holders(rows, view.page);
   const published = rows.map(parsePublished);
   sortDocs(published, read.orderings);
   const alternates = await loadAlternates(db, view, [...new Set(published.map((p) => p.group))]);
@@ -681,7 +683,10 @@ export function createPreviewClient<TDocuments extends CmsDocument = CmsDocument
     if (id !== undefined) filter.id = id;
     // Rule 13: a server refuses such a parameter, and a file: database changes it.
     if (Object.values(filter).some((text) => LONE_SURROGATE.test(String(text)))) return [];
-    return findDocuments(db, now === undefined ? PUBLISHED : draftsOf(now), base, filter, read);
+    // Rule 6: a list has no page that is to be taken off, not even on that page's own preview.
+    const view =
+      now === undefined ? PUBLISHED : draftsOf(listing ? { ...now, page: undefined } : now);
+    return findDocuments(db, view, base, filter, read);
   };
   const first = (docs: CmsDocument[]): CmsDocument => {
     const doc = docs[0];

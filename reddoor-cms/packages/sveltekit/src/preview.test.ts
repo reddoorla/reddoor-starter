@@ -140,11 +140,20 @@ describe("the page (H1 to H5)", () => {
   });
 
   it("H1b gives the nonce to a script of app.html's own, and to no <head> in the content", async () => {
-    const own = `<html><head><script nonce="${KITS}">a</script></head><body><script a="<head>"></script><script nonce="${KITS}">1</script></body></html>`;
+    const own = `<html><head><script nonce="${KITS}">a</script></head><body><script a="<head><body>"></script><script nonce="${KITS}">1</script></body></html>`;
     const { text, nonce } = await ask("/preview/contact", () => page(own));
     expect(text).toBe(
-      `<html><head><meta property="csp-nonce" nonce="${nonce}"><script nonce="${nonce}">a</script></head><body data-sveltekit-reload><script a="<head>"></script><script nonce="${nonce}">1</script></body></html>`,
+      `<html><head><meta property="csp-nonce" nonce="${nonce}"><script nonce="${nonce}">a</script></head><body data-sveltekit-reload><script a="<head><body>"></script><script nonce="${nonce}">1</script></body></html>`,
     );
+  });
+
+  it("H2b takes no nonce that the site's own hook drew for SvelteKit's", async () => {
+    const theirs = `script-src 'nonce-${"B".repeat(22)}=='`;
+    const { text, nonce } = await ask("/preview/contact", () =>
+      page(HTML, { "content-security-policy": theirs }),
+    );
+    expect(text).toContain(`<script nonce="${nonce}">1</script>`);
+    expect(text).not.toContain(KITS);
   });
 
   it("H2 reads the nonce of a site that has a policy of its own", async () => {

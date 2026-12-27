@@ -77,18 +77,19 @@ the layout's included.
 3. **An address names a release.** It is the release of the draft whose own address is the one asked for.
    Failing that, it is the release of the draft of the page that is live there, whose address changes
    (so the old address is a 404, as it will be). Failing that, it is `next-publish`. Two drafts at one
-   address: one that stays before one marked to be unpublished, then the last saved, then by id.
+   address: one that stays before one marked to be unpublished, then the last saved, then by id. A draft
+   that the site shows at an anchor on a page (`/team#ann`) comes after any that is a page there.
 4. Addresses come from the site's `routes` or `linkResolver`, as links do. They are compared decoded, part
    by part, with one last slash dropped. An address that cannot be decoded is no document's, and a page
-   the resolver throws for has none.
+   the resolver throws for has none. (Where a page reads it in a list, that error is the site's to mend.)
 5. **Every read on the page sees that release's drafts over what is live**: the page, Home's menu, the
    targets of links, `fetchLinks`, other languages and lists. Drafts of other releases are not seen.
-6. A page marked to be unpublished is gone from lists and links to it are broken, but its own preview
-   shows it. A document that has neither a live revision nor a draft in the release is a 404; that covers
+6. A page marked to be unpublished is gone from lists, on its own preview too, and links to it are
+   broken, but its own preview shows it. A document that has neither a live revision nor a draft in the release is a 404; that covers
    one that was archived or unpublished. A never-published page has `null` for both dates. **A list is in
    the order it will have once the release is published**: a draft sorts as published after all that is live.
-7. When several have one address, `getByUID` gives the draft being looked at, then a draft, then the live
-   page. Tags are the live
+7. When several have one address in one language, `getByUID` gives the draft being looked at, then a
+   draft, then the live page. Tags are the live
    revision's, else the newest revision's that is not a refused save, since a publish carries those.
 
 ### What is sent
@@ -135,7 +136,7 @@ the layout's included.
 
 ## Tests that are the gate
 
-**C** (`packages/core/src/client/preview.test.ts`, 46 over `file:` and the same 46 over `sqld`).
+**C** (`packages/core/src/client/preview.test.ts`, 47 over `file:` and the same 47 over `sqld`).
 
 | Row     | What it holds                                                                                                                                       |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -182,49 +183,24 @@ arriving; what `index.ts` exports. H15 the site's other pages. H17 a page that a
 
 ## Mutations
 
-Each alone, on a frozen copy; the copy was green before the first and after the last. They ran the unit
-tests alone, over `file:`. 41 of 41 red. M21 and M41 first stayed green: H1 now holds a planted script,
-and the fixture's draft is now in a release of its own.
-
-| #   | Change                                              | Red | #   | Change                                    | Red |
-| --- | --------------------------------------------------- | --- | --- | ----------------------------------------- | --- |
-| M1  | A page to be taken off stays in lists               | C2  | M22 | SvelteKit's nonce is left                 | H1  |
-| M2  | It is gone from its own preview too                 | C3  | M23 | A page with no script is a 500            | H3  |
-| M3  | A draft is found at its live address                | C1  | M24 | A missing config line says nothing        | H4  |
-| M4  | A refused save's tags count                         | C4  | M25 | Vite is not told the nonce                | H1  |
-| M5  | Drafts of every release show                        | C2  | M26 | Links are not whole loads                 | H1  |
-| M6  | A draft does not beat the live page                 | C7  | M27 | Scripts are preloaded                     | H6  |
-| M7  | With no preview, "Next publish" shows               | C2  | M28 | Data is taken for a page                  | H5  |
-| M8  | Other languages come from what is live              | C6  | M29 | The public is told of the policy          | H15 |
-| M9  | Link targets come from what is live                 | C5  | M30 | A site's own report-only policy goes      | H15 |
-| M10 | The error calls a draft published                   | C8  | M31 | `signedIn` in place of `see`              | S   |
-| M11 | A document with nothing live is shown               | C2  | M32 | `open` in place of `see`                  | S   |
-| M12 | One that ends may own the address                   | C1  | M33 | Data under `/cms` is let through          | G   |
-| M13 | The oldest draft owns it                            | C1  | M34 | Any address under the page is             | G19 |
-| M14 | Equal times go by id, backwards                     | C1  | M35 | Any page's data is                        | G19 |
-| M15 | An address that is left is no one's                 | C1  | M36 | No data is                                | G19 |
-| M16 | A last slash counts                                 | C1  | M37 | `script-src-attr 'unsafe-inline'`         | G   |
-| M17 | An encoded letter counts                            | C1  | M38 | `'strict-dynamic'`                        | G   |
-| M18 | A page with no draft is in no release               | C1  | M39 | No `script-src-attr`                      | G   |
-| M19 | Any client may read drafts while a preview is drawn | H9  | M40 | An `ETag` is kept                         | H7  |
-| M20 | A client with no event reads drafts                 | H9  | M41 | The release is found by the whole address | H9  |
-| M21 | Every bare `<script>` gets the nonce                | H1  |     |                                           |     |
+41 by the author, all red. Two review rounds planted 145 more: the 21 that somebody could see and no test caught have
+rows now. The scripts are in the home base, `plans/2026-12-23-reddoor-cms/evidence/phase-1/review-16/`.
 
 ## For the lead: gaps in the spec, and what this does about each
 
-| #   | The gap                                                                                                                                                                                                                                  | Here, and the suggestion                                                                                                                                |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | **Raw HTML can still send a GET with no script**, as `<img src="/cms/api/v1/…">` or a `<meta http-equiv="refresh">`, with the viewer's cookie. It cannot read the answer, and no GET changes content, though one could prolong a session | Accept it. `img-src 'self'` is needed for `/cms/media`. Keep "a GET changes nothing" as a rule for every later route                                    |
-| 2   | Section 4 has `createClient({ fetch?, preview? })`                                                                                                                                                                                       | `createClient(event?)`: a `preview` option would be a switch a site could turn on for the public. Change the line                                       |
-| 3   | Section 1 does not list what a site adds                                                                                                                                                                                                 | Add `csp: PREVIEW_CSP`, `src/params.ts` and "`load` passes its event". A site that forgets the last gets an error on the preview that names it (rule 2) |
-| 4   | Section 6 says "no inline script" and does not name Svelte's handler                                                                                                                                                                     | Add rule 9's line                                                                                                                                       |
-| 5   | Which release an address shows, when two hold a draft that ends up there                                                                                                                                                                 | Rule 3. The app will know the release (phase 2) and could say it then; only the gate's side may accept that                                             |
-| 6   | What the preview of a page marked to be unpublished shows                                                                                                                                                                                | The page, so that someone can see what they take off                                                                                                    |
-| 7   | "Viewer without the right": section 7 lets every role see previews                                                                                                                                                                       | The one without it is an export token (403), and anyone unknown (401)                                                                                   |
-| 8   | Section 6 has the bridge take clicks. Until then a link leads out to the public page                                                                                                                                                     | Rule 13. A `redirect(308, "/")` in a `load` leads out too                                                                                               |
-| 9   | A site with `trailingSlash: "always"` asks for data with a query that marks the slash, and `event.url` then ends in one                                                                                                                  | Rule 8 drops that slash                                                                                                                                 |
-| 10  | A public page drawn on request, such as the 404, now has a `nonce` on its script, and SvelteKit gives a page with a nonce no `ETag`                                                                                                      | Accept it. The prerendered pages are untouched (V11)                                                                                                    |
-| 11  | A page whose uid is `preview` or `cms`                                                                                                                                                                                                   | Cannot be shown. Suggest the uid check refuses both                                                                                                     |
+| #   | The gap                                                                                                                                                                                                                                                                                                                                                         | Here, and the suggestion                                                                                                                                |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Raw HTML can still send a GET with no script**, as `<img src="/cms/api/v1/…">` or a `<meta http-equiv="refresh">`, with the viewer's cookie. It cannot read the answer, and no GET changes content, though one could prolong a session. On a click, `<a ping>` sends a POST, which the check of the content type refuses: no write route may take `text/ping` | Accept it. `img-src 'self'` is needed for `/cms/media`. Keep "a GET changes nothing" as a rule for every later route                                    |
+| 2   | Section 4 has `createClient({ fetch?, preview? })`                                                                                                                                                                                                                                                                                                              | `createClient(event?)`: a `preview` option would be a switch a site could turn on for the public. Change the line                                       |
+| 3   | Section 1 does not list what a site adds                                                                                                                                                                                                                                                                                                                        | Add `csp: PREVIEW_CSP`, `src/params.ts` and "`load` passes its event". A site that forgets the last gets an error on the preview that names it (rule 2) |
+| 4   | Section 6 says "no inline script" and does not name Svelte's handler                                                                                                                                                                                                                                                                                            | Add rule 9's line                                                                                                                                       |
+| 5   | Which release an address shows, when two hold a draft that ends up there                                                                                                                                                                                                                                                                                        | Rule 3. The app will know the release (phase 2) and could say it then; only the gate's side may accept that                                             |
+| 6   | What the preview of a page marked to be unpublished shows                                                                                                                                                                                                                                                                                                       | The page, so that someone can see what they take off                                                                                                    |
+| 7   | "Viewer without the right": section 7 lets every role see previews                                                                                                                                                                                                                                                                                              | The one without it is an export token (403), and anyone unknown (401)                                                                                   |
+| 8   | Section 6 has the bridge take clicks. Until then a link leads out to the public page                                                                                                                                                                                                                                                                            | Rule 13. A `redirect(308, "/")` in a `load` leads out too                                                                                               |
+| 9   | A site with `trailingSlash: "always"` asks for data with a query that marks the slash, and `event.url` then ends in one                                                                                                                                                                                                                                         | Rule 8 drops that slash                                                                                                                                 |
+| 10  | A public page drawn on request, such as the 404, now has a `nonce` on its script, and SvelteKit gives a page with a nonce no `ETag`                                                                                                                                                                                                                             | Accept it. The prerendered pages are untouched (V11)                                                                                                    |
+| 11  | A page whose uid is `preview` or `cms`                                                                                                                                                                                                                                                                                                                          | Cannot be shown. Suggest the uid check refuses both                                                                                                     |
 
 A plant that leaves a tag or a comment open can swallow SvelteKit's script. That preview is then a dead
 page. It is the editor's own page, and nothing runs.

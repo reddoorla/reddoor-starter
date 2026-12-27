@@ -261,6 +261,8 @@ describe.each(servers)("over %s", (_, server) => {
       const asked = (path: string) => findPreview(options({ linkResolver, routes: [] }), path);
       expect(await asked("/news/new")).toStrictEqual({ release: "r-a", page: "new" });
       expect(await asked("/new")).toStrictEqual({ release: "next-publish", page: undefined });
+      // "to" is given an address that is none, and so is this.
+      expect(await asked("/%ff")).toStrictEqual({ release: "next-publish", page: undefined });
       // "next" was never published, and this resolver throws for it.
       expect(await asked("/2026/changed")).toStrictEqual({ release: "r-a", page: "changed" });
     });
@@ -288,6 +290,20 @@ describe.each(servers)("over %s", (_, server) => {
       expect(await findPreview(options(), "/es-us/hola")).toStrictEqual(wanted);
       const locales = [{ id: "es-us", name: "Spanish" }];
       expect(await findPreview(options({ locales }), "/hola")).toStrictEqual(wanted);
+    });
+
+    it("a page comes before what a site shows at an anchor on it", async () => {
+      const linkResolver = ({ type, uid }: DocumentLink) =>
+        type === "home"
+          ? "/"
+          : uid === "ann" || uid === "bob"
+            ? `/${uid === "bob" ? "team" : ""}#${uid}`
+            : null;
+      const site = options({ linkResolver, routes: [] });
+      await make("ann", { draft: { title: "Ann", uid: "ann", release: "r-b", minute: 9 } });
+      await make("bob", { draft: { title: "Bob", uid: "bob", release: "r-b" } });
+      expect(await findPreview(site, "/")).toStrictEqual({ release: "r-a", page: "home" });
+      expect(await findPreview(site, "/team")).toStrictEqual({ release: "r-b", page: "bob" });
     });
 
     it("gives the resolver the tags and dates that a link has", async () => {
@@ -327,6 +343,10 @@ describe.each(servers)("over %s", (_, server) => {
     expect(await all({ release: "r-a", page: undefined })).toStrictEqual([
       ...["Changed, draft", "Home, draft", "Live", "Menu, live", "Moves, draft", "New, draft"],
     ]);
+    // Nor is a page to be taken off in a list on its own preview.
+    expect(await all({ release: "r-a", page: "ends" })).toStrictEqual(
+      await all({ release: "r-a", page: undefined }),
+    );
     expect(await all({ release: "next-publish", page: undefined })).toStrictEqual([
       ...["Again, draft", "Changed, live", "Ends, live", "Home, live", "Live", "Menu, draft"],
       ...["Moves, live", "Next, draft"],
@@ -377,6 +397,10 @@ describe.each(servers)("over %s", (_, server) => {
     expect(await got("live")).toBe("a-one");
     expect(await got("fr")).toBe("a-one");
     expect([await got("fr", "*"), await got("m-two", "*")]).toStrictEqual(["fr", "m-two"]);
+    // A draft takes no address in another language.
+    await make("fin", { lang: "fr-fr", draft: { ...draft, uid: "ends" } });
+    const client = showing({ release: "r-b", page: undefined });
+    expect((await client.getByUID("page", "ends", { lang: "*" })).id).toBe("ends");
   });
 
   it("C3 each address, as it is live and in the release", async () => {
