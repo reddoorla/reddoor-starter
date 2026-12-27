@@ -1,3 +1,4 @@
+import { messageOf } from "../schema/messages.ts";
 import type { Schema } from "../schema/types.ts";
 import { validateDocument, type Issue } from "../schema/validate.ts";
 import { isRepository, parseAssetUrl, safeFileName } from "./urls.ts";
@@ -58,16 +59,6 @@ const SITE = "https://site.invalid";
 const OTHER_SITE = "https://other.invalid";
 // Prismic serves a handful of alternates; each one costs a query in the import.
 export const MAX_ALTERNATES = 200;
-// The validator's messages for these codes repeat text from the document (rule 11).
-const OWN_MESSAGES = new Map([
-  ["unknown_type", "This document's type is not in the schema."],
-  ["unknown_block", "This block's type is not one Prismic serves."],
-  ["unknown_span", "This span's type is not strong, em, hyperlink or label."],
-  ["slice_not_allowed", "This slice's type is not in its zone's choices."],
-  ["unknown_variation", "This variation is not in its slice."],
-  ["bad_option", "This value is not one of the Select's options."],
-  ["span_range", "This span starts or ends outside its text."],
-]);
 
 const isObject = (value: unknown): value is Obj =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -436,8 +427,8 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
     const at = (path: string) =>
       path === "" ? `documents/${outer.index}` : `documents/${outer.index}/${path}`;
     const report = (errors: readonly Issue[]) => {
-      for (const { path, code, message } of errors)
-        issues.push({ path: at(path), code, message: OWN_MESSAGES.get(code) ?? message });
+      for (const issue of errors)
+        issues.push({ path: at(issue.path), code: issue.code, message: messageOf(issue) });
     };
     const data = outer.doc.data as Obj;
     // Step 1: the validator on the data as Prismic served it.

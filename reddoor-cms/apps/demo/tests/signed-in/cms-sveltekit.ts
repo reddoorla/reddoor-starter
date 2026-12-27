@@ -31,7 +31,8 @@ const identify: Identify = async (credential) => {
   return who === undefined ? null : { who };
 };
 
-// Takes the place of the one that `export *` gives.
+// Takes the place of the one that `export *` gives. The demo opens its database for reading; here it
+// is a folder the tests made, and may be written.
 export function createCms(options: CmsOptions): Cms {
-  return buildCms(options, identify);
+  return buildCms({ ...options, db: { ...options.db, readOnly: false } }, identify);
 }

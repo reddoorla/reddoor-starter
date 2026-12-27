@@ -16,11 +16,14 @@ export interface ValidationResult {
 
 export interface ValidateOptions {
   isOwnAsset?: (url: string) => boolean;
+  /** What a report calls the data itself. "data" when left out, as a field may be called too. */
+  root?: string;
 }
 
 interface Ctx {
   schema: Schema;
   isOwnAsset: ((url: string) => boolean) | undefined;
+  root: string;
   errors: Issue[];
   // Set when a fail arrives with the error list already full.
   overflow: boolean;
@@ -34,7 +37,7 @@ interface Ctx {
 // The limits checkLimits enforces before any other pass reads data. After it, every walk reads
 // a tree of at most MAX_VALUES values, MAX_DEPTH deep, with keys of at most MAX_KEY_LENGTH.
 const MAX_DEPTH = 64;
-const MAX_VALUES = 200_000;
+export const MAX_VALUES = 200_000;
 const MAX_KEY_LENGTH = 256;
 const MAX_ERRORS = 100;
 const MAX_SPANS = 100;
@@ -76,16 +79,16 @@ function at(prefix: string, key: string | number): string {
   return prefix === "" ? String(key) : `${prefix}/${String(key)}`;
 }
 
-// The data root has path "" while walking; a report names it "data".
-function reportPath(path: string): string {
-  return path === "" ? "data" : path;
+// The data root has path "" while walking; a report gives it its name.
+function reportPath(path: string, root: string): string {
+  return path === "" ? root : path;
 }
 
 // Records one error. A code already recorded at a path is dropped, so the cap counts distinct errors
 // only. The 101st distinct error sets overflow, and validateDocument adds too_many_errors once.
 function fail(ctx: Ctx, path: string, code: string, message: string): void {
   if (ctx.overflow) return;
-  const reported = reportPath(path);
+  const reported = reportPath(path, ctx.root);
   const key = `${code}\u0000${reported}`;
   if (ctx.seen.has(key)) return;
   ctx.seen.add(key);
@@ -111,12 +114,12 @@ function isInteger(value: unknown): value is number {
 // Rule 0: one walk of data, before any other pass. It stops at the first limit broken and reports
 // only that, so nothing after it runs on a tree that is too deep, too large or has a long key.
 // A cycle meets the depth limit; an object referenced many times over meets the size limit.
-function checkLimits(data: unknown): Issue | undefined {
+function checkLimits(data: unknown, root: string): Issue | undefined {
   let count = 0;
   const walk = (value: unknown, path: string, depth: number): Issue | undefined => {
     if (depth > MAX_DEPTH) {
       return {
-        path: reportPath(path),
+        path: reportPath(path, root),
         code: "too_deep",
         message: `nesting is deeper than ${MAX_DEPTH}; not read past this point`,
       };
@@ -124,7 +127,7 @@ function checkLimits(data: unknown): Issue | undefined {
     count += 1;
     if (count > MAX_VALUES) {
       return {
-        path: "data",
+        path: root,
         code: "too_large",
         message: `data holds more than ${MAX_VALUES} values`,
       };
@@ -141,7 +144,7 @@ function checkLimits(data: unknown): Issue | undefined {
       if (key.length > MAX_KEY_LENGTH) {
         // The key itself is never put in a path or a message.
         return {
-          path: reportPath(path),
+          path: reportPath(path, root),
           code: "bad_key",
           message: `a key is longer than ${MAX_KEY_LENGTH} characters`,
         };
@@ -327,7 +330,7 @@ function validateImage(value: unknown, path: string, ctx: Ctx): void {
 function countSpans(ctx: Ctx, count: number): void {
   ctx.spanTotal += count;
   if (ctx.spanTotal > MAX_DOCUMENT_SPANS) {
-    fail(ctx, "data", "too_many_spans", `a document holds at most ${MAX_DOCUMENT_SPANS} spans`);
+    fail(ctx, "", "too_many_spans", `a document holds at most ${MAX_DOCUMENT_SPANS} spans`);
   }
 }
 
@@ -568,12 +571,14 @@ export function validateDocument(
   options: ValidateOptions = {},
 ): ValidationResult {
   const data: unknown = isRecord(doc) ? doc.data : undefined;
-  const limit = checkLimits(data);
+  const root = options.root ?? "data";
+  const limit = checkLimits(data, root);
   if (limit) return { ok: false, errors: [limit], unknown: [] };
 
   const ctx: Ctx = {
     schema,
     isOwnAsset: options.isOwnAsset,
+    root,
     errors: [],
     overflow: false,
     unknown: [],
@@ -596,7 +601,7 @@ export function validateDocument(
   if (isRecord(data)) scanGeneric(data, "", ctx);
   if (typeDef) {
     if (!isRecord(data)) {
-      shape(ctx, "data", "document data must be an object");
+      shape(ctx, "", "document data must be an object");
     } else {
       validateFields(typeDef.fields, data, "", ctx);
     }
@@ -604,7 +609,7 @@ export function validateDocument(
   const errors = ctx.errors;
   if (ctx.overflow) {
     errors.push({
-      path: "data",
+      path: ctx.root,
       code: "too_many_errors",
       message: `more than ${MAX_ERRORS} errors; the rest are not listed`,
     });

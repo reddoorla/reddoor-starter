@@ -4,6 +4,7 @@ import type { ClientOptions, GateRoute } from "@reddoorla/cms-core";
 import { previewRoutes } from "./preview.ts";
 import { editorRoutes } from "./editor.ts";
 import { readingRoutes } from "./reading.ts";
+import { writingRoutes } from "./writing.ts";
 
 export interface RouteParts {
   /** What createCms was given: the database, the schema, and what makes addresses. */
@@ -30,6 +31,7 @@ export function cmsRoutes({ content, report }: RouteParts): readonly GateRoute[]
       },
     },
     ...readingRoutes(content),
+    ...writingRoutes(content),
     ...previewRoutes(content),
     ...editorRoutes(),
   ];

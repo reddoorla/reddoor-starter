@@ -26,6 +26,8 @@ const NAMED: Record<string, string> = {
   "GET /cms/api/v1/schema": "see",
   "GET /cms/api/v1/documents": "see",
   "GET /cms/api/v1/documents/:id": "see",
+  "POST /cms/api/v1/documents": "editPage",
+  "PUT /cms/api/v1/documents/:id/draft": "editPage",
   "GET /cms": "open",
   "GET /cms/pages/:id": "open",
   "GET /cms/help": "open",
