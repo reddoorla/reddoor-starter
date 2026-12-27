@@ -29,7 +29,7 @@ test("E6 no file under build/ holds prismic.io", () => {
   expect(holders).toEqual([]);
 });
 
-test("E9 the health answer and the editor app are on the editor's host alone; /preview is on neither", async ({
+test("E9 the health answer and the editor app are on the editor's host alone, and /preview asks who is there on the editor's", async ({
   request,
 }) => {
   const health = `/cms/api/v1/health`;
@@ -50,8 +50,9 @@ test("E9 the health answer and the editor app are on the editor's host alone; /p
   expect((await request.get(`${PUBLIC}/cms`)).status()).toBe(404);
   for (const host of [EDITOR, PUBLIC]) {
     expect((await request.get(`${host}/cms/nothing`)).status(), `${host}/cms/nothing`).toBe(404);
-    expect((await request.get(`${host}/preview/contact`)).status(), `${host}/preview`).toBe(404);
   }
+  expect((await request.get(`${EDITOR}/preview/contact`)).status()).toBe(401);
+  expect((await request.get(`${PUBLIC}/preview/contact`)).status()).toBe(404);
 });
 
 test("E10 the five pages are built, and no page's data holds what nobody renders", () => {
@@ -136,4 +137,13 @@ test("E13 the built function finds apps/demo/content from its bundle's root, wit
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("V12 only the word preview is the preview, and the site's own build has its config line", async ({
+  request,
+}) => {
+  for (const word of ["previews", "Preview", "x"]) {
+    expect((await request.get(`${PUBLIC}/${word}/contact`)).status(), word).toBe(404);
+  }
+  expect(await (await request.get(`${PUBLIC}/nope`)).text()).toMatch(/<script nonce="[^"]{24}">/);
 });

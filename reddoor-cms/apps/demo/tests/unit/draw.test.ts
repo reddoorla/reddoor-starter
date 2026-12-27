@@ -96,7 +96,8 @@ beforeAll(async () => {
   const layout = await module("/src/routes/+layout.svelte");
   const layoutLoad = (await module("/src/routes/+layout.server.ts")).load as Load;
   draw = async (type, uid) => {
-    const route = type === "home" ? "/src/routes" : "/src/routes/[uid]";
+    const pages = "/src/routes/[[preview=preview]]";
+    const route = type === "home" ? pages : `${pages}/[uid]`;
     const { load } = (await module(`${route}/+page.server.ts`)) as { load: Load };
     const { default: Page } = (await module(`${route}/+page.svelte`)) as {
       default: Component<Dict>;

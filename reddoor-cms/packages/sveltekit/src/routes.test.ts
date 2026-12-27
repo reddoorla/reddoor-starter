@@ -33,11 +33,16 @@ const NAMED: Record<string, string> = {
   "GET /cms/help": "open",
   // The editor app's files. Their names change with each build: editor.test.ts looks at each one.
   "GET /cms/app/FILE": "open",
+  "GET /preview": "see",
+  "GET /preview/*": "see",
 };
 const FILES = Object.keys(files).map((name) => `/cms/app/${name}`);
 // A path of NAMED as PATHS writes it, with its ids filled in.
 const filled = (path: string) =>
-  path.replace(/:[a-z]+/gi, "a").replace("/cms/app/FILE", FILES[0] ?? "");
+  path
+    .replace(/:[a-z]+/gi, "a")
+    .replace("*", "contact")
+    .replace("/cms/app/FILE", FILES[0] ?? "");
 
 // Every path the spec gives the CMS, with ids filled in, and a few beside them. A path that is not
 // in NAMED must answer 404 to every method.
@@ -65,7 +70,7 @@ const PATHS = [
     "/cms/people",
     "/cms/mcp",
   ],
-  ...["/cms/api", "/cms/api/v1", "/cms/health", "/preview", "/preview/", "/preview/contact"],
+  ...["/cms/api", "/cms/api/v1", "/cms/health", "/preview", "/preview//", "/preview/contact"],
 ];
 
 let dir: string;
@@ -147,6 +152,7 @@ describe("the routes the hook serves", () => {
     const file = await readFile(new URL("../package.json", import.meta.url), "utf8");
     expect((JSON.parse(file) as { exports: unknown }).exports).toStrictEqual({
       ".": "./src/index.ts",
+      "./kit-config": "./src/kit-config.ts",
     });
     expect(Object.keys(site)).not.toContain("buildCms");
     expect(Object.keys(cms).sort()).toStrictEqual(["createClient", "handle"]);
