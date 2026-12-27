@@ -8,10 +8,11 @@
     "node": ">=22"
   },
   "scripts": {
-    "verify": "pnpm lint && pnpm check && pnpm test",
+    "build": "pnpm --filter @reddoorla/cms-editor build",
+    "verify": "pnpm build && pnpm lint && pnpm check && pnpm test",
     "lint": "prettier --check . && eslint .",
     "format": "prettier --write .",
-    "check": "tsc -b && pnpm --filter @reddoorla/cms-demo check",
+    "check": "tsc -b && pnpm --filter @reddoorla/cms-editor check && pnpm --filter @reddoorla/cms-demo check",
     "test": "vitest run",
     "test:e2e": "pnpm --filter @reddoorla/cms-demo test:e2e"
   },
