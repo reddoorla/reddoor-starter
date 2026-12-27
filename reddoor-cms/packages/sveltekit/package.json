@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./kit-config": "./src/kit-config.ts"
   },
   "dependencies": {
     "@reddoorla/cms-core": "workspace:*",

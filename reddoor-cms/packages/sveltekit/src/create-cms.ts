@@ -3,6 +3,7 @@ import {
   createClient,
   createGate,
   createMediaHandler,
+  createPreviewClient,
   type CmsDocument,
   type ContentClient,
   type Db,
@@ -14,6 +15,7 @@ import {
   type Schema,
 } from "@reddoorla/cms-core";
 import { isUnder } from "./editor-host.ts";
+import { lend, outside, previewOf, withoutPreviewPolicy } from "./preview.ts";
 import { lostPage } from "./editor.ts";
 import { cmsRoutes } from "./routes.ts";
 
@@ -33,7 +35,13 @@ export interface CmsOptions {
 
 export interface Cms {
   handle: Handle;
-  createClient<TDocuments extends CmsDocument = CmsDocument>(): ContentClient<TDocuments>;
+  /**
+   * Reads what is published. Given the event of a `load` on a preview, for someone signed in, it
+   * reads the drafts, and only while that page is drawn. Nothing in a request can ask for them.
+   */
+  createClient<TDocuments extends CmsDocument = CmsDocument>(event?: {
+    request: Request;
+  }): ContentClient<TDocuments>;
 }
 
 const EDITOR_MESSAGE =
@@ -85,7 +93,7 @@ export function buildCms(options: CmsOptions, identify: Identify): Cms {
   const { db, schema, imageKey, publicOrigin, editorOrigin } = options;
   const report = reporter(options.onError);
   const media = createMediaHandler(options);
-  const client = createClient(options);
+  const client = createPreviewClient(options, () => previewOf(undefined));
 
   // Rule 1: task 05's origin check (its rule 9) is private to packages/core, so the editor's
   // origin goes through createClient. The other options have just passed, so only it can fail.
@@ -115,14 +123,20 @@ export function buildCms(options: CmsOptions, identify: Identify): Cms {
     if (isUnder(path, "/cms/media") && onMediaHost) {
       return withNetlifyVary(await media(request), url.search);
     }
-    if (isUnder(path, "/cms") || isUnder(path, "/preview")) return gate(request, url);
-    return resolve(event);
+    if (isUnder(path, "/cms") || isUnder(path, "/preview")) {
+      lend({ event, resolve });
+      return gate(request, url);
+    }
+    return withoutPreviewPolicy(await outside(() => resolve(event)));
   };
 
   return {
     handle,
-    createClient<TDocuments extends CmsDocument = CmsDocument>(): ContentClient<TDocuments> {
-      return client as unknown as ContentClient<TDocuments>;
+    createClient<TDocuments extends CmsDocument = CmsDocument>(event?: {
+      request: Request;
+    }): ContentClient<TDocuments> {
+      if (event === undefined) return client as unknown as ContentClient<TDocuments>;
+      return createPreviewClient<TDocuments>(options, () => previewOf(event.request));
     },
   };
 }
