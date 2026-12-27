@@ -9,7 +9,7 @@ import { isRecord, isString, type Dict } from "../schema/guards.ts";
 import { messageOf } from "../schema/messages.ts";
 import type { Schema } from "../schema/types.ts";
 import { validateDocument } from "../schema/validate.ts";
-import { storedForm } from "./stored.ts";
+import { storedForm, type Making } from "./stored.ts";
 
 export interface Refusal {
   status: 400 | 404 | 409;
@@ -48,23 +48,24 @@ export interface CheckedData {
   unknown: string[];
 }
 
-// Filled in, a page must still fit in the body that saves it back: `{"version":…,"data":…}`.
-const DATA_MAX = 999_970;
+// Filled in, a page must still fit in the body that saves it back, with a version and a release.
+const DATA_MAX = 999_900;
 const NOT_OURS = "This picture or file is not one of this site's.";
 const PICTURE = /^\/cms\/media\/([\w-]{1,64})\/([\w.-]+)(?:\?.*)?$/;
 const SIGNATURE = /&sig=[\w-]+$/;
 
 /**
  * Checks a page's data. What is checked is the text that is stored, and nothing is changed after.
- * `held` gives what the page holds already, some of which it may keep.
+ * `held` gives what the page holds already, some of which it may keep. A new page has none.
  */
 export function checkData(
-  schema: Schema,
+  { schema, publicOrigin }: { schema: Schema; publicOrigin: string },
   type: string,
   data: Dict,
-  held: () => unknown[],
+  held?: () => unknown[],
 ): CheckedData {
-  const { data: stored, pictures, wrong, odd } = storedForm(schema, type, data);
+  const making: Making = { publicOrigin, isNew: held === undefined };
+  const { data: stored, pictures, wrong, odd } = storedForm(schema, type, data, making);
   const json = JSON.stringify(stored);
   // The validator wants a picture's address whole, and ours are stored without their domain.
   const whole = JSON.parse(json, (key, value: unknown) =>
@@ -85,8 +86,8 @@ export function checkData(
   if (worst !== undefined) throw bad(at(worst.field()), worst.message, worst.code);
   if (odd.length > 0) {
     const known = new Set(
-      held().flatMap((old) =>
-        storedForm(schema, type, old as Dict).odd.map(({ place }) => place()),
+      (held?.() ?? []).flatMap((old) =>
+        storedForm(schema, type, old as Dict, making).odd.map(({ place }) => place()),
       ),
     );
     const added = odd.find(({ place }) => !known.has(place()));

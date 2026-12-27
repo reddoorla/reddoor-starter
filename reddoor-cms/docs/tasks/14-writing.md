@@ -118,10 +118,13 @@ The rules it holds to:
     takes it for a link and drops or renames what is in it.
 15. **Every field that is left out is stored in its empty form, at every depth**: the page, the rows of its groups, the
     groups in those, a slice's `primary` and the rows of its `items`. A slice without `primary` or `items` gets both.
+    A Boolean takes its
+    model's default on a new page alone. On a save it is `false`, since a field that has come to the model must not
+    switch something on that nobody touched: who adds a row or a slice sends its defaults.
     They come after what was sent, whose order stays; so saving what was read changes no byte. A value that is there
     is never replaced: `null` for a list is still refused. An address (`uid`) is not filled. A slice of an unknown
     type or layout is not filled either, and the validator refuses it by name. The limits hold for the filled page:
-    200,000 values, slices, depth, and 999,970 bytes, so that it can always be sent back (`too_large`, field
+    200,000 values, slices, depth, and 999,900 bytes, so that it can always be sent back (`too_large`, field
     `data`).
 16. **What stops a page from being drawn or a site from being built is refused, and never kept:**
 
@@ -129,12 +132,13 @@ The rules it holds to:
   text or null; any other plain key that is not text, a number or null; an `edit` that is not an object (`bad_shape`);
 - `text`, `spans` or `items` on an image block (`bad_key`): Prismic's `asTree` then reads it as a text or a list. An
   embed is refused whole by the validator;
-- a web link on the site itself that cannot be read: `/100%`, `/\[` (`bad_address`). SvelteKit ends the build at
-  one [M].
+- a web link on the site itself that cannot be read: `/100%`, `/\[`, `https://<the site>/100%` (`bad_address`).
+  SvelteKit ends the build at one [M], and at one on `http://sveltekit-prerender`, its own name for the site [M].
 
 17. **A link, a picture and a text have the keys below and no other** (`bad_key`). A component that spreads one onto
     an element would otherwise take `href`, `style`, `src`, `srcset` or a handler from it. The keys are those of
-    Prismic's types and of CalTex's five pages.
+    Prismic's types and of CalTex's five pages. Two of them, a picture's `id` and a file's `name`, may still hold a
+    `%` that ends a build when they are spread [M]: a site's component writes the attributes it wants by name.
 
     | Of                        | Keys                                                          |
     | ------------------------- | ------------------------------------------------------------- |
@@ -241,7 +245,7 @@ and field; those that refuse compare every row of six tables before and after.
 | W19  | A connection for reading                                                                                                                                             |
 | W20  | Rule 14: 10 things that look like a link to a page; a link in each of its places, stored alike with and without what is dropped                                      |
 | W21  | Rule 15 at every depth, on a new page and a save, each saved twice more with no byte changed; 20 values that are not filled                                          |
-| W22  | Rule 15's limits: 330,000 and 12,000 empty rows, and 330,000 of 300 fields; 999,970 bytes and one more                                                               |
+| W22  | Rule 15's limits: 330,000 and 12,000 empty rows, and 330,000 of 300 fields; 999,900 bytes and one more                                                               |
 | W23  | Rule 17: 14 kinds of object, each whole, then with each of 11 other keys and one with a slash                                                                        |
 | W24  | Rule 16, and 16 values near it that are taken                                                                                                                        |
 | W25  | Rule 18: 13 pages through the importer, saved back unchanged, and those with something odd refused as new ones; 11 moves refused, 2 taken; 6 pages that are not kept |

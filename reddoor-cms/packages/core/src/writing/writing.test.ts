@@ -1401,7 +1401,9 @@ describe("writing", () => {
         const id = `s${rows.findIndex(([one]) => one === data)}`;
         await make(id, { draft: { version: 1 } });
         kept(await writer.save(id, { version: 1, data }, ERIN));
-        expect(await bytesOf(id)).toBe(await bytesOf(kept(made).id));
+        // Its Booleans are off, whatever a new page has: nobody touched them.
+        const off = String(await bytesOf(kept(made).id)).replaceAll('"on":true', '"on":false');
+        expect(await bytesOf(id)).toBe(off);
       }
       // Fields that were sent keep their order, before the rest.
       const { id } = kept(await store({ size: 1, text: "x" }));
@@ -1448,11 +1450,13 @@ describe("writing", () => {
       const empty = Buffer.byteLength(JSON.stringify(FILLED)) - "null".length + '""'.length;
       const sized = (size: number) =>
         store({ text: "é".repeat(100) + "x".repeat(size - empty - 200) });
-      expect(told(await sized(999_971))).toStrictEqual(large);
-      const { id, draft } = kept(await sized(999_970));
-      expect(await bytesOf(id)).toHaveLength(999_870);
-      const back = JSON.stringify({ version: 1_234_567_890, data: draft?.data });
-      expect(Buffer.byteLength(back)).toBe(1_000_000);
+      expect(told(await sized(999_901))).toStrictEqual(large);
+      const { id, draft } = kept(await sized(999_900));
+      expect(await bytesOf(id)).toHaveLength(999_800);
+      // The longest that saves it back: a draft started in a named release.
+      const from = { base_revision: 1_234_567_890, release: "r".repeat(36) };
+      const back = JSON.stringify({ ...from, data: draft?.data });
+      expect(Buffer.byteLength(back)).toBeLessThanOrEqual(1_000_000);
     }, 20_000);
 
     // Each kind of object, whole: every key it may have.
@@ -1597,12 +1601,15 @@ describe("writing", () => {
         [block24({ linkTo: {} }), "bad_shape", "rich/0/linkTo"],
         [block24({ linkTo: { link_type: 5, url: "/x" } }), "bad_shape", "rich/0/linkTo"],
         [block24({ linkTo: "x" }), "bad_shape", "rich/0/linkTo"],
-        ...["/100%", "/%E0%A4%A", "/\\[", "#50%", "/x#%", " /100%"].flatMap(
-          (url): [object, string, string][] => [
-            [link({ url }), "bad_address", "link/url"],
-            [{ rich: span({ link_type: "Web", url }) }, "bad_address", "rich/0/spans/0/data/url"],
-          ],
-        ),
+        ...[
+          ...["/100%", "/%E0%A4%A", "/\\[", "#50%", "/x#%", " /100%"],
+          // SvelteKit takes these for the site's own.
+          ...["http://sveltekit-prerender/%zz", "HTTP://SvelteKit-Prerender/#%"],
+          ...["\thttp://sveltekit-prerender/%", "https://www.example.com/100%"],
+        ].flatMap((url): [object, string, string][] => [
+          [link({ url }), "bad_address", "link/url"],
+          [{ rich: span({ link_type: "Web", url }) }, "bad_address", "rich/0/spans/0/data/url"],
+        ]),
       ];
       for (const [data, code, field] of rows) {
         expect(told(await store(data)), JSON.stringify(data)).toStrictEqual([
@@ -1620,6 +1627,8 @@ describe("writing", () => {
           "/x?a=50%",
           "//x.example/100%",
           "https://x.example/100%",
+          " https://x.example/100%",
+          "https://www.example.com/100%25",
           "mailto:a@x.example?subject=5%",
           null,
         ].map((url) => link({ url })),

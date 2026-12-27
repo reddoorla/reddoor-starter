@@ -173,7 +173,7 @@ export function createWriter(options: ClientOptions): Writer {
         if (!isString(release)) throw bad("release", "Name the release this goes into.");
         const uid = checkAddress(type, input.uid ?? null);
         const data = input.data === undefined ? {} : dataOf(input);
-        const checked = checkData(schema, type.id, data, () => []);
+        const checked = checkData(options, type.id, data);
         const meta = checkMeta(input.meta === undefined ? {} : input.meta);
 
         await enter(tx, release);
@@ -305,7 +305,7 @@ export function createWriter(options: ClientOptions): Writer {
         await enter(tx, into);
 
         const uid = input.uid === undefined ? row.uid : checkAddress(type, input.uid, row.uid);
-        const checked = checkData(schema, type.id, sent, () =>
+        const checked = checkData(options, type.id, sent, () =>
           [row.saved_data, row.draft_data]
             .filter((bytes) => bytes !== null)
             .map((bytes) => JSON.parse(textOf(bytes)) as unknown),

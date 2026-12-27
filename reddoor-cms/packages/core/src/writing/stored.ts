@@ -95,19 +95,33 @@ const SLICE: Keys = {
 const own = <T>(of: Readonly<Record<string, T>> | undefined, key: unknown): T | undefined =>
   of !== undefined && isString(key) && Object.hasOwn(of, key) ? of[key] : undefined;
 
-// SvelteKit reads each address of a page while it builds the site, and ends at one it cannot.
-function isReadable(url: string): boolean {
-  if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url)) return true;
+/** What the stored form needs to know beside the model. */
+export interface Making {
+  publicOrigin: string;
+  /** A new page takes a Boolean's default. On a save, that would switch something on unasked. */
+  isNew: boolean;
+}
+
+// SvelteKit reads each address of its own site while it builds, and ends at one it cannot. It
+// takes this origin for its own as well as the site's.
+const BUILDING = "http://sveltekit-prerender";
+function isReadable(url: string, publicOrigin: string): boolean {
+  const ours = [BUILDING, publicOrigin].map((origin) => new URL(origin).host);
   try {
-    const { pathname, hash } = new URL(url, "https://site.invalid");
-    decodeURI(pathname + hash);
+    const { host, pathname, hash } = new URL(url, BUILDING);
+    if (ours.includes(host)) decodeURI(pathname + hash);
     return true;
   } catch {
     return false;
   }
 }
 
-export function storedForm(schema: Schema, type: string, data: Dict): Stored {
+export function storedForm(
+  schema: Schema,
+  type: string,
+  data: Dict,
+  { publicOrigin, isNew }: Making,
+): Stored {
   const pictures: Stored["pictures"] = [];
   const wrong: Finding[] = [];
   const odd: Odd[] = [];
@@ -173,7 +187,7 @@ export function storedForm(schema: Schema, type: string, data: Dict): Stored {
     const { url } = value;
     if (isString(url) && url !== "") {
       if (value.link_type === "Media") pictures.push({ field: () => `${pathOf(at)}/url`, url });
-      else if (!isReadable(url)) {
+      else if (!isReadable(url, publicOrigin)) {
         refuse(into(at, "url"), "This address can't be read. Write a % as %25.", "bad_address");
       }
     }
@@ -302,7 +316,7 @@ export function storedForm(schema: Schema, type: string, data: Dict): Stored {
     if (added <= MAX_VALUES) {
       for (const [id, def] of Object.entries(defs)) {
         if (def.type === "UID" || Object.hasOwn(value, id)) continue;
-        filled.push([id, emptyValue(def)]);
+        filled.push([id, def.type === "Boolean" && !isNew ? false : emptyValue(def)]);
         added += 1;
       }
     }

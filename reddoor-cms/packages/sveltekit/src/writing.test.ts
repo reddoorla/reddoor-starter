@@ -173,11 +173,8 @@ describe("the writing routes", () => {
       413,
       { error: { code: "too_large", message: "Send at most 1000000 bytes." } },
     ];
-    const sized = (uid: string, size: number) => {
-      const empty = JSON.stringify(page(uid, { title: "" }));
-      return JSON.stringify(page(uid, { title: "x".repeat(size - empty.length) }));
-    };
-    expect(sized("a", MAX)).toHaveLength(MAX);
+    const sized = (uid: string, size: number) =>
+      JSON.stringify(page(uid, { title: "x" })).padEnd(size);
     expect((await post(sized("a", MAX)))[0]).toBe(201);
     expect(await post(sized("b", MAX + 1))).toStrictEqual(tooLarge);
     // Two bytes a letter: it is bytes that are counted.
