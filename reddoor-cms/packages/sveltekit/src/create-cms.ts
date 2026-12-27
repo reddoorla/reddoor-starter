@@ -16,6 +16,7 @@ import {
 } from "@reddoorla/cms-core";
 import { isUnder } from "./editor-host.ts";
 import { lend, outside, previewOf, withoutPreviewPolicy } from "./preview.ts";
+import { lostPage } from "./editor.ts";
 import { cmsRoutes } from "./routes.ts";
 
 export interface CmsOptions {
@@ -110,6 +111,7 @@ export function buildCms(options: CmsOptions, identify: Identify): Cms {
     editorOrigin,
     publicOrigin,
     identify,
+    lostPage,
     report,
   });
 

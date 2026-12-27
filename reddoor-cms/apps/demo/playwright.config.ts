@@ -10,7 +10,10 @@ const EDITOR_ORIGIN = "http://127.0.0.1:4173";
 const CONTENT = process.env.DEMO_CONTENT;
 const SEEDED_FOLDER = CONTENT ?? ".content-e2e";
 
+// The editor app first: the hook serves what it was last built to. The second server starts after
+// the first one answers, so it finds the same build.
 const commands = [
+  "pnpm --filter @reddoorla/cms-editor build",
   ...(CONTENT === undefined ? [`node scripts/seed.ts ${SEEDED_FOLDER} made`] : []),
   "vite build",
   "vite preview --host 0.0.0.0 --port 4173 --strictPort",

@@ -29,7 +29,7 @@ test("E6 no file under build/ holds prismic.io", () => {
   expect(holders).toEqual([]);
 });
 
-test("E9 the health answer is on the editor's host alone; /cms is 404 on both, and /preview asks who is there on the editor's", async ({
+test("E9 the health answer and the editor app are on the editor's host alone, and /preview asks who is there on the editor's", async ({
   request,
 }) => {
   const health = `/cms/api/v1/health`;
@@ -46,8 +46,10 @@ test("E9 the health answer is on the editor's host alone; /cms is 404 on both, a
       })
     ).status(),
   ).toBe(404);
+  expect((await request.get(`${EDITOR}/cms`)).status()).toBe(200);
+  expect((await request.get(`${PUBLIC}/cms`)).status()).toBe(404);
   for (const host of [EDITOR, PUBLIC]) {
-    expect((await request.get(`${host}/cms`)).status(), `${host}/cms`).toBe(404);
+    expect((await request.get(`${host}/cms/nothing`)).status(), `${host}/cms/nothing`).toBe(404);
   }
   expect((await request.get(`${EDITOR}/preview/contact`)).status()).toBe(401);
   expect((await request.get(`${PUBLIC}/preview/contact`)).status()).toBe(404);
@@ -113,13 +115,25 @@ test("E13 the built function finds apps/demo/content from its bundle's root, wit
     const script = `const { default: run } = await import(${JSON.stringify(entry)});
       const answer = await run(new Request("${EDITOR}/cms/api/v1/health"), {});
       console.log(answer.status, await answer.text());
+      // E13 of docs/tasks/15-editor-app.md: the editor app is in the function's own code.
+      const page = await (await run(new Request("${EDITOR}/cms"), {})).text();
+      for (const [, path] of page.matchAll(/(?:src|href)="([^"]+)"/g)) {
+        const file = await run(new Request("${EDITOR}" + path), {});
+        const { byteLength } = await file.arrayBuffer();
+        console.log(path.replace(/-[a-f0-9]{8}/, ""), file.status, byteLength > 500);
+      }
       process.exit(0);`;
     const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
       cwd: root,
       encoding: "utf8",
       env: { CMS_IMAGE_KEY: KEY, CMS_PUBLIC_ORIGIN: PUBLIC, CMS_EDITOR_ORIGIN: EDITOR },
     });
-    expect(out.trim()).toBe('200 {"database":true}');
+    expect(out.trim().split("\n")).toEqual([
+      '200 {"database":true}',
+      "/cms/app/favicon.png 200 true",
+      "/cms/app/app.js 200 true",
+      "/cms/app/index.css 200 true",
+    ]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

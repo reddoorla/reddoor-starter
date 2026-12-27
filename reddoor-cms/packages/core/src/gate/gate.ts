@@ -21,6 +21,8 @@ export interface GateOptions {
   editorOrigin: string;
   publicOrigin: string;
   identify: Identify;
+  /** What a person sees at an address under /cms that has no route. A program gets JSON. */
+  lostPage?: (nonce: string) => Response;
   /** Told of every error a handler or `identify` throws. It must not throw. */
   report: (error: unknown) => void;
 }
@@ -74,6 +76,12 @@ function sendable(cookies: readonly string[]): readonly string[] {
   }
 }
 
+/** What an answer is sent with that its handler does not say. */
+interface Sent {
+  cookies: string[];
+  immutable: boolean;
+}
+
 /** Answers one request. `url` is SvelteKit's `event.url`, and it never rejects. */
 export type Gate = (request: Request, url: URL) => Promise<Response>;
 
@@ -83,12 +91,7 @@ export function createGate(options: GateOptions): Gate {
   const publicOrigin = new URL(options.publicOrigin).origin;
   checkRoutes(routes);
 
-  async function answer(
-    request: Request,
-    url: URL,
-    nonce: string,
-    cookies: string[],
-  ): Promise<Response> {
+  async function answer(request: Request, url: URL, nonce: string, sent: Sent): Promise<Response> {
     const { method, headers } = request;
     if (url.host !== editor.host) return notFound();
     // SvelteKit rewrites event.url for its data and remote requests, the latter from a header.
@@ -104,7 +107,13 @@ export function createGate(options: GateOptions): Gate {
       const params = matchPath(route.path, place);
       return params === undefined ? [] : [{ route, params }];
     });
-    if (rows.length === 0) return notFound();
+    if (rows.length === 0) {
+      // The browser says it of an address that somebody opened, and no page's script can.
+      const opened = method === "GET" && headers.get("sec-fetch-dest") === "document";
+      const lost =
+        opened && url.pathname.startsWith("/cms/") ? options.lostPage?.(nonce) : undefined;
+      return lost ?? notFound();
+    }
 
     const row = rows.find(({ route }) => route.method === (method === "HEAD" ? "GET" : method));
     if (row === undefined) {
@@ -129,6 +138,7 @@ export function createGate(options: GateOptions): Gate {
     }
 
     const context: GateContext = { request, url, params, who: null, nonce };
+    sent.immutable = route.immutable === true;
     if (route.access === "open") return route.handler(context);
 
     const credential = credentialOf(headers);
@@ -137,7 +147,7 @@ export function createGate(options: GateOptions): Gate {
     if (identity === null) return notSignedIn();
     const { who } = identity;
     if (who.kind !== (credential.kind === "token" ? "token" : "person")) return notSignedIn();
-    cookies.push(...sendable(identity.setCookie ?? []));
+    sent.cookies.push(...sendable(identity.setCookie ?? []));
     const refused = refusal(who, route.access);
     if (refused !== undefined) return errorResponse(403, "not_allowed", refused);
     return route.handler({ ...context, who });
@@ -147,20 +157,21 @@ export function createGate(options: GateOptions): Gate {
     const { pathname } = url;
     const area: Area = isPreview(pathname) ? "preview" : "cms";
     const nonce = randomBytes(16).toString("base64");
-    const cookies: string[] = [];
+    const sent: Sent = { cookies: [], immutable: false };
     const finish = (from: Response): Response => {
       // The handler's cookies come last, so that signing out beats a session's new expiry.
-      const all = [...cookies, ...from.headers.getSetCookie()];
+      const all = [...sent.cookies, ...from.headers.getSetCookie()];
       const head = request.method === "HEAD";
       // Nobody will read it, so what it streams from is let go.
       if (head) from.body?.cancel().catch(() => undefined);
+      const immutable = sent.immutable && from.status === 200;
       return new Response(head ? null : from.body, {
         status: from.status,
-        headers: gateHeaders(area, nonce, publicOrigin, from.headers, all),
+        headers: gateHeaders(area, nonce, publicOrigin, from.headers, all, immutable),
       });
     };
     try {
-      return finish(await answer(request, url, nonce, cookies));
+      return finish(await answer(request, url, nonce, sent));
     } catch (error) {
       report(error);
       return finish(errorResponse(500, "server_error", "Something went wrong. Try again."));

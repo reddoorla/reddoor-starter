@@ -8,7 +8,8 @@
     "./kit-config": "./src/kit-config.ts"
   },
   "dependencies": {
-    "@reddoorla/cms-core": "workspace:*"
+    "@reddoorla/cms-core": "workspace:*",
+    "@reddoorla/cms-editor": "workspace:*"
   },
   "devDependencies": {
     "@sveltejs/kit": "^3.7.0",

@@ -190,11 +190,11 @@ describe("createCms: the matrix (K1)", () => {
     ]);
   });
 
-  it("answers health on the editor's host only", async () => {
+  it.each(["/cms/api/v1/health", "/cms"])("answers %s on the editor's host only", async (path) => {
     const cms = createCms(options());
     const results = [];
     for (const host of [PUBLIC, EDITOR, PREVIEW]) {
-      const { response, resolved } = await ask(cms, `${host}/cms/api/v1/health`);
+      const { response, resolved } = await ask(cms, `${host}${path}`);
       results.push([response.status, resolved]);
     }
     expect(results).toStrictEqual([
@@ -206,7 +206,7 @@ describe("createCms: the matrix (K1)", () => {
 
   it("answers the other /cms paths 404 on every host, and /preview on the editor's alone, without resolve", async () => {
     const cms = createCms(options());
-    const paths = ["/cms", "/cms/", "/cms/api/v1/health/", "/cms/api/v1/nothing"];
+    const paths = ["/cms/nothing", "/cms/", "/cms/api/v1/health/", "/cms/api/v1/nothing"];
     const previews = ["/preview", "/preview/contact"];
     const results = [];
     for (const path of [...paths, ...previews]) {
@@ -362,7 +362,7 @@ describe("createCms: health (K3)", () => {
 describe("createCms: a 404's body (K4)", () => {
   it("is exactly rule 7's body, with rule 8's headers", async () => {
     const cms = createCms(options());
-    const { response } = await ask(cms, `${EDITOR}/cms`);
+    const { response } = await ask(cms, `${EDITOR}/cms/nothing`);
     expect({
       status: response.status,
       body: await response.text(),

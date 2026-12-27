@@ -325,9 +325,9 @@ describe("createCms: rule 8 on every health and not-found answer", () => {
     await add(HEALTH, "GET");
     await add(HEALTH, "HEAD");
     await add(HEALTH, "POST");
-    await add(`${EDITOR}/cms`, "GET");
-    await add(`${EDITOR}/cms`, "HEAD");
-    await add(`${EDITOR}/cms`, "POST");
+    await add(`${EDITOR}/cms/nothing`, "GET");
+    await add(`${EDITOR}/cms/nothing`, "HEAD");
+    await add(`${EDITOR}/cms/nothing`, "POST");
     await add(`${PUBLIC}/cms/api/v1/health`, "POST");
     await db.close();
     await add(HEALTH, "GET");
