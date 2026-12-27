@@ -306,6 +306,30 @@ describe.each(servers)("over %s", (_, server) => {
       expect(await findPreview(site, "/team")).toStrictEqual({ release: "r-b", page: "bob" });
     });
 
+    it("so does a page that leaves its address; an anchor may leave too, and a query is as one", async () => {
+      const linkResolver = ({ uid }: DocumentLink) =>
+        uid === "ann"
+          ? "/team#ann"
+          : uid === "bob"
+            ? "/team?m=bob"
+            : uid === "gone"
+              ? "/none#gone"
+              : `/${uid ?? ""}`;
+      const site = options({ linkResolver, routes: [] });
+      const live = { saved: [{ title: "Live" }], live: 0 };
+      const draft = { title: "x", release: "r-b" };
+      await make("team", {
+        ...live,
+        uid: "team",
+        draft: { ...draft, uid: "crew", release: "r-a" },
+      });
+      for (const uid of ["ann", "bob"])
+        await make(uid, { ...live, uid, draft: { ...draft, uid, minute: 9 } });
+      await make("gone", { ...live, uid: "gone", draft: { ...draft, uid: "here" } });
+      expect(await findPreview(site, "/team")).toStrictEqual({ release: "r-a", page: "team" });
+      expect(await findPreview(site, "/none")).toStrictEqual({ release: "r-b", page: "gone" });
+    });
+
     it("gives the resolver the tags and dates that a link has", async () => {
       const linkResolver = (link: DocumentLink) =>
         `/${link.tags.join()}/${link.first_publication_date?.slice(0, 16) ?? "new"}/${link.last_publication_date?.slice(0, 16) ?? "new"}/${link.uid ?? ""}`;

@@ -78,7 +78,7 @@ the layout's included.
    Failing that, it is the release of the draft of the page that is live there, whose address changes
    (so the old address is a 404, as it will be). Failing that, it is `next-publish`. Two drafts at one
    address: one that stays before one marked to be unpublished, then the last saved, then by id. A draft
-   that the site shows at an anchor on a page (`/team#ann`) comes after any that is a page there.
+   that the site shows on a page, at an anchor or a query (`/team#ann`, `/team?m=ann`), comes after any that is a page there.
 4. Addresses come from the site's `routes` or `linkResolver`, as links do. They are compared decoded, part
    by part, with one last slash dropped. An address that cannot be decoded is no document's, and a page
    the resolver throws for has none. (Where a page reads it in a list, that error is the site's to mend.)
@@ -89,7 +89,8 @@ the layout's included.
    one that was archived or unpublished. A never-published page has `null` for both dates. **A list is in
    the order it will have once the release is published**: a draft sorts as published after all that is live.
 7. When several have one address in one language, `getByUID` gives the draft being looked at, then a
-   draft, then the live page. Tags are the live
+   draft, then the live page. With `lang: "*"` the one being looked at comes first in any language. (Ruled
+   by the lead.) Tags are the live
    revision's, else the newest revision's that is not a refused save, since a publish carries those.
 
 ### What is sent
@@ -136,7 +137,7 @@ the layout's included.
 
 ## Tests that are the gate
 
-**C** (`packages/core/src/client/preview.test.ts`, 47 over `file:` and the same 47 over `sqld`).
+**C** (`packages/core/src/client/preview.test.ts`, 48 over `file:` and the same 48 over `sqld`).
 
 | Row     | What it holds                                                                                                                                       |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

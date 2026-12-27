@@ -48,11 +48,11 @@ export async function findPreview(options: ClientOptions, path: string): Promise
     resolver: options.linkResolver,
     mainLang: (options.locales ?? DEFAULT_LOCALES)[0]?.id ?? "",
   };
-  const isAt = (row: Row, uid: string | null, anchor: boolean): boolean => {
+  const isAt = (row: Row, uid: string | null, part: boolean): boolean => {
     const tags = row.tags === null ? [] : (JSON.parse(loose.decode(row.tags)) as string[]);
     try {
       const url = urlOf(linkOf({ ...row, uid, tags }), place);
-      if (url === null || wanted === undefined || url.includes("#") !== anchor) return false;
+      if (url === null || wanted === undefined || /[?#]/.test(url) !== part) return false;
       return placeOf(url) === wanted;
     } catch {
       // A site's resolver that cannot do with a page never published gives that page no address.
@@ -60,10 +60,10 @@ export async function findPreview(options: ClientOptions, path: string): Promise
     }
   };
   // The address a draft leaves is in its release too, where nothing is there any more.
-  // A page comes before what a site shows at an anchor on it.
-  const at = (anchor: boolean) =>
-    rows.find((row) => isAt(row, row.uid, anchor)) ??
-    rows.find((row) => isAt(row, row.live_uid, anchor));
+  // A page comes before what a site shows on it, at an anchor or a query.
+  const at = (part: boolean) =>
+    rows.find((row) => isAt(row, row.uid, part)) ??
+    rows.find((row) => isAt(row, row.live_uid, part));
   const own = at(false) ?? at(true);
   return { release: own?.release_id ?? NEXT_PUBLISH, page: own?.id };
 }
