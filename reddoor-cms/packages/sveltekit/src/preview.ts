@@ -18,6 +18,7 @@ const REPORT_ONLY = "content-security-policy-report-only";
 const GROUP = `report-to ${PREVIEW_CSP.reportOnly["report-to"][0]}`;
 // What SvelteKit sends for PREVIEW_CSP when it wrote no script: the page has `csr = false`.
 const NO_SCRIPT = `script-src 'self'; ${GROUP}`;
+const NO_EVENT = "On a preview, make the client with the load's event: cms.createClient(event).";
 const KIT_NONCE = /'nonce-([\w+/]{22}==)'/;
 
 // Rendering needs SvelteKit's event and resolve, which the gate does not carry.
@@ -30,10 +31,15 @@ export function lend(kit: Kit): void {
 // runs inside it, and only the gate calls `render`: nothing a request says can put it there. A client
 // that a site keeps from here reads what is published when another request uses it.
 const drawing = new AsyncLocalStorage<{ request: Request; preview: Preview }>();
-export function previewOf(request: Request): Preview | undefined {
+export function previewOf(request: Request | undefined): Preview | undefined {
   const now = drawing.getStore();
-  return now?.request === request ? now.preview : undefined;
+  if (now === undefined) return undefined;
+  // What is live would look like a draft that did not save.
+  if (now.request !== request) throw new Error(NO_EVENT);
+  return now.preview;
 }
+/** Draws a page of the site's own, one that a preview's `load` fetches included: never a preview. */
+export const outside = <T>(draw: () => T): T => drawing.exit(draw);
 
 async function render(
   content: ClientOptions,

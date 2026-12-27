@@ -15,7 +15,7 @@ import {
   type Schema,
 } from "@reddoorla/cms-core";
 import { isUnder } from "./editor-host.ts";
-import { lend, previewOf, withoutPreviewPolicy } from "./preview.ts";
+import { lend, outside, previewOf, withoutPreviewPolicy } from "./preview.ts";
 import { cmsRoutes } from "./routes.ts";
 
 export interface CmsOptions {
@@ -92,7 +92,7 @@ export function buildCms(options: CmsOptions, identify: Identify): Cms {
   const { db, schema, imageKey, publicOrigin, editorOrigin } = options;
   const report = reporter(options.onError);
   const media = createMediaHandler(options);
-  const client = createClient(options);
+  const client = createPreviewClient(options, () => previewOf(undefined));
 
   // Rule 1: task 05's origin check (its rule 9) is private to packages/core, so the editor's
   // origin goes through createClient. The other options have just passed, so only it can fail.
@@ -125,7 +125,7 @@ export function buildCms(options: CmsOptions, identify: Identify): Cms {
       lend({ event, resolve });
       return gate(request, url);
     }
-    return withoutPreviewPolicy(await resolve(event));
+    return withoutPreviewPolicy(await outside(() => resolve(event)));
   };
 
   return {

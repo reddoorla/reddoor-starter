@@ -7,8 +7,8 @@ export class NotFoundError extends Error {
   }
 }
 
-// Thrown for a published revision, or a draft in a preview, whose JSON cannot be read, so that a page the site has is not
-// taken for a missing one. A caller tells it by its code.
+// Thrown for a published revision, or a draft in a preview, whose JSON cannot be read, so that a
+// page the site has is not taken for a missing one. A caller tells it by its code.
 export class StoredDataError extends Error {
   readonly code = "INVALID_STORED_JSON";
   constructor(id: string, column: "data" | "tags", from: "published" | "draft" = "published") {

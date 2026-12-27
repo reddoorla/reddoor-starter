@@ -116,6 +116,8 @@ const page = (html: string, headers: Record<string, string> = {}, status = 200) 
     },
   });
 const HTML = `<!doctype html><html><head lang="a"><title>x</title></head><body class="b"><script>planted</script><script nonce="${KITS}">1</script></body></html>`;
+const NO_EVENT =
+  "Error: On a preview, make the client with the load's event: cms.createClient(event).";
 const titleOf = async (client: ReturnType<Cms["createClient"]>) =>
   (await client.getByUID("page", "contact")).data.title;
 
@@ -247,13 +249,32 @@ describe("who reads the drafts (H9 to H13)", () => {
       await ask(path, async ({ request }) => {
         titles.push(
           await titleOf(cms.createClient({ request })),
-          await titleOf(cms.createClient()),
-          await titleOf(cms.createClient({ request: new Request(request) })),
+          await titleOf(cms.createClient()).catch(String),
+          await titleOf(cms.createClient({ request: new Request(request) })).catch(String),
         );
         return page(HTML);
       });
-      expect(titles).toStrictEqual(["Draft", "Live", "Live"]);
+      expect(titles).toStrictEqual(["Draft", NO_EVENT, NO_EVENT]);
     }
+    // Anywhere else, a client needs no event.
+    expect(await titleOf(cms.createClient())).toBe("Live");
+  });
+
+  it("H17 a page of the site's own that a preview's load fetches reads what is live", async () => {
+    const seen: string[] = [];
+    await ask("/preview/contact", async ({ request }) => {
+      for (const give of [true, false]) {
+        const inner = await ask("/api/title", async (event) => {
+          const client = give ? cms.createClient({ request: event.request }) : cms.createClient();
+          return new Response(String(await titleOf(client)));
+        });
+        seen.push(inner.text);
+      }
+      // And the preview goes on as one.
+      seen.push(String(await titleOf(cms.createClient({ request }))));
+      return page(HTML);
+    });
+    expect(seen).toStrictEqual(["Live", "Live", "Draft"]);
   });
 
   it("H10 nothing in a request for another page asks for them", async () => {
@@ -333,9 +354,9 @@ describe("who reads the drafts (H9 to H13)", () => {
     // Another preview cannot use the first one's either.
     const other = await ask(
       "/preview/contact",
-      async () => new Response(String(await titleOf(kept as never))),
+      async () => new Response(String(await titleOf(kept as never).catch(String))),
     );
-    expect(other.text).toBe("Live");
+    expect(other.text).toBe(NO_EVENT);
   });
 
   it("H13 data that is still coming when the answer begins is the draft's too", async () => {
