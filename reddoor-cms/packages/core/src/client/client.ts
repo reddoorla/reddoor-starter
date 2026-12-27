@@ -114,6 +114,7 @@ interface Published {
   group: string;
   first: string | null;
   last: string | null;
+  drafted: boolean;
   // Undefined for a link target whose type fetchLinks does not name.
   data: unknown;
   tags: string[];
@@ -183,6 +184,7 @@ function parsePublished(row: Row): Published {
     group: row.locale_group,
     first: row.first_published_at,
     last: row.last_published_at,
+    drafted: row.drafted === 1,
     data: row.data === null ? undefined : parseStored(row, "data", row.data),
     tags: parseStored(row, "tags", row.tags) as string[],
   };
@@ -203,6 +205,7 @@ interface View {
   tags: RawBuilder<unknown>;
   more: RawBuilder<unknown>;
   shown: RawBuilder<unknown>[];
+  page?: string | undefined;
 }
 
 // Every statement starts with select and binds each value. Only published revisions are read.
@@ -228,6 +231,7 @@ function draftsOf({ release, page }: Preview): View {
     uid: pick("w.uid", "d.uid"),
     data: pick("w.data", "r.data"),
     tags: sql`coalesce(r.tags, '[]')`,
+    page,
     more: sql`, w.document_id is not null as drafted`,
     shown: [
       sql`case when w.document_id is null then r.id = d.published_revision
@@ -316,7 +320,7 @@ function isFile(value: Rec): boolean {
   );
 }
 
-export function linkOf(target: Omit<Published, "group" | "data">): DocumentLink {
+export function linkOf(target: Omit<Published, "group" | "data" | "drafted">): DocumentLink {
   const link: DocumentLink = {
     link_type: "Document",
     id: target.id,
@@ -444,10 +448,16 @@ function envelope(row: Published, alternates: Map<string, AltRow[]>, ctx: Contex
 
 // The sort key of a document under one ordering. Null counts as lowest.
 type Key = string | number | null;
+// A draft is listed where it would be if it were published now: after all that is live.
+const LATER = "9999";
+function dateToSort(drafted: boolean, which: "first" | "last", date: string | null): Key {
+  return drafted && (which === "last" || date === null) ? LATER : date;
+}
+
 function keyOf(doc: Published, spec: SortSpec): Key {
   const source = spec.source;
   if (source.kind === "published") {
-    return source.which === "first" ? doc.first : doc.last;
+    return dateToSort(doc.drafted, source.which, doc[source.which]);
   }
   if (doc.type !== source.type) return null;
   if (source.fieldType === "UID" && source.field === "uid") return doc.uid;
@@ -513,14 +523,20 @@ function conditionsOf(filter: Filter, view: View): RawBuilder<unknown>[] {
 
 // Rule 20: by first publication, then id, both ascending. Null first.
 function byPublication(a: Row, b: Row): number {
-  const x = a.first_published_at;
-  const y = b.first_published_at;
+  const x = dateToSort(a.drafted === 1, "first", a.first_published_at);
+  const y = dateToSort(b.drafted === 1, "first", b.first_published_at);
   if (x !== y) {
     if (x === null) return -1;
     if (y === null) return 1;
     return x < y ? -1 : 1;
   }
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+// Rule 7: who has an address that several could: the draft being looked at, then a draft, then
+// what is live. A draft may take that of a live page that another release moves or takes off.
+function claim(row: Row, page: string | undefined): number {
+  return row.drafted !== 1 ? 0 : row.id === page ? 2 : 1;
 }
 
 // The statements of one call: the documents, their alternates, their link targets, and the
@@ -535,8 +551,7 @@ async function findDocuments(
   const rows = await selectRows(db, view, conditionsOf(filter, view));
   if (rows.length === 0) return [];
   rows.sort(byPublication);
-  // A draft may take the address of a live page that another release moves or takes off.
-  if (filter.uid !== undefined) rows.sort((a, b) => (b.drafted ?? 0) - (a.drafted ?? 0));
+  if (filter.uid !== undefined) rows.sort((a, b) => claim(b, view.page) - claim(a, view.page));
   const published = rows.map(parsePublished);
   sortDocs(published, read.orderings);
   const alternates = await loadAlternates(db, view, [...new Set(published.map((p) => p.group))]);

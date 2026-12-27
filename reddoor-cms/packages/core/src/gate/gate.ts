@@ -93,12 +93,15 @@ export function createGate(options: GateOptions): Gate {
     if (url.host !== editor.host) return notFound();
     // SvelteKit rewrites event.url for its data and remote requests, the latter from a header.
     // A preview's own data, asked for when its load runs again, is let through like the preview.
+    // A site may end its addresses in a slash, which is no other preview.
     const asked = new URL(request.url).pathname;
-    const data = isPreview(url.pathname) && asked === `${url.pathname}/__data.json`;
+    const preview = isPreview(url.pathname);
+    const place = preview ? url.pathname.replace(/\/$/, "") : url.pathname;
+    const data = preview && asked === `${place}/__data.json`;
     if (asked !== url.pathname && !data) return notFound();
 
     const rows = routes.flatMap((route) => {
-      const params = matchPath(route.path, url.pathname);
+      const params = matchPath(route.path, place);
       return params === undefined ? [] : [{ route, params }];
     });
     if (rows.length === 0) return notFound();

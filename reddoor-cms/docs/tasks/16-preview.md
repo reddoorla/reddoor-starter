@@ -78,20 +78,24 @@ the layout's included.
    Failing that, it is the release of the draft of the page that is live there, whose address changes
    (so the old address is a 404, as it will be). Failing that, it is `next-publish`. Two drafts at one
    address: one that stays before one marked to be unpublished, then the last saved, then by id.
-4. Addresses come from the site's `routes` or `linkResolver`, as links do. They are compared decoded, with
-   one last slash dropped. An address that cannot be decoded is no document's.
+4. Addresses come from the site's `routes` or `linkResolver`, as links do. They are compared decoded, part
+   by part, with one last slash dropped. An address that cannot be decoded is no document's, and a page
+   the resolver throws for has none.
 5. **Every read on the page sees that release's drafts over what is live**: the page, Home's menu, the
    targets of links, `fetchLinks`, other languages and lists. Drafts of other releases are not seen.
 6. A page marked to be unpublished is gone from lists and links to it are broken, but its own preview
    shows it. A document that has neither a live revision nor a draft in the release is a 404; that covers
-   one that was archived or unpublished. A never-published page has `null` for both dates.
-7. When a draft and a live page have one address, `getByUID` gives the draft. Tags are the live
+   one that was archived or unpublished. A never-published page has `null` for both dates. **A list is in
+   the order it will have once the release is published**: a draft sorts as published after all that is live.
+7. When several have one address, `getByUID` gives the draft being looked at, then a draft, then the live
+   page. Tags are the live
    revision's, else the newest revision's that is not a refused save, since a publish carries those.
 
 ### What is sent
 
 8. **The gate's check 2 lets a preview's own data through**: `/preview…/__data.json`, only when
-   `event.url` is a preview path and the address asked for is exactly that path and `/__data.json`.
+   `event.url` is a preview path and the address asked for is exactly that path and `/__data.json`. One
+   last slash of a preview's path is dropped first, for a site whose addresses end in one.
    SvelteKit asks for it when a `load` runs again. Rule 1 holds for it as for the page. (Ruled by the
    lead.)
 9. **The policy gains one line**, `script-src-attr 'unsafe-hashes' 'sha256-7dQw…I='`. The hash is that of
@@ -143,8 +147,10 @@ the layout's included.
 | C8      | A draft with bytes that are not UTF-8: error, `code` and message, and only where it is read                                                         |
 | C9, C10 | The view is asked for at each call; a client given none never names the table `drafts`                                                              |
 | C11     | A database that is gone is no missing page                                                                                                          |
+| C12     | A list on a preview, in the order it will have after the publish: the site's own order and by either date                                           |
+| C13     | Who has an address that several drafts and a live page could                                                                                        |
 
-**G19** (`packages/core/src/gate/gate.test.ts`): 17 pairs of address and `event.url` for rule 8, and the
+**G19** (`packages/core/src/gate/gate.test.ts`): 22 pairs of address and `event.url` for rule 8, and the
 three refusals for data. The header rows there hold the whole policy.
 
 **H** (`packages/sveltekit/src/preview.test.ts`, 22): H1 to H8 the page's bytes and headers, a missing
@@ -155,19 +161,19 @@ arriving; what `index.ts` exports. H15 and H16 the site's other pages. H17 a pag
 
 **V** (`apps/demo/tests/e2e/preview.spec.ts`, at 1280, 900 and 390).
 
-| Row | What it holds                                                                                                                                                           |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| V1  | The five pages and the 404 come alive: the form opens, the menu opens. Nothing stopped, no error, no other host asked                                                   |
-| V2  | Twelve plants make no API call. **The control, the same page with the policy off, makes one each time.** What stopped them was an enforced `script-src`                 |
-| V3  | Six beacons to another site: all sent with the policy off, none with it                                                                                                 |
-| V4  | The nonce is on SvelteKit's script alone, in the bytes and as the browser read them, with the twelve plants, among them a twin of that script, and four that swallow it |
-| V5  | Signed out, an unknown role, an export token and the public host, for four pages and their data: status, body and every header                                          |
-| V6  | New, moved, old address, to be unpublished, no draft, unreadable: status, heading and the menu's links                                                                  |
-| V7  | 100 public answers, each beside a preview being drawn in the same process: none holds a draft's text                                                                    |
-| V8  | A link leads out, as a whole page, and hovering fetches nothing                                                                                                         |
-| V9  | `invalidateAll` on a preview works and gives the draft; the headers of data                                                                                             |
-| V10 | The five built pages hold no nonce and no policy, and the demo's own build holds nothing of the raw HTML slice                                                          |
-| V11 | Built with the config line and without it, every public file is the same but for the build's time stamp and the name SvelteKit makes from it, as between any two builds |
+| Row | What it holds                                                                                                                                                                                                                                                          |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V1  | The five pages and the 404 come alive: the form opens, the menu opens. Nothing stopped, no error, no other host asked                                                                                                                                                  |
+| V2  | Twelve plants make no API call. **The control, the same page with the policy off, makes one each time.** What stopped them was an enforced `script-src`                                                                                                                |
+| V3  | Six beacons to another site: all sent with the policy off, none with it                                                                                                                                                                                                |
+| V4  | The nonce is on SvelteKit's script alone, in the bytes and as the browser read them, with the twelve plants, among them a twin of that script, and four that swallow it                                                                                                |
+| V5  | Signed out, an unknown role, an export token and the public host, for four pages and their data: status, body and every header                                                                                                                                         |
+| V6  | New, moved, old address, to be unpublished, no draft, unreadable: status, heading and the menu's links                                                                                                                                                                 |
+| V7  | 100 public answers, each beside a preview being drawn in the same process: none holds a draft's text                                                                                                                                                                   |
+| V8  | A link leads out, as a whole page, and hovering fetches nothing                                                                                                                                                                                                        |
+| V9  | `invalidateAll` on a preview works and gives the draft; the headers of data                                                                                                                                                                                            |
+| V10 | The five built pages hold no nonce and no policy, and the demo's own build holds nothing of the raw HTML slice                                                                                                                                                         |
+| V11 | Built with the config line and without it, every public file is the same but for the build's time stamp and the name SvelteKit makes from it. The slice and `params.ts` do add to the public build: one 511-byte chunk that each page preloads, and other hashed names |
 
 **Existing tests that changed:** the preview's policy in `gate.test.ts`; the two names and the export in
 `routes.test.ts`; `/preview` without a cookie on the editor's host is 401, no longer 404, in
@@ -215,7 +221,7 @@ and the fixture's draft is now in a release of its own.
 | 6   | What the preview of a page marked to be unpublished shows                                                                                                                                                                                | The page, so that someone can see what they take off                                                                                                    |
 | 7   | "Viewer without the right": section 7 lets every role see previews                                                                                                                                                                       | The one without it is an export token (403), and anyone unknown (401)                                                                                   |
 | 8   | Section 6 has the bridge take clicks. Until then a link leads out to the public page                                                                                                                                                     | Rule 13. A `redirect(308, "/")` in a `load` leads out too                                                                                               |
-| 9   | A site with `trailingSlash: "always"` asks for data with a query that marks the slash, and `event.url` then ends in one                                                                                                                  | Refused by rule 8's exact form: such a preview draws, and running its `load` again fails. Neither starter sets it. Not run                              |
+| 9   | A site with `trailingSlash: "always"` asks for data with a query that marks the slash, and `event.url` then ends in one                                                                                                                  | Rule 8 drops that slash                                                                                                                                 |
 | 10  | A public page drawn on request, such as the 404, now has a `nonce` on its script, and SvelteKit gives a page with a nonce no `ETag`                                                                                                      | Accept it. The prerendered pages are untouched (V11)                                                                                                    |
 | 11  | A page whose uid is `preview` or `cms`                                                                                                                                                                                                   | Cannot be shown. Suggest the uid check refuses both                                                                                                     |
 

@@ -21,7 +21,9 @@ const loose = new TextDecoder();
 function placeOf(address: string): string | undefined {
   try {
     const { pathname } = new URL(address.startsWith("/") ? `http://site${address}` : address);
-    return decodeURI(pathname).replace(/(?<=.)\/$/, "");
+    // Each part by itself, so that an encoded slash is no slash.
+    const parts = pathname.split("/").map((part) => encodeURIComponent(decodeURIComponent(part)));
+    return parts.join("/").replace(/(?<=.)\/$/, "");
   } catch {
     return undefined;
   }
@@ -48,7 +50,14 @@ export async function findPreview(options: ClientOptions, path: string): Promise
   };
   const isAt = (row: Row, uid: string | null): boolean => {
     const tags = row.tags === null ? [] : (JSON.parse(loose.decode(row.tags)) as string[]);
-    const url = urlOf(linkOf({ ...row, uid, tags }), place);
+    const link = linkOf({ ...row, uid, tags });
+    let url: string | null;
+    try {
+      url = urlOf(link, place);
+    } catch {
+      // A site's resolver that cannot do with a page never published gives that page no address.
+      return false;
+    }
     return url !== null && wanted !== undefined && placeOf(url) === wanted;
   };
   // The address a draft leaves is in its release too, where nothing is there any more.

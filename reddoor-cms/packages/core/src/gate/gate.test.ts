@@ -245,15 +245,21 @@ describe("the host", () => {
       ["/preview/a/__data.json", "/preview/a", 200],
       ["/preview/a/__data.json?x-sveltekit-invalidated=1", "/preview/a", 200],
       ["/preview/a/__data.json/__data.json", "/preview/a/__data.json", 200],
+      // A site whose addresses end in a slash.
+      ["/preview/", "/preview/", 200],
+      ["/preview/a/", "/preview/a/", 200],
+      ["/preview/__data.json", "/preview/", 200],
+      ["/preview/a/__data.json", "/preview/a/", 200],
       // Not that form, or not a preview.
       ["/preview/a/__data.json", "/preview/b", 404],
       ["/preview/a/__data.json", "/preview", 404],
-      ["/preview/a/__data.json", "/preview/a/", 404],
+      ["/preview/a/__data.json/", "/preview/a", 404],
       ["/preview/a.html__data.json", "/preview/a.html", 404],
       ["/preview/a/__DATA.json", "/preview/a", 404],
       ["/preview/a/__data.jsonx", "/preview/a", 404],
       ["/preview/a/__route.js", "/preview/a", 404],
       ["/preview//__data.json", "/preview/", 404],
+      ["/preview//", "/preview//", 404],
       ["/_app/remote/x/y", "/preview/a", 404],
       ["/contact/__data.json", "/preview/contact", 404],
       ["/__data.json", "/preview", 404],
@@ -263,7 +269,8 @@ describe("the host", () => {
     const got = [];
     for (const [path, url] of rows) got.push([path, url, await at(path, url)]);
     expect(got).toStrictEqual(rows);
-    expect(asked).toStrictEqual(["/preview", "/preview/a", "/preview/a", "/preview/a/__data.json"]);
+    const passed = rows.filter(([, , status]) => status === 200).map(([, url]) => url);
+    expect(asked).toStrictEqual(passed);
     const data = ["/preview/a/__data.json", "/preview/a"] as const;
     expect([
       await at(...data, {} as never),

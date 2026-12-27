@@ -17,6 +17,7 @@ import {
   type ClientOptions,
   type CmsDocument,
   type ContentClient,
+  type DocumentLink,
   type Preview,
 } from "./index.ts";
 
@@ -229,12 +230,30 @@ describe.each(servers)("over %s", (_, server) => {
       }
     });
 
+    it("an encoded slash is no slash", async () => {
+      await make("slash", { draft: { title: "Slash", uid: "a/b", release: "r-b" } });
+      const wanted = { release: "r-b", page: "slash" };
+      expect(await findPreview(options(), "/a%2Fb")).toStrictEqual(wanted);
+      expect(await findPreview(options(), "/a%2fb")).toStrictEqual(wanted);
+      expect((await findPreview(options(), "/a/b")).page).toBeUndefined();
+    });
+
     it("goes by the site's own resolver, whole addresses and nulls included", async () => {
-      const linkResolver = ({ uid }: { uid?: string }) =>
-        uid === "new" ? "https://www.example.com/news/new?a=1#b" : uid === "to" ? "http://" : null;
+      const linkResolver = ({ uid, first_publication_date }: DocumentLink) =>
+        uid === "changed"
+          ? `/${String(first_publication_date?.slice(0, 4))}/changed`
+          : uid === "next"
+            ? `/${(first_publication_date as string).slice(0, 4)}/next`
+            : uid === "new"
+              ? "https://www.example.com/news/new?a=1#b"
+              : uid === "to"
+                ? "http://"
+                : null;
       const asked = (path: string) => findPreview(options({ linkResolver, routes: [] }), path);
       expect(await asked("/news/new")).toStrictEqual({ release: "r-a", page: "new" });
       expect(await asked("/new")).toStrictEqual({ release: "next-publish", page: undefined });
+      // "next" was never published, and this resolver throws for it.
+      expect(await asked("/2026/changed")).toStrictEqual({ release: "r-a", page: "changed" });
     });
 
     it("two drafts at one address: one that stays before one that ends, then the newest, then by id", async () => {
@@ -278,6 +297,49 @@ describe.each(servers)("over %s", (_, server) => {
     for (const release of ["r-b", "nope", "", "' or 1=1 --"]) {
       expect(await all({ release, page: undefined })).toStrictEqual(live);
     }
+  });
+
+  it("C12 a list is in the order it will have once that release is published", async () => {
+    await make("oldest", {
+      uid: "oldest",
+      saved: [{ title: "Oldest" }],
+      live: 0,
+      first: 0,
+      draft: { title: "Oldest, draft", uid: "oldest", release: "r-a" },
+    });
+    const preview = { release: "r-a", page: undefined };
+    const list = async (which: string, direction: "asc" | "desc") => {
+      const docs = await showing(preview).getAllByType("page", {
+        orderings: [{ field: `document.${which}_publication_date`, direction }],
+      });
+      return docs.map(({ id }) => id);
+    };
+    // The site's own order is the first date, then the id.
+    const ids = (await showing(preview).getAllByType("page")).map(({ id }) => id);
+    expect(ids).toStrictEqual(["oldest", "changed", "live", "moves", "new"]);
+    expect(await list("first", "desc")).toStrictEqual([
+      ...["new", "changed", "live", "moves", "oldest"],
+    ]);
+    const last = await list("last", "desc");
+    expect(last.at(-1)).toBe("live");
+    expect((await list("last", "asc"))[0]).toBe("live");
+    const fresh = await showing(preview).getByUID("page", "new");
+    expect([fresh.first_publication_date, fresh.last_publication_date]).toStrictEqual([null, null]);
+  });
+
+  it("C13 one page has an address: the one looked at, else a draft, else the live one", async () => {
+    const draft = { title: "x", uid: "live", release: "r-b" };
+    for (const id of ["a-one", "m-two", "z-three"]) await make(id, { draft });
+    await make("fr", { lang: "fr-fr", draft });
+    const got = async (page: string | undefined, lang?: string) => {
+      const client = showing({ release: "r-b", page });
+      return (await client.getByUID("page", "live", lang === undefined ? {} : { lang })).id;
+    };
+    for (const id of ["a-one", "m-two", "z-three"]) expect(await got(id)).toBe(id);
+    expect(await got(undefined)).toBe("a-one");
+    expect(await got("live")).toBe("a-one");
+    expect(await got("fr")).toBe("a-one");
+    expect([await got("fr", "*"), await got("m-two", "*")]).toStrictEqual(["fr", "m-two"]);
   });
 
   it("C3 each address, as it is live and in the release", async () => {
