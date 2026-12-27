@@ -52,7 +52,8 @@ export default defineConfig({
       command: [
         `node scripts/seed.ts ${SIGNED_IN_FOLDER} made`,
         `vite build ${SIGNED_IN_VITE}`,
-        `vite preview ${SIGNED_IN_VITE} --host 0.0.0.0 --port 4174 --strictPort`,
+        // To this machine alone: it signs in whoever asks.
+        `vite preview ${SIGNED_IN_VITE} --host 127.0.0.1 --port 4174 --strictPort`,
       ].join(" && "),
       url: SIGNED_IN_EDITOR,
       reuseExistingServer: false,

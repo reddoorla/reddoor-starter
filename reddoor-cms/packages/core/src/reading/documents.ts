@@ -98,11 +98,10 @@ const FROM = sql`from documents as d
     (select max(id) from revisions where document_id = d.id and reason <> 'conflict'))
   left join drafts as w on w.document_id = d.id
   left join releases as l on l.id = w.release_id`;
-const SHOWN = sql`cast(case when w.document_id is null then s.data else w.data end as text)`;
+const SHOWN = sql`cast(coalesce(w.data, s.data) as text)`;
 const CHANGED_AT = sql`coalesce(w.updated_at, s.created_at, d.created_at)`;
 const FULL = sql`, s.id as revision, w.base_revision, w.unpublish,
-  case when s.id = d.published_revision then cast(s.data as blob) end as live_data,
-  case when s.id = d.published_revision then cast(s.meta as blob) end as live_meta,
+  cast(s.data as blob) as live_data, cast(s.meta as blob) as live_meta,
   cast(w.data as blob) as draft_data, cast(w.meta as blob) as draft_meta`;
 
 // A title that is not UTF-8 is shown with marks in it. One bad document must not hide the list.
@@ -163,8 +162,8 @@ export function createReader(options: ClientOptions): Reader {
     more = sql``,
   ): Promise<T[]> {
     const result = await sql<T>`select d.id, d.type, d.lang, d.archived_at,
-      d.first_published_at, d.last_published_at, s.id is d.published_revision
-        and s.id is not null as on_site, s.uid as saved_uid, cast(s.tags as blob) as tags,
+      d.first_published_at, d.last_published_at,
+      d.published_revision is not null as on_site, s.uid as saved_uid, cast(s.tags as blob) as tags,
       cast(${title} as blob) as title, w.version, w.uid as draft_uid,
       l.id as release_id, l.name as release_name,
       coalesce(w.updated_by, s.author, d.created_by) as changed_by, ${CHANGED_AT} as changed_at
@@ -225,12 +224,8 @@ export function createReader(options: ClientOptions): Reader {
       }
       const rows = await select(where);
       if (rows.length === 0 && release !== undefined) {
-        const known = await db.kysely
-          .selectFrom("releases")
-          .select("id")
-          .where("id", "=", release)
-          .execute();
-        if (known.length === 0) return undefined;
+        const known = await sql`select 1 from releases where id = ${release}`.execute(db.kysely);
+        if (known.rows.length === 0) return undefined;
       }
       return { documents: rows.slice(0, LIST_MAX).map(summary), more: rows.length > LIST_MAX };
     },

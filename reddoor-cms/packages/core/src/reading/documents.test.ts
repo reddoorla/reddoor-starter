@@ -112,7 +112,6 @@ async function make(id: string, made: Made): Promise<number[]> {
       uid: null,
       lang,
       locale_group: id,
-      published_revision: null,
       first_published_at: live === undefined ? null : at(1),
       last_published_at: live === undefined ? null : at(2),
       archived_at: archived ? at(50) : null,
@@ -131,7 +130,6 @@ async function make(id: string, made: Made): Promise<number[]> {
         uid: one.uid ?? null,
         tags: JSON.stringify(one.tags ?? []),
         reason: one.reason ?? "edit",
-        release_id: null,
         author: one.by,
         created_at: one.at,
       })
@@ -172,20 +170,7 @@ const release = (id: string, name: string) =>
     .values({
       id,
       name,
-      made_from: null,
       status: "open",
-      review_asked_by: null,
-      reviewer: null,
-      review_outcome: null,
-      review_note: null,
-      reviewed_by: null,
-      reviewed_at: null,
-      recorded_versions: null,
-      scheduled_for: null,
-      scheduled_by: null,
-      claimed_at: null,
-      published_by: null,
-      published_at: null,
       created_at: at(0),
       created_by: "u-maker",
     })
@@ -588,6 +573,7 @@ describe.each(["file", "sqld"] as const)("the documents over %s", (kind) => {
       null,
       "had-one",
     ]);
+    expect([bared?.draft?.uid, bared?.draft?.url]).toStrictEqual([null, null]);
     expect(await ids({ q: "had-one" })).toStrictEqual([]);
     // The row is the list's, and a document that is not live, or has no draft, says null.
     for (const row of [...WORLD, ARCHIVED]) {
@@ -643,6 +629,17 @@ describe.each(["file", "sqld"] as const)("the documents over %s", (kind) => {
       new Error('The stored JSON of document "bad" cannot be read.'),
     );
     expect((await reader.get("ok"))?.title).toBe("Fine");
+    // {"a":"<FF>"} in `meta` alone.
+    await sql`insert into revisions (document_id, data, meta, reason, author, created_at)
+      values ('bad', '{}', cast(x'7B2261223A22FF227D' as text), 'edit', 'u-1', ${at(4)})`.execute(
+      db.kysely,
+    );
+    await sql`update documents set published_revision =
+      (select max(id) from revisions) where id = 'bad'`.execute(db.kysely);
+    await expect(reader.get("bad")).rejects.toMatchObject({
+      message: 'The stored JSON of document "bad" cannot be read.',
+      cause: expect.any(TypeError) as unknown,
+    });
   });
 
   it("D8 cuts a title at 200 characters, and passes over one that is blank or no text", async () => {
@@ -650,6 +647,7 @@ describe.each(["file", "sqld"] as const)("the documents over %s", (kind) => {
     const rows: [unknown, string][] = [
       [heading("é😀".repeat(150)), "é😀".repeat(100)],
       [heading(" \n"), "u"],
+      [heading(`${" ".repeat(200)}Late`), "u"],
       [{ title: [], lead: "The lead is not the title" }, "u"],
       [{ title: null }, "u"],
       [{ title: "of another shape" }, "u"],
@@ -699,5 +697,136 @@ describe.each(["file", "sqld"] as const)("the documents over %s", (kind) => {
       last_publication_date: "2026-01-01T00:02:00+0000",
       isBroken: false,
     });
+  });
+
+  // A second schema, for what the first has no example of.
+  const MORE = loadSchema({
+    customTypes: [
+      {
+        id: "odd",
+        label: "Odd",
+        repeatable: true,
+        json: {
+          Main: {
+            code: { type: "UID" },
+            kind: { type: "Select", config: { options: ["Loud"] } },
+            "Sub-2": { type: "Text" },
+            Title: { type: "Text" },
+            subtitle: { type: "Text" },
+            outer: {
+              type: "Group",
+              config: {
+                fields: {
+                  inner: { type: "Group", config: { fields: { deep: { type: "Text" } } } },
+                },
+              },
+            },
+          },
+        },
+      },
+      { id: "menu", label: "The MENÚ Bar", repeatable: false, json: { Main: {} } },
+    ],
+    slices: [
+      { id: "one", variations: [{ id: "default", primary: {}, items: {} }] },
+      {
+        id: "two",
+        variations: [
+          { id: "default", primary: {}, items: {} },
+          { id: "wide", primary: { banner: { type: "Text" } }, items: {} },
+        ],
+      },
+    ],
+  });
+
+  it("D10 takes the title from the first text field, and searches every text there is", async () => {
+    const { imageKey, publicOrigin } = options();
+    // No routes, as a site may leave them out.
+    reader = createReader({ db, schema: MORE, imageKey, publicOrigin });
+    const data = {
+      kind: "Loud",
+      "Sub-2": "Right",
+      Title: "Wrong",
+      subtitle: 4242,
+      outer: [{ inner: [{ deep: "Far down" }] }],
+      hero: { url: "/cms/media/a/x.png", alt: "Seen in the picture" },
+      body: [{ slice_type: "two", variation: "wide", primary: { banner: "Broad" }, items: [] }],
+    };
+    await make("odd", { type: "odd", saved: [{ data, uid: "The-Odd-One", by: "u-1", at: at(5) }] });
+    await make("menu", { type: "menu" });
+    const { documents = [] } = (await reader.list({})) ?? {};
+    expect(documents.map(({ title, url }) => [title, url])).toStrictEqual([
+      ["Right", null],
+      ["The MENÚ Bar", null],
+    ]);
+    const rows: [string, string[]][] = [
+      ["far down", ["odd"]],
+      ["broad", ["odd"]],
+      ["the-odd", ["odd"]],
+      ["odd-o", ["odd"]],
+      ["menú b", ["menu"]],
+      ["the menú", ["menu"]],
+      // A number is no text, and neither is what a picture is described by.
+      ["4242", []],
+      ["picture", []],
+    ];
+    for (const [q, found] of rows) expect(await ids({ q }), q).toStrictEqual(found);
+    for (const type of ["od_", "ODD", "%"]) expect(await ids({ type }), type).toStrictEqual([]);
+  });
+
+  it("D11 keeps apart what a draft was begun from, what is live and what was saved since", async () => {
+    const one = (name: string, minute: number, uid: string | null = null) => ({
+      ...{ data: heading(name), uid, by: "u-1", at: at(minute) },
+    });
+    // Archived, live at its second revision, saved once more, and a draft begun from the first.
+    // The draft is older than what is live.
+    await release("r-fix", "Contact fixes");
+    const [first, second] = await make("x", {
+      archived: true,
+      saved: [one("One", 3), one("Two", 8), one("Three", 9)],
+      live: 1,
+      draft: { ...one("Draft", 5, "mine"), release: "r-fix", by: "u-2" },
+    });
+    await db.kysely
+      .updateTable("drafts")
+      .set({ base_revision: first ?? null })
+      .execute();
+    await db.kysely
+      .updateTable("releases")
+      .set({ status: "in_review" })
+      .where("id", "=", "r-fix")
+      .execute();
+    const got = await reader.get("x");
+    expect([got?.draft?.base_revision, got?.live?.revision]).toStrictEqual([first, second]);
+    expect([got?.live?.uid, got?.draft?.uid]).toStrictEqual([null, "mine"]);
+    expect([got?.status, got?.archived]).toStrictEqual(["changed", true]);
+    // The address a draft is to have is searched.
+    expect(await ids({ q: "mine", archived: true })).toStrictEqual(["x"]);
+    expect(got?.changed).toStrictEqual({ by: "u-2", at: at(5) });
+    expect(got?.release).toStrictEqual({ id: "r-fix", name: "Contact fixes" });
+  });
+
+  it("D12 maps the stored pictures of what is live and of no other address", async () => {
+    const cut = "/cms/media/a/x.png?rect=0,0,10,20";
+    const data = {
+      hero: { url: cut },
+      none: { url: "/cms/media/a/x.png?dpr=2" },
+      pages: { url: "/search?rect=0,0,10,20" },
+      other: { url: `https://other.example${cut}` },
+      lead: "/cms/media/b/x.png?rect=0,0,10,20",
+    };
+    await make("x", { saved: [{ data, by: "u-1", at: at(5) }], live: 0 });
+    expect((await reader.get("x"))?.pictures).toStrictEqual({
+      [cut]: `${cut}&sig=${imageSignature(KEY, { id: "a", rect: "0,0,10,20", fpX: "", fpY: "" })}`,
+      "/cms/media/a/x.png?dpr=2": "/cms/media/a/x.png",
+    });
+  });
+
+  it("D13 orders one moment by the live address, those with none first", async () => {
+    const saved = (uid: string) => [{ data: {}, uid, by: "u-1", at: at(5) }];
+    await make("1", { type: "page", saved: saved("b"), live: 0 });
+    await make("2", { type: "home", saved: saved("c"), live: 0 });
+    await make("3", { type: "page", saved: saved("d") });
+    await make("4", { type: "page", saved: saved("a"), live: 0 });
+    expect(await ids({})).toStrictEqual(["3", "4", "1", "2"]);
   });
 });
