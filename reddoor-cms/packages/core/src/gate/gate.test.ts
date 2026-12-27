@@ -643,3 +643,50 @@ describe("what identify and a handler can get wrong", () => {
     expect(reported).toStrictEqual([]);
   });
 });
+
+describe("an address under /cms with no route (rule 12 of docs/tasks/15-editor-app.md)", () => {
+  const opened = { "Sec-Fetch-Dest": "document" };
+  const LOST = [404, "lost"];
+  const JSON_404 = [
+    404,
+    '{"error":{"code":"not_found","message":"There is nothing at this address."}}',
+  ];
+  it.each<[string, string, RequestInit, unknown[]]>([
+    ["opened", "https://demo.example.app/cms/x", { headers: opened }, LOST],
+    ["opened, with a last slash", "https://demo.example.app/cms/", { headers: opened }, LOST],
+    ["with no such header", "https://demo.example.app/cms/x", {}, JSON_404],
+    [
+      "in a frame",
+      "https://demo.example.app/cms/x",
+      { headers: { "Sec-Fetch-Dest": "iframe" } },
+      JSON_404,
+    ],
+    [
+      "by a script",
+      "https://demo.example.app/cms/x",
+      { headers: { "Sec-Fetch-Dest": "empty" } },
+      JSON_404,
+    ],
+    [
+      "sent a form",
+      "https://demo.example.app/cms/x",
+      { method: "POST", headers: opened },
+      JSON_404,
+    ],
+    ["on the public host", "https://www.example.com/cms/x", { headers: opened }, JSON_404],
+    ["outside /cms", "https://demo.example.app/preview/x", { headers: opened }, JSON_404],
+  ])("%s", async (_name, address, init, wanted) => {
+    const gate = createGate({
+      routes: [],
+      editorOrigin: "https://demo.example.app",
+      publicOrigin: "https://www.example.com",
+      identify: async () => null,
+      lostPage: (nonce) => new Response(nonce === "" ? "" : "lost", { status: 404 }),
+      report: () => undefined,
+    });
+    const response = await gate(new Request(address, init), new URL(address));
+    expect([response.status, await response.text()]).toStrictEqual(wanted);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("content-security-policy")).toContain("'nonce-");
+  });
+});

@@ -43,13 +43,17 @@ function previewPolicy(nonce: string, publicOrigin: string): string {
 
 export type Area = "cms" | "preview";
 
-/** The headers of one answer: the kept ones of `from`, the cookies, then the area's own. */
+/**
+ * The headers of one answer: the kept ones of `from`, the cookies, then the area's own. `immutable`
+ * is the one exemption from `no-store`, and only a route's own row can ask for it.
+ */
 export function gateHeaders(
   area: Area,
   nonce: string,
   publicOrigin: string,
   from: Headers,
   cookies: readonly string[],
+  immutable: boolean,
 ): Headers {
   const headers = new Headers();
   for (const name of KEPT) {
@@ -58,6 +62,7 @@ export function gateHeaders(
   }
   for (const cookie of cookies) headers.append("Set-Cookie", cookie);
   for (const [name, value] of Object.entries(COMMON)) headers.set(name, value);
+  if (immutable) headers.set("Cache-Control", "public, max-age=31536000, immutable");
   const policy = area === "cms" ? cmsPolicy : previewPolicy;
   headers.set("Content-Security-Policy", policy(nonce, publicOrigin));
   return headers;

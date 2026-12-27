@@ -19,6 +19,7 @@
     "@reddoorla/cms-sveltekit": "workspace:*"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.12.0",
     "@playwright/test": "^1.66.1",
     "@sveltejs/adapter-netlify": "^7.1.2",
     "@sveltejs/kit": "^3.7.0",

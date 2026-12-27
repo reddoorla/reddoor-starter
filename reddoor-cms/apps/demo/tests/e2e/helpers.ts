@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Page } from "@playwright/test";
 
 export const APP = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -92,4 +93,29 @@ export async function signIn(
   role: "viewer" | "editor" | "publisher" | "admin",
 ): Promise<void> {
   await context.addCookies([{ name: "cms-test-role", value: role, url: SIGNED_IN }]);
+}
+
+// What axe finds against WCAG 2.2 A and AA, by rule. It then plants two faults and looks again: a
+// run that finds nothing is worth nothing until the same run has found something.
+export async function axe(page: Page): Promise<string[]> {
+  const look = async () => {
+    const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+    const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
+    return violations.map(({ id, nodes }) => `${id}: ${nodes.map((n) => n.html).join(" ")}`);
+  };
+  const found = await look();
+  await page.evaluate(() => {
+    const planted = document.createElement("p");
+    planted.id = "planted";
+    planted.textContent = "Planted";
+    planted.style.cssText = "color:#ccc;background:#fff";
+    planted.append(document.createElement("img"));
+    (document.querySelector(":popover-open") ?? document.querySelector("main"))?.append(planted);
+  });
+  const again = (await look()).map((line) => line.split(":")[0]);
+  for (const rule of ["color-contrast", "image-alt"]) {
+    if (!again.includes(rule)) throw new Error(`axe did not find the planted ${rule}`);
+  }
+  await page.evaluate(() => document.querySelector("#planted")?.remove());
+  return found;
 }

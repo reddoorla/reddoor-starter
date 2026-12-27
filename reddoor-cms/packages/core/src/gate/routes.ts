@@ -21,6 +21,8 @@ export interface GateRoute {
   access: Access;
   /** What a write's body is. Left out: "json". */
   body?: "json" | "bytes";
+  /** What is at this path never changes, as its name has a hash of it: a 200 is kept for good. */
+  immutable?: true;
   /** Gives a new Response each time: a body can be sent once. */
   handler: (context: GateContext) => Response | Promise<Response>;
 }
@@ -93,6 +95,10 @@ function checkPath(path: string): void {
 export function checkRoutes(routes: readonly GateRoute[]): void {
   for (const [index, route] of routes.entries()) {
     checkPath(route.path);
+    // What a shared cache keeps, it gives to anyone.
+    if (route.immutable && (route.method !== "GET" || route.access !== "open")) {
+      throw new Error(`Only an open GET can be immutable: ${route.method} ${route.path}`);
+    }
     for (const earlier of routes.slice(0, index)) {
       const same = earlier.path === route.path;
       if (same ? earlier.method === route.method : overlap(earlier.path, route.path)) {
