@@ -1583,7 +1583,9 @@ describe("writing", () => {
         [block24({ linkTo: "x" }), "bad_shape", "rich/0/linkTo"],
         ...[
           ...["/100%", "/%E0%A4%A", "/\\[", "#50%", "/x#%", " /100%"],
-          // SvelteKit takes these for the site's own.
+          // SvelteKit takes these for a path, though a browser goes to another site.
+          ...[" //x.example/100%", "/\\x.example/100%", "\n//x.example/%", " //x.example/\\["],
+          // SvelteKit takes this origin for the site's.
           ...["http://sveltekit-prerender/%zz", "HTTP://SvelteKit-Prerender/#%"],
           ...["\thttp://sveltekit-prerender/%", "https://www.example.com/100%"],
         ].flatMap((url): [object, string, string][] => [
