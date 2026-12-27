@@ -15,7 +15,7 @@ import {
 } from "@reddoorla/cms-core";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { buildCms, type Cms } from "./create-cms.ts";
+import { buildCms, type Cms, type CmsOptions } from "./create-cms.ts";
 
 const EDITOR = "https://demo.example.app";
 const API = "/cms/api/v1";
@@ -51,6 +51,7 @@ const SCHEMA = loadSchema({
 let dir: string;
 let db: Db;
 let cms: Cms;
+let options: CmsOptions;
 let errors: unknown[];
 
 // `s=editor` is an editor; `Bearer full.editor` an editor's token, `Bearer export.admin` one that
@@ -89,19 +90,16 @@ beforeAll(async () => {
   db = openDb({ url: `file:${join(dir, "cms.db")}` });
   await migrate(db, migrations);
   const originals = directoryStore(join(dir, "originals"));
-  cms = buildCms(
-    {
-      db,
-      schema: SCHEMA,
-      originals,
-      imageKey: "test-image-key-0123456789abcdefghij",
-      publicOrigin: "https://www.example.com",
-      editorOrigin: EDITOR,
-      routes: [{ type: "page", path: "/:uid" }],
-      onError: (error) => errors.push(error),
-    },
-    identify,
-  );
+  options = {
+    db,
+    schema: SCHEMA,
+    originals,
+    imageKey: "test-image-key-0123456789abcdefghij",
+    publicOrigin: "https://www.example.com",
+    editorOrigin: EDITOR,
+    routes: [{ type: "page", path: "/:uid" }],
+    onError: (error) => errors.push(error),
+  };
   const create = { width: 1000, height: 500, channels: 3 as const, background: "#ff0000" };
   const picture = new Uint8Array(await sharp({ create }).png().toBuffer());
   await originals.put("originals/a-1", picture);
@@ -115,26 +113,23 @@ beforeAll(async () => {
       width: 1000,
       height: 500,
       sha256: "0".repeat(64),
-      alt: null,
-      credit: null,
       store_key: "originals/a-1",
-      replaced_by: null,
       created_by: "u-1",
       created_at: AT,
-      hidden_at: null,
     })
     .execute();
   const dimensions = { width: 200, height: 100 };
   const data = { title: "Contact", image: { url: CUT, alt: null, dimensions } };
-  for (const [id, archived] of [
-    ["p1", null],
-    ["p2", AT],
+  // The type of p2 has left the schema.
+  for (const [id, type, archived] of [
+    ["p1", "page", null],
+    ["p2", "gone", AT],
   ] as const) {
     await db.kysely
       .insertInto("documents")
       .values({
         id,
-        type: "page",
+        type,
         uid: null,
         lang: "en-us",
         locale_group: id,
@@ -152,7 +147,6 @@ beforeAll(async () => {
     .values({
       document_id: "p1",
       release_id: "next-publish",
-      base_revision: null,
       data: JSON.stringify(data),
       uid: "contact",
       version: 1,
@@ -163,6 +157,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   errors = [];
+  cms = buildCms(options, identify);
 });
 afterAll(async () => {
   await db.close();
@@ -257,6 +252,19 @@ describe("reading over REST", () => {
       ["?q=nothing", list()],
       [`?q=${"%F0%9F%98%80".repeat(100)}`, list()],
       ["?archived=true", list(ROW, p2)],
+      ["?type=page&archived=true", list(ROW)],
+      ["?type=page%20", bad("type", "There is no type with this id.")],
+      ["?q=contacts", list()],
+      // Nothing to look for is no search: a page with no text and no address stays.
+      ["?q=&archived=true", list(ROW, p2)],
+      [`?q=%20${"x".repeat(200)}%20`, list()],
+      [`?q=${"%F0%9F%98%80".repeat(101)}`, bad("q", "Search for 200 characters or fewer.")],
+      // The names first, in the order they came; then type, q and archived.
+      ["?type=no&nope=1", bad("nope", "Use type, q, release or archived.")],
+      ["?b=1&b=2&a=1", bad("b", "Use type, q, release or archived.")],
+      ["?q=1&q=2&a=1", bad("q", "Give this once.")],
+      [`?archived=1&q=${"x".repeat(201)}&type=no`, bad("type", "There is no type with this id.")],
+      [`?archived=1&q=${"x".repeat(201)}`, bad("q", "Search for 200 characters or fewer.")],
       ["?archived=", bad("archived", "Give true or false.")],
       ["?archived=1", bad("archived", "Give true or false.")],
       ["?archived=TRUE", bad("archived", "Give true or false.")],
@@ -268,19 +276,21 @@ describe("reading over REST", () => {
       [`?q=${"x".repeat(201)}`, bad("q", "Search for 200 characters or fewer.")],
       ["?relase=next-publish", bad("relase", "Use type, q, release or archived.")],
       ["?Type=page", bad("Type", "Use type, q, release or archived.")],
-      ...["", "nope", "NEXT-PUBLISH", "next-publish%00"].map((id): [string, unknown] => [
-        `?release=${id}`,
-        [
-          404,
-          {
-            error: {
-              code: "not_found",
-              message: "There is no release with this id.",
-              field: "release",
+      ...["", "nope", "NEXT-PUBLISH", "next-publish%00", "%20next-publish"].map(
+        (id): [string, unknown] => [
+          `?release=${id}`,
+          [
+            404,
+            {
+              error: {
+                code: "not_found",
+                message: "There is no release with this id.",
+                field: "release",
+              },
             },
-          },
+          ],
         ],
-      ]),
+      ),
     ];
     for (const [query, answer] of rows) {
       expect(await json(`${API}/documents${query}`), query).toStrictEqual(answer);
@@ -322,10 +332,12 @@ describe("reading over REST", () => {
   });
 
   it("H5 answers 404 for an id nobody has, and 500 when the database fails", async () => {
-    expect(await json(`${API}/documents/p3`)).toStrictEqual([
-      404,
-      { error: { code: "not_found", message: "There is no document with this id." } },
-    ]);
+    for (const id of ["p3", "P1"]) {
+      expect(await json(`${API}/documents/${id}`), id).toStrictEqual([
+        404,
+        { error: { code: "not_found", message: "There is no document with this id." } },
+      ]);
+    }
     expect(errors).toStrictEqual([]);
     await db.client.execute("ALTER TABLE drafts RENAME TO away");
     for (const path of ["documents", "documents/p1"]) {
@@ -333,5 +345,23 @@ describe("reading over REST", () => {
     }
     expect(errors).toHaveLength(2);
     await db.client.execute("ALTER TABLE away RENAME TO drafts");
+  });
+
+  it("H6 makes addresses with the site's own languages and linkResolver", async () => {
+    const routes = [{ type: "page", path: "/:lang?/:uid" }];
+    const locales = [
+      { id: "es-us", name: "Spanish" },
+      { id: "en-us", name: "English" },
+    ];
+    cms = buildCms({ ...options, routes, locales }, identify);
+    expect(await json(`${API}/documents`)).toMatchObject([
+      200,
+      { documents: [{ url: "/en-us/contact" }] },
+    ]);
+    cms = buildCms({ ...options, linkResolver: ({ uid }) => `/its/${uid}` }, identify);
+    expect(await json(`${API}/documents`)).toMatchObject([
+      200,
+      { documents: [{ url: "/its/contact" }] },
+    ]);
   });
 });
