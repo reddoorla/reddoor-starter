@@ -264,6 +264,8 @@ when there is no binary (`SQLD_BIN`, or `sqld` on `PATH`).
 | E15 | Every picture of every document decodes in a page of the editor's host. It does **not** prove a signature: a wrong one is sent on to the whole picture, which decodes too [M]. D5 and H4 do | 18, 19 |
 | E16 | `cms-test-` is in no file of `build`, `.netlify` or `.svelte-kit` but the tests' own; the tests' admin is 200 there and 401 on the real server                                              | 19, 20 |
 
+Review round 1 added D10 to D13 and H6, and widened D5, D7, D8, H3 and H5. They kill 61 of the 92 mutants (of 259) that had passed. No behaviour was wrong.
+
 ## Mutations
 
 Apply one by hand, run, restore. All were run on a scratch copy; the last column is what went red [M].
@@ -355,5 +357,6 @@ A row marked **differs** is where the code and the spec say different things.
 ## Done when
 
 - `pnpm verify` passes in `reddoor-cms/` on Node 24 with `SQLD_BIN` set, and `pnpm test:e2e` passes.
-- No existing test changed but S1 and S2 for the new names, and one path in `create-cms.test.ts`.
+- No existing test changed but S1 and S2 for the new names, one path in `create-cms.test.ts`, and
+  `remote.test.ts`, which now takes `findSqld` and `freePort` from `local-server.ts`.
 - Each mutation above goes red where the table says.

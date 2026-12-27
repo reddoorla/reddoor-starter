@@ -14,7 +14,7 @@ const Q_MAX = 200;
 // Rule 4: what the query asks for, or the 400 that says what is wrong with it.
 function readFilter(query: URLSearchParams, schema: Schema): ListFilter | Response {
   const bad = (field: string, message: string) => errorResponse(400, "bad_query", message, field);
-  for (const name of new Set(query.keys())) {
+  for (const name of query.keys()) {
     if (!NAMES.includes(name)) return bad(name, "Use type, q, release or archived.");
     if (query.getAll(name).length > 1) return bad(name, "Give this once.");
   }
