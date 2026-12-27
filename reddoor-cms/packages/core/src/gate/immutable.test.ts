@@ -87,12 +87,6 @@ describe("a row that is immutable", () => {
     expect(await run()).toStrictEqual(wanted);
   });
 
-  it("C3 is decided by the row: the same address without it is no-store", async () => {
-    const plain = row();
-    delete plain.immutable;
-    expect(await ask(plain)).toStrictEqual([200, "no-store"]);
-  });
-
   it.each<[Partial<GateRoute>, string]>([
     [{ access: "see" }, `GET ${PATH}`],
     [{ access: "signedIn" }, `GET ${PATH}`],

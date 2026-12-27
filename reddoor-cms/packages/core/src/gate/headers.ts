@@ -53,7 +53,7 @@ export function gateHeaders(
   publicOrigin: string,
   from: Headers,
   cookies: readonly string[],
-  immutable = false,
+  immutable: boolean,
 ): Headers {
   const headers = new Headers();
   for (const name of KEPT) {

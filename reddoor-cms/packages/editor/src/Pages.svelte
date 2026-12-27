@@ -18,14 +18,12 @@
   // When something other than the field changed the address, the field follows it.
   $effect.pre(() => {
     if (search.q === sent) return;
-    clearTimeout(pause);
     text = sent = search.q;
   });
   // A search still to be sent must not write on the address of the next screen.
   $effect(() => () => clearTimeout(pause));
 
   function send(archived = search.archived): void {
-    clearTimeout(pause);
     const query = writeSearch({ q: text, archived });
     sent = readSearch(query).q;
     setSearch(query);

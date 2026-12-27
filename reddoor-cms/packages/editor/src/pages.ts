@@ -19,16 +19,27 @@ export interface List {
 }
 
 let labels: ReadonlyMap<string, string> | undefined;
-let last: List | undefined;
+// The lists seen last, by their search, the newest at the end.
+const KEPT = 5;
+const lists = new Map<string, List>();
 
-/** The list as it was last seen, so that Back shows it at once. It is read again all the same. */
-export function lastSeen(search: Search): List | undefined {
-  return last !== undefined && writeSearch(last.search) === writeSearch(search) ? last : undefined;
+/** For when a session ends: what it was shown is not for whoever comes next. */
+export function forget(): void {
+  labels = undefined;
+  lists.clear();
 }
 
-/** What the list last said of one page. */
+/** A list as it was last seen, so that Back shows it at once. It is read again all the same. */
+export function lastSeen(search: Search): List | undefined {
+  return lists.get(writeSearch(search));
+}
+
+/** What the newest list to hold a page said of it. */
 export function listed(id: string): DocumentSummary | undefined {
-  return last?.documents.find((document) => document.id === id);
+  return [...lists.values()]
+    .reverse()
+    .flatMap(({ documents }) => documents)
+    .find((document) => document.id === id);
 }
 
 export async function readList(search: Search, signal: AbortSignal): Promise<Answer<List>> {
@@ -42,7 +53,12 @@ export async function readList(search: Search, signal: AbortSignal): Promise<Ans
     labels = new Map(Object.values(schema.value.types).map(({ id, label }) => [id, label]));
   }
   const list = { ...answer.value, search, labels: labels ?? new Map<string, string>() };
-  if (!signal.aborted) last = list;
+  if (!signal.aborted) {
+    const key = writeSearch(search);
+    lists.delete(key);
+    lists.set(key, list);
+    for (const oldest of [...lists.keys()].slice(0, -KEPT)) lists.delete(oldest);
+  }
   return { kind: "ok", value: list };
 }
 

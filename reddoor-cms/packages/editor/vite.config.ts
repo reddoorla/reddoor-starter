@@ -19,7 +19,6 @@ export default defineConfig({
         // A path of the gate has no capital letters.
         hashCharacters: "hex",
         entryFileNames: "app-[hash].js",
-        chunkFileNames: "[name]-[hash].js",
         assetFileNames: "[name]-[hash][extname]",
       },
     },

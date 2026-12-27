@@ -44,7 +44,7 @@ immutable?: true;
 1. **The app is one JavaScript module.** `build.ts` runs Vite in memory and writes the page and every
    file into `dist/index.js`, text as text and the rest as base64. The hook imports it, so any
    bundler takes it along. Nothing is read from a folder when a request comes.
-2. **A site does not build the editor.** `dist/` is not in git. It is made by `prepare`, which
+2. **A site does not build the editor.** It is built as for production, whatever `NODE_ENV` says. `dist/` is not in git. It is made by `prepare`, which
    `pnpm install` runs in this workspace, and goes into the package that is packed (`files`). The
    package has no `dependencies`: Svelte, Vite and the font are needed to build it alone. A missing
    `dist/` stops a site's build, and never shows first as an empty `/cms`.
@@ -61,8 +61,9 @@ immutable?: true;
    the same. A new search replaces the address, so Back leaves the screen and not one search. A plain
    click on a link to a screen changes the screen with no new page; any other click is the browser's.
 6. **Where the person is.** A new screen starts at its top, with the focus on its heading. Back to
-   the list shows the list as it was at once (and reads it again), at the same place, with the focus
-   on the row that was opened. The focus is never left on something that is gone.
+   a list shows it as it was at once (and reads it again), at the same place, with the focus on the row
+   that was opened. The five lists seen last are kept for that. The focus is never left on something
+   that is gone. Back closes the menu.
 
 ### What it shows
 
@@ -70,7 +71,8 @@ immutable?: true;
    words of a failure. The same words twice are said twice.
 8. **Loading and its ends.** Nothing for half a second, then "Loading pages…"; the last list stays
    while a newer one comes. An answer to an older question is dropped, however late it comes. 401 is
-   the signed-out screen, at the same address, whichever screen was up. 403 shows the server's
+   the signed-out screen, at the same address, whichever screen was up; it is said, and every list that
+   was kept is forgotten, so "Try again" shows nothing of the session that ended. 403 shows the server's
    sentence. 404 on a page is "Page not found". Everything else, an answer that is not JSON included,
    is "We couldn't load this. Check your connection." with "Try again".
 9. **What comes from a document is text.** No `{@html}`, no HTML from a string. A row whose time
@@ -143,12 +145,11 @@ Nothing on a screen does nothing. Each place below has a comment in the source.
 
 **C, the exemption** (`core/src/gate/immutable.test.ts`): C1 only the one header differs from a plain
 row's; C2 HEAD, 404, 405, 204, 302, 500, a handler that throws, a body already used, the public host;
-C3 the same address without the mark is `no-store`; C4 the rows the gate refuses.
+C4 the rows the gate refuses.
 
 **A, the rows** (`sveltekit/src/editor.test.ts`): A1 the table; A2 the file names; A3 one page at
 every address, with its nonce; A4 every tag of the page; A5 each file's bytes against its source; A6 a
-new answer each time; A7 the built module imports nothing and the package depends on nothing; A8 no
-HTML from strings; A9 the lost page. `routes.test.ts` names the four new lines.
+new answer each time; A7 the built module imports nothing and the package depends on nothing; A9 the lost page. `routes.test.ts` names the four new lines.
 
 **U, without a browser** (`editor/src/app.test.ts`): U1 addresses; U2 the search; U3 each answer of
 the API; U4 the list; U5 times.
@@ -171,6 +172,7 @@ the API; U4 the list; U5 times.
 | B15, B16   | A session that ends in the middle; a list that fails twice                                                                                                                                |
 | B17, B18   | Keyboard alone; Help last in the menu on each screen; the open menu                                                                                                                       |
 | B19 to B21 | Forced colors and no motion; a link in a new tab; through `createCms` itself, nobody is signed in                                                                                         |
+| B22 to B24 | An ended session leaves nothing behind; the focus when its row is gone; Back past a second list, and with the menu open                                                                   |
 | E13        | The built function serves the app from its own code                                                                                                                                       |
 
 Changed in older tests, because `/cms` now answers: E9, `routes.test.ts` (names and paths), and the
@@ -190,7 +192,7 @@ Run in frozen copies of the source. The unmutated copy was green in the same run
 | 11, 12, 13 | No nonce in the page (the build itself stops); names with no hash; an address with no screen | build; A2; U1      |
 | 14, 15     | A bad time throws; a type with no model is dropped                                           | U5; U4             |
 | 16, 17, 18 | A search over 200 characters; an aborted list is kept; a page in place of JSON               | U2; U4; U3         |
-| 19, 35     | A title through `{@html}`                                                                    | A8; B8             |
+| 19, 35     | A title through `{@html}`                                                                    | B8                 |
 | 20         | `frame-ancestors` gone                                                                       | B4                 |
 | 21         | `script-src 'self' 'unsafe-inline'`                                                          | B5                 |
 | 22         | An aborted question's answer is shown                                                        | B11                |

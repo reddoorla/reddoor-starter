@@ -1,5 +1,6 @@
 import { tick } from "svelte";
 import { trouble, type Answer } from "./api.ts";
+import { forget } from "./pages.ts";
 import { app, focusHeading, say } from "./app.svelte.ts";
 
 const SLOW = 500;
@@ -24,7 +25,7 @@ export class Load<T> {
 
   constructor(read: (signal: AbortSignal) => Promise<Answer<T>>, words: Words<T>) {
     $effect(() => {
-      const again = this.#tries > 0;
+      void this.#tries;
       const control = new AbortController();
       const timer = setTimeout(() => {
         this.slow = true;
@@ -34,19 +35,21 @@ export class Load<T> {
         if (control.signal.aborted) return;
         clearTimeout(timer);
         this.slow = false;
+        const focused = document.activeElement !== document.body;
+        if (answer.kind === "signedOut") forget();
         this.answer = answer;
         if (answer.kind === "signedOut") {
           // The screen goes, and with it whatever had the focus.
-          const focused = document.activeElement !== document.body;
           app.signedOut = true;
+          say("You're not signed in");
           await tick();
           if (focused) focusHeading();
           return;
         }
         say(answer.kind === "ok" ? words.done(answer.value) : trouble(answer, words.missing));
         await tick();
-        // "Try again" went with the trouble it was in.
-        if (again && document.activeElement === document.body) focusHeading();
+        // What had the focus went with the last answer: "Try again", or a row.
+        if (focused && document.activeElement === document.body) focusHeading();
       });
       return () => {
         control.abort();

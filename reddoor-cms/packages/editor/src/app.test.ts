@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { addresses, screenAt } from "./addresses.ts";
 import { ask, trouble } from "./api.ts";
 import {
+  forget,
   changedBy,
   counted,
   grouped,
@@ -192,7 +193,7 @@ describe("U4 the list", () => {
     expect([by("system:import"), by("Erik")]).toStrictEqual(["Reddoor", "Erik"]);
   });
 
-  it("reads the models once, keeps the last list for its own search, and not one that was aborted", async () => {
+  it("reads the models once, keeps the five lists seen last, not one that was aborted, and forgets", async () => {
     const calls: string[] = [];
     let schema = 500;
     vi.stubGlobal("fetch", async (path: string) => {
@@ -219,13 +220,21 @@ describe("U4 the list", () => {
     const late = new AbortController();
     late.abort();
     await readList(some, late.signal);
-    expect(lastSeen(all)).toStrictEqual(value);
+    expect(lastSeen(some)).toBeUndefined();
     await readList(some, signal());
-    expect([lastSeen(all), lastSeen(some)?.documents[0]?.id]).toStrictEqual([undefined, "found"]);
+    expect([lastSeen(all), lastSeen(some)?.documents[0]?.id]).toStrictEqual([value, "found"]);
+    expect([listed("a")?.id, listed("found")?.id]).toStrictEqual(["a", "found"]);
     expect(calls).toStrictEqual([
       ...["schema", "documents", "schema", "documents"],
       ...["documents?q=x", "documents?q=x"],
     ]);
+    // `all` is seen again, so `some` is the oldest when a sixth comes.
+    for (const q of ["b", "c", "d"]) await readList({ q, archived: false }, signal());
+    await readList(all, signal());
+    await readList({ q: "e", archived: false }, signal());
+    expect([lastSeen(some), lastSeen(all)]).toStrictEqual([undefined, value]);
+    forget();
+    expect([lastSeen(all), listed("a")]).toStrictEqual([undefined, undefined]);
   });
 });
 

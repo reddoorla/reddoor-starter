@@ -3,6 +3,10 @@
 import { flushSync } from "svelte";
 import { screenAt } from "./addresses.ts";
 
+// "/cms/" is what somebody types for /cms. Before the address is read below.
+const path = location.pathname.replace(/\/+$/, "");
+if (path !== location.pathname) history.replaceState(null, "", path + location.search);
+
 export const app = $state({
   path: location.pathname,
   search: location.search,
@@ -43,6 +47,7 @@ export function setSearch(search: string): void {
 /** Back and Forward. In the list the focus goes to the row of the page that was left. */
 export function onpopstate(): void {
   const left = app.path;
+  document.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover();
   show();
   const row = document.querySelector<HTMLElement>(`li a[href="${CSS.escape(left)}"]`);
   if (row === null) focusHeading();

@@ -16,6 +16,8 @@ const TYPES: Record<string, string> = {
 };
 
 const root = import.meta.dirname;
+// Whatever the caller's says: "development" or "test" would build Svelte's slower, larger code.
+process.env.NODE_ENV = "production";
 const { output } = (await build({ root, logLevel: "warn" })) as Rolldown.RolldownOutput;
 
 let html = "";

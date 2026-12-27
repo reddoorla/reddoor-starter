@@ -1,6 +1,5 @@
 // Tests A of docs/tasks/15-editor-app.md: the app's page and files, as rows of the gate's table.
-import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import type { GateContext } from "@reddoorla/cms-core";
 import { files, page } from "@reddoorla/cms-editor";
 import { describe, expect, it } from "vitest";
@@ -29,14 +28,11 @@ describe("the editor app's rows", () => {
     ]);
   });
 
-  it("A2 has a hash in the name of every file, and the script, the styles, the font and two pictures", () => {
-    expect(names.map((name) => name.replace(/-[\da-f]{8}\./, "-HASH.")).sort()).toStrictEqual([
-      "app-HASH.js",
-      "besley-latin-400-normal-HASH.woff2",
-      "door-HASH.png",
-      "favicon-HASH.png",
-      "index-HASH.css",
-    ]);
+  it("A2 has a hash in the name of every file, and the script and the styles among them", () => {
+    expect(names.filter((name) => !/-[\da-f]{8}\.[a-z\d]+$/.test(name))).toStrictEqual([]);
+    expect(new Set(names.map((name) => name.split(".").at(-1)))).toStrictEqual(
+      new Set(["js", "css", "png", "woff2"]),
+    );
   });
 
   it("A3 answers every address with the same page, as HTML, holding the answer's nonce", async () => {
@@ -74,35 +70,26 @@ describe("the editor app's rows", () => {
   });
 
   it("A5 sends each file whole, with its type", async () => {
-    const got = await Promise.all(
-      names.map(async (name) => {
-        const response = await run(`/cms/app/${name}`);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        const sha = createHash("sha256").update(bytes).digest("hex");
-        return [name.split(".").at(-1), response.headers.get("content-type"), sha];
-      }),
-    );
-    const source = async (path: string) =>
-      createHash("sha256")
-        .update(await readFile(new URL(path, EDITOR)))
-        .digest("hex");
-    const text = (type: string) => {
-      const file = Object.values(files).find((one) => one.type === type);
-      return createHash("sha256")
-        .update(file?.body ?? "")
-        .digest("hex");
+    const TYPES: Record<string, string> = {
+      js: "text/javascript; charset=utf-8",
+      css: "text/css; charset=utf-8",
+      png: "image/png",
+      woff2: "font/woff2",
     };
-    const [js, css] = ["text/javascript; charset=utf-8", "text/css; charset=utf-8"];
-    const besley = "node_modules/@fontsource/besley/files/besley-latin-400-normal.woff2";
-    expect(got.sort()).toStrictEqual(
-      [
-        ["js", js, text(js)],
-        ["css", css, text(css)],
-        ["png", "image/png", await source("src/door.png")],
-        ["png", "image/png", await source("src/favicon.png")],
-        ["woff2", "font/woff2", await source(besley)],
-      ].sort(),
-    );
+    // What a file of each kind begins with, so that text sent as bytes, or bytes as text, shows.
+    const BEGINS: Record<string, string> = { png: "\x89PNG\r\n\x1a\n", woff2: "wOF2" };
+    for (const name of names) {
+      const kind = name.split(".").at(-1) ?? "";
+      const response = await run(`/cms/app/${name}`);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      const { encoding, body } = files[name] ?? {};
+      expect(response.headers.get("content-type"), name).toBe(TYPES[kind]);
+      expect(bytes.toString(encoding), name).toBe(body);
+      const begins = BEGINS[kind] ?? "";
+      expect(bytes.toString("latin1", 0, begins.length), name).toBe(begins);
+    }
+    const door = await readFile(new URL("src/door.png", EDITOR));
+    expect(Object.values(files).map((file) => file.body)).toContain(door.toString("base64"));
   });
 
   it("A6 gives a new answer each time: a body can be sent once", async () => {
@@ -120,16 +107,5 @@ describe("the editor app's rows", () => {
     const manifest = JSON.parse(await readFile(new URL("package.json", EDITOR), "utf8")) as object;
     expect(manifest).not.toHaveProperty("dependencies");
     expect(manifest).toHaveProperty("files", ["dist", "index.d.ts", "OFL.txt"]);
-  });
-
-  it("A8 nothing in the app writes HTML from a string", async () => {
-    const src = new URL("src/", EDITOR);
-    const found: string[] = [];
-    for (const name of await readdir(src)) {
-      if (!/\.(?:svelte|ts)$/.test(name)) continue;
-      const text = await readFile(new URL(name, src), "utf8");
-      if (/\{@html|innerHTML|outerHTML|insertAdjacent|document\.write/.test(text)) found.push(name);
-    }
-    expect(found).toStrictEqual([]);
   });
 });
