@@ -1,0 +1,445 @@
+/* Reddoor's own system, kept quiet: white ground, one red, gray hairlines, square corners. Sizes
+   and the width of the phone layout are in rem, so all of it follows the size of the person's text. */
+@import "@fontsource/besley/latin-400.css";
+
+:root {
+  --red: #d71920;
+  --red-dark: #aa1419;
+  --muted: #6e6f72;
+  --line: #bbbdbf;
+  --paper: #f6f6f6;
+  color-scheme: light;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #fff;
+  color: #000;
+  font:
+    1rem/1.5 Helvetica,
+    Arial,
+    sans-serif;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+header,
+main {
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: max(4%, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+main {
+  padding-block: 2.5rem 6rem;
+}
+
+h1 {
+  margin: 0 0 1.5rem;
+  font:
+    400 2.125rem/1.25 Besley,
+    Georgia,
+    serif;
+}
+
+h2 {
+  margin: 0;
+  color: var(--red);
+  font-size: 1rem;
+}
+
+p {
+  margin: 0 0 1rem;
+}
+
+a {
+  color: var(--red);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  color: var(--red-dark);
+}
+
+:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 2px;
+}
+
+h1:focus-visible {
+  outline-offset: 4px;
+}
+
+button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid var(--red);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--red);
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--red-dark);
+  color: var(--red-dark);
+}
+
+button.plain {
+  border-color: transparent;
+  background: none;
+  color: #000;
+}
+
+button.plain:hover {
+  color: var(--red);
+}
+
+/* The app menu: links in a row, or under "Menu" when there is no room for them. */
+header {
+  display: flex;
+  align-items: center;
+  gap: 2.5rem;
+  min-height: 4rem;
+  padding-block: 0.5rem;
+}
+
+header::after {
+  position: absolute;
+  inset: 4rem 0 auto;
+  border-top: 1px solid var(--line);
+  content: "";
+}
+
+nav a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: #000;
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--red);
+}
+
+nav a[aria-current] {
+  text-decoration: underline;
+  text-decoration-color: var(--red);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.5em;
+}
+
+header button {
+  display: none;
+}
+
+nav[popover] {
+  display: flex;
+  position: static;
+  gap: 2rem;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+
+/* The search. */
+form {
+  display: grid;
+  grid-template-columns: minmax(0, 28rem) auto;
+  gap: 0.25rem 2rem;
+  align-items: center;
+  justify-content: start;
+}
+
+form > label:first-child {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.field {
+  display: flex;
+  border: 1px solid var(--muted);
+  border-radius: 4px;
+}
+
+.field:focus-within {
+  outline: 2px solid var(--red);
+  outline-offset: 1px;
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  appearance: none;
+}
+
+/* Ours is a button that the keyboard reaches. */
+.field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.field button {
+  padding-inline: 0.75rem;
+  color: var(--muted);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+}
+
+.check input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--red);
+}
+
+.count {
+  min-height: 1.5rem;
+  margin: 1.5rem 0 1rem;
+  color: var(--muted);
+}
+
+/* The list: the type at the side, its pages beside it. In shares, which large text cannot widen. */
+section {
+  display: grid;
+  grid-template-columns: 15% minmax(0, 1fr);
+  gap: 1.25rem;
+  padding-bottom: 2.5rem;
+}
+
+section h2 {
+  padding-top: 1rem;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) 18% 25%;
+  gap: 1.25rem;
+  align-items: baseline;
+  padding: 1rem 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+li:hover {
+  background: var(--paper);
+}
+
+li a {
+  color: #000;
+  font-size: 1.125rem;
+  text-decoration: none;
+}
+
+/* The whole row opens the page. */
+li a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+li a:focus-visible {
+  outline: 0;
+}
+
+li a:focus-visible::after {
+  outline: 2px solid var(--red);
+  outline-offset: -2px;
+}
+
+li:hover a {
+  color: var(--red);
+}
+
+.address,
+.release {
+  display: block;
+}
+
+.address,
+.release,
+.edited,
+.quiet {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* The word says it. The mark only makes a long list quicker to look down. */
+.mark {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.5rem;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+}
+
+.mark.live {
+  border: 0.3125rem solid #000;
+}
+
+.mark.changed {
+  border: 0.3125rem solid var(--red);
+}
+
+.mark.archived {
+  border-radius: 0;
+}
+
+/* What is said in place of a list or a page. */
+.note {
+  padding: 2rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.note p {
+  font-size: 1.125rem;
+}
+
+.note .quiet {
+  font-size: 1rem;
+}
+
+.back {
+  margin: -1rem 0 0.5rem;
+}
+
+.back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.facts {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 2rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--line);
+}
+
+.prose {
+  max-width: 42rem;
+}
+
+.prose h2 {
+  margin: 2.5rem 0 0.5rem;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+}
+
+dd {
+  margin: 0;
+}
+
+.said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Below 900 pixels, or below 1800 for someone whose text is twice as large. */
+@container (width < 56.25rem) {
+  main {
+    padding-block: 1.5rem 4rem;
+  }
+
+  header {
+    justify-content: space-between;
+  }
+
+  header button {
+    display: block;
+    padding-inline: 0;
+    text-align: right;
+  }
+
+  nav[popover] {
+    display: none;
+    position: absolute;
+    inset: 4rem 0 auto;
+    padding: 0.5rem 4% 1rem;
+    border-bottom: 1px solid var(--line);
+    background: #fff;
+    color: #000;
+  }
+
+  nav[popover]:popover-open {
+    display: block;
+  }
+
+  nav a {
+    min-height: 3rem;
+  }
+
+  form,
+  section {
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+  }
+
+  section {
+    gap: 0.5rem;
+  }
+
+  section h2 {
+    padding-top: 0;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    padding-inline: 0;
+  }
+
+  .name {
+    flex-basis: 100%;
+  }
+
+  dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  dd {
+    margin-bottom: 1rem;
+  }
+}

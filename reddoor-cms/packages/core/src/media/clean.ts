@@ -3,6 +3,9 @@ import type { Sharp } from "sharp";
 
 export const MAX_ORIGINAL_BYTES = 20_000_000;
 export const MAX_ORIGINAL_PIXELS = 50_000_000;
+// Making one picture from an AVIF takes far more memory than from the other types: about 1,050 MB
+// at 50 megapixels and 560 MB at 24. A Netlify function has 1,024 MB (reddoorla/reddoor-starter#276).
+export const MAX_AVIF_PIXELS = 24_000_000;
 
 export type OriginalMime =
   | "image/jpeg"
@@ -188,6 +191,12 @@ async function cleanRaster(bytes: Uint8Array, mime: RasterMime): Promise<CleanRe
     return refuse("asset_unreadable", "The image has no readable size.");
   }
   const pixels = meta.width * (meta.pageHeight ?? meta.height) * (meta.pages ?? 1);
+  if (mime === "image/avif" && pixels > MAX_AVIF_PIXELS) {
+    return refuse(
+      "asset_pixels",
+      "An AVIF can have at most 24 megapixels. Save it smaller, or as a JPEG.",
+    );
+  }
   if (pixels > MAX_ORIGINAL_PIXELS) {
     return refuse("asset_pixels", "The image has more pixels than the limit.");
   }

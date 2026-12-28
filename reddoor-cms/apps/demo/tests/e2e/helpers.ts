@@ -3,11 +3,17 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import type { BrowserContext, Page } from "@playwright/test";
 
 export const APP = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const PUBLIC = "http://localhost:4173";
 export const EDITOR = "http://127.0.0.1:4173";
+// The editor's host of the server that lets a test sign in (tests/signed-in).
+export const SIGNED_IN = "http://127.0.0.1:4174";
+// The server beside it whose folder holds drafts (tests/signed-in/drafts.ts).
+export const DRAFTS = "http://127.0.0.1:4175";
+export const DRAFTS_PUBLIC = "http://localhost:4175";
 export const KEY = "test-image-key-0123456789abcdefghij";
 
 // The seeded folder: the one the server was given (playwright.config.ts).
@@ -81,4 +87,39 @@ export async function pictureUrls(page: Page): Promise<string[]> {
     }
     return out;
   });
+}
+
+// Signs the tests of one browser context in, on SIGNED_IN alone. Asking as a token instead: the
+// header `Authorization: Bearer cms-test-full-editor`.
+export async function signIn(
+  context: BrowserContext,
+  role: "viewer" | "editor" | "publisher" | "admin",
+): Promise<void> {
+  // A cookie is the host's, whatever the port, so this signs in on DRAFTS too.
+  await context.addCookies([{ name: "cms-test-role", value: role, url: SIGNED_IN }]);
+}
+
+// What axe finds against WCAG 2.2 A and AA, by rule. It then plants two faults and looks again: a
+// run that finds nothing is worth nothing until the same run has found something.
+export async function axe(page: Page): Promise<string[]> {
+  const look = async () => {
+    const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+    const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
+    return violations.map(({ id, nodes }) => `${id}: ${nodes.map((n) => n.html).join(" ")}`);
+  };
+  const found = await look();
+  await page.evaluate(() => {
+    const planted = document.createElement("p");
+    planted.id = "planted";
+    planted.textContent = "Planted";
+    planted.style.cssText = "color:#ccc;background:#fff";
+    planted.append(document.createElement("img"));
+    (document.querySelector(":popover-open") ?? document.querySelector("main"))?.append(planted);
+  });
+  const again = (await look()).map((line) => line.split(":")[0]);
+  for (const rule of ["color-contrast", "image-alt"]) {
+    if (!again.includes(rule)) throw new Error(`axe did not find the planted ${rule}`);
+  }
+  await page.evaluate(() => document.querySelector("#planted")?.remove());
+  return found;
 }
