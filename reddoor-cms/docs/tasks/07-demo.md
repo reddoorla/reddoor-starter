@@ -414,7 +414,6 @@ text.
 
     ```toml
     [build]
-      base = "reddoor-cms"
       command = "pnpm --filter @reddoorla/cms-demo build"
       publish = "apps/demo/build"
     [build.environment]
@@ -430,10 +429,11 @@ text.
         X-Frame-Options = "SAMEORIGIN"
     ```
 
-    Paths count from `base`. `included_files` is not optional: without it the function has no content
-    at all [M]. It takes the files from the disk of the checkout that builds, which is the lead's:
-    **Netlify never builds this site from git**, where there is no content. Say so in a comment.
-    `base` changes when the folder moves to its own repo. No variable of rule 13 is in
+    There is no `base`: the build runs in a copy of `reddoor-cms/` that is its own git root, and paths
+    count from it. With `base = "."` Netlify's build leaves the edge function out without an error
+    [M]. `included_files` is not optional: without it the function has no content at all [M]. It takes
+    the files from the disk of the checkout that builds, which is the lead's: **Netlify never builds
+    this site from git**, where there is no content. Say so in a comment. No variable of rule 13 is in
     this file: Netlify does not give `[build.environment]` to a function at run time [I].
 
 23. **`netlify/edge-functions/editor-host.ts`** imports `editorHostRedirect` from
@@ -713,44 +713,42 @@ with a blank.
 
 ## The deploy (the lead does this, not the implementer)
 
-1. **After 07b's review, make the content**, in the checkout that will deploy: in `apps/demo`, `node
+1. **After 07b's review, make a copy that is its own git root**: `git archive <head> reddoor-cms | tar -x
+-C <folder>`, then `git init` and `pnpm install --frozen-lockfile` in `<folder>/reddoor-cms`. Inside the
+   starter's checkout Netlify's build reads the starter's `netlify.toml`. **Make the content there**: in `apps/demo`, `node
 scripts/seed.ts content prismic`. It only reads, from Prismic's public addresses. Copy
    `static/fonts/PPMori-SemiBold.otf` from CalTex's clone to `apps/demo/static/fonts/`, and its
    `src/lib/constants/contact.ts` over the placeholder in `apps/demo`. Look at the size
    of `content/`, run `DEMO_CONTENT=content pnpm test:e2e`, and look at the five pages: `/contact` must
    show the real address. **Commit none of the three.** The folders are ignored, but `contact.ts` is a
-   tracked file: `git status` must show it as modified, and nothing else. Commit nothing from this
-   checkout. Keep the checkout, or a copy of `content/` and the real `contact.ts`: a
+   tracked file in the starter, so never copy it back. Commit nothing from this
+   copy. Keep the checkout, or a copy of `content/` and the real `contact.ts`: a
    later deploy needs them, and a new seeding has other revision ids and times.
 2. **Create the site `reddoor-cms-demo` with no repository linked**, and deploy from that checkout.
    Build there and upload the result; do not use a route that sends the source for Netlify to build,
-   because a git-ignored folder may be left out of it [I]. With Netlify's CLI that is, from
-   `reddoor-cms/`, `netlify deploy --build --prod --filter @reddoorla/cms-demo` [I: not run]. Before
-   the upload, list the function's zip: `content/site.db` and 21 originals must be in it. With no
+   because a git-ignored folder may be left out of it [I]. With Netlify's CLI that is two
+   commands, from `reddoor-cms/` [M, 2026-12-29]: `netlify build --offline --filter
+@reddoorla/cms-demo` with `NETLIFY_SITE_ID` unset, then `netlify deploy --prod --no-build --filter
+@reddoorla/cms-demo` with it set. One command that does both fails: with the site known, the CLI puts
+   Netlify's masked copy of the secret `CMS_IMAGE_KEY` over the exported one [M]. Before
+   the upload, list the function's zip: `content/site.db` and 21 originals must be in it, and
+   `editor-host` in `apps/demo/.netlify/edge-functions-dist/manifest.json`. With no
    repository linked a push deploys nothing; a production deploy, at 15 credits [M, `verification.md`
    claim 10], happens only when the lead makes one.
 3. **Set three variables** on the site, in every context, for functions: `CMS_IMAGE_KEY` (32 random
    bytes or more, as text; marked secret; never in the repo), `CMS_EDITOR_ORIGIN`
    (`https://reddoor-cms-demo.netlify.app`) and `CMS_PUBLIC_ORIGIN`. The edge function reads the two
    origins too. **The build runs on the lead's machine and needs the same three values there.** Export
-   them in the shell: Netlify does not show a secret's value again [I]. With two different keys the
+   them in the shell: Netlify does not show a secret's value again [M]. If the key is lost, make a new
+   one, set it in every context, then build and upload both. With two different keys the
    build passes and every crop comes back as the whole picture, so check `og:image` is 1200 by 630.
    Do not mark the two origins secret: they are in the built pages, and Netlify's secret scan would
    stop the build [I]. Set no `TURSO_…` variable and no write token.
-4. **The hostnames.** The editor's is the site's own, `https://reddoor-cms-demo.netlify.app` (if the
-   name is free). **The public one is the open point**: a site with no repository has no production
-   branch, so no branch's address. In this order:
-   - `https://main--reddoor-cms-demo.netlify.app`. Netlify may call a deploy made by hand `main` and
-     serve it there [I].
-   - `https://public--reddoor-cms-demo.netlify.app`: the same build uploaded a second time with
-     `--alias public` [I]. Its address is known before the build, but it is another deploy, made
-     again after each production one, and the plan asks for the same one. Say so in `status.md`.
-   - A domain alias, which is an ask of the operator.
-
-   A deploy's own permanent address (`https://<deploy id>--…`) will not do: pictures and links to them
-   are built with the public origin, and the id is not known before the build. **Find out on the first
-   deploy, before the build that counts**: build it with the first address, then load `/` there (200)
-   and `/cms/api/v1/health` (404). That costs one production deploy.
+4. **The hostnames** [M, 2026-12-29]. The editor's is the site's own,
+   `https://reddoor-cms-demo.netlify.app`. The public one is `https://main--reddoor-cms-demo.netlify.app`.
+   Netlify does not serve a production deploy made by hand there (404), so **the same build is uploaded a
+   second time**, with `--alias main` in place of `--prod`. It costs no credits. It is another deploy:
+   upload it again after each production one, from the same build, or the two hosts differ.
 
 5. **Check on the deploy**, and keep the raw answers under `evidence/phase-0/`:
    - Editor's host: `/`, `/contact` and `/cms-live.json` give 302 to the public host;
@@ -763,8 +761,11 @@ scripts/seed.ts content prismic`. It only reads, from Prismic's public addresses
      every page and is the largest. Then the same address with `Accept:
 image/avif`, then `image/webp`, then again: each gets its own type, and the last comes from the
      cache. Then with `&x=1` added: from the cache too.
-   - `?%77idth=768` on a picture nobody has asked for yet, twice, then its plain address: the first two
-     say `no-store` and are not from the cache, and the third is the original.
+   - `?WIDTH=640&width=828` on a picture, twice, then its plain address: the first two say `no-store`
+     and are not from the cache, and the third is the original. (`?%77idth=768` shows nothing here:
+     Netlify decodes `%77` before our code sees it, so it is a plain query [M].)
+   - Ask for repeats on one connection. Each new connection may reach another of Netlify's nodes, and
+     then says `fwd=miss` though the cache works [M].
    - The function's memory setting, against task 06's figure: 955 MB for a 48 megapixel AVIF. CalTex's
      largest picture is 19 megapixels and a PNG.
 6. **The browser check** at 1280, 900 and 390, with screenshots, and **the plan's comparison with
