@@ -135,15 +135,21 @@ export interface ResolvedOgImage {
   height?: number;
 }
 
+/** imgix `crop` for a card cut from a portrait: find the face, and where none
+ *  is found keep the top. The default, the centre, can cut through the eyes. */
+export const PORTRAIT_CROP = "faces,top";
+
 /**
  * Resolve an og:image to an absolute URL. Prismic assets are imgix-cropped to
  * the card canvas (so width/height are known and advertised); other absolute
  * URLs pass through; root-relative static assets are made absolute against the
- * page origin. Returns undefined when there is no image.
+ * page origin. Returns undefined when there is no image. `crop` says which part
+ * of a Prismic image to keep (imgix's `crop`); unset is the centre.
  */
 export function resolveOgImage(
   image: string | null | undefined,
   origin: string,
+  crop?: string,
 ): ResolvedOgImage | undefined {
   if (!image) return undefined;
   // Alias the string before the type-guard call: `isPrismicImageUrl`'s
@@ -156,6 +162,7 @@ export function resolveOgImage(
         w: OG_IMAGE_WIDTH,
         h: OG_IMAGE_HEIGHT,
         fit: "crop",
+        ...(crop ? { crop } : {}),
       }),
       width: OG_IMAGE_WIDTH,
       height: OG_IMAGE_HEIGHT,

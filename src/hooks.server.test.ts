@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { handle } from "./hooks.server";
@@ -8,6 +8,7 @@ import {
   isCmsFramedRoute,
   widenFrameAncestors,
 } from "$lib/security/cms-framing";
+import { SECURITY_HEADERS, UNFRAMED_HEADERS } from "$lib/security/headers";
 
 const POLICY =
   "default-src 'self'; frame-src 'self' https://repo.prismic.io; frame-ancestors 'self'; base-uri 'self'";
@@ -29,6 +30,49 @@ async function headersFor(
   });
   return response.headers;
 }
+
+/** netlify.toml's headers for `/*`: what every prerendered page is sent. A line
+ *  this cannot read throws, so a header is never left out of the comparison. */
+function netlifyHeaders(): Map<string, string> {
+  const blocks = readFileSync("netlify.toml", "utf8")
+    .split(/^(?=\[\[)/m)
+    .filter((part) => /^\[\[headers\]\][^]*?^\s*for = "\/\*"/m.test(part));
+  if (!blocks.length) throw new Error("netlify.toml has no [[headers]] block for /*");
+  const headers = new Map<string, string>();
+  for (const block of blocks) {
+    const values = block.split("[headers.values]")[1] ?? "";
+    for (const line of values.split("\n")) {
+      if (/^\s*(#|$)/.test(line)) continue;
+      const read = /^\s*"?([\w-]+)"?\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')\s*(?:#.*)?$/.exec(
+        line,
+      );
+      if (!read) throw new Error(`netlify.toml: this test cannot read the header line ${line}`);
+      headers.set(read[1], read[3] ?? (JSON.parse(`"${read[2]}"`) as string));
+    }
+  }
+  return headers;
+}
+
+// Netlify applies netlify.toml's [[headers]] to static files only, so a page
+// rendered per request carries just what this hook sets.
+describe("a server-rendered response and a prerendered one", () => {
+  it("carry the same security headers", async () => {
+    const expected = netlifyHeaders();
+    // Both ways round: a header only one of the two sends is drift as well.
+    expect(Object.fromEntries(expected)).toEqual({ ...SECURITY_HEADERS, ...UNFRAMED_HEADERS });
+    const headers = await headersFor("/contact", "/contact");
+    for (const [name, value] of expected) expect(headers.get(name), name).toBe(value);
+  });
+
+  it("differ on the framed simulator in those two headers only", async () => {
+    const headers = await headersFor("/slice-simulator", "/slice-simulator");
+    const unlike = [...netlifyHeaders()].filter(([name, value]) => headers.get(name) !== value);
+    expect(unlike.map(([name]) => name).sort()).toEqual([
+      "Cross-Origin-Opener-Policy",
+      "X-Frame-Options",
+    ]);
+  });
+});
 
 describe("CMS framing", () => {
   it("keeps every ordinary page SAMEORIGIN with frame-ancestors 'self'", async () => {

@@ -18,6 +18,9 @@
      *  absolute URL, or a root-relative static asset (/og-default.png). */
     image?: string;
     imageAlt?: string;
+    /** Which part of a Prismic image the card keeps (imgix `crop`): pass
+     *  PORTRAIT_CROP for a headshot. */
+    imageCrop?: string;
     /** The live page URL (page.url). Canonical + og:url are derived from it
      *  with the query string and /preview segment stripped. */
     url: Pick<URL, "origin" | "pathname"> | string;
@@ -35,6 +38,7 @@
     description = DEFAULT_DESCRIPTION,
     image,
     imageAlt,
+    imageCrop,
     url,
     type = "website",
     siteName = SITE_NAME,
@@ -45,7 +49,7 @@
 
   const canonical = $derived(canonicalUrl(url));
   const origin = $derived(siteOrigin(url));
-  const og = $derived(resolveOgImage(image, origin));
+  const og = $derived(resolveOgImage(image, origin, imageCrop));
   const jsonLdNodes = $derived(jsonLd == null ? [] : Array.isArray(jsonLd) ? jsonLd : [jsonLd]);
 </script>
 
