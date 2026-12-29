@@ -714,7 +714,7 @@ with a blank.
 ## The deploy (the lead does this, not the implementer)
 
 1. **After 07b's review, make a copy that is its own git root**: `git archive <head> reddoor-cms | tar -x
-   -C <folder>`, then `git init` and `pnpm install --frozen-lockfile` in `<folder>/reddoor-cms`. Inside the
+-C <folder>`, then `git init` and `pnpm install --frozen-lockfile` in `<folder>/reddoor-cms`. Inside the
    starter's checkout Netlify's build reads the starter's `netlify.toml`. **Make the content there**: in `apps/demo`, `node
 scripts/seed.ts content prismic`. It only reads, from Prismic's public addresses. Copy
    `static/fonts/PPMori-SemiBold.otf` from CalTex's clone to `apps/demo/static/fonts/`, and its
