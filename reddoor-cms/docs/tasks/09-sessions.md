@@ -64,7 +64,7 @@ asks again who sent the write once the body is here.
   200 emoji are taken, and 201 letters are not. The role is refused by the database. Check the address before,
   for a 400. An empty name becomes null.
 - **`normalName`** (rule 8) is the check `addPerson` makes of a name, and is exported beside `normalEmail`. A name
-  it cannot use is a 400 with the one fixed error, as above.
+  it cannot use is **undefined**: answer 400. Null is a blank one, so `normalName(x) ?? null` would lose the refusal.
 - **`startSession`** gives a whole `Set-Cookie` value, or undefined when the person is held, removed or
   unknown. Then it has written nothing, and **the caller must refuse and not answer "signed in"**. It throws
   only when the database does. It sends every statement on `tx`. A query on `db.kysely` inside that
@@ -106,7 +106,7 @@ asks again who sent the write once the body is here.
 7. **`addPerson`** stores that form, and its error does not repeat what was given.
 8. **A name is trimmed**, and blank is null. `normalName` refuses one with a control character, a line or paragraph
    separator (U+2028, U+2029), a bidi control (U+202A to U+202E, U+2066 to U+2069), or no visible character (one
-   that is ignorable, a space or a control: `\p{Default_Ignorable_Code_Point}`, `\p{Z}`, `\p{C}`), and one of
+   that is ignorable, a space, a control or U+2800: `\p{Default_Ignorable_Code_Point}`, `\p{Z}`, `\p{C}`), and one of
    more than 200 code points, with one fixed error. A name may still hold quotes, commas and angle brackets:
    whoever writes it into a mail header quotes it. _Attack: a name that hides text, or turns it around, or adds a
    header._
@@ -149,7 +149,7 @@ asks again who sent the write once the body is here.
     _Attack: another site keeps an admin in for 30 days by a page of its own._ Somebody who only follows links from
     mail or chat, and never clicks in what opens, is not prolonged; a reload of such a page counts as the link did.
     What a page elsewhere can still do, after A3 (`Cross-Origin-Opener-Policy: same-origin`, rule 14 of
-    `docs/tasks/08-gate.md`): one mark for each click on a link into the editor.
+    `docs/tasks/08-gate.md`): one mark for each window it gives up, by a link that is clicked or by sending itself there.
 17. **When the mark cannot be written the person stays signed in**, and the error is reported. While another
     connection holds the write lock, the mark waits, up to 2 seconds over `file:` and up to 5 over a server, and
     **every other request on that `Db` waits behind it, the site's pages included** (lock probe, 2026-12-29: a

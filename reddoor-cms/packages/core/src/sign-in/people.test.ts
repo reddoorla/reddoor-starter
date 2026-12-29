@@ -321,6 +321,7 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
         "\u200b",
         "\u2060",
         "\u3164",
+        "\u2800",
         "\u202eadmin",
         "a\u2028b",
         "a\u2029b",

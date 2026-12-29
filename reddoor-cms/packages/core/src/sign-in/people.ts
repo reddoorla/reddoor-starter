@@ -32,9 +32,9 @@ export interface NewPerson {
 // surrogate pair, a line or paragraph separator, and a bidi control, which turns the text round.
 // `isWellFormed()` is not in this compiler's library, so the surrogates are named here.
 const CONTROL = /\p{Cc}|\p{Surrogate}|\p{Zl}|\p{Zp}|[\u202a-\u202e\u2066-\u2069]/u;
-// A character that shows something: not one that is ignorable, a space, or a control. A name with
+// A character that shows something: not one that is ignorable, a space, a control or a blank Braille cell. A name with
 // none of these looks blank in a list, and is refused.
-const VISIBLE = /[^\p{Default_Ignorable_Code_Point}\p{Z}\p{C}]/u;
+const VISIBLE = /[^\p{Default_Ignorable_Code_Point}\p{Z}\p{C}\u2800]/u;
 
 /**
  * The name as it is stored: trimmed, null when blank, and undefined when it can't be used. A name
