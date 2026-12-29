@@ -16,9 +16,10 @@ export function writingRoutes(options: ClientOptions): readonly GateRoute[] {
       status: number,
       write: (body: Record<string, unknown>, who: Who, id: string) => Promise<WriteAnswer>,
     ) =>
-    async ({ request, who, params }: GateContext): Promise<Response> => {
+    async (context: GateContext): Promise<Response> => {
+      const { who, params } = context;
       if (who === null) throw new Error("A write needs to know who sends it.");
-      const body = await readBody(request);
+      const body = await readBody(context);
       if (body instanceof Response) return body;
       const result = await write(body, who, params.id ?? "");
       if ("document" in result) return Response.json(result.document, { status });

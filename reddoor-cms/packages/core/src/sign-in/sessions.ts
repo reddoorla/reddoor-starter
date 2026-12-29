@@ -35,11 +35,15 @@ export interface SignedIn {
 const iso = (ms: number) => new Date(ms).toISOString();
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
 
-/** Every value the header has under the cookie's name. */
+/**
+ * Every value the header has under the cookie's name. Only spaces and tabs are cut, and only before
+ * the pair: `trim()` also cuts U+00A0, U+FEFF and the other spaces, and a browser reads
+ * `\u00a0__Host-cms-session` as another name, which any host of the same domain may set.
+ */
 function valuesIn(cookie: string | null): string[] {
   return (cookie ?? "")
     .split(";")
-    .map((pair) => pair.trim())
+    .map((pair) => pair.replace(/^[ \t]+/, ""))
     .filter((pair) => pair.startsWith(`${COOKIE}=`))
     .map((pair) => pair.slice(COOKIE.length + 1));
 }
@@ -110,8 +114,7 @@ export async function staySignedIn(
   now: Date = new Date(),
 ): Promise<SignedIn | undefined> {
   const hash = hashIn(cookie);
-  if (hash === undefined) return undefined;
-  await mark(db, hash, now.getTime(), now.getTime());
+  if (hash !== undefined) await mark(db, hash, now.getTime(), now.getTime());
   return readSession(db, cookie, now);
 }
 
@@ -155,10 +158,15 @@ export async function endSessionsOf(db: Kysely<Database>, personId: string): Pro
 }
 
 // Migrations have not run on this database.
-const NO_TABLE = /no such table: (?:sessions|people)\b/;
+const NO_TABLE = /no such table: sessions\b/;
 
 /** The gate's question, answered from the sessions. A bearer token is nobody until phase 5. */
 export function identifyBySession(db: Db, report: (error: unknown) => void): Identify {
+  // One mark at a time. A mark that waits for a locked database holds up everything else on `db`,
+  // so a request that comes while one is under way skips its own: the next due request marks.
+  let marking = false;
+  // A database without the tables is reported once, not once for each request (rule 23, gap 11).
+  let noTableReported = false;
   return async (credential, quiet) => {
     // A copy opened for reading holds the sessions of the one it was made from, and can end none.
     if (credential.kind !== "cookie" || db.readOnly) return null;
@@ -170,14 +178,18 @@ export function identifyBySession(db: Db, report: (error: unknown) => void): Ide
       row = await find(db, hash, now);
     } catch (error) {
       if (!NO_TABLE.test(String(error))) throw error;
-      report(error);
+      if (!noTableReported) report(error);
+      noTableReported = true;
     }
     if (row === undefined) return null;
-    if (!quiet && row.seen_at < iso(now - MARK_EVERY)) {
+    if (!quiet && !marking && row.seen_at < iso(now - MARK_EVERY)) {
+      marking = true;
       try {
         await mark(db, hash, now, now - MARK_EVERY);
       } catch (error) {
         report(error);
+      } finally {
+        marking = false;
       }
     }
     return { who: { kind: "person", id: row.id, role: row.role } };

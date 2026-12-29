@@ -20,6 +20,7 @@ const EDITOR = "https://demo.example.app";
 const API = "/cms/api/v1";
 const ME = `GET ${API}/me`;
 const LIST = `GET ${API}/documents`;
+const DOCUMENTS = `${API}/documents`;
 const STAY = `POST ${API}/auth/stay`;
 const OUT = `POST ${API}/auth/sign-out`;
 const EVERYWHERE = `POST ${API}/auth/sign-out-everywhere`;
@@ -145,7 +146,8 @@ describe("sessions through createCms", () => {
     });
     // A request that is refused for its role is one all the same.
     clock(DAY);
-    expect(await statusOf(`POST ${API}/documents`, cookie)).toBe(400);
+    await db.kysely.updateTable("people").set({ role: "viewer" }).execute();
+    expect(await statusOf(`POST ${API}/documents`, cookie)).toBe(403);
     expect(await seen()).toStrictEqual([iso(DAY)]);
   });
 
@@ -275,7 +277,7 @@ describe("sessions through createCms", () => {
     try {
       for (const [other, told] of [
         [{ ...db, readOnly: true }, 0],
-        [bare, 4],
+        [bare, 1],
       ] as const) {
         errors = [];
         cms = createCms({ ...options, db: other });
@@ -286,6 +288,7 @@ describe("sessions through createCms", () => {
         }
         expect(errors).toHaveLength(told);
         expect(await statusOf(OUT)).toBe(200);
+        expect(await statusOf(OUT, "__Host-cms-session=x")).toBe(200);
         expect(await statusOf(`GET ${API}/health`, cookie)).toBe(200);
         expect(await statusOf("GET /cms", cookie)).toBe(200);
         expect((await ask("GET /contact", cookie)).body).toBe("the site's own page");
@@ -298,6 +301,98 @@ describe("sessions through createCms", () => {
       // Without the tables a cookie that could be one fails, and is not said to be cleared.
       cms = createCms({ ...options, db: bare });
       expect(await ask(OUT, cookie)).toMatchObject({ status: 500, body: FAILED, set: [] });
+    } finally {
+      await bare.close();
+    }
+  });
+
+  it("H13 a write whose body is slow is checked again once it is here: removed, held, a viewer, or signed out is refused, and nothing is written", async () => {
+    const before = Number((await db.client.execute("select count(*) n from documents")).rows[0]?.n);
+    const slow = async (cookie: string, change: () => Promise<unknown>): Promise<unknown[]> => {
+      let rest = false;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"type":"page",'));
+        },
+        async pull(controller) {
+          if (rest) return;
+          rest = true;
+          await change();
+          controller.enqueue(new TextEncoder().encode('"name":"Slow"}'));
+          controller.close();
+        },
+      });
+      const request = new Request(`${EDITOR}${DOCUMENTS}`, {
+        method: "POST",
+        headers: { Origin: EDITOR, "Content-Type": "application/json", Cookie: cookie },
+        body,
+        duplex: "half",
+      } as RequestInit);
+      const input = {
+        event: { url: new URL(request.url), request },
+        resolve: async () => new Response("the site's own page"),
+      } as unknown as Parameters<Cms["handle"]>[0];
+      const answer = await cms.handle(input);
+      const text = await answer.json();
+      return [answer.status, text.error?.code];
+    };
+    let made = 0;
+    const fresh = async () => {
+      made += 1;
+      return String(
+        await addPerson(db.kysely, {
+          email: `slow${made}@b.co`,
+          name: null,
+          role: "editor",
+          by: "system:test",
+        }),
+      );
+    };
+    const id = await fresh();
+    const cookie = await signIn(id);
+    const set = (who: string, change: Record<string, unknown>) => () =>
+      db.kysely.updateTable("people").set(change).where("id", "=", who).execute();
+    expect(await slow(cookie, set(id, { removed_at: iso(0) }))).toStrictEqual([
+      401,
+      "not_signed_in",
+    ]);
+    const second = await fresh();
+    const held = await signIn(second);
+    expect(await slow(held, set(second, { held: 1 }))).toStrictEqual([401, "not_signed_in"]);
+    const third = await fresh();
+    const viewer = await signIn(third);
+    expect(
+      await slow(viewer, () =>
+        db.kysely.updateTable("people").set({ role: "viewer" }).where("id", "=", third).execute(),
+      ),
+    ).toStrictEqual([403, "not_allowed"]);
+    const fourth = await fresh();
+    const out = await signIn(fourth);
+    expect(await slow(out, () => ask(OUT, out))).toStrictEqual([401, "not_signed_in"]);
+    const after = Number((await db.client.execute("select count(*) n from documents")).rows[0]?.n);
+    expect(after).toBe(before);
+  });
+
+  it("H14 a request from another site, or a prefetch, does not prolong a session, and the editor's own does", async () => {
+    const cookie = await signIn(await person("editor"));
+    clock(6 * MINUTE);
+    expect((await ask(LIST, cookie, { "Sec-Fetch-Site": "cross-site" })).status).toBe(200);
+    expect(await seen()).toStrictEqual([iso(0)]);
+    expect((await ask(LIST, cookie, { "Sec-Purpose": "prefetch" })).status).toBe(200);
+    expect(await seen()).toStrictEqual([iso(0)]);
+    expect((await ask(LIST, cookie, { "Sec-Fetch-Site": "same-origin" })).status).toBe(200);
+    expect(await seen()).toStrictEqual([iso(6 * MINUTE)]);
+  });
+
+  it("H15 a database without the tables is reported once for each createCms, not for each request", async () => {
+    const bare = openDb({ url: `file:${join(dir, "bare-once.db")}` });
+    await migrate(bare, migrations.slice(0, 2));
+    try {
+      errors = [];
+      cms = createCms({ ...options, db: bare });
+      const cookie = `__Host-cms-session=${"A".repeat(43)}`;
+      for (let n = 0; n < 5; n += 1) expect(await statusOf(ME, cookie)).toBe(401);
+      expect(errors).toHaveLength(1);
     } finally {
       await bare.close();
     }

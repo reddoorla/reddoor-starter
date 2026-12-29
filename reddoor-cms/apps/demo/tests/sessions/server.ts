@@ -54,6 +54,17 @@ createServer((incoming, outgoing) => {
     const headers = new Headers();
     for (const [name, value] of Object.entries(incoming.headers)) headers.set(name, String(value));
     const url = new URL(incoming.url ?? "/", `http://${incoming.headers.host}`);
+    if (url.pathname === "/plant") {
+      // Test B4 only: sets the token under a name that starts with a raw no-break space (the byte
+      // 0xA0), as a host of the same domain can. A token that is not one is refused.
+      const token = url.searchParams.get("v") ?? "";
+      if (!/^[\w-]{43}$/.test(token)) return void outgoing.writeHead(400).end();
+      outgoing.setHeader(
+        "Set-Cookie",
+        `\u00a0__Host-cms-session=${token}; Path=/; HttpOnly; Secure; SameSite=Lax`,
+      );
+      return void outgoing.writeHead(200, { "Content-Type": "text/plain" }).end("planted");
+    }
     const request = new Request(url, { method: incoming.method ?? "GET", headers });
     const input = { event: { url, request }, resolve: () => site(request) };
     const answer = await cms.handle(input as unknown as Parameters<Cms["handle"]>[0]);

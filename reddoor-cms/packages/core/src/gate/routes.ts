@@ -13,6 +13,11 @@ export interface GateContext {
   who: Who | null;
   /** The nonce of this answer's Content-Security-Policy. */
   nonce: string;
+  /**
+   * Asks again who this is, for a write whose body took its time: the answer that refuses it, or
+   * undefined. On an open route it is always undefined.
+   */
+  stillAllowed: () => Promise<Response | undefined>;
 }
 
 export interface GateRoute {

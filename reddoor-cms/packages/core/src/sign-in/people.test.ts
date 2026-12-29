@@ -156,6 +156,8 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
         { started_at: "2026-12-01T00:00:00Z", seen_at: LATER },
         { seen_at: "2026-12-01T00:00:00.0001Z" },
         { started_at: LATER },
+        { seen_at: "2026-12-02T00:00:00.0000Z" },
+        { started_at: "2026-12-01T00:00:00.0000Z", seen_at: LATER },
         { hash: null },
         { person_id: null },
         { started_at: null },
@@ -191,8 +193,14 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
         expect(await put("people", byId, verb), verb).toBe(THERE);
         expect(await put("people", byEmail, verb), verb).toBe(THERE);
       }
+      // With a hidden row number, this would take 'other' away.
+      const push =
+        "UPDATE OR REPLACE people SET rowid = (SELECT rowid FROM people WHERE id = 'other')";
+      expect(await refused(`${push} WHERE id = 'one'`)).toMatch(/rowid/);
+      expect(await refused("SELECT rowid FROM sessions")).toMatch(/rowid/);
       expect(await all()).toBe(before);
-      // What may change.
+      // What may change, of one who is removed too, whose address is somebody else's now.
+      expect(await refused("UPDATE people SET name = 'Gone' WHERE id = 'gone'")).toBe("accepted");
       for (const set of ["role = 'admin'", "name = 'One'", "held = 1", "email = 'uno@b.co'"]) {
         expect(await refused(`UPDATE people SET ${set} WHERE id = 'one'`), set).toBe("accepted");
       }
@@ -260,8 +268,61 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
       await expect(add({ email: "secret address" })).rejects.toThrow(
         new Error("This is not an email address."),
       );
-      await expect(add({ email: "n@b.co", name: "N".repeat(201) })).rejects.toThrow(/constraint/i);
+      await expect(add({ email: "n@b.co", name: "N".repeat(201) })).rejects.toThrow(
+        new Error("This name can't be used."),
+      );
       await expect(add({ email: "n@b.co", role: "owner" as Role })).rejects.toThrow(/constraint/i);
+      expect(await all()).toBe(before);
+    });
+
+    it("P7 refuses a name with a control character, a lone surrogate or over 200 code points, with one error that repeats nothing", async () => {
+      const before = await all();
+      const refusal = new Error("This name can't be used.");
+      const bad = [
+        "a\0" + "x".repeat(5000),
+        "\0abc",
+        "\ud800x",
+        "Erin\r\nBcc: x@y.z",
+        "L".repeat(201),
+      ];
+      for (const name of bad) {
+        await expect(
+          add({ email: "n@b.co", name }),
+          JSON.stringify(name.slice(0, 12)),
+        ).rejects.toThrow(refusal);
+      }
+      expect(await all()).toBe(before);
+      // A code point is one, though an emoji is two in UTF-16: 200 of them are taken, and 201 are not.
+      expect(await add({ email: "emoji@b.co", name: "\u{1F600}".repeat(200) })).toMatch(
+        /^[\w-]{36}$/,
+      );
+      await expect(add({ email: "emoji2@b.co", name: "\u{1F600}".repeat(201) })).rejects.toThrow(
+        refusal,
+      );
+    });
+
+    // Direct SQL reaches the table without our check: a NUL ends a text for some readers of SQLite.
+    it("E2 refuses a NUL in an address or a name, made in SQL where no binding cuts it", async () => {
+      const before = await all();
+      const insert = (id: string, email: string, name: string) =>
+        refused(
+          `INSERT INTO people (id, email, name, role, created_at, created_by)
+           VALUES (?, ${email}, ${name}, 'editor', ?, 'system:setup')`,
+          id,
+          T,
+        );
+      // The GLOB reads a text up to its NUL, so only this check sees the address after it.
+      expect(await insert("nul1", "'x@b.co' || char(0) || 'z'", "NULL")).toMatch(/constraint/i);
+      expect(await insert("nul0", "'a' || char(0) || '@b.co'", "NULL")).toMatch(/constraint/i);
+      expect(await insert("nul2", "'nul2@b.co'", "'a' || char(0) || 'b'")).toMatch(/constraint/i);
+      expect(await insert("nul3", "'nul3@b.co'", "char(0) || 'abc'")).toMatch(/constraint/i);
+      expect(
+        await insert(
+          "nul4",
+          "'nul4@b.co'",
+          "'a' || char(0) || 'x' || replace(hex(zeroblob(2500)), '00', 'xx')",
+        ),
+      ).toMatch(/constraint/i);
       expect(await all()).toBe(before);
     });
   });

@@ -99,3 +99,29 @@ test("B3 signing in again takes the old session's place", async ({ page }) => {
   };
   expect([await as(first?.value), await as(second?.value)]).toEqual([401, 200]);
 });
+
+test("B4 a cookie whose name starts with a no-break space is another name, and gives nobody in", async ({
+  browser,
+  page,
+}) => {
+  test.skip(test.info().project.name !== "1280", "The same attack at each width says nothing new.");
+  // Another browser signs in, and its token is what a host of the same domain would plant.
+  const other = await browser.newContext();
+  const stranger = await other.newPage();
+  await stranger.goto(`${SESSIONS}/start`);
+  const [theirs] = await mine(stranger);
+  await other.close();
+  // The test server sets it under a name that starts with the raw byte 0xA0, as a browser keeps it.
+  const plant = () => page.goto(`${SESSIONS}/plant?v=${String(theirs?.value)}`);
+
+  // Nobody is signed in here, and the odd name is not a session.
+  await plant();
+  expect((await ask(page, "GET", `${API}/me`))[0]).toBe(401);
+
+  // Signed in here, the odd name beside the real cookie changes nothing.
+  await page.goto(`${SESSIONS}/start`);
+  await plant();
+  expect((await ask(page, "GET", `${API}/me`))[0]).toBe(200);
+  expect(await ask(page, "POST", `${API}/auth/sign-out`)).toEqual([200, {}]);
+  expect((await ask(page, "GET", `${API}/me`))[0]).toBe(401);
+});

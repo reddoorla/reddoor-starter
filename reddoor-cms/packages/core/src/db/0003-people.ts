@@ -5,8 +5,8 @@ import type { Migration } from "./migrate.ts";
 const statements: readonly string[] = [
   `CREATE TABLE people (
   id TEXT NOT NULL PRIMARY KEY,
-  email TEXT NOT NULL CHECK (email GLOB '?*@?*' AND email NOT GLOB '*[^!-~]*' AND email = lower(email) AND length(email) <= 254),
-  name TEXT CHECK (name = trim(name) AND length(name) BETWEEN 1 AND 200),
+  email TEXT NOT NULL CHECK (email GLOB '?*@?*' AND email NOT GLOB '*[^!-~]*' AND email = lower(email) AND length(email) <= 254 AND instr(email, char(0)) = 0),
+  name TEXT CHECK (name = trim(name) AND length(name) BETWEEN 1 AND 200 AND instr(name, char(0)) = 0),
   role TEXT NOT NULL CHECK (role IN ('viewer', 'editor', 'publisher', 'admin')),
   held INTEGER NOT NULL DEFAULT 0 CHECK (held IN (0, 1)),
   created_at TEXT NOT NULL,

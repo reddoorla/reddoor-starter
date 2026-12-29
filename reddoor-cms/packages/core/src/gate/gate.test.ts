@@ -772,3 +772,112 @@ describe("an address under /cms with no route (rule 12 of docs/tasks/15-editor-a
     expect(response.headers.get("content-security-policy")).toContain("'nonce-");
   });
 });
+
+// Rule 18 of docs/tasks/09-sessions.md: a write is checked again once its body is here.
+describe("stillAllowed, for a write whose body took its time", () => {
+  const editor = { kind: "person" as const, id: "p1", role: "editor" as const };
+  const summary = async (response: Response | undefined) =>
+    response === undefined ? undefined : [response.status, (await response.json()).error.code];
+
+  // Asks once, the first look giving `first`; then the gate's own asking gives `later`.
+  async function later(first: Identity | null, after: Identity | null, headers: object) {
+    let looks = 0;
+    const told: boolean[] = [];
+    const contexts: GateContext[] = [];
+    const ask = gateOf(
+      [
+        route("PUT", "/cms/pages/:id", "editPage", {
+          handler: (context) => {
+            contexts.push(context);
+            return new Response("done");
+          },
+        }),
+      ],
+      {
+        identify: async (_credential, quiet) => {
+          told.push(quiet);
+          looks += 1;
+          return looks === 1 ? first : after;
+        },
+      },
+    );
+    const { status } = await ask("PUT /cms/pages/one", { ...WRITE, ...headers });
+    expect(status).toBe(200);
+    const again = await contexts[0]?.stillAllowed();
+    return { told, again: await summary(again) };
+  }
+
+  it("is undefined while the person is as they were, and asks identify with quiet set", async () => {
+    const { told, again } = await later({ who: editor }, { who: editor }, cookie("editor"));
+    expect(again).toBeUndefined();
+    expect(told).toStrictEqual([false, true]);
+  });
+
+  it("is 401 when they are removed or held, and 403 when their role is lowered", async () => {
+    const viewer = { kind: "person" as const, id: "p1", role: "viewer" as const };
+    expect((await later({ who: editor }, null, cookie("editor"))).again).toStrictEqual([
+      401,
+      "not_signed_in",
+    ]);
+    expect((await later({ who: editor }, { who: viewer }, cookie("editor"))).again).toStrictEqual([
+      403,
+      "not_allowed",
+    ]);
+  });
+
+  it("is 401 when a token is now a person, or a person is now someone else", async () => {
+    const token = {
+      kind: "token" as const,
+      id: "t1",
+      role: "editor" as const,
+      scope: "full" as const,
+    };
+    expect((await later({ who: token }, { who: editor }, bearer("editor"))).again).toStrictEqual([
+      401,
+      "not_signed_in",
+    ]);
+    const other = { kind: "person" as const, id: "p2", role: "editor" as const };
+    expect((await later({ who: editor }, { who: other }, cookie("editor"))).again).toStrictEqual([
+      401,
+      "not_signed_in",
+    ]);
+  });
+});
+
+// Rule 22 of docs/tasks/09-sessions.md: a request from another site, or a prefetch, is no sign of work.
+describe("quiet, for a request that is no sign that the person is at work", () => {
+  it("is told so for each Sec-Fetch-Site and Sec-Purpose, and for a quiet row, and for no other", async () => {
+    const told: boolean[] = [];
+    const ask = gateOf(
+      [
+        route("GET", "/cms/mine", "signedIn"),
+        route("GET", "/cms/quiet", "signedIn", { quiet: true }),
+      ],
+      {
+        identify: (credential, quiet) => {
+          told.push(quiet);
+          return identify(credential);
+        },
+      },
+    );
+    const cases: [string, Record<string, string>, boolean][] = [
+      ["same-origin", { "Sec-Fetch-Site": "same-origin" }, false],
+      ["none", { "Sec-Fetch-Site": "none" }, false],
+      ["absent", {}, false],
+      ["cross-site", { "Sec-Fetch-Site": "cross-site" }, true],
+      ["same-site", { "Sec-Fetch-Site": "same-site" }, true],
+      ["prefetch", { "Sec-Purpose": "prefetch" }, true],
+      ["prefetch;prerender", { "Sec-Purpose": "prefetch;prerender" }, true],
+    ];
+    for (const [name, headers, quiet] of cases) {
+      told.length = 0;
+      expect((await ask("GET /cms/mine", { ...cookie("viewer"), ...headers })).status, name).toBe(
+        200,
+      );
+      expect(told, name).toStrictEqual([quiet]);
+    }
+    told.length = 0;
+    expect((await ask("GET /cms/quiet", cookie("viewer"))).status).toBe(200);
+    expect(told).toStrictEqual([true]);
+  });
+});

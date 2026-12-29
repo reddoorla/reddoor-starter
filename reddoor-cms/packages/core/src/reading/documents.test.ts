@@ -838,6 +838,7 @@ describe.each(["file", "sqld"] as const)("the documents over %s", (kind) => {
       // Removed, and their address is somebody else's now.
       { id: "u-3", email: "erin2@b.co", name: "Old Erin", removed_at: at(1) },
       { id: "u-5", email: "erin2@b.co", name: "New Erin", held: 1 as const },
+      { id: "u-maker", email: "maker@b.co", name: "Maker" },
     ];
     for (const person of people) {
       await db.kysely
@@ -852,13 +853,14 @@ describe.each(["file", "sqld"] as const)("the documents over %s", (kind) => {
     await make("import", { saved: saved("system:import", 5) });
     await make("token", { saved: saved("U-1", 4) });
     await make("made", {});
+    await make("held", { saved: saved("u-5", 3) });
     const spy = vi.spyOn(db.client, "execute");
     const list = await reader.list({});
     expect(spy).toHaveBeenCalledTimes(1);
     spy.mockRestore();
     const names = {
       ...{ draft: "tim@b.co", saved: "Erin", removed: "Old Erin" },
-      ...{ import: null, token: null, made: null },
+      ...{ import: null, token: null, made: "Maker", held: "New Erin" },
     };
     expect(
       Object.fromEntries(list?.documents.map(({ id, changed }) => [id, changed.name]) ?? []),

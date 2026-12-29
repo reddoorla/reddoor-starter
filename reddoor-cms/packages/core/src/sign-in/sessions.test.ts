@@ -146,7 +146,10 @@ describe.each(["file", "sqld"] as const)("sessions, over %s", (engine) => {
         ...[`${NAME}=${token.slice(1)}é`, `${cookie}, ${cookie}`, `${NAME}=${sha(token)}`],
         // Two of the name, whichever is the real one.
         ...[`${cookie}; ${cookie}`, `${NAME}=; ${cookie}`, `${cookie}; ${NAME}=`],
+        ...[`${NAME}=+${token.slice(1)}`, `${NAME}=/${token.slice(1)}`],
         ...[`${cookie}; a=b; ${NAME}=x`, `${NAME}=${"A".repeat(43)}; ${cookie}`],
+        // Whitespace that is not a space or tab is part of the name a browser reads.
+        ...[`\u00a0${cookie}`, `\v${cookie}`, `\f${cookie}`, `\ufeff${cookie}`],
         // Another case is another cookie.
         ...[cookie.replace("__Host", "__host"), cookie.replace("session", "Session")],
         ...[`${NAME}=x; `.repeat(5000), "a".repeat(200_000), ";".repeat(200_000)],
@@ -159,8 +162,14 @@ describe.each(["file", "sqld"] as const)("sessions, over %s", (engine) => {
         for (const header of none) expect((await identify(header, 1)).found).toBeNull();
       });
       expect(calls).toStrictEqual([]);
-      expect(none).toHaveLength(29);
-      for (const header of [`a=b; ${cookie}`, `${cookie};a=b`, ` ${cookie} `, `;;${cookie};`]) {
+      expect(none).toHaveLength(35);
+      for (const header of [
+        `a=b; ${cookie}`,
+        `${cookie};a=b`,
+        ` ${cookie}`,
+        `;;${cookie};`,
+        `${cookie}; \u00a0${NAME}=x`,
+      ]) {
         expect((await readSession(db, header, at(1)))?.person.role, header).toBe("editor");
       }
     });
@@ -292,6 +301,48 @@ describe.each(["file", "sqld"] as const)("sessions, over %s", (engine) => {
       expect(await seen(cookie)).toBe(iso(0));
     });
 
+    it("S9b makes one mark at a time: requests that come while one waits skip theirs, and the next due one marks again", async () => {
+      const cookie = await signIn(await person());
+      const real = db.client.execute.bind(db.client);
+      let release!: () => void;
+      const held = new Promise<void>((done) => {
+        release = done;
+      });
+      let fail = false;
+      let updates = 0;
+      vi.spyOn(db.client, "execute").mockImplementation(((statement: { sql: string }) => {
+        if (!/^\s*update/i.test(statement.sql)) return real(statement as never);
+        updates += 1;
+        return held.then(() => {
+          if (fail) throw new Error("locked");
+          return real(statement as never);
+        });
+      }) as never);
+      const errors: unknown[] = [];
+      vi.useFakeTimers({ toFake: ["Date"], now: at(HOUR) });
+      const ask = identifyBySession(db, (error) => errors.push(error));
+      const credential = { kind: "cookie" as const, cookie };
+      const asks = Promise.all([0, 1, 2].map(() => ask(credential, false)));
+      await vi.waitFor(() => expect(updates).toBe(1));
+      release();
+      expect((await asks).every((found) => found !== null)).toBe(true);
+      expect(updates).toBe(1);
+      // Once it is done, the next due request marks again.
+      vi.setSystemTime(at(HOUR + 6 * MINUTE));
+      expect(await ask(credential, false)).not.toBeNull();
+      expect(updates).toBe(2);
+      // And so after one that failed.
+      fail = true;
+      vi.setSystemTime(at(HOUR + 12 * MINUTE));
+      expect(await ask(credential, false)).not.toBeNull();
+      expect(errors).toHaveLength(1);
+      fail = false;
+      vi.setSystemTime(at(HOUR + 18 * MINUTE));
+      expect(await ask(credential, false)).not.toBeNull();
+      expect(updates).toBe(4);
+      expect(errors).toHaveLength(1);
+    });
+
     it("S10 brings nothing back that ends between the look and the mark", async () => {
       const acts: Record<string, (id: string, cookie: string) => Promise<unknown>> = {
         "signed out": (_, cookie) => endSession(two.kysely, cookie),
@@ -367,6 +418,26 @@ describe.each(["file", "sqld"] as const)("sessions, over %s", (engine) => {
         ...{ timHere: false, timDead: true },
       });
       expect((await readSession(db, now, at(0)))?.person.id).toBe(erin);
+      // Two of the name: both end.
+      await signIn(tim, 0, `${now}; ${elsewhere}`);
+      expect([await rowOf(now), await rowOf(elsewhere)]).toStrictEqual([undefined, undefined]);
+    });
+
+    it("S12b starts none when the old one, or a dead one, cannot be ended", async () => {
+      const id = await person();
+      const old = await signIn(id);
+      const dead = await signIn(await person(), -8 * DAY);
+      const deadId = String((await rowOf(dead))?.person_id);
+      await db.client.execute(
+        "CREATE TRIGGER stuck BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'stuck'); END",
+      );
+      try {
+        await expect(start(id, old)).rejects.toThrow("stuck");
+        await expect(start(deadId)).rejects.toThrow("stuck");
+      } finally {
+        await db.client.execute("DROP TRIGGER stuck");
+      }
+      expect(await db.kysely.selectFrom("sessions").select("hash").execute()).toHaveLength(2);
     });
 
     it("S13 starts none for a person who is held, removed or unknown, and then changes nothing", async () => {
@@ -436,6 +507,9 @@ describe.each(["file", "sqld"] as const)("sessions, over %s", (engine) => {
       expect(await left()).toStrictEqual([false, false, false, true, true]);
       await signIn(erin);
       await endSessionsOf(db.kysely, erin);
+      expect(await left()).toStrictEqual([false, false, false, false, true]);
+      // A no-break space before the name makes another name, so this ends nothing.
+      await endSession(db.kysely, `\u00a0${t}`);
       expect(await left()).toStrictEqual([false, false, false, false, true]);
       expect(await db.kysely.selectFrom("sessions").select("person_id").execute()).toStrictEqual([
         { person_id: tim },

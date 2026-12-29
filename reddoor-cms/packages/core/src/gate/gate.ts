@@ -1,7 +1,7 @@
 // The one way into /cms and /preview. Rules 8 to 18 of docs/tasks/08-gate.md.
 import { randomBytes } from "node:crypto";
 import { gateHeaders, type Area } from "./headers.ts";
-import { refusal, type Who } from "./roles.ts";
+import { refusal, type Access, type Who } from "./roles.ts";
 import { checkRoutes, matchPath, METHODS, type GateContext, type GateRoute } from "./routes.ts";
 
 /** What a request shows of who sent it: the Cookie header, or a bearer token. Never both. */
@@ -79,6 +79,13 @@ function sendable(cookies: readonly string[]): readonly string[] {
   }
 }
 
+/** A look at who a request is from: who, the cookies to send, and the refusal of its role if any. */
+interface Judged {
+  who: Who;
+  setCookie: readonly string[];
+  refused: Response | undefined;
+}
+
 /** What an answer is sent with that its handler does not say. */
 interface Sent {
   cookies: string[];
@@ -140,20 +147,65 @@ export function createGate(options: GateOptions): Gate {
       }
     }
 
-    const context: GateContext = { request, url, params, who: null, nonce };
+    const context: GateContext = {
+      request,
+      url,
+      params,
+      who: null,
+      nonce,
+      stillAllowed: async () => undefined,
+    };
     sent.immutable = route.immutable === true;
     if (route.access === "open") return route.handler(context);
 
     const credential = credentialOf(headers);
     if (credential === undefined) return notSignedIn();
-    const identity = await identify(credential, route.quiet === true);
+    const access = route.access;
+    const first = await judge(access, credential, quietOf(route, headers));
+    if (first instanceof Response) return first;
+    sent.cookies.push(...sendable(first.setCookie));
+    if (first.refused !== undefined) return first.refused;
+    const { who } = first;
+    // The second asking's cookies are not sent: the first look's were.
+    const stillAllowed = async () => {
+      const again = await judge(access, credential, true, who.id);
+      return again instanceof Response ? again : again.refused;
+    };
+    return route.handler({ ...context, who, stillAllowed });
+  }
+
+  // The one set of checks, for the first look and for the write's second. Nobody, a credential of
+  // the other kind, and a different person than the first look's are 401; a role that may not is
+  // refused with a 403 that still carries the cookies of the look.
+  async function judge(
+    access: Exclude<Access, "open">,
+    credential: Credential,
+    quiet: boolean,
+    firstId?: string,
+  ): Promise<Judged | Response> {
+    const identity = await identify(credential, quiet);
     if (identity === null) return notSignedIn();
     const { who } = identity;
     if (who.kind !== (credential.kind === "token" ? "token" : "person")) return notSignedIn();
-    sent.cookies.push(...sendable(identity.setCookie ?? []));
-    const refused = refusal(who, route.access);
-    if (refused !== undefined) return errorResponse(403, "not_allowed", refused);
-    return route.handler({ ...context, who });
+    if (firstId !== undefined && who.id !== firstId) return notSignedIn();
+    const refused = refusal(who, access);
+    return {
+      who,
+      setCookie: identity.setCookie ?? [],
+      refused: refused === undefined ? undefined : errorResponse(403, "not_allowed", refused),
+    };
+  }
+
+  // A row may be quiet; so may a request that a page elsewhere, or the browser ahead of a click,
+  // makes. What such a request asks for is no sign that the person is at work.
+  function quietOf(route: GateRoute, headers: Headers): boolean {
+    const site = headers.get("sec-fetch-site");
+    return (
+      route.quiet === true ||
+      site === "cross-site" ||
+      site === "same-site" ||
+      headers.has("sec-purpose")
+    );
   }
 
   return async (request, url) => {
