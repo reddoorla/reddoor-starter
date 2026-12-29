@@ -386,7 +386,7 @@ it("T3 a database of tasks 01 to 08 gains the two tables, and keeps what it hold
       ).rows.map((row) => String(row.name));
     const before = await objects();
     await db.client.execute("INSERT INTO settings (key, value) VALUES ('k', 'v')");
-    expect(await migrate(db, migrations)).toStrictEqual({
+    expect(await migrate(db, migrations.slice(0, 3))).toStrictEqual({
       applied: ["0003_people"],
       skipped: ["0001_settings", "0002_tables"],
     });

@@ -256,6 +256,7 @@ not ask for.
     | `CMS_PUBLIC_ORIGIN` | Required. Goes in front of every picture's address, so it is baked into the pages at build time |
     | `CMS_EDITOR_ORIGIN` | Required                                                                                        |
     | `CMS_CONTENT_DIR`   | Optional. The seeded folder, for tests                                                          |
+    | `CMS_SETUP_CODE`    | Optional. Opens setup once (task 10)                                                            |
 
     A required one is `{}` with a description. SvelteKit then stops the build with `env_invalid` and
     the name [M]. Commit no value, no default and no `.env` file.

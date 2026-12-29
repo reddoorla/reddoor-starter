@@ -245,6 +245,35 @@ export interface SessionsTable {
   seen_at: string;
 }
 
+export interface PasskeysTable {
+  /** Ours, for addresses and the audit. */
+  id: string;
+  /** The browser's id for it. */
+  credential_id: string;
+  person_id: string;
+  /** base64url. */
+  public_key: string;
+  counter: number;
+  /** A JSON array of the transports the browser named. */
+  transports: string;
+  name: string | null;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export type ChallengePurpose = "setup" | "link" | "add" | "sign_in";
+
+export interface ChallengesTable {
+  /** The SHA-256 of the challenge, as text in base64url. */
+  hash: string;
+  purpose: ChallengePurpose;
+  /** What the answer must come with again. */
+  subject: string;
+  person_id: string | null;
+  email: string | null;
+  ends_at: string;
+}
+
 export interface Database {
   settings: SettingsTable;
   cms_migrations: MigrationsTable;
@@ -266,4 +295,6 @@ export interface Database {
   audit: AuditTable;
   people: PeopleTable;
   sessions: SessionsTable;
+  passkeys: PasskeysTable;
+  challenges: ChallengesTable;
 }

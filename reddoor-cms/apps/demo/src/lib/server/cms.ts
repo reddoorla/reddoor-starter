@@ -8,6 +8,7 @@ import {
   CMS_EDITOR_ORIGIN,
   CMS_IMAGE_KEY,
   CMS_PUBLIC_ORIGIN,
+  CMS_SETUP_CODE,
 } from "$app/env/private";
 
 const SITE_FILE = "site.db";
@@ -49,6 +50,7 @@ export const cms = createCms({
   imageKey: CMS_IMAGE_KEY,
   publicOrigin: CMS_PUBLIC_ORIGIN,
   editorOrigin: CMS_EDITOR_ORIGIN,
+  setupCode: CMS_SETUP_CODE,
   routes,
   onError: (error) => console.error(error),
 });

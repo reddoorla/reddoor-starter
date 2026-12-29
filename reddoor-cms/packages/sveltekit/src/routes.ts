@@ -4,16 +4,25 @@ import type { ClientOptions, GateRoute } from "@reddoorla/cms-core";
 import { previewRoutes } from "./preview.ts";
 import { editorRoutes } from "./editor.ts";
 import { sessionRoutes } from "./sessions.ts";
+import { passkeyRoutes } from "./passkeys.ts";
 import { readingRoutes } from "./reading.ts";
 import { writingRoutes } from "./writing.ts";
 
 export interface RouteParts {
   /** What createCms was given: the database, the schema, and what makes addresses. */
   content: ClientOptions;
+  /** Where people sign in: a passkey belongs to its host. */
+  editorOrigin: string;
+  setupCode?: string | undefined;
   report: (error: unknown) => void;
 }
 
-export function cmsRoutes({ content, report }: RouteParts): readonly GateRoute[] {
+export function cmsRoutes({
+  content,
+  editorOrigin,
+  setupCode,
+  report,
+}: RouteParts): readonly GateRoute[] {
   return [
     {
       // One row of documents is read; the answer says only whether that worked.
@@ -32,6 +41,7 @@ export function cmsRoutes({ content, report }: RouteParts): readonly GateRoute[]
       },
     },
     ...sessionRoutes(content.db),
+    ...passkeyRoutes({ db: content.db, editorOrigin, setupCode }),
     ...readingRoutes(content),
     ...writingRoutes(content),
     ...previewRoutes(content),

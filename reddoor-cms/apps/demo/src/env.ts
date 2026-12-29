@@ -12,6 +12,11 @@ export const variables = defineEnvVars({
   CMS_EDITOR_ORIGIN: {
     description: "The editor's origin. Its host answers /cms; the public host does not.",
   },
+  CMS_SETUP_CODE: {
+    schema: (value) => value,
+    description:
+      "Opens setup once, for the first admin: `openssl rand -hex 32`. Optional; without it setup is closed.",
+  },
   CMS_CONTENT_DIR: {
     schema: (value) => value,
     description: "The folder with the seeded site.db. Optional; otherwise content/ is looked in.",

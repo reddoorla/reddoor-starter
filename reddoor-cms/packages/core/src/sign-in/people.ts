@@ -26,6 +26,8 @@ export interface NewPerson {
   role: Role;
   /** Who made them: a person's id, or `system:` and what it was. */
   by: string;
+  /** The id they were promised, as a passkey was made for it. Left out: a new one. */
+  id?: string;
 }
 
 // What a name may not hold: a control character (a NUL and a line break among them), half of a
@@ -56,14 +58,13 @@ export function normalName(given: string | null, max = 200): string | null | und
  */
 export async function addPerson(
   db: Kysely<Database>,
-  { email, name, role, by }: NewPerson,
+  { email, name, role, by, id = randomUUID() }: NewPerson,
   now: Date = new Date(),
 ): Promise<string | undefined> {
   const address = normalEmail(email);
   if (address === undefined) throw new Error("This is not an email address.");
   const named = normalName(name);
   if (named === undefined) throw new Error("This name can't be used.");
-  const id = randomUUID();
   // One statement, so that two at once cannot both find the address free.
   const { rows } = await sql`
     INSERT INTO people (id, email, name, role, created_at, created_by)

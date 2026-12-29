@@ -33,7 +33,7 @@ export interface SignedIn {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
-const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
+export const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /**
  * Every value the header has under the cookie's name. Only spaces and tabs are cut, and only before
@@ -70,11 +70,11 @@ interface Row {
   seen_at: string;
 }
 
-async function find(db: Db, hash: string, now: number): Promise<Row | undefined> {
+async function find(db: Kysely<Database>, hash: string, now: number): Promise<Row | undefined> {
   const { rows } = await sql<Row>`
     select p.id, p.name, p.email, p.role, s.started_at, s.seen_at
     from sessions as s join people as p on p.id = s.person_id
-    where s.hash = ${hash} and ${good(now)}`.execute(db.kysely);
+    where s.hash = ${hash} and ${good(now)}`.execute(db);
   return rows[0];
 }
 
@@ -87,6 +87,17 @@ async function mark(db: Db, hash: string, now: number, before: number): Promise<
       where s.hash = ${hash} and ${good(now)})`.execute(db.kysely);
 }
 
+/** The good session the cookie holds, with its hash, read on whatever transaction is given. */
+export async function sessionOn(
+  db: Kysely<Database>,
+  cookie: string | null,
+  now: Date,
+): Promise<(Row & { hash: string }) | undefined> {
+  const hash = hashIn(cookie);
+  const row = hash === undefined ? undefined : await find(db, hash, now.getTime());
+  return hash === undefined || row === undefined ? undefined : { ...row, hash };
+}
+
 /** Who the cookie signs in, without prolonging it. Undefined is nobody. */
 export async function readSession(
   db: Db,
@@ -94,7 +105,7 @@ export async function readSession(
   now: Date = new Date(),
 ): Promise<SignedIn | undefined> {
   const hash = hashIn(cookie);
-  const row = hash === undefined ? undefined : await find(db, hash, now.getTime());
+  const row = hash === undefined ? undefined : await find(db.kysely, hash, now.getTime());
   if (row === undefined) return undefined;
   const { id, name, email, role, started_at, seen_at } = row;
   const last = Date.parse(started_at) + LONGEST;
@@ -191,7 +202,7 @@ export function identifyBySession(db: Db, report: (error: unknown) => void): Ide
     const failuresBefore = failures;
     let row: Row | undefined;
     try {
-      row = await find(db, hash, now);
+      row = await find(db.kysely, hash, now);
     } catch (error) {
       if (!NO_TABLE.test(String(error))) throw error;
       if (!noTableReported) report(error);
