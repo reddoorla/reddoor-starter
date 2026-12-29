@@ -1,7 +1,7 @@
 // Tests B of docs/tasks/15-editor-app.md: the editor app in a browser, on the tests' own server.
 // Most answers of the API are made here, so that each state can be had; B1 and B2 use the real one.
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { axe, EDITOR, SIGNED_IN, signIn } from "./helpers.ts";
+import { axe, EDITOR, SIGNED_IN, signIn, watchPolicy, wrongBoxes } from "./helpers.ts";
 
 const CMS = `${SIGNED_IN}/cms`;
 const LIST = /\/cms\/api\/v1\/documents(?:\?|$)/;
@@ -83,11 +83,7 @@ const STATES: Record<string, State> = {
     prepare: (page) => page.context().clearCookies(),
     shows: "You're not signed in",
   },
-  "a page": {
-    at: "/pages/f",
-    prepare: (page) => page.route(ONE, (route) => route.fulfill(json(MIXED[6]))),
-    shows: "Its blocks and fields can't be edited here yet.",
-  },
+  // A page that is shown is a screen of its own: page.spec.ts.
   "a page loading": {
     at: "/pages/f",
     prepare: (page) => page.route(ONE, () => undefined),
@@ -115,16 +111,11 @@ async function openMenu(page: Page): Promise<void> {
   if (isPhone(page)) await page.getByRole("button", { name: "Menu" }).click();
 }
 
-// The browser's own report of everything a policy stopped.
-async function watchPolicy(page: Page): Promise<() => Promise<string[]>> {
-  await page.addInitScript(() => {
-    const stopped: string[] = [];
-    Object.assign(window, { stopped });
-    addEventListener("securitypolicyviolation", ({ violatedDirective, blockedURI }) =>
-      stopped.push(`${violatedDirective} ${blockedURI}`),
-    );
-  });
-  return () => page.evaluate(() => (window as unknown as { stopped: string[] }).stopped);
+/** From an open page: on a phone the way to the list is in the menu. */
+async function toList(page: Page): Promise<void> {
+  if (!isPhone(page)) return page.getByRole("link", { name: "All pages" }).click();
+  await openMenu(page);
+  await page.getByRole("navigation").getByRole("link", { name: "Pages" }).click();
 }
 
 test("B1 a person signed in sees the site's pages by type, with nothing stopped by the policy", async ({
@@ -370,35 +361,6 @@ for (const [name, state] of Object.entries(STATES)) {
     ]);
     // Setting styles through the DOM is not the policy's business, so nothing was stopped.
     expect(await stopped()).toEqual([]);
-  });
-}
-
-// What a person could not use: a page that scrolls sideways, a box inside it with the browser's own
-// scrollbar, a target under 44 by 44 (24 is the floor; 44 is what touch gets, and here all get it).
-async function wrongBoxes(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const wrong: string[] = [];
-    const root = document.documentElement;
-    if (root.scrollWidth > root.clientWidth) wrong.push(`sideways: ${root.scrollWidth}`);
-    for (const one of document.querySelectorAll<HTMLElement>("body *")) {
-      const { overflowX, overflowY, scrollbarWidth } = getComputedStyle(one);
-      const over =
-        (/auto|scroll/.test(overflowY) && one.scrollHeight > one.clientHeight) ||
-        (/auto|scroll/.test(overflowX) && one.scrollWidth > one.clientWidth);
-      if (over && scrollbarWidth === "auto") wrong.push(`scrollbar: ${one.outerHTML.slice(0, 80)}`);
-    }
-    for (const one of document.querySelectorAll<HTMLElement>("a, button, input")) {
-      if (!one.checkVisibility()) continue;
-      // The whole row is its link's target, and the whole label its field's. A link in a line of
-      // text has the line's height, which the rule allows.
-      const target = one.closest("li, label, .field") ?? one;
-      if (one.matches(".prose p a")) continue;
-      const { width, height } = target.getBoundingClientRect();
-      if (height < 44 || (width < 44 && !one.matches("nav a"))) {
-        wrong.push(`small: ${one.outerHTML.slice(0, 80)} ${width}x${height}`);
-      }
-    }
-    return wrong;
   });
 }
 
@@ -831,7 +793,7 @@ test("B24 Back past a second list shows the first as it was; Back closes the men
   await row(page, "Title n50").scrollIntoViewIfNeeded();
   await row(page, "Title n50").click();
   await expect(heading(page, "Title n50")).toBeFocused();
-  await page.getByRole("link", { name: "All pages" }).click();
+  await toList(page);
   await expect(row(page, "Title n50")).toBeVisible();
   // From here the API is silent: what shows was kept.
   open = false;
@@ -904,6 +866,7 @@ test("B28 a page shows what the list said until its own answer comes, which is t
   });
   await row(page, "Title a").click();
   await expect(heading(page, "Title a")).toBeVisible();
+  if (isPhone(page)) await page.getByRole("button", { name: "Outline" }).click();
   await expect(page.locator("main").getByText("In 'Contact fixes'")).toBeVisible();
   answer();
   await expect(heading(page, "Newer")).toBeVisible();
@@ -1029,7 +992,7 @@ test("B35 a page reached from another page with no list between shows its own", 
   for (const id of ["a", "b"]) {
     await row(page, `Title ${id}`).click();
     await expect(said(page)).toHaveText(`Title ${id}`);
-    if (id === "a") await page.getByRole("link", { name: "All pages" }).click();
+    if (id === "a") await toList(page);
   }
   silent = true;
   await page.evaluate(() => history.go(-2));

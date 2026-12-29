@@ -100,15 +100,22 @@ export async function signIn(
 }
 
 // What axe finds against WCAG 2.2 A and AA, by rule. It then plants two faults and looks again: a
-// run that finds nothing is worth nothing until the same run has found something.
-export async function axe(page: Page): Promise<string[]> {
+// run that finds nothing is worth nothing until the same run has found something. It looks at the
+// app alone, or at the page in its frame alone.
+export async function axe(page: Page, where: "app" | "frame" = "app"): Promise<string[]> {
+  const inside = where === "app" ? page.mainFrame() : page.frames()[1];
+  if (inside === undefined) throw new Error("There is no frame.");
   const look = async () => {
     const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
     const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
-    return violations.map(({ id, nodes }) => `${id}: ${nodes.map((n) => n.html).join(" ")}`);
+    const nodes = violations.flatMap(({ id, nodes }) => nodes.map((node) => ({ id, ...node })));
+    // A thing in a frame is told by the way to it: the frame, then the thing.
+    return nodes
+      .filter(({ target }) => target.length > 1 === (where === "frame"))
+      .map(({ id, html }) => `${id}: ${html}`);
   };
   const found = await look();
-  await page.evaluate(() => {
+  await inside.evaluate(() => {
     const planted = document.createElement("p");
     planted.id = "planted";
     planted.textContent = "Planted";
@@ -120,6 +127,47 @@ export async function axe(page: Page): Promise<string[]> {
   for (const rule of ["color-contrast", "image-alt"]) {
     if (!again.includes(rule)) throw new Error(`axe did not find the planted ${rule}`);
   }
-  await page.evaluate(() => document.querySelector("#planted")?.remove());
+  await inside.evaluate(() => document.querySelector("#planted")?.remove());
   return found;
+}
+
+// The browser's own report of everything a policy stopped.
+export async function watchPolicy(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const stopped: string[] = [];
+    Object.assign(window, { stopped });
+    addEventListener("securitypolicyviolation", ({ violatedDirective, blockedURI }) =>
+      stopped.push(`${violatedDirective} ${blockedURI}`),
+    );
+  });
+  return () => page.evaluate(() => (window as unknown as { stopped: string[] }).stopped);
+}
+
+// What a person could not use: a page that scrolls sideways, a box inside it with the browser's own
+// scrollbar, a target under 44 by 44 (24 is the floor; 44 is what touch gets, and here all get it).
+export async function wrongBoxes(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const wrong: string[] = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > root.clientWidth) wrong.push(`sideways: ${root.scrollWidth}`);
+    for (const one of document.querySelectorAll<HTMLElement>("body *")) {
+      const { overflowX, overflowY, scrollbarWidth } = getComputedStyle(one);
+      const over =
+        (/auto|scroll/.test(overflowY) && one.scrollHeight > one.clientHeight) ||
+        (/auto|scroll/.test(overflowX) && one.scrollWidth > one.clientWidth);
+      if (over && scrollbarWidth === "auto") wrong.push(`scrollbar: ${one.outerHTML.slice(0, 80)}`);
+    }
+    for (const one of document.querySelectorAll<HTMLElement>("a, button, input, summary")) {
+      if (!one.checkVisibility()) continue;
+      // The whole row is its link's target, and the whole label its field's. A link in a line of
+      // text has the line's height, which the rule allows.
+      const target = one.closest("li, label, .field") ?? one;
+      if (one.matches(".prose p a")) continue;
+      const { width, height } = target.getBoundingClientRect();
+      if (height < 44 || (width < 44 && !one.matches("nav a"))) {
+        wrong.push(`small: ${one.outerHTML.slice(0, 80)} ${width}x${height}`);
+      }
+    }
+    return wrong;
+  });
 }

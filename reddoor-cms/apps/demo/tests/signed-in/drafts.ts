@@ -94,4 +94,11 @@ await release("broken");
 await document("broken");
 await draft("broken", "broken", "broken", page(`${SECRET}: broken`));
 await run("update drafts set data = cast(x'5b22ff225d' as text) where document_id = 'broken'");
+
+// Two pages with nothing to show: one that was taken off the site, and one that was put away.
+for (const id of ["taken-off", "put-away"]) {
+  await document(id, id, page(`${SECRET}: ${id}`));
+  await run("update documents set published_revision = null where id = ?", id);
+}
+await run("update documents set archived_at = ? where id = 'put-away'", AT);
 await close();
