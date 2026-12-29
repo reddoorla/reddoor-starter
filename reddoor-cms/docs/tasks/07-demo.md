@@ -713,14 +713,16 @@ with a blank.
 
 ## The deploy (the lead does this, not the implementer)
 
-1. **After 07b's review, make the content**, in the checkout that will deploy: in `apps/demo`, `node
+1. **After 07b's review, make a copy that is its own git root**: `git archive <head> reddoor-cms | tar -x
+   -C <folder>`, then `git init` and `pnpm install --frozen-lockfile` in `<folder>/reddoor-cms`. Inside the
+   starter's checkout Netlify's build reads the starter's `netlify.toml`. **Make the content there**: in `apps/demo`, `node
 scripts/seed.ts content prismic`. It only reads, from Prismic's public addresses. Copy
    `static/fonts/PPMori-SemiBold.otf` from CalTex's clone to `apps/demo/static/fonts/`, and its
    `src/lib/constants/contact.ts` over the placeholder in `apps/demo`. Look at the size
    of `content/`, run `DEMO_CONTENT=content pnpm test:e2e`, and look at the five pages: `/contact` must
    show the real address. **Commit none of the three.** The folders are ignored, but `contact.ts` is a
-   tracked file: `git status` must show it as modified, and nothing else. Commit nothing from this
-   checkout. Keep the checkout, or a copy of `content/` and the real `contact.ts`: a
+   tracked file in the starter, so never copy it back. Commit nothing from this
+   copy. Keep the checkout, or a copy of `content/` and the real `contact.ts`: a
    later deploy needs them, and a new seeding has other revision ids and times.
 2. **Create the site `reddoor-cms-demo` with no repository linked**, and deploy from that checkout.
    Build there and upload the result; do not use a route that sends the source for Netlify to build,
@@ -729,14 +731,16 @@ scripts/seed.ts content prismic`. It only reads, from Prismic's public addresses
 @reddoorla/cms-demo` with `NETLIFY_SITE_ID` unset, then `netlify deploy --prod --no-build --filter
 @reddoorla/cms-demo` with it set. One command that does both fails: with the site known, the CLI puts
    Netlify's masked copy of the secret `CMS_IMAGE_KEY` over the exported one [M]. Before
-   the upload, list the function's zip: `content/site.db` and 21 originals must be in it. With no
+   the upload, list the function's zip: `content/site.db` and 21 originals must be in it, and
+   `editor-host` in `apps/demo/.netlify/edge-functions-dist/manifest.json`. With no
    repository linked a push deploys nothing; a production deploy, at 15 credits [M, `verification.md`
    claim 10], happens only when the lead makes one.
 3. **Set three variables** on the site, in every context, for functions: `CMS_IMAGE_KEY` (32 random
    bytes or more, as text; marked secret; never in the repo), `CMS_EDITOR_ORIGIN`
    (`https://reddoor-cms-demo.netlify.app`) and `CMS_PUBLIC_ORIGIN`. The edge function reads the two
    origins too. **The build runs on the lead's machine and needs the same three values there.** Export
-   them in the shell: Netlify does not show a secret's value again [I]. With two different keys the
+   them in the shell: Netlify does not show a secret's value again [M]. If the key is lost, make a new
+   one, set it in every context, then build and upload both. With two different keys the
    build passes and every crop comes back as the whole picture, so check `og:image` is 1200 by 630.
    Do not mark the two origins secret: they are in the built pages, and Netlify's secret scan would
    stop the build [I]. Set no `TURSO_…` variable and no write token.
