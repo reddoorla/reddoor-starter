@@ -5,13 +5,18 @@ vi.setConfig({ testTimeout: 60_000 });
 import { render, cleanup } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
 import type { SiteConfig } from "$lib/site-config";
-import { ORGANIZATION_LOGO, SITE_NAME } from "$lib/seo";
+import { ORGANIZATION_LOGO, PORTRAIT_CROP, SITE_NAME } from "$lib/seo";
 
 // The site's name and logo reach a visitor (the footer) and a search engine
 // (the home page's Organization JSON-LD) from one place, src/lib/seo.ts.
 
 const state = vi.hoisted(() => ({
-  page: { data: {}, url: new URL("https://example.com/"), params: {}, status: 200 },
+  page: {
+    data: {} as Record<string, unknown>,
+    url: new URL("https://example.com/"),
+    params: {},
+    status: 200,
+  },
   footer: { socials: [] } as SiteConfig["footer"],
 }));
 // The site's own footer settings are its to change (a columns footer has no
@@ -72,4 +77,18 @@ describe("the site's identity in the root layout", () => {
     await renderAt("/privacy");
     expect(organizations()).toEqual([]);
   });
+});
+
+// A page whose card is cut from a headshot asks for the face by page data, the
+// one way a page speaks to the head.
+it("crops the share card where the page's data says to", async () => {
+  state.page.data = {
+    title: "Team",
+    meta_image: "https://images.prismic.io/acme/head.jpg",
+    meta_image_crop: PORTRAIT_CROP,
+  };
+  await renderAt("/team");
+  state.page.data = {};
+  const card = document.head.querySelector('meta[property="og:image"]')?.getAttribute("content");
+  expect(new URL(card ?? "").searchParams.get("crop")).toBe(PORTRAIT_CROP);
 });

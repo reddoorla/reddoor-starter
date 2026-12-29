@@ -65,6 +65,7 @@
   description={page.data.meta_description}
   image={page.data.meta_image || DEFAULT_OG_IMAGE || undefined}
   imageAlt={page.data.meta_image_alt}
+  imageCrop={page.data.meta_image_crop}
   url={page.url}
   noindex={NOINDEX_ENFORCED && isNoindexPage(page.url.pathname, page.data)}
   jsonLd={siteJsonLd(page.url)}

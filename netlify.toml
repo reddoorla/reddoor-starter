@@ -5,9 +5,11 @@
 [build.environment]
     NODE_VERSION = "24"
 
-# Baseline security headers for all responses. CSP is emitted per-response by
-# SvelteKit (see `csp` in sveltekit.config.js) so it is intentionally omitted
-# here to avoid conflicting duplicates.
+# Baseline security headers for every static file. Netlify does not apply these
+# to a page the function renders; src/lib/security/headers.ts sets the same
+# values there, and hooks.server.test.ts fails when the two differ. CSP is
+# emitted per-response by SvelteKit (see `csp` in sveltekit.config.js) so it is
+# intentionally omitted here to avoid conflicting duplicates.
 [[headers]]
     for = "/*"
     [headers.values]

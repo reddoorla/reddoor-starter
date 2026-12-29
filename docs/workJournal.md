@@ -932,3 +932,15 @@ Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26)
 **The blur half is watched on `/dev/a11y-fixtures`**, the only page here that renders `Img`.
 
 Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26), because one session did three repos.
+
+## 2026-12-29: Function pages get the site's headers, and a headshot keeps its face
+
+Two fixes from roalson-interests#438, for every new site.
+
+**A page the function renders was missing headers the file pages had.** Netlify applies `netlify.toml`'s `[[headers]]` to static files only, so `/contact`, a 404 and the sitemap went out with the platform's shorter HSTS, no `Cross-Origin-Opener-Policy` and a shorter `Permissions-Policy`. The hook now sets the same values from `$lib/security/headers`, and a test compares that file with `netlify.toml` both ways. The framed `/slice-simulator` still goes without the two headers that would stop Prismic's builder framing it.
+
+**A share card cut from a headshot can keep the face.** The crop to 1200 × 630 takes the centre, which on a portrait runs through the eyes. A page's data can now carry `meta_image_crop`, and `PORTRAIT_CROP` is the value for a person. Nothing in the starter sets it yet, because it has no person page.
+
+Existing sites each need their own PR. Roalson has both.
+
+Usage: recorded in the home base entry for this session (`journal/`, 2026-12-29), because one session did two repos.

@@ -13,6 +13,7 @@ import {
   NOINDEX_PREFIXES,
   SITE_NAME,
   OG_IMAGE_WIDTH,
+  PORTRAIT_CROP,
   OG_IMAGE_HEIGHT,
 } from "./seo";
 
@@ -100,6 +101,14 @@ describe("resolveOgImage", () => {
     expect(u.searchParams.get("w")).toBe(String(OG_IMAGE_WIDTH));
     expect(u.searchParams.get("h")).toBe(String(OG_IMAGE_HEIGHT));
     expect(u.searchParams.get("fit")).toBe("crop");
+    expect(u.searchParams.has("crop")).toBe(false);
+  });
+
+  it("keeps the face in the card when the image is a portrait", () => {
+    const og = resolveOgImage(PRISMIC, "https://acme.com", PORTRAIT_CROP);
+    const u = new URL(og!.url);
+    expect(u.searchParams.get("fit")).toBe("crop");
+    expect(u.searchParams.get("crop")).toBe("faces,top");
   });
 
   it("passes an absolute non-Prismic URL through without dimensions", () => {
