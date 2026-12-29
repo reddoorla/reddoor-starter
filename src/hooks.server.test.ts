@@ -31,13 +31,26 @@ async function headersFor(
   return response.headers;
 }
 
-/** netlify.toml's `/*` header block: what every prerendered page is sent. */
+/** netlify.toml's headers for `/*`: what every prerendered page is sent. A line
+ *  this cannot read throws, so a header is never left out of the comparison. */
 function netlifyHeaders(): Map<string, string> {
-  const block = readFileSync("netlify.toml", "utf8")
-    .split("[[headers]]")
-    .find((part) => /^\s*for = "\/\*"\s*$/m.test(part));
-  if (!block) throw new Error("netlify.toml has no [[headers]] block for /*");
-  return new Map([...block.matchAll(/^\s+([A-Z][\w-]+) = "([^"]*)"$/gm)].map((m) => [m[1], m[2]]));
+  const blocks = readFileSync("netlify.toml", "utf8")
+    .split(/^(?=\[\[)/m)
+    .filter((part) => /^\[\[headers\]\][^]*?^\s*for = "\/\*"/m.test(part));
+  if (!blocks.length) throw new Error("netlify.toml has no [[headers]] block for /*");
+  const headers = new Map<string, string>();
+  for (const block of blocks) {
+    const values = block.split("[headers.values]")[1] ?? "";
+    for (const line of values.split("\n")) {
+      if (/^\s*(#|$)/.test(line)) continue;
+      const read = /^\s*"?([\w-]+)"?\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')\s*(?:#.*)?$/.exec(
+        line,
+      );
+      if (!read) throw new Error(`netlify.toml: this test cannot read the header line ${line}`);
+      headers.set(read[1], read[3] ?? (JSON.parse(`"${read[2]}"`) as string));
+    }
+  }
+  return headers;
 }
 
 // Netlify applies netlify.toml's [[headers]] to static files only, so a page
@@ -51,7 +64,7 @@ describe("a server-rendered response and a prerendered one", () => {
     for (const [name, value] of expected) expect(headers.get(name), name).toBe(value);
   });
 
-  it("differ on the framed simulator only where framing needs it", async () => {
+  it("differ on the framed simulator in those two headers only", async () => {
     const headers = await headersFor("/slice-simulator", "/slice-simulator");
     const unlike = [...netlifyHeaders()].filter(([name, value]) => headers.get(name) !== value);
     expect(unlike.map(([name]) => name).sort()).toEqual([

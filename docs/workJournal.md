@@ -937,7 +937,7 @@ Usage: recorded in the home base entry for this session (`journal/`, 2026-12-26)
 
 Two fixes from roalson-interests#438, for every new site.
 
-**A page the function renders was missing headers the file pages had.** Netlify applies `netlify.toml`'s `[[headers]]` to static files only, so `/contact`, a 404 and the sitemap went out with the platform's shorter HSTS, no `Cross-Origin-Opener-Policy` and a shorter `Permissions-Policy`. The hook now sets the same values from `$lib/security/headers`, and a test compares that file with `netlify.toml` both ways. The framed `/slice-simulator` still goes without the two headers that would stop Prismic's builder framing it.
+**A page the function renders was missing headers the file pages had.** Netlify applies `netlify.toml`'s `[[headers]]` to static files only, so `/contact`, a 404 and the sitemap went out with the platform's shorter HSTS, no `Cross-Origin-Opener-Policy` and a shorter `Permissions-Policy`. The hook now sets the same values from `$lib/security/headers`, and a test compares that file with `netlify.toml` both ways. The framed `/slice-simulator` still goes without `X-Frame-Options`, which would stop Prismic's builder framing it, and without COOP, which does nothing in a frame. An error page still claims a canonical address, which roalson-interests#438 also fixed and this does not.
 
 **A share card cut from a headshot can keep the face.** The crop to 1200 × 630 takes the centre, which on a portrait runs through the eyes. A page's data can now carry `meta_image_crop`, and `PORTRAIT_CROP` is the value for a person. Nothing in the starter sets it yet, because it has no person page.
 

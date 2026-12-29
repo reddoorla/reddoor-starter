@@ -108,7 +108,7 @@ describe("resolveOgImage", () => {
     const og = resolveOgImage(PRISMIC, "https://acme.com", PORTRAIT_CROP);
     const u = new URL(og!.url);
     expect(u.searchParams.get("fit")).toBe("crop");
-    expect(u.searchParams.get("crop")).toBe("faces,top");
+    expect(u.searchParams.get("crop")).toBe(PORTRAIT_CROP);
   });
 
   it("passes an absolute non-Prismic URL through without dimensions", () => {

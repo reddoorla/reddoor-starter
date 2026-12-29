@@ -5,8 +5,9 @@
  * hooks.server.test.ts holds these equal to netlify.toml's `/*` block, so
  * change both together.
  *
- * X-Frame-Options and Cross-Origin-Opener-Policy are apart because the one
- * CMS-framed route must not carry them ($lib/security/cms-framing).
+ * The one CMS-framed route goes without the second list: X-Frame-Options would
+ * stop Prismic framing it ($lib/security/cms-framing), and
+ * Cross-Origin-Opener-Policy does nothing in a frame.
  */
 export const SECURITY_HEADERS: Record<string, string> = {
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
