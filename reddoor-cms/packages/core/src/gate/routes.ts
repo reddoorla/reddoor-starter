@@ -23,6 +23,8 @@ export interface GateRoute {
   body?: "json" | "bytes";
   /** What is at this path never changes, as its name has a hash of it: a 200 is kept for good. */
   immutable?: true;
+  /** A request here is no sign that the person is at work, so it does not prolong their session. */
+  quiet?: true;
   /** Gives a new Response each time: a body can be sent once. */
   handler: (context: GateContext) => Response | Promise<Response>;
 }

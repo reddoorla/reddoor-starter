@@ -29,7 +29,7 @@ const doc = (id: string, more: Partial<DocumentSummary> = {}): DocumentSummary =
   on_site: true,
   archived: false,
   release: null,
-  changed: { by: "u1", at: "2026-01-01T00:00:00.000Z" },
+  changed: { by: "u1", name: null, at: "2026-01-01T00:00:00.000Z" },
   ...more,
 });
 const list = (documents: DocumentSummary[], more: Partial<List> = {}): List => ({
@@ -189,8 +189,13 @@ describe("U4 the list", () => {
       release("next-publish", "Next publish"),
       release("r", "Next publish"),
     ]).toStrictEqual(["", "", "In 'Next publish'"]);
-    const by = (name: string) => changedBy(doc("a", { changed: { by: name, at: "" } }));
-    expect([by("system:import"), by("Erik")]).toStrictEqual(["Reddoor", "Erik"]);
+    const by = (id: string, name: string | null) =>
+      changedBy(doc("a", { changed: { by: id, name, at: "" } }));
+    expect([by("system:import", null), by("an-old-id", null), by("p-1", "Erin")]).toStrictEqual([
+      "Reddoor",
+      "an-old-id",
+      "Erin",
+    ]);
   });
 
   it("reads the models once, keeps the five lists seen last, not one that was aborted, and forgets", async () => {

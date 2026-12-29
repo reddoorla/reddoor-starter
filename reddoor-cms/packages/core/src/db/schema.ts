@@ -1,4 +1,4 @@
-// The Kysely types of every table but Better Auth's. JSON columns are `string`:
+// The Kysely types of every table. JSON columns are `string`:
 // the caller parses and stringifies.
 
 import type { Generated } from "kysely";
@@ -224,6 +224,27 @@ export interface AuditTable {
   result: string;
 }
 
+export interface PeopleTable {
+  id: string;
+  /** In the form `normalEmail` gives. */
+  email: string;
+  name: string | null;
+  role: Role;
+  held: Generated<Flag>;
+  created_at: string;
+  created_by: string;
+  /** Set when the person is removed. The row stays: history names people by id. */
+  removed_at: string | null;
+}
+
+export interface SessionsTable {
+  /** The SHA-256 of the token, which is in the cookie alone. */
+  hash: string;
+  person_id: string;
+  started_at: string;
+  seen_at: string;
+}
+
 export interface Database {
   settings: SettingsTable;
   cms_migrations: MigrationsTable;
@@ -243,4 +264,6 @@ export interface Database {
   setup_codes: SetupCodesTable;
   limits: LimitsTable;
   audit: AuditTable;
+  people: PeopleTable;
+  sessions: SessionsTable;
 }

@@ -13,8 +13,11 @@ export interface Identity {
   setCookie?: readonly string[];
 }
 
-/** Null is nobody: unknown, expired, removed or held. */
-export type Identify = (credential: Credential) => Promise<Identity | null>;
+/**
+ * Null is nobody: unknown, expired, removed or held. `quiet` is the row's: asking must then leave
+ * the session as it is.
+ */
+export type Identify = (credential: Credential, quiet: boolean) => Promise<Identity | null>;
 
 export interface GateOptions {
   routes: readonly GateRoute[];
@@ -143,7 +146,7 @@ export function createGate(options: GateOptions): Gate {
 
     const credential = credentialOf(headers);
     if (credential === undefined) return notSignedIn();
-    const identity = await identify(credential);
+    const identity = await identify(credential, route.quiet === true);
     if (identity === null) return notSignedIn();
     const { who } = identity;
     if (who.kind !== (credential.kind === "token" ? "token" : "person")) return notSignedIn();

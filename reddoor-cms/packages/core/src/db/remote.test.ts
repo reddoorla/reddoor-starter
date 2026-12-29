@@ -7,8 +7,11 @@ import { sql } from "kysely";
 import { describe, expect, it } from "vitest";
 import { findSqld, freePort } from "./local-server.ts";
 import { migrate, type Migration } from "./migrate.ts";
-import { migrations } from "./migrations.ts";
+import { migrations as every } from "./migrations.ts";
 import { openDb, type Db } from "./open.ts";
+
+// The two these tests were written for. Each later migration has tests of its own.
+const migrations = every.slice(0, 2);
 
 // Runs against a local sqld (a libSQL server) on 127.0.0.1, so the server's
 // own transaction and foreign-key behaviour is checked. Skipped when there is

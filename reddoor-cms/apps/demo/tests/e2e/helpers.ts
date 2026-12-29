@@ -14,6 +14,9 @@ export const SIGNED_IN = "http://127.0.0.1:4174";
 // The server beside it whose folder holds drafts (tests/signed-in/drafts.ts).
 export const DRAFTS = "http://127.0.0.1:4175";
 export const DRAFTS_PUBLIC = "http://localhost:4175";
+// The server with real sessions, on its two hosts (tests/sessions/server.ts).
+export const SESSIONS = "http://127.0.0.1:4176";
+export const SESSIONS_PUBLIC = "http://localhost:4176";
 export const KEY = "test-image-key-0123456789abcdefghij";
 
 // The seeded folder: the one the server was given (playwright.config.ts).

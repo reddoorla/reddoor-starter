@@ -4,6 +4,7 @@ import {
   createGate,
   createMediaHandler,
   createPreviewClient,
+  identifyBySession,
   type CmsDocument,
   type ContentClient,
   type Db,
@@ -82,9 +83,9 @@ function withNetlifyVary(response: Response, search: string): Response {
   return keyed;
 }
 
-// Task 08. Nobody is signed in until the sign-in task writes this.
+// Task 09. Who a request is from is what the sessions say, and no option changes that.
 export function createCms(options: CmsOptions): Cms {
-  return buildCms(options, async () => null);
+  return buildCms(options, identifyBySession(options.db, reporter(options.onError)));
 }
 
 // The hook, given who a request is from. Never exported from index.ts, and no option of createCms

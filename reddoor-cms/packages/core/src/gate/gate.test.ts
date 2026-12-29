@@ -611,6 +611,30 @@ describe("what throws", () => {
     expect((await ask("GET /cms/open", cookie("admin"))).status).toBe(200);
   });
 
+  // Test G of docs/tasks/09-sessions.md.
+  it("identify is told of a row that is quiet, for every way to ask, and of no other", async () => {
+    const told: [Credential, boolean][] = [];
+    const table = [...TABLE, route("GET", "/cms/me", "signedIn", { quiet: true })];
+    const ask = gateOf(table, {
+      identify: (credential, quiet) => {
+        told.push([credential, quiet]);
+        return identify(credential);
+      },
+    });
+    for (const line of ["GET /cms/me", "HEAD /cms/me", "GET /cms/mine", "GET /preview/a"]) {
+      expect((await ask(line, cookie("viewer"))).status, line).toBe(200);
+    }
+    const by: Credential = { kind: "cookie", cookie: "s=viewer" };
+    expect(told).toStrictEqual([
+      ...[
+        [by, true],
+        [by, true],
+        [by, false],
+        [by, false],
+      ],
+    ]);
+  });
+
   it("a table with a clash throws when the gate is made", () => {
     expect(() => gateOf([...TABLE, route("GET", "/cms/open", "administer")])).toThrow(
       "Two routes answer one request: GET /cms/open and GET /cms/open",

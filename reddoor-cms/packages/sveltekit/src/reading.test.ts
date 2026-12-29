@@ -175,7 +175,7 @@ const ROW = {
   on_site: false,
   archived: false,
   release: { id: "next-publish", name: "Next publish" },
-  changed: { by: "u-1", at: AT },
+  changed: { by: "u-1", name: null, at: AT },
 };
 
 describe("reading over REST", () => {

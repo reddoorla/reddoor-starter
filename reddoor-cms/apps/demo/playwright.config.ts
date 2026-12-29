@@ -85,5 +85,11 @@ export default defineConfig({
         CMS_CONTENT_DIR: DRAFTS_FOLDER,
       },
     },
+    {
+      // The real createCms, over a database that can be written (docs/tasks/09-sessions.md, tests B).
+      command: "node tests/sessions/server.ts 4176",
+      url: "http://127.0.0.1:4176/start",
+      reuseExistingServer: false,
+    },
   ],
 });
