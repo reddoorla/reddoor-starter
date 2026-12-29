@@ -23,6 +23,7 @@ const PREVIEW = `${DRAFTS}/preview`;
 const VIEWER = { Cookie: "cms-test-role=viewer" };
 const COMMON = {
   "cache-control": "no-store",
+  "cross-origin-opener-policy": "same-origin",
   "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
   "x-robots-tag": "noindex",

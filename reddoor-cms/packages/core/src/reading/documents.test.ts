@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "kysely";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient, type ClientOptions, type DocumentLink } from "../client/index.ts";
 import { findSqld, startSqld } from "../db/local-server.ts";
 import { migrate } from "../db/migrate.ts";
@@ -244,7 +244,7 @@ const ARCHIVED: DocumentSummary = {
   on_site: false,
   archived: true,
   release: null,
-  changed: { by: "u-1", at: at(45) },
+  changed: { by: "u-1", name: null, at: at(45) },
 };
 const WORLD: DocumentSummary[] = [
   {
@@ -258,7 +258,7 @@ const WORLD: DocumentSummary[] = [
     on_site: true,
     archived: false,
     release: { id: "next-publish", name: "Next publish" },
-    changed: { by: "u-2", at: at(40) },
+    changed: { by: "u-2", name: null, at: at(40) },
   },
   {
     id: "draft",
@@ -271,7 +271,7 @@ const WORLD: DocumentSummary[] = [
     on_site: false,
     archived: false,
     release: { id: "r-fix", name: "Contact fixes" },
-    changed: { by: "u-3", at: at(39) },
+    changed: { by: "u-3", name: null, at: at(39) },
   },
   {
     id: "home",
@@ -284,7 +284,7 @@ const WORLD: DocumentSummary[] = [
     on_site: true,
     archived: false,
     release: null,
-    changed: { by: "system:import", at: at(38) },
+    changed: { by: "system:import", name: null, at: at(38) },
   },
   {
     id: "live",
@@ -297,7 +297,7 @@ const WORLD: DocumentSummary[] = [
     on_site: true,
     archived: false,
     release: null,
-    changed: { by: "u-2", at: at(37) },
+    changed: { by: "u-2", name: null, at: at(37) },
   },
   {
     id: "off",
@@ -310,7 +310,7 @@ const WORLD: DocumentSummary[] = [
     on_site: false,
     archived: false,
     release: null,
-    changed: { by: "u-2", at: at(36) },
+    changed: { by: "u-2", name: null, at: at(36) },
   },
   {
     id: "post",
@@ -323,7 +323,7 @@ const WORLD: DocumentSummary[] = [
     on_site: true,
     archived: false,
     release: null,
-    changed: { by: "u-1", at: at(35) },
+    changed: { by: "u-1", name: null, at: at(35) },
   },
   {
     id: "bare",
@@ -336,7 +336,7 @@ const WORLD: DocumentSummary[] = [
     on_site: true,
     archived: false,
     release: null,
-    changed: { by: "u-1", at: at(34) },
+    changed: { by: "u-1", name: null, at: at(34) },
   },
   {
     id: "gone",
@@ -349,7 +349,7 @@ const WORLD: DocumentSummary[] = [
     on_site: true,
     archived: false,
     release: null,
-    changed: { by: "u-1", at: at(33) },
+    changed: { by: "u-1", name: null, at: at(33) },
   },
   {
     id: "empty",
@@ -362,7 +362,7 @@ const WORLD: DocumentSummary[] = [
     on_site: false,
     archived: false,
     release: null,
-    changed: { by: "u-maker", at: at(0) },
+    changed: { by: "u-maker", name: null, at: at(0) },
   },
 ];
 
@@ -536,7 +536,7 @@ describe.each(["file", "sqld"] as const)("the documents over %s", (kind) => {
       on_site: true,
       archived: false,
       release: { id: "r-fix", name: "Contact fixes" },
-      changed: { by: "u-2", at: at(6) },
+      changed: { by: "u-2", name: null, at: at(6) },
       live: {
         revision: first,
         uid: "a",
@@ -801,7 +801,7 @@ describe.each(["file", "sqld"] as const)("the documents over %s", (kind) => {
     expect([got?.status, got?.archived]).toStrictEqual(["changed", true]);
     // The address a draft is to have is searched.
     expect(await ids({ q: "mine", archived: true })).toStrictEqual(["x"]);
-    expect(got?.changed).toStrictEqual({ by: "u-2", at: at(5) });
+    expect(got?.changed).toStrictEqual({ by: "u-2", name: null, at: at(5) });
     expect(got?.release).toStrictEqual({ id: "r-fix", name: "Contact fixes" });
   });
 
@@ -828,5 +828,45 @@ describe.each(["file", "sqld"] as const)("the documents over %s", (kind) => {
     await make("3", { type: "page", saved: saved("d") });
     await make("4", { type: "page", saved: saved("a"), live: 0 });
     expect(await ids({})).toStrictEqual(["3", "4", "1", "2"]);
+  });
+
+  // Test D14 of docs/tasks/09-sessions.md.
+  it("D14 names who changed it last: by name, else by email, in one statement", async () => {
+    const people = [
+      { id: "u-1", email: "erin@b.co", name: "Erin" },
+      { id: "u-2", email: "tim@b.co", name: null },
+      // Removed, and their address is somebody else's now.
+      { id: "u-3", email: "erin2@b.co", name: "Old Erin", removed_at: at(1) },
+      { id: "u-5", email: "erin2@b.co", name: "New Erin", held: 1 as const },
+      { id: "u-maker", email: "maker@b.co", name: "Maker" },
+    ];
+    for (const person of people) {
+      await db.kysely
+        .insertInto("people")
+        .values({ role: "editor", created_at: at(0), created_by: "system:setup", ...person })
+        .execute();
+    }
+    const saved = (by: string, minute: number) => [{ data: {}, by, at: at(minute) }];
+    await make("draft", { saved: saved("u-1", 8), draft: { data: {}, by: "u-2", at: at(9) } });
+    await make("saved", { saved: saved("u-1", 7), live: 0 });
+    await make("removed", { saved: saved("u-3", 6) });
+    await make("import", { saved: saved("system:import", 5) });
+    await make("token", { saved: saved("U-1", 4) });
+    await make("made", {});
+    await make("held", { saved: saved("u-5", 3) });
+    const spy = vi.spyOn(db.client, "execute");
+    const list = await reader.list({});
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+    const names = {
+      ...{ draft: "tim@b.co", saved: "Erin", removed: "Old Erin" },
+      ...{ import: null, token: null, made: "Maker", held: "New Erin" },
+    };
+    expect(
+      Object.fromEntries(list?.documents.map(({ id, changed }) => [id, changed.name]) ?? []),
+    ).toStrictEqual(names);
+    for (const [id, name] of Object.entries(names)) {
+      expect((await reader.get(id))?.changed.name, id).toBe(name);
+    }
   });
 });

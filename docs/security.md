@@ -32,10 +32,12 @@ This starter maps to **OWASP ASVS Level 2** as a baseline and treats the OWASP T
 | **A04 Insecure Design**                          | Threat model produced during discovery                                                                |
 | **A05 Security Misconfiguration**                | Locked CSP + headers ([sveltekit.config.js](../sveltekit.config.js), [netlify.toml](../netlify.toml)) |
 | **A06 Vulnerable & Outdated Components**         | `pnpm audit` on every PR + Dependabot monthly grouped updates                                         |
-| **A07 Identification & Authentication Failures** | Use vetted providers (Auth.js, Clerk, Supabase Auth) when adding auth — never roll your own           |
+| **A07 Identification & Authentication Failures** | Use vetted providers (Auth.js, Clerk, Supabase Auth) when adding auth — never roll your own (below)   |
 | **A08 Software & Data Integrity Failures**       | Lockfile pinned; SRI when third-party scripts are added                                               |
 | **A09 Logging & Monitoring**                     | CSP violations land at `/api/csp-report`; forward to a real sink in production                        |
 | **A10 SSRF**                                     | Outbound calls go through an allowlist; no user-controlled URLs are dereferenced                      |
+
+The one exception to A07 is `reddoor-cms/`, which keeps its own sign-in sessions: a library left most of the rules to us and stored session tokens in plain text, where ours are stored hashed. Passkeys there will still be checked by a library, SimpleWebAuthn. A site does not copy this.
 
 ## CSP violation reports
 

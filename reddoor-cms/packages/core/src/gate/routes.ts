@@ -13,6 +13,13 @@ export interface GateContext {
   who: Who | null;
   /** The nonce of this answer's Content-Security-Policy. */
   nonce: string;
+  /**
+   * Asks again who this is, for a write whose body took its time: the answer that refuses it, or
+   * undefined. On an open route it is always undefined. It asks the database through `db.kysely`, so
+   * it must not be called inside a transaction: it would wait for ever. Read the body first, and read
+   * the person's role, held and removed_at again on the transaction where the moment matters.
+   */
+  stillAllowed: () => Promise<Response | undefined>;
 }
 
 export interface GateRoute {
@@ -23,6 +30,8 @@ export interface GateRoute {
   body?: "json" | "bytes";
   /** What is at this path never changes, as its name has a hash of it: a 200 is kept for good. */
   immutable?: true;
+  /** A request here is no sign that the person is at work, so it does not prolong their session. */
+  quiet?: true;
   /** Gives a new Response each time: a body can be sent once. */
   handler: (context: GateContext) => Response | Promise<Response>;
 }

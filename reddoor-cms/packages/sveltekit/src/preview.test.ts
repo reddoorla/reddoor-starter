@@ -133,6 +133,7 @@ describe("the page (H1 to H5)", () => {
       "cache-control": "no-store",
       "content-security-policy": answer.headers.get("content-security-policy"),
       "content-type": "text/html",
+      "cross-origin-opener-policy": "same-origin",
       "referrer-policy": "same-origin",
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex",

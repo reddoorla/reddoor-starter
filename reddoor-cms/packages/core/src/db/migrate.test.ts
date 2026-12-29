@@ -10,8 +10,11 @@ import {
   migrate,
   type Migration,
 } from "./migrate.ts";
-import { migrations } from "./migrations.ts";
+import { migrations as every } from "./migrations.ts";
 import { openDb, type Db } from "./open.ts";
+
+// The two these tests were written for. Each later migration has tests of its own.
+const migrations = every.slice(0, 2);
 
 let dir: string;
 const opened: Db[] = [];

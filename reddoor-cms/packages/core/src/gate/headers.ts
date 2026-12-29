@@ -3,11 +3,14 @@
 /** What a handler's own answer may carry. Every other header it sets is dropped. */
 const KEPT = ["content-type", "location", "allow", "retry-after"];
 
+// A page elsewhere that opened the editor could send it round again and again, and what the app asks
+// for then counts as the person's. This policy cuts the editor off from that window.
 const COMMON = {
   "Cache-Control": "no-store",
   "X-Robots-Tag": "noindex",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "same-origin",
+  "Cross-Origin-Opener-Policy": "same-origin",
 };
 
 function cmsPolicy(nonce: string, publicOrigin: string): string {
