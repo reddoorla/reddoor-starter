@@ -15,7 +15,9 @@ export interface GateContext {
   nonce: string;
   /**
    * Asks again who this is, for a write whose body took its time: the answer that refuses it, or
-   * undefined. On an open route it is always undefined.
+   * undefined. On an open route it is always undefined. It asks the database through `db.kysely`, so
+   * it must not be called inside a transaction: it would wait for ever. Read the body first, and read
+   * the person's role, held and removed_at again on the transaction where the moment matters.
    */
   stillAllowed: () => Promise<Response | undefined>;
 }

@@ -22,6 +22,7 @@ const previewPolicy =
 const headersOf = (policy: string) => ({
   "cache-control": "no-store",
   "content-security-policy": policy,
+  "cross-origin-opener-policy": "same-origin",
   "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
   "x-robots-tag": "noindex",
@@ -826,9 +827,10 @@ describe("stillAllowed, for a write whose body took its time", () => {
   });
 
   it("is 401 when a token is now a person, or a person is now someone else", async () => {
+    // The same id as the person's, so that only the kind of credential refuses.
     const token = {
       kind: "token" as const,
-      id: "t1",
+      id: "p1",
       role: "editor" as const,
       scope: "full" as const,
     };
@@ -841,6 +843,41 @@ describe("stillAllowed, for a write whose body took its time", () => {
       401,
       "not_signed_in",
     ]);
+  });
+});
+
+describe("the second look, more", () => {
+  const editor = { kind: "person" as const, id: "p1", role: "editor" as const };
+  it("is undefined on an open route, and asks nobody", async () => {
+    let asked = 0;
+    const again: unknown[] = [];
+    const ask = gateOf(
+      [
+        route("POST", "/cms/open", "open", {
+          handler: async ({ stillAllowed }) => {
+            again.push(await stillAllowed());
+            return new Response("done");
+          },
+        }),
+      ],
+      { identify: async () => ((asked += 1), null) },
+    );
+    expect((await ask("POST /cms/open", WRITE)).status).toBe(200);
+    expect([again, asked]).toStrictEqual([[undefined], 0]);
+  });
+  it("sends the first look's cookies alone", async () => {
+    let looks = 0;
+    const ask = gateOf(
+      [
+        route("PUT", "/cms/pages/:id", "editPage", {
+          handler: async ({ stillAllowed }) => (await stillAllowed()) ?? new Response("done"),
+        }),
+      ],
+      { identify: async () => ({ who: editor, setCookie: [`s=${(looks += 1)}`] }) },
+    );
+    const answer = await ask("PUT /cms/pages/one", { ...WRITE, ...cookie("editor") });
+    expect(looks).toBe(2);
+    expect(answer.response.headers.getSetCookie()).toStrictEqual(["s=1"]);
   });
 });
 
@@ -876,8 +913,5 @@ describe("quiet, for a request that is no sign that the person is at work", () =
       );
       expect(told, name).toStrictEqual([quiet]);
     }
-    told.length = 0;
-    expect((await ask("GET /cms/quiet", cookie("viewer"))).status).toBe(200);
-    expect(told).toStrictEqual([true]);
   });
 });

@@ -35,6 +35,7 @@ All from `@reddoorla/cms-core`. None is exported to a site.
 
 ```ts
 normalEmail(given: string): string | undefined
+normalName(given: string | null, max = 200): string | null | undefined
 addPerson(tx, { email, name: string | null, role, by }, now?): Promise<string | undefined>
 startSession(tx: Transaction<Database>, personId, cookie: string | null, now?): Promise<string | undefined>
 ```
@@ -62,12 +63,19 @@ asks again who sent the write once the body is here.
   line break among them), half of a surrogate pair, or more than 200 code points after the trim. Code points:
   200 emoji are taken, and 201 letters are not. The role is refused by the database. Check the address before,
   for a 400. An empty name becomes null.
+- **`normalName`** (rule 8) is the check `addPerson` makes of a name, and is exported beside `normalEmail`. A name
+  it cannot use is a 400 with the one fixed error, as above.
 - **`startSession`** gives a whole `Set-Cookie` value, or undefined when the person is held, removed or
   unknown. Then it has written nothing, and **the caller must refuse and not answer "signed in"**. It throws
   only when the database does. It sends every statement on `tx`. A query on `db.kysely` inside that
   transaction would wait for ever.
 - **Send the cookie only after the commit**, as above: a token whose row was rolled back signs nobody in.
-- **`endSessionsOf(tx, personId)`** is for tasks 12 and the restore, when they remove or hold somebody.
+- **`endSessionsOf(tx, personId)`** is for whoever removes, holds **or changes the role of** somebody (rule 14),
+  in the same transaction: tasks 12 and the restore.
+- **Never `stillAllowed` or `readBody` inside a transaction.** Both ask `db.kysely`, and would wait for ever. Read
+  the body first, and read the person's `role`, `held` and `removed_at` again on `tx` where the moment of rule 18
+  matters. The same warning is in the comment on `stillAllowed` in `gate/routes.ts`.
+- **`startSession`** is called from a write route only: the gate checks no origin on a GET.
 - `by` is a person's id, or `system:` and what it was.
 
 ## The rules, and how each could be attacked
@@ -96,7 +104,12 @@ asks again who sent the write once the body is here.
    account that looks like the admin's, or an address that turns into theirs; a line break that adds a mail
    header._ Dots and `+` are kept: only the mail server knows whether they matter.
 7. **`addPerson`** stores that form, and its error does not repeat what was given.
-8. **A name is trimmed**, and blank is null.
+8. **A name is trimmed**, and blank is null. `normalName` refuses one with a control character, a line or paragraph
+   separator (U+2028, U+2029), a bidi control (U+202A to U+202E, U+2066 to U+2069), or no visible character (one
+   that is ignorable, a space or a control: `\p{Default_Ignorable_Code_Point}`, `\p{Z}`, `\p{C}`), and one of
+   more than 200 code points, with one fixed error. A name may still hold quotes, commas and angle brackets:
+   whoever writes it into a mail header quotes it. _Attack: a name that hides text, or turns it around, or adds a
+   header._
 
 ### A session
 
@@ -133,13 +146,22 @@ asks again who sent the write once the body is here.
     5 minutes sooner than 7 days after the last request, and never later. A request that a page elsewhere, or the
     browser ahead of a click, makes marks nothing: its `Sec-Fetch-Site` is `cross-site` or `same-site`, or it has
     a `Sec-Purpose` header (`prefetch`, `prerender`). A request with none of these counts as it did (A4).
-    _Attack: another site keeps an admin in for 30 days by a page of its own._
+    _Attack: another site keeps an admin in for 30 days by a page of its own._ Somebody who only follows links from
+    mail or chat, and never clicks in what opens, is not prolonged; a reload of such a page counts as the link did.
+    What a page elsewhere can still do, after A3 (`Cross-Origin-Opener-Policy: same-origin`, rule 14 of
+    `docs/tasks/08-gate.md`): one mark for each click on a link into the editor.
 17. **When the mark cannot be written the person stays signed in**, and the error is reported. While another
-    connection holds the write lock, the one request that marks waits, up to 2 seconds over `file:` and up to 5
-    over a server, and **every other request on that `Db` waits behind it, the site's pages included** (lock
-    probe, 2026-12-29: a public page took 2,029 ms over `file:` and 5,019 ms over sqld while a mark was held).
-    At most one mark is under way at a time: a request that comes meanwhile skips its own, and the next due
-    request marks (A2, S9b).
+    connection holds the write lock, the mark waits, up to 2 seconds over `file:` and up to 5 over a server, and
+    **every other request on that `Db` waits behind it, the site's pages included** (lock probe, 2026-12-29: a
+    public page took 2,031 ms over `file:` and 5,022 ms over sqld while a mark was held; three signed-in reads took
+    2,033 ms over `file:`, all answered 200, with one busy error reported; over sqld they took 5,031 to 5,044 ms, and
+    the mark went through when the server ended the held lock at 5 s). Marks are made one after another (A1, S9b,
+    S9c). A request whose mark is due waits for the marks before it; those that came before a mark failed do not try
+    again, and the next request after it does, and may wait as long again. S9d: four people asked while a write held
+    the lock over `file:`, each answered within 2.6 s of the first, and one failure reported (measured 2,006 to 2,024 ms
+    in three runs, 2026-12-29). The figure is not tight on purpose: the busy budget is 2 s, and the rest is slack for a loaded machine. A database server that takes a
+    statement and never answers holds every request on that `Db`; that is older than this task (`concurrency: 1`,
+    no timeout of ours).
 18. **A mark brings nothing back.** It is an `UPDATE` with rule 12's whole condition in it, so it finds no
     row, or none that is good. _Attack: a request in flight while the person signs out or is removed._
     That request is answered, as it was let in before; the next is not (S10, S11).
@@ -152,7 +174,9 @@ asks again who sent the write once the body is here.
 19. **`startSession`** writes the row only for a person who is neither held nor removed. Then it ends the
     session of the cookie that came, whoever's that was, and deletes this person's that are over.
 20. **`endSession`** ends every session the cookie has a token of, two of the name included. _Attack: end
-    somebody else's._ Whoever holds a token may use it, so may end it.
+    somebody else's._ Whoever holds a token may use it, so may end it. It looks first and writes only when one is
+    there (A2): a sign out with a token nobody has takes no write lock (S22). A signed-in person's own sign-out still
+    waits for the lock (gap 8).
 21. **`endSessionsOf`** ends all of one person's.
 22. **A route may be `quiet`**: a request to it is no sign that somebody is at work. The gate hands that to
     `identify(credential, quiet)`. The four routes below are, but for sign out, which never asks. A request from
@@ -160,7 +184,7 @@ asks again who sent the write once the body is here.
     **Whatever the editor app asks for by itself, on a timer, must be quiet too**, or a tab left open keeps
     an admin in for 30 days.
 23. **Nobody is signed in** by a bearer token (phase 5), over a database opened `readOnly`, and over one
-    without the two tables. The first two ask nothing. The last is reported each time. The gate answers
+    without the two tables. The first two ask nothing. The gate answers
     **401**, as before this task; open routes, the site's own pages and `createClient` are untouched.
     _Attack: a copy of a database holds live sessions._ That is why a copy for reading signs nobody in.
     The last is reported once for each `createCms`, not for each request (A7). Every other failure is a 500: a
@@ -183,7 +207,7 @@ asks again who sent the write once the body is here.
     has a cookie to clear; a 401 there would leave it. The answer is the same whether there was one or not.
     _Attack: sign somebody out from another site._ The gate's origin check covers open writes, and the browser
     does not send the cookie with one (B2). _Attack: many of them._ Each with 43 characters is one
-    `DELETE` by primary key; see gap 8.
+    `SELECT` by primary key, and a `DELETE` only when a session is there (A2); see gap 8.
 28. **Signing out everywhere** ends this session too.
 29. **`createCms` gained no option.** What it is given under the name `identify` is not looked at.
 30. **What fails is the gate's 500**, with the cookie left as it is: "signed out" is only said when it is so.
@@ -207,36 +231,40 @@ T1, T2, P3 to P6 and S over `file` and `sqld`; H over `file`; B in Chromium at t
 
 | Test   | Shows                                                                                                                                                                                                                                                                                                                                                      |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| T1     | Good rows are taken; 28 bad people and 10 bad sessions are refused                                                                                                                                                                                                                                                                                         |
+| T1     | Good rows are taken; 28 bad people and 12 bad sessions are refused                                                                                                                                                                                                                                                                                         |
 | T2     | A delete, a new id and every kind of `REPLACE` are refused, and the table is as it was                                                                                                                                                                                                                                                                     |
 | T3     | A database of tasks 01 to 08 gains the two tables                                                                                                                                                                                                                                                                                                          |
 | P1     | 8 addresses in all their spellings, and one of 254 characters                                                                                                                                                                                                                                                                                              |
 | P2     | 39 that are none; a million characters at once                                                                                                                                                                                                                                                                                                             |
 | P3–6   | Added whole; an address again after a removal; 8 at once; what is refused, without repeating the address                                                                                                                                                                                                                                                   |
 | S1     | The cookie to the letter, the row, and that the token is not in the database                                                                                                                                                                                                                                                                               |
-| S2     | 35 cookie headers that send no statement (4 of them a no-break space, a vertical tab, a form feed, a byte-order mark before the name); 5 odd ones that work                                                                                                                                                                                                |
+| S2     | 37 cookie headers that send no statement (4 of them a no-break space, a vertical tab, a form feed, a byte-order mark before the name; 2 with a no-break space after the cookie); 6 odd ones that work                                                                                                                                                      |
 | S3     | Unknown, ended, old, held and removed: alike, and no row changes                                                                                                                                                                                                                                                                                           |
 | S4–5   | Both limits for each role, a millisecond on each side                                                                                                                                                                                                                                                                                                      |
 | S6–7   | A role that changes; a clock that goes back                                                                                                                                                                                                                                                                                                                |
 | S8–9   | When a mark is written, by counting statements; a mark that fails                                                                                                                                                                                                                                                                                          |
-| S9b    | One mark at a time: requests while one waits skip theirs, and the next due one marks again, after a success and after a failure                                                                                                                                                                                                                            |
+| S9b    | A mark that fails is not tried again by those who waited for it: three people at once send one update, one asked while it was under way sends none, and the next request marks                                                                                                                                                                             |
+| S9c    | Two people at once are both marked                                                                                                                                                                                                                                                                                                                         |
+| S9d    | Four people asked while a write holds the lock, over `file:`: each answered within 2.6 s of the first, one failure reported (the figure is not tight; see rule 17)                                                                                                                                                                                         |
 | S10    | Signed out, removed, held or given a higher role exactly between the look and the mark                                                                                                                                                                                                                                                                     |
 | S11    | 12 rounds of ending and prolonging at once on two connections                                                                                                                                                                                                                                                                                              |
 | S12–15 | Starting: what ends and what stays; for nobody; in a transaction that fails; 8 at once                                                                                                                                                                                                                                                                     |
+| S22    | Signing out with a token nobody has sends no delete, even while a write is held elsewhere; a good one still ends                                                                                                                                                                                                                                           |
 | S16    | Ending by cookie, with two and with 300 of them, and all of one person's; a no-break space before the name ends nothing                                                                                                                                                                                                                                    |
 | S17    | Staying, to the last day                                                                                                                                                                                                                                                                                                                                   |
 | S18–21 | Tokens and copies; what statements and errors hold; no tables; the cookie that clears                                                                                                                                                                                                                                                                      |
 | G      | The gate says `quiet` for `GET` and `HEAD`, and for no other row; for `Sec-Fetch-Site` cross-site and same-site and `Sec-Purpose`, and for no other header; `stillAllowed` on an open route is undefined, and for the others it asks again with `quiet` and refuses as the first look did (401 nobody, a kind of credential, a different person, 403 role) |
 | H1–12  | The routes through `createCms`: whole answers, limits, origins, threat row 5 (H7), failures, races, bearer tokens                                                                                                                                                                                                                                          |
-| H13    | A write whose body is slow is checked again once it is here: removed, held, a viewer, signed out: 401, 401, 403, 401; nothing written                                                                                                                                                                                                                      |
+| H13    | A write whose body is slow is checked again once it is here: removed, held, a viewer, signed out: 401, 401, 403, 401; nothing written; a control: the same body from a good editor is made (201)                                                                                                                                                           |
+| H13b   | A body that is bad in itself is a 400, whoever sent it, and the second look is not asked first                                                                                                                                                                                                                                                             |
 | H14    | Another site's request, or a prefetch, leaves `seen_at`; the editor's own moves it                                                                                                                                                                                                                                                                         |
-| H15    | Without the tables, five requests are five 401s and one report, for each `createCms`                                                                                                                                                                                                                                                                       |
 | D14    | Names in the list and the page, by one statement                                                                                                                                                                                                                                                                                                           |
-| P7, E2 | Names with a control character, a lone surrogate, or over 200 code points are refused with one error; 200 emoji are taken; a NUL in an address or a name made in SQL is refused                                                                                                                                                                            |
+| P7, E2 | P7c: a name that shows nothing, a line or paragraph separator, or a bidi control is refused; `normalName`. Names with a control character, a lone surrogate, or over 200 code points are refused with one error; 200 emoji are taken; a NUL in an address or a name made in SQL is refused                                                                 |
 | B1     | Chromium keeps the cookie on `http://127.0.0.1` with every attribute; a script cannot touch it; sign out removes it                                                                                                                                                                                                                                        |
 | B2     | A page of another site can neither read `/me` nor end the session, by `fetch` or by a form                                                                                                                                                                                                                                                                 |
 | B3     | Signing in again ends the old session                                                                                                                                                                                                                                                                                                                      |
 | B4     | A cookie named with a raw no-break space (byte 0xA0) is not ours: nobody is signed in by it, and beside a real one it changes nothing (Chromium, one width)                                                                                                                                                                                                |
+| B5     | A page elsewhere that opens the editor by a click: its window is closed for it (`Cross-Origin-Opener-Policy`), at one width                                                                                                                                                                                                                                |
 
 **What each browser does with the cookie on `http://127.0.0.1`** [M, by hand, with Playwright's builds]:
 Chromium 161 and Firefox 162 keep it. **WebKit 27.2 drops it**, on `127.0.0.1` and on `localhost`. Over https on
@@ -248,7 +276,7 @@ in 14 ms, names included.
 
 ## Mutations
 
-93, each on a frozen copy that was green before and after. All are red. Round 1 (2026-12-29) adds the undoing of each fix below, one at a time in the worktree; each turned its row red:
+93, each on a frozen copy that was green before and after. All are red. Round 2 adds 8 more, below. Round 1 (2026-12-29) adds the undoing of each fix below, one at a time in the worktree; each turned its row red. Round 2 replaced the `marking` flag of round 1 (rule 17), so the round-1 A2 line below is the one that flag had; the round-2 fixes are listed after it:
 
 - **A1** cut by `trim()` (sessions.ts): S2, S16, and B4 in Chromium.
 - **A2** the mark without `!marking` (sessions.ts): S9b.
@@ -261,9 +289,20 @@ in 14 ms, names included.
 - **A5b** name measured in UTF-16 units (people.ts): P7.
 - **A5c** no NUL check on the name (0003-people.ts): E2.
 - **A6** no NUL check on the address (0003-people.ts): E2, for an address whose NUL comes after the `@`: the GLOB reads a text only up to its NUL, so the check in the table is the only one that refuses it.
-- **A7** a report for each request (sessions.ts): H9, H15.
+- **A7** a report for each request (sessions.ts): H9.
 
 A8 is a cut, not a check, so it has no row here.
+
+Round 2 (2026-12-29) undoes each of its fixes one at a time, each on the worktree, and runs the rows of its file, `file:` and `sqld` alike. Each turned red:
+
+- **A1, no turns** (sessions.ts: the mark runs at once, not in turn): S9b (both engines), S9d.
+- **A1, no count of failures** (sessions.ts: no `failures !== failuresBefore` check): S9b (both engines), S9d.
+- **A1, the count taken after the `find`** (sessions.ts): S9b (both engines), S9d.
+- **A2** (sessions.ts: `endSession` deletes without the lookup): S22 (both engines).
+- **A3** (headers.ts: no `Cross-Origin-Opener-Policy`): B5 at 1280. The header sets of gate, immutable, create-cms-extra, preview and the e2e preview compare the whole set, and so turn red too.
+- **A4, separators allowed** (people.ts: `\p{Zl}` and `\p{Zp}` not refused): P7c (both engines).
+- **A4, bidi controls allowed** (people.ts): P7c (both engines).
+- **A4, no visible-character check** (people.ts): P7c and the `normalName` row (both engines).
 
 | Where                | Mutation, and the tests it turned red                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -278,19 +317,19 @@ A8 is a cut, not a check, so it has no row here.
 
 ## Gaps in the spec, and what this does
 
-| #   | The gap                                                                           | Here                                                                                                                                     |
-| --- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Whether signing out needs a session                                               | No (rule 27)                                                                                                                             |
-| 2   | A clock that goes back                                                            | More than 5 minutes ends the session. The other way is to let it live, and then a clock that was once a year ahead makes one last a year |
-| 3   | What an address may hold                                                          | ASCII alone (rule 6). A person whose address has other letters before the `@` cannot be invited. These are rare [I]                      |
-| 4   | People who are held and later confirmed                                           | Their old sessions would work again if they were left. **Whoever holds a person must call `endSessionsOf`**; the restore ends all        |
-| 5   | "Last sign-in" in People (2.7)                                                    | Not kept here: a session's row goes when it ends. Pick: task 10 and 11 write an audit row for each sign-in, and task 12 reads the last   |
-| 6   | Names for viewers: they may not see People                                        | They do see the name, or email, of who changed a page, as ruled                                                                          |
-| 7   | Rows of sessions that are over, of people who never come back                     | They stay. They sign nobody in. Phase 4's scheduled function should delete them, as it does old `limits`                                 |
-| 8   | A limit on signing out, which is open                                             | None. Each costs one `DELETE` that finds nothing. Pick: leave it; a limit would write as much                                            |
-| 9   | The app's warning compares `ends_at` with the browser's clock, which may be wrong | Task 18 should take the time from the answer's `Date` header                                                                             |
-| 10  | The tests' signed-in server has people with no session                            | `/me` is a 401 there, though its other routes answer. Task 18 should test on `tests/sessions/server.ts`, which has real ones             |
-| 11  | Signing out over a database without the tables                                    | With a cookie that could be a session, a 500. Without one, 200                                                                           |
+| #   | The gap                                                                           | Here                                                                                                                                                                                            |
+| --- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Whether signing out needs a session                                               | No (rule 27)                                                                                                                                                                                    |
+| 2   | A clock that goes back                                                            | More than 5 minutes ends the session. The other way is to let it live, and then a clock that was once a year ahead makes one last a year                                                        |
+| 3   | What an address may hold                                                          | ASCII alone (rule 6). A person whose address has other letters before the `@` cannot be invited. These are rare [I]                                                                             |
+| 4   | People who are held and later confirmed                                           | Their old sessions would work again if they were left. **Whoever holds a person must call `endSessionsOf`**; the restore ends all                                                               |
+| 5   | "Last sign-in" in People (2.7)                                                    | Not kept here: a session's row goes when it ends. Pick: task 10 and 11 write an audit row for each sign-in, and task 12 reads the last                                                          |
+| 6   | Names for viewers: they may not see People                                        | They do see the name, or email, of who changed a page, as ruled                                                                                                                                 |
+| 7   | Rows of sessions that are over, of people who never come back                     | They stay. They sign nobody in. Phase 4's scheduled function should delete them, as it does old `limits`                                                                                        |
+| 8   | A limit on signing out, which is open                                             | None. A token nobody has costs one `SELECT` that finds nothing, and takes no write lock (A2). A signed-in person's own sign-out waits for the lock. Pick: leave it; a limit would write as much |
+| 9   | The app's warning compares `ends_at` with the browser's clock, which may be wrong | Task 18 should take the time from the answer's `Date` header                                                                                                                                    |
+| 10  | The tests' signed-in server has people with no session                            | `/me` is a 401 there, though its other routes answer. Task 18 should test on `tests/sessions/server.ts`, which has real ones                                                                    |
+| 11  | Signing out over a database without the tables                                    | With a cookie that could be a session, a 500. Without one, 200                                                                                                                                  |
 
 **Lines of `spec.md` to change:**
 

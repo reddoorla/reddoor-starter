@@ -150,6 +150,7 @@ describe.each(["file", "sqld"] as const)("sessions, over %s", (engine) => {
         ...[`${cookie}; a=b; ${NAME}=x`, `${NAME}=${"A".repeat(43)}; ${cookie}`],
         // Whitespace that is not a space or tab is part of the name a browser reads.
         ...[`\u00a0${cookie}`, `\v${cookie}`, `\f${cookie}`, `\ufeff${cookie}`],
+        ...[`${cookie}\u00a0`, `${cookie}\u00a0; a=b`],
         // Another case is another cookie.
         ...[cookie.replace("__Host", "__host"), cookie.replace("session", "Session")],
         ...[`${NAME}=x; `.repeat(5000), "a".repeat(200_000), ";".repeat(200_000)],
@@ -162,11 +163,12 @@ describe.each(["file", "sqld"] as const)("sessions, over %s", (engine) => {
         for (const header of none) expect((await identify(header, 1)).found).toBeNull();
       });
       expect(calls).toStrictEqual([]);
-      expect(none).toHaveLength(35);
+      expect(none).toHaveLength(37);
       for (const header of [
         `a=b; ${cookie}`,
         `${cookie};a=b`,
         ` ${cookie}`,
+        `a=b; \t ${cookie}`,
         `;;${cookie};`,
         `${cookie}; \u00a0${NAME}=x`,
       ]) {
@@ -301,14 +303,19 @@ describe.each(["file", "sqld"] as const)("sessions, over %s", (engine) => {
       expect(await seen(cookie)).toBe(iso(0));
     });
 
-    it("S9b makes one mark at a time: requests that come while one waits skip theirs, and the next due one marks again", async () => {
-      const cookie = await signIn(await person());
+    it("S9b a mark that fails is not tried again by those who waited for it, and the next request tries", async () => {
+      const cookies = [
+        await signIn(await person()),
+        await signIn(await person()),
+        await signIn(await person()),
+      ];
+      const later = await signIn(await person());
       const real = db.client.execute.bind(db.client);
       let release!: () => void;
       const held = new Promise<void>((done) => {
         release = done;
       });
-      let fail = false;
+      let fail = true;
       let updates = 0;
       vi.spyOn(db.client, "execute").mockImplementation(((statement: { sql: string }) => {
         if (!/^\s*update/i.test(statement.sql)) return real(statement as never);
@@ -321,26 +328,83 @@ describe.each(["file", "sqld"] as const)("sessions, over %s", (engine) => {
       const errors: unknown[] = [];
       vi.useFakeTimers({ toFake: ["Date"], now: at(HOUR) });
       const ask = identifyBySession(db, (error) => errors.push(error));
-      const credential = { kind: "cookie" as const, cookie };
-      const asks = Promise.all([0, 1, 2].map(() => ask(credential, false)));
+      const asks = cookies.map((cookie) => ask({ kind: "cookie", cookie }, false));
       await vi.waitFor(() => expect(updates).toBe(1));
+      // Asked while the mark is under way: its find runs, and its mark is queued behind the first.
+      const asked = ask({ kind: "cookie", cookie: later }, false);
+      await new Promise((done) => setTimeout(done, 20));
       release();
-      expect((await asks).every((found) => found !== null)).toBe(true);
-      expect(updates).toBe(1);
-      // Once it is done, the next due request marks again.
-      vi.setSystemTime(at(HOUR + 6 * MINUTE));
-      expect(await ask(credential, false)).not.toBeNull();
-      expect(updates).toBe(2);
-      // And so after one that failed.
-      fail = true;
-      vi.setSystemTime(at(HOUR + 12 * MINUTE));
-      expect(await ask(credential, false)).not.toBeNull();
-      expect(errors).toHaveLength(1);
+      expect((await Promise.all([...asks, asked])).every((found) => found !== null)).toBe(true);
+      expect([updates, errors]).toStrictEqual([1, [expect.any(Error)]]);
+      // The next request, after the failure, marks.
       fail = false;
-      vi.setSystemTime(at(HOUR + 18 * MINUTE));
-      expect(await ask(credential, false)).not.toBeNull();
-      expect(updates).toBe(4);
-      expect(errors).toHaveLength(1);
+      vi.setSystemTime(at(HOUR + 6 * MINUTE));
+      expect(await ask({ kind: "cookie", cookie: cookies[0] ?? "" }, false)).not.toBeNull();
+      expect([updates, errors]).toStrictEqual([2, [expect.any(Error)]]);
+      expect(await seen(cookies[0] ?? "")).toBe(iso(HOUR + 6 * MINUTE));
+    });
+
+    it("S9c two people at once are both marked: one request's mark does not stop the other's", async () => {
+      const [mine, theirs] = [await signIn(await person()), await signIn(await person())];
+      vi.useFakeTimers({ toFake: ["Date"], now: at(HOUR) });
+      const ask = identifyBySession(db, () => undefined);
+      const found = await Promise.all(
+        [mine, theirs].map((cookie) => ask({ kind: "cookie", cookie }, false)),
+      );
+      expect(found).not.toContain(null);
+      expect([await seen(mine), await seen(theirs)]).toStrictEqual([iso(HOUR), iso(HOUR)]);
+    });
+
+    // Over file: only. A server holds its lock for 5 s, and that is its own figure, not this one.
+    it.skipIf(engine !== "file")(
+      "S9d four people, asked while a write holds the lock, are each answered within 2.6 s of the first, and one failure is reported",
+      async () => {
+        const cookies = [await signIn(await person()), await signIn(await person())];
+        cookies.push(await signIn(await person()), await signIn(await person()));
+        // Due at once: last seen 10 minutes ago, by the clock of the real time, not the fake one.
+        const old = Date.now() - T0 - 10 * MINUTE;
+        for (const cookie of cookies) await setSeen(cookie, old);
+        const lock = await two.client.transaction("write");
+        const errors: unknown[] = [];
+        const ask = identifyBySession(db, (error) => errors.push(error));
+        try {
+          await lock.execute("update people set name = name");
+          const t0 = performance.now();
+          const answered: number[] = [];
+          const waits = [0, 500, 1_000, 1_000];
+          const asks = cookies.map(async (cookie, n) => {
+            await new Promise((done) => setTimeout(done, waits[n] ?? 0));
+            const found = await ask({ kind: "cookie", cookie }, false);
+            answered.push(performance.now() - t0);
+            return found;
+          });
+          expect((await Promise.all(asks)).every((found) => found !== null)).toBe(true);
+          // The lock is held for the 2 s that a file: statement retries a busy write (db/dialect.ts). The
+          // rest is slack, for a loaded machine: the figure is 2.6 s, not 2.0 s.
+          expect(Math.max(...answered)).toBeLessThan(2_600);
+          expect(errors).toHaveLength(1);
+        } finally {
+          await lock.rollback();
+        }
+      },
+      20_000,
+    );
+
+    it("S22 signing out with a token nobody has sends no delete, even while a write is held elsewhere", async () => {
+      const mine = await signIn(await person());
+      const stranger = `${NAME}=${"B".repeat(43)}`;
+      const lock = await two.client.transaction("write");
+      try {
+        await lock.execute("update people set name = name");
+        const calls = await sent(() => endSession(db.kysely, stranger));
+        expect(calls.join()).not.toMatch(/delete/i);
+        expect(await alive(mine, 1)).toBe(true);
+      } finally {
+        await lock.rollback();
+      }
+      // A good token still ends, once the lock is gone.
+      await endSession(db.kysely, mine);
+      expect(await alive(mine, 1)).toBe(false);
     });
 
     it("S10 brings nothing back that ends between the look and the mark", async () => {

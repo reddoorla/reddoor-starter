@@ -264,13 +264,14 @@ PATCH, DELETE`. `HEAD` is there when `GET` is. `OPTIONS` is a 405 like any other
     `Location`, `Allow`, `Retry-After` and every `Set-Cookie`. All others are dropped, so no handler can
     loosen a rule or add a CORS header. Then it sets these on every answer, errors included:
 
-    | Header                    | Value         |
-    | ------------------------- | ------------- |
-    | `Cache-Control`           | `no-store`    |
-    | `X-Robots-Tag`            | `noindex`     |
-    | `X-Content-Type-Options`  | `nosniff`     |
-    | `Referrer-Policy`         | `same-origin` |
-    | `Content-Security-Policy` | rule 15       |
+    | Header                       | Value         |
+    | ---------------------------- | ------------- |
+    | `Cache-Control`              | `no-store`    |
+    | `X-Robots-Tag`               | `noindex`     |
+    | `X-Content-Type-Options`     | `nosniff`     |
+    | `Referrer-Policy`            | `same-origin` |
+    | `Cross-Origin-Opener-Policy` | `same-origin` |
+    | `Content-Security-Policy`    | rule 15       |
 
 15. **The two policies.** A path that is `/preview` or under it gets the second; any other gets the
     first. The area comes from the path, so the 404 of a wrong host has them too. `<nonce>` is 16 new

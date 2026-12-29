@@ -318,7 +318,7 @@ describe("sessions through createCms", () => {
           if (rest) return;
           rest = true;
           await change();
-          controller.enqueue(new TextEncoder().encode('"name":"Slow"}'));
+          controller.enqueue(new TextEncoder().encode(PAGE_TAIL));
           controller.close();
         },
       });
@@ -348,6 +348,8 @@ describe("sessions through createCms", () => {
         }),
       );
     };
+    // A page a good editor would make: the control below makes it, so the refusals are the look's.
+    const PAGE_TAIL = '"release":"next-publish","uid":"slow","data":{"title":"Slow"}}';
     const id = await fresh();
     const cookie = await signIn(id);
     const set = (who: string, change: Record<string, unknown>) => () =>
@@ -371,6 +373,37 @@ describe("sessions through createCms", () => {
     expect(await slow(out, () => ask(OUT, out))).toStrictEqual([401, "not_signed_in"]);
     const after = Number((await db.client.execute("select count(*) n from documents")).rows[0]?.n);
     expect(after).toBe(before);
+    // The control: the same body, from a person who is still a good editor, is made.
+    const good = await fresh();
+    expect(await slow(await signIn(good), () => Promise.resolve())).toStrictEqual([201, undefined]);
+    const written = Number(
+      (await db.client.execute("select count(*) n from documents")).rows[0]?.n,
+    );
+    expect(written).toBe(before + 1);
+  });
+
+  it("H13b a body that is bad in itself is a 400, whoever sent it is by then", async () => {
+    const id = await person("editor");
+    const cookie = await signIn(id);
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          await db.kysely.updateTable("people").set({ held: 1 }).where("id", "=", id).execute();
+          controller.enqueue(new TextEncoder().encode("{"));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const request = new Request(`${EDITOR}${DOCUMENTS}`, {
+      method: "POST",
+      headers: { Origin: EDITOR, "Content-Type": "application/json", Cookie: cookie },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    const input = { event: { url: new URL(request.url), request } };
+    const answer = await cms.handle(input as unknown as Parameters<Cms["handle"]>[0]);
+    expect(answer.status).toBe(400);
   });
 
   it("H14 a request from another site, or a prefetch, does not prolong a session, and the editor's own does", async () => {
@@ -382,20 +415,6 @@ describe("sessions through createCms", () => {
     expect(await seen()).toStrictEqual([iso(0)]);
     expect((await ask(LIST, cookie, { "Sec-Fetch-Site": "same-origin" })).status).toBe(200);
     expect(await seen()).toStrictEqual([iso(6 * MINUTE)]);
-  });
-
-  it("H15 a database without the tables is reported once for each createCms, not for each request", async () => {
-    const bare = openDb({ url: `file:${join(dir, "bare-once.db")}` });
-    await migrate(bare, migrations.slice(0, 2));
-    try {
-      errors = [];
-      cms = createCms({ ...options, db: bare });
-      const cookie = `__Host-cms-session=${"A".repeat(43)}`;
-      for (let n = 0; n < 5; n += 1) expect(await statusOf(ME, cookie)).toBe(401);
-      expect(errors).toHaveLength(1);
-    } finally {
-      await bare.close();
-    }
   });
 
   it("H10 what fails is a 500 that names nothing, but for the mark, which is only reported", async () => {

@@ -125,3 +125,29 @@ test("B4 a cookie whose name starts with a no-break space is another name, and g
   expect(await ask(page, "POST", `${API}/auth/sign-out`)).toEqual([200, {}]);
   expect((await ask(page, "GET", `${API}/me`))[0]).toBe(401);
 });
+
+test("B5 a page elsewhere that opens the editor is cut off from its window, so cannot keep the editor signed in", async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== "1280", "The same window at each width says nothing new.");
+  // Another site, by a click: its page opens the editor's address in a window it keeps.
+  await page.goto(`${SESSIONS_PUBLIC}/`);
+  await page.evaluate((target) => {
+    const button = document.createElement("button");
+    button.id = "open-editor";
+    button.textContent = "Open";
+    button.addEventListener("click", () => {
+      (window as { editorWindow?: Window | null }).editorWindow = window.open(target, "_blank");
+    });
+    document.body.append(button);
+  }, `${SESSIONS}${API}/me`);
+  await page.locator("#open-editor").click();
+  // To the page that opened it, the window is closed: it can send it nowhere any more.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as { editorWindow?: Window | null }).editorWindow?.closed === true,
+      ),
+    )
+    .toBe(true);
+});

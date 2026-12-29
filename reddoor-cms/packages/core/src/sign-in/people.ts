@@ -28,27 +28,31 @@ export interface NewPerson {
   by: string;
 }
 
-// What a name may not hold: a control character, which includes a NUL and a line break, and half of a
-// surrogate pair (the check body.ts makes too: `isWellFormed()` is not in this compiler's library).
-const CONTROL = /\p{Cc}|\p{Surrogate}/u;
+// What a name may not hold: a control character (a NUL and a line break among them), half of a
+// surrogate pair, a line or paragraph separator, and a bidi control, which turns the text round.
+// `isWellFormed()` is not in this compiler's library, so the surrogates are named here.
+const CONTROL = /\p{Cc}|\p{Surrogate}|\p{Zl}|\p{Zp}|[\u202a-\u202e\u2066-\u2069]/u;
+// A character that shows something: not one that is ignorable, a space, or a control. A name with
+// none of these looks blank in a list, and is refused.
+const VISIBLE = /[^\p{Default_Ignorable_Code_Point}\p{Z}\p{C}]/u;
 
 /**
- * The name as it is stored, or null when blank. A name with a control character, half of a
- * surrogate pair, or more than 200 code points is refused with one fixed error, which repeats none of
- * it: a line break in a name would be a mail header in one that is sent.
+ * The name as it is stored: trimmed, null when blank, and undefined when it can't be used. A name
+ * with a control character, a separator, a bidi control, or no visible character, or with more than
+ * `max` code points, can't be used. The caller refuses it with one fixed error that repeats none of
+ * it: a line break in a name would be a mail header in one that is sent. Quotes, commas and angle
+ * brackets are kept; whoever writes a name into a header quotes it.
  */
-function nameOf(name: string | null): string | null {
-  const text = name?.trim() ?? "";
+export function normalName(given: string | null, max = 200): string | null | undefined {
+  const text = given?.trim() ?? "";
   if (text === "") return null;
-  if (CONTROL.test(text) || [...text].length > 200) {
-    throw new Error("This name can't be used.");
-  }
+  if (CONTROL.test(text) || !VISIBLE.test(text) || [...text].length > max) return undefined;
   return text;
 }
 
 /**
  * Adds a person and gives their id, or undefined when somebody has the address already. It throws
- * when the address is none, when the name is refused (see `nameOf`), and when the database does.
+ * when the address is none, when the name is refused (see `normalName`), and when the database does.
  */
 export async function addPerson(
   db: Kysely<Database>,
@@ -57,7 +61,8 @@ export async function addPerson(
 ): Promise<string | undefined> {
   const address = normalEmail(email);
   if (address === undefined) throw new Error("This is not an email address.");
-  const named = nameOf(name);
+  const named = normalName(name);
+  if (named === undefined) throw new Error("This name can't be used.");
   const id = randomUUID();
   // One statement, so that two at once cannot both find the address free.
   const { rows } = await sql`

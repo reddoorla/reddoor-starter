@@ -8,7 +8,7 @@ import { migrate } from "../db/migrate.ts";
 import { migrations } from "../db/migrations.ts";
 import { openDb, type Db } from "../db/open.ts";
 import type { Role } from "../db/schema.ts";
-import { addPerson, normalEmail, type NewPerson } from "./index.ts";
+import { addPerson, normalEmail, normalName, type NewPerson } from "./index.ts";
 
 const binary = findSqld();
 const T = "2026-12-01T00:00:00.000Z";
@@ -291,6 +291,9 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
           JSON.stringify(name.slice(0, 12)),
         ).rejects.toThrow(refusal);
       }
+      for (const name of ["a\u007fb", "a\u0085b", "a\tb", "a\u001bb"]) {
+        await expect(add({ email: "n@b.co", name })).rejects.toThrow(refusal);
+      }
       expect(await all()).toBe(before);
       // A code point is one, though an emoji is two in UTF-16: 200 of them are taken, and 201 are not.
       expect(await add({ email: "emoji@b.co", name: "\u{1F600}".repeat(200) })).toMatch(
@@ -299,6 +302,47 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
       await expect(add({ email: "emoji2@b.co", name: "\u{1F600}".repeat(201) })).rejects.toThrow(
         refusal,
       );
+    });
+
+    it("P7b takes 200 with space around them, and a name with a joiner in it", async () => {
+      expect(await add({ email: "sp@b.co", name: ` ${"L".repeat(200)} ` })).toMatch(/^[\w-]{36}$/);
+      expect(await add({ email: "zw@b.co", name: "\u0645\u06cc\u200c\u0646\u0627" })).toMatch(
+        /^[\w-]{36}$/,
+      );
+      expect(await add({ email: "emo@b.co", name: "\u{1F469}\u200d\u{1F4BB}" })).toMatch(
+        /^[\w-]{36}$/,
+      );
+    });
+
+    it("P7c refuses a name that shows nothing, a line separator, or a bidi control, with the same error", async () => {
+      const before = await all();
+      const refusal = new Error("This name can't be used.");
+      for (const name of [
+        "\u200b",
+        "\u2060",
+        "\u3164",
+        "\u202eadmin",
+        "a\u2028b",
+        "a\u2029b",
+        "\u2066a",
+      ]) {
+        await expect(add({ email: "inv@b.co", name }), JSON.stringify(name)).rejects.toThrow(
+          refusal,
+        );
+      }
+      expect(await all()).toBe(before);
+    });
+
+    it("normalName gives the name as stored, null when blank, and undefined when it can't be used", () => {
+      expect([normalName(null), normalName(" \t "), normalName(" Erin ")]).toStrictEqual([
+        null,
+        null,
+        "Erin",
+      ]);
+      expect([normalName("\u200b"), normalName("a\nb"), normalName("L".repeat(201))]).toStrictEqual(
+        [undefined, undefined, undefined],
+      );
+      expect(normalName("L".repeat(3), 2)).toBeUndefined();
     });
 
     // Direct SQL reaches the table without our check: a NUL ends a text for some readers of SQLite.

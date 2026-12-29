@@ -830,7 +830,7 @@ describe.each(["file", "sqld"] as const)("the documents over %s", (kind) => {
     expect(await ids({})).toStrictEqual(["3", "4", "1", "2"]);
   });
 
-  // Test N of docs/tasks/09-sessions.md.
+  // Test D14 of docs/tasks/09-sessions.md.
   it("D14 names who changed it last: by name, else by email, in one statement", async () => {
     const people = [
       { id: "u-1", email: "erin@b.co", name: "Erin" },

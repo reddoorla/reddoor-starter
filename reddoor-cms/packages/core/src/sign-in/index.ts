@@ -1,4 +1,4 @@
-export { addPerson, normalEmail, type NewPerson } from "./people.ts";
+export { addPerson, normalEmail, normalName, type NewPerson } from "./people.ts";
 export {
   endSession,
   endSessionsOf,

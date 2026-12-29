@@ -50,6 +50,7 @@ describe("a row that is immutable", () => {
       "cache-control",
       "content-security-policy",
       "content-type",
+      "cross-origin-opener-policy",
       "referrer-policy",
       "x-content-type-options",
       "x-robots-tag",

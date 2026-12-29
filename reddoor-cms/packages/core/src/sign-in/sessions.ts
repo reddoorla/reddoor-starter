@@ -144,12 +144,24 @@ export async function startSession(
   return `${COOKIE}=${token}; Max-Age=${LONGEST / 1000}; ${ATTRIBUTES}`;
 }
 
-/** Ends every session the Cookie header holds a token of. To hold one is to be allowed to. */
+/**
+ * Ends every session the Cookie header holds a token of. To hold one is to be allowed to. It looks
+ * first, and writes only when one is there: a sign out with a token nobody has needs no write lock,
+ * so it is not made to wait for one (rule 20, gap 8).
+ */
 export async function endSession(db: Kysely<Database>, cookie: string | null): Promise<void> {
   const hashes = valuesIn(cookie)
     .filter((value) => TOKEN.test(value))
     .map(hashOf);
-  if (hashes.length > 0) await db.deleteFrom("sessions").where("hash", "in", hashes).execute();
+  if (hashes.length === 0) return;
+  const found = await db
+    .selectFrom("sessions")
+    .select("hash")
+    .where("hash", "in", hashes)
+    .execute();
+  if (found.length > 0) {
+    await db.deleteFrom("sessions").where("hash", "in", hashes).execute();
+  }
 }
 
 /** Ends every session of a person: their own wish, or because they are removed or held. */
@@ -162,9 +174,12 @@ const NO_TABLE = /no such table: sessions\b/;
 
 /** The gate's question, answered from the sessions. A bearer token is nobody until phase 5. */
 export function identifyBySession(db: Db, report: (error: unknown) => void): Identify {
-  // One mark at a time. A mark that waits for a locked database holds up everything else on `db`,
-  // so a request that comes while one is under way skips its own: the next due request marks.
-  let marking = false;
+  // The marks, one after another. Everything on `db` waits behind a mark that waits for a locked
+  // database, so a request that came before one failed does not try again: the next one does. The
+  // count is taken before a request's `find`, which waits behind a mark too, so a request that
+  // began before the failure is the one that skips. `turn` never rejects: `report` does not throw.
+  let turn: Promise<void> = Promise.resolve();
+  let failures = 0;
   // A database without the tables is reported once, not once for each request (rule 23, gap 11).
   let noTableReported = false;
   return async (credential, quiet) => {
@@ -173,6 +188,7 @@ export function identifyBySession(db: Db, report: (error: unknown) => void): Ide
     const hash = hashIn(credential.cookie);
     if (hash === undefined) return null;
     const now = Date.now();
+    const failuresBefore = failures;
     let row: Row | undefined;
     try {
       row = await find(db, hash, now);
@@ -182,15 +198,17 @@ export function identifyBySession(db: Db, report: (error: unknown) => void): Ide
       noTableReported = true;
     }
     if (row === undefined) return null;
-    if (!quiet && !marking && row.seen_at < iso(now - MARK_EVERY)) {
-      marking = true;
-      try {
-        await mark(db, hash, now, now - MARK_EVERY);
-      } catch (error) {
-        report(error);
-      } finally {
-        marking = false;
-      }
+    if (!quiet && row.seen_at < iso(now - MARK_EVERY)) {
+      turn = turn.then(async () => {
+        if (failures !== failuresBefore) return;
+        try {
+          await mark(db, hash, now, now - MARK_EVERY);
+        } catch (error) {
+          failures += 1;
+          report(error);
+        }
+      });
+      await turn;
     }
     return { who: { kind: "person", id: row.id, role: row.role } };
   };
