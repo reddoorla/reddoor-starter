@@ -7,6 +7,10 @@
 // file alone, and listens to this machine alone. With "mail" the site has mail, which goes nowhere:
 // /mails shows what was sent. /times moves the times that are stored, in ms before now: when each
 // session started and was last seen, and when each link and mail ends.
+//
+// For the People screen: /mail?as=fail loses the mails from then on, and as=hold keeps them on their
+// way until as=ok. /add makes a person and shows their id. /sign-in signs one in, by their address,
+// and shows the cookie. /hold holds one, as a restore does. /crowd adds many people.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -14,11 +18,14 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  addPerson,
   directoryStore,
   loadSchema,
   migrate,
   migrations,
   openDb,
+  startSession,
+  type Mail,
   type Role,
 } from "@reddoorla/cms-core";
 import { capturedMail } from "@reddoorla/cms-core/testing";
@@ -31,10 +38,56 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => process.e
 const db = openDb({ url: `file:${join(dir, "site.db")}` });
 await migrate(db, migrations);
 
-const mail = process.argv[3] === "mail" ? capturedMail() : undefined;
+const captured = process.argv[3] === "mail" ? capturedMail() : undefined;
+let mails = "ok";
+let release = (): void => undefined;
+let waiting: Promise<void> | undefined;
+const mail: Mail | undefined = captured && {
+  from: captured.from,
+  send: async (message) => {
+    await waiting;
+    if (mails === "fail") throw new Error("Lost.");
+    await captured.send(message);
+  },
+};
 
 async function site(url: URL): Promise<Response> {
-  if (url.pathname === "/mails") return Response.json(mail?.sent);
+  if (url.pathname === "/mails") return Response.json(captured?.sent);
+  const asked = (name: string) => url.searchParams.get(name);
+  if (url.pathname === "/mail") {
+    mails = asked("as") ?? "ok";
+    release();
+    waiting = mails === "hold" ? new Promise((resolve) => (release = resolve)) : undefined;
+    return new Response(mails);
+  }
+  if (url.pathname === "/add") {
+    const [email, role] = [String(asked("email")), asked("role") as Role];
+    const by = asked("by") ?? "system:import";
+    return new Response(await addPerson(db.kysely, { email, role, name: asked("name"), by }));
+  }
+  if (url.pathname === "/crowd") {
+    const all = Array.from({ length: Number(asked("n")) }, (_, n) => `person-${n}@company.example`);
+    await db.kysely.transaction().execute(async (tx) => {
+      for (const email of all) {
+        await addPerson(tx, { email, role: "editor", name: null, by: "system:import" });
+      }
+    });
+    return new Response("Added.");
+  }
+  if (url.pathname === "/hold" || url.pathname === "/sign-in") {
+    const found = await db.kysely
+      .selectFrom("people")
+      .select("id")
+      .where("email", "=", String(asked("email")))
+      .where("removed_at", "is", null)
+      .executeTakeFirstOrThrow();
+    if (url.pathname === "/hold") {
+      await db.kysely.updateTable("people").set({ held: 1 }).where("id", "=", found.id).execute();
+      return new Response("Held.");
+    }
+    const cookie = await db.kysely.transaction().execute((tx) => startSession(tx, found.id, null));
+    return new Response(cookie);
+  }
   if (url.pathname === "/times") {
     const ago = (name: string) => {
       const ms = url.searchParams.get(name);

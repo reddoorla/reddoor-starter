@@ -883,7 +883,7 @@ describe("the second look, more", () => {
 
 // Rule 22 of docs/tasks/09-sessions.md: a request from another site, or a prefetch, is no sign of work.
 describe("quiet, for a request that is no sign that the person is at work", () => {
-  it("is told so for each Sec-Fetch-Site, Sec-Fetch-Dest and Sec-Purpose, and for a quiet row, and for no other", async () => {
+  it("is told so for each Sec-Fetch-Site, Sec-Fetch-Dest, Sec-Purpose and CMS-Quiet, and for a quiet row, and for no other", async () => {
     const told: boolean[] = [];
     const ask = gateOf(
       [
@@ -915,6 +915,8 @@ describe("quiet, for a request that is no sign that the person is at work", () =
         ],
       ),
       ["prefetch;prerender", { "Sec-Purpose": "prefetch;prerender" }, true],
+      // Task 19: what the editor asks for by itself.
+      ["on a timer", { "Sec-Fetch-Site": "same-origin", "CMS-Quiet": "1" }, true],
     ];
     for (const [name, headers, quiet] of cases) {
       told.length = 0;
