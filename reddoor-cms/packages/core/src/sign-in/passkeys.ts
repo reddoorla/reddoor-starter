@@ -1,7 +1,7 @@
 // Passkeys: what the browser is asked, how its answer is checked, and the rows. Rules 9 to 20 of
 // docs/tasks/10-setup-and-passkeys.md. The library's errors repeat what was sent, so none leaves
 // this file.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type {
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
@@ -87,8 +87,11 @@ export function readAnswer(given: unknown, kind: "new" | "signed"): Answer {
     parts.authenticatorData = part("authenticatorData");
     parts.signature = part("signature");
     // A browser says null, or leaves it out, when the passkey keeps none.
+    // Any text is read here and refused at sign-in, as a 401, so an empty one or a junk one is not a 400.
     if (response.userHandle !== undefined && response.userHandle !== null) {
-      parts.userHandle = part("userHandle");
+      const handle = response.userHandle;
+      if (typeof handle !== "string" || handle.length > 10_000) throw bad;
+      parts.userHandle = handle;
     }
   }
   const data = clientDataOf(parts.clientDataJSON);
@@ -110,6 +113,23 @@ export interface NewPasskey {
   transports: string[];
 }
 
+/**
+ * The user handle is the person's id, a dot, and 12 random bytes in base64url: 53 bytes, at most 64.
+ * It differs for each options. A browser keeps one passkey per handle, so a handle that were the id
+ * alone would let options made before, and listed for the old passkey, replace it (rule 6 as amended).
+ * Sign-in reads the part before the dot, so the random part is free to change.
+ */
+function handleOf(personId: string) {
+  return new TextEncoder().encode(`${personId}.${randomBytes(12).toString("base64url")}`);
+}
+
+/** Whether a handle the browser sent is the person's: the part before its first dot is their id. */
+function handleIsOf(handle: string, personId: string): boolean {
+  const text = Buffer.from(handle, "base64url").toString("utf8");
+  const dot = text.indexOf(".");
+  return dot >= 0 && text.slice(0, dot) === personId;
+}
+
 /** What to give `navigator.credentials.create()`, for `person`, with a challenge of its own. */
 export async function newPasskeyOptions(
   db: Kysely<Database>,
@@ -124,7 +144,7 @@ export async function newPasskeyOptions(
   return generateRegistrationOptions({
     rpName: "Reddoor CMS",
     rpID: editor.id,
-    userID: new TextEncoder().encode(person.id),
+    userID: handleOf(person.id),
     userName: person.email,
     userDisplayName: person.name ?? person.email,
     challenge,
@@ -274,9 +294,7 @@ export async function signInByPasskey(
     .executeTakeFirst();
   if (row === undefined) throw refused;
   const { clientDataJSON, authenticatorData = "", signature = "", userHandle } = answer.parts;
-  if (userHandle !== undefined && userHandle !== Buffer.from(row.person_id).toString("base64url")) {
-    throw refused;
-  }
+  if (userHandle !== undefined && !handleIsOf(userHandle, row.person_id)) throw refused;
   let counter: number;
   try {
     const checked = await verifyAuthenticationResponse({

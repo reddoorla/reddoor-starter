@@ -66,11 +66,12 @@ gate refuses a table where one path finds two rows, whatever their methods (task
 | 404    | `not_found`                                                           | Setup is closed; or no such passkey of one's own                            |
 | 409    | `address_taken`, `passkey_known`, `only_passkey`, `too_many_passkeys` | As they say                                                                 |
 | 410    | `link_used`, `link_over`                                              | The two sentences of spec 2.10 and 2.1                                      |
+| 413    | `too_large`                                                           | A passkey route's body is over 100,000 bytes. Nothing was used up           |
 | 429    | `too_many`                                                            | With `Retry-After: 600`                                                     |
 | 503    | `read_only`                                                           | The database is a copy to read                                              |
 
 A prompt that was cancelled is an error in the browser. Nothing was used up: ask for options again. A device
-that holds a passkey for the account already gives `InvalidStateError` under Account.
+that holds a passkey for the account already gives `InvalidStateError` under Account, and under a sign-in link.
 
 ## What tasks 11 and 12 call
 
@@ -83,7 +84,10 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
   null. A sign-in link has `role` null and `user_id`. Cancelling deletes the row. "Last sign-in" is the last
   audit row of that `actor` whose action is `setup_used`, `invite_used`, `link_used` or `signed_in`.
 - **Using a sign-in link, or removing a passkey, ends the person's other unused sign-in links** in the same
-  transaction (`endUnusedLinks`, A3). Task 12 does not need to end them again.
+  transaction (`endUnusedLinks`, L8). Task 12 does not need to end them again.
+- **Removing a person must also delete the unused invites for their address** (`email`, `user_id` null), with
+  their unused sign-in links. `findLink` refuses such an invite only while the account stands: after the removal
+  it would work again.
 - **Never `stillAllowed` or `readBody` inside a transaction**: both ask `db.kysely` and would wait for ever.
 
 ## The rules, and how each could be attacked
@@ -121,7 +125,14 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
     service, which nobody here starts [M, read in its source]. _Attack: certificates in six formats (X2)._
 14. **A prompt inside another site's page is refused** (`crossOrigin`, `topOrigin`), in both ceremonies.
 15. **The browser's id for a new passkey must be the one its device signed.** The library does not compare them.
-16. **The person's id is the user handle.** One that is sent back must be the owner's.
+16. **The user handle is the person's id, a dot, and 12 random bytes, new for each options** (53 bytes; at most 64).
+    Sign-in reads the part before the dot, which must be the owner's id. A handle with no dot, an empty one and junk
+    are each one 401, and so is another person's. _Attack: a handle that is the id alone. Options asked before a
+    passkey is saved, and listed for it, make the browser replace that passkey on the device, so a stale prompt
+    takes away a working one. With the handle new, the stale prompt saves a passkey of its own instead (L2, B8, H1).
+    Mutations: the id alone again (H1, X4, and B8 to B10 in the browser); the part before the dot not compared (X4).
+    The price: a passkey saved by a stale prompt is dead, since the server refuses it, and a device's chooser may
+    still offer it (B9)._
 17. **At most 20 a person**, looked at again inside the transaction (O4). A credential that is saved already is a
     409, whoever's it is (O6).
 18. **Signing in asks for no address and names nobody.** Unknown, wrong, held, removed: one 401 (X4, S2).
@@ -156,7 +167,7 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
 32. **A sign-in link gives no role and makes no account.** The person comes in as they are now (L2).
 33. **It leaves the older passkeys as they are.** _For task 18's words: whoever lost a device should remove its
     passkey under Account, or whoever finds the device may still come in. Using a sign-in link ends the person's
-    other unused sign-in links, and so does a removal (rule 39). Invites are never touched (A3)._
+    other unused sign-in links, and so does a removal (rule 39). Invites are never touched (L8)._ For task 18: ask for options when the button is pressed, never ahead of it, and run one ceremony at a time. Somebody removed and invited again has two passkeys with one address on that device, and the old one is a 401.
 
 ### One's own passkeys
 
@@ -167,7 +178,7 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
 37. **Adding leaves the session as it is.**
 38. **The only passkey stays.** _Attack: all three removed at once on two servers, five times over (O2)._
 39. **A removal ends the person's other sessions** in the same transaction, and keeps this one. It ends their unused
-    sign-in links too (A3).
+    sign-in links too (L8).
 
 ### The log
 
@@ -178,7 +189,8 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
 ### The routes
 
 41. **The order on an open route:** closed setup, a token (403), a copy to read (503), the body, its shape, the limit.
-    A passkey route reads at most 100,000 bytes, and answers 413 past that, with or without a Content-Length (A2).
+    A passkey route keeps and parses at most 100,000 bytes, and answers 413 past that, with or without a
+    Content-Length (M6). It drops what comes after, up to 10 MB, so that a browser sees the 413.
 42. **Limits count by address**, an IPv6 one by its first 64 bits. An IPv4 address written as IPv6 is that one.
 43. **With no address nothing is counted.** One count for all would let a stranger shut everybody out. Netlify
     always sends the header.
@@ -200,17 +212,17 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
 
 `packages/sveltekit/src/passkeys.test.ts`, through `createCms`, over a file and over sqld:
 
-| Rows      | What                                                                                                                                                                                                                                                  |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| E1 to E8  | Setup: every row it writes; closed; wrong codes; a race; a cancelled prompt; addresses; recovery                                                                                                                                                      |
-| C1 to C4  | Challenges: once; at once; both sides of 5 minutes; 42 crossings, and a control of each for itself                                                                                                                                                    |
-| X1 to X7  | 24 bent new passkeys and 21 bent sign-ins; certificates; algorithms; bad shapes; 66 odd attestations                                                                                                                                                  |
-| L1 to L8  | Links: every row; what a sign-in link's device is told (L1, L2); other unused links (L8); 18 links that do not work, at three steps; races; changes in between                                                                                        |
-| S1 to S3  | Signing in; held and removed; the counter                                                                                                                                                                                                             |
-| O1 to O7  | One's own passkeys                                                                                                                                                                                                                                    |
-| M1 to M6  | Limits; the body a passkey route reads (M6)                                                                                                                                                                                                           |
-| A1 to A4  | Planted values; each insert failing; a database to read; another site's page                                                                                                                                                                          |
-| R1 to R10 | Review rows, each for a rule above: a removal looked at again; what cannot be read is no try; a right code is no try; the twenty; two links of one person; the name; a weak code; a synced passkey; tries to sign in; a removal whose audit row fails |
+| Rows             | What                                                                                                                                                                                                                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E1 to E8         | Setup: every row it writes; closed; wrong codes; a race; a cancelled prompt; addresses; recovery                                                                                                                                                                                       |
+| C1 to C4         | Challenges: once; at once; both sides of 5 minutes; 42 crossings, and a control of each for itself                                                                                                                                                                                     |
+| X1 to X7         | 24 bent new passkeys and 21 bent sign-ins; certificates; algorithms; bad shapes; 66 odd attestations                                                                                                                                                                                   |
+| L1 to L8, H1, Z1 | Links: every row; what a sign-in link's device is told (L1, L2); other unused links (L8); 18 links that do not work, at three steps; races; changes in between; each options' handle new and the person's (H1); a used link after the others end, and a refused removal ends none (Z1) |
+| S1 to S3         | Signing in; held and removed; the counter                                                                                                                                                                                                                                              |
+| O1 to O7         | One's own passkeys                                                                                                                                                                                                                                                                     |
+| M1 to M6         | Limits; the body a passkey route reads (M6)                                                                                                                                                                                                                                            |
+| A1 to A4         | Planted values; each insert failing; a database to read; another site's page                                                                                                                                                                                                           |
+| R1 to R10        | Review rows, each for a rule above: a removal looked at again; what cannot be read is no try; a right code is no try; the twenty; two links of one person; the name; a weak code; a synced passkey; tries to sign in; a removal whose audit row fails                                  |
 
 `packages/core/src/sign-in/passkeys.test.ts`: T1, T2 (the tables), K1, K2 (the code), X2b (the library's own
 view of a certificate), Z1 (when the library is loaded). `packages/core/src/limits/address.test.ts`: `counts`.
@@ -219,20 +231,31 @@ view of a certificate), Z1 (when the library is loaded). `packages/core/src/limi
 `apps/demo/tests/e2e/passkeys.spec.ts`, in Chromium with a device it makes up: B1 setup after a cancelled prompt,
 and a return; B2 an invite in a browser signed in as somebody else; B3 a second passkey, saved by a link on another device, and the removal of that one;
 B4 a passkey added under Account; B5 the public host, at `www.localhost`, can neither make nor use one; B6 the built
-site; B7 a sign-in link followed on the device that has the passkey is refused and spends nothing. At 1280 only, as
-there is no screen.
+site; B7 a sign-in link followed on the device that has the passkey is refused and spends nothing; B8 a second tab's
+options, asked before the first finish, save a passkey the server refuses, and the first still signs in; B9 two links
+on one new device, the older finish refused, the first passkey still signs in (the dead one is dropped from the
+chooser first); B10 a finish whose answer comes late, pressed again after a reload. At 1280 only, as there is no screen.
 
 ## Mutations
 
 Each was made in a frozen copy, over a file, beside a run with none that was green. 82 were run: 80 are red [M].
 
-Fix 1 (A1 to A3, R1 to R10) made 15 more, each in the worktree and restored after its rows ran. All 15 turned red on
-the rows named: A1 (a link lists no passkeys) on L2 and in browser B7; A2 on M6 twice (the passkey routes read
-1,000,000 bytes; `new/finish` reads without the limit); A3 on L8 twice (a finish keeps the other links; a removal
+Fix 1 (its three rows, L2 and B7, M6, L8, and R1 to R10) made 15 more, each in the worktree and restored after its rows ran. All 15 turned red on
+the rows named: a link that lists no passkeys on L2 and in browser B7; the passkey routes reading 1,000,000 bytes on M6 twice (`new/finish` reads without the limit); the kept links on L8 twice (a finish keeps the other links; a removal
 keeps them); R1 (a removal looks before its transaction); R2 (a body that cannot be read counts a try); R3 (a right
 code counts a try); R4 (the twenty counts the site); R5 (a challenge is not bound to its link); R6 (the name is not
 given); R7 (a weak code is taken); R8 (a synced passkey is refused); R9 (sign-in tries count at setup); R10 (a removal
 runs without its transaction).
+
+Fix 2 (A1 and A2 of its brief, B and C) added four mutations, each made in the worktree and restored after its rows ran.
+The handle fixed again to the id alone turned X4 and H1 red over a file and over sqld, and in the browser B8, B9 and
+B10 at 1280. The part before the dot not compared turned X4 red over both (H1 stayed green: it has no other person's
+handle). Z1 with `used_at is null` removed turned Z1 red over both. Z1 with the links ended outside the removal's
+transaction turned Z1 red over both. None of the four stayed green where its rows were named. Counts as printed:
+`pnpm exec vitest run --maxWorkers=2 packages/sveltekit packages/core/src/sign-in`, 15 files, 363 passed, 1 skipped
+(364 rows, 4 of them new: H1 and Z1, over a file and over sqld); `pnpm check`, exit 0; `pnpm exec eslint .`, exit 0;
+`pnpm exec prettier --check .`, all files; `passkeys.spec.ts` and `sessions.spec.ts` in the browser, 21 passed, 0
+failed, 24 skipped at the other widths.
 
 | In             | What was changed, and the tests that saw it                                                                                                                                                                                                                                                                                                                                  |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -250,19 +273,20 @@ refuses it too; and the library not told the counter, because the update of the 
 
 ## Gaps in the spec, and what this does
 
-| #   | The gap                                                           | Here                                                                                                                                                                             |
-| --- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | The ruled path of the last step under Account clashes in the gate | `POST /me/passkeys/new/finish`. The other way is to let the gate prefer a plain segment, which changes task 08 for one path                                                      |
-| 2   | IPv6 by 64 bits is said to start with task 11 (D36)               | Starts here: by whole address the limits would be nothing to an IPv6 visitor. Nothing else counts by address yet                                                                 |
-| 3   | A request with no address                                         | Not counted (rule 43)                                                                                                                                                            |
-| 4   | A sign-in link for somebody with 20 passkeys                      | A 409 that spends nothing. They have to come in with one of the 20. Pick: leave it, and let task 12 offer an admin to remove a person's passkeys                                 |
-| 5   | A sign-in link on a device that has a passkey already             | The options list the person's passkey ids, so that device gives `InvalidStateError` and makes no other (A1). Task 18 shows "This device has a passkey already. Sign in with it." |
-| 6   | Taking a person's passkeys away                                   | Nobody but the person can. A stolen device is met by removing the person, or by them under Account. Pick: an admin's action, in task 12                                          |
-| 7   | Strangers can make the site write                                 | Each options route writes a row and each counted route a count, up to 300 in 10 minutes an address. While another writer holds a file's lock for over 2 s, they are 500          |
-| 8   | Setup's address is kept for 5 minutes in `challenges`             | It is asked for once, before the prompt. Old rows go with the next options route, not by a clock. Phase 4's scheduled function should delete them, as it does `limits`           |
-| 9   | What a restore does with passkeys                                 | One that was removed comes back with the copy. The restore must delete `challenges`; and its screen should say that passkeys removed since the copy work again                   |
-| 10  | "Last sign-in"                                                    | An arrival by setup or a link is its own row and no `signed_in` beside it. Task 12 reads four actions                                                                            |
-| 11  | The demo opens its database to read                               | So its setup stays closed, even with a code, until the deploy gives it one it can write                                                                                          |
+| #   | The gap                                                                                   | Here                                                                                                                                                                                                                                                                                                                                     |
+| --- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | The ruled path of the last step under Account clashes in the gate                         | `POST /me/passkeys/new/finish`. The other way is to let the gate prefer a plain segment, which changes task 08 for one path                                                                                                                                                                                                              |
+| 2   | IPv6 by 64 bits is said to start with task 11 (D36)                                       | Starts here: by whole address the limits would be nothing to an IPv6 visitor. Nothing else counts by address yet                                                                                                                                                                                                                         |
+| 3   | A request with no address                                                                 | Not counted (rule 43)                                                                                                                                                                                                                                                                                                                    |
+| 4   | A sign-in link for somebody with 20 passkeys                                              | A 409 that spends nothing. They have to come in with one of the 20. Pick: leave it, and let task 12 offer an admin to remove a person's passkeys                                                                                                                                                                                         |
+| 5   | A sign-in link on a device that has a passkey already                                     | The options list the person's passkey ids, so that device gives `InvalidStateError` and makes no other (L2). Task 18 shows "This device has a passkey already. Sign in with it." One whose counter went back, because somebody copied it, is refused there and stays in the way: the link works on another device, and gap 6 is the rest |
+| 6   | Taking a person's passkeys away                                                           | Nobody but the person can. A stolen device is met by removing the person, or by them under Account. Pick: an admin's action, in task 12                                                                                                                                                                                                  |
+| 7   | Strangers can make the site write                                                         | Each options route writes a row and each counted route a count, up to 300 in 10 minutes an address. While another writer holds a file's lock for over 2 s, they are 500                                                                                                                                                                  |
+| 8   | Setup's address is kept for 5 minutes in `challenges`                                     | It is asked for once, before the prompt. Old rows go with the next options route, not by a clock. Phase 4's scheduled function should delete them, as it does `limits`                                                                                                                                                                   |
+| 9   | What a restore does with passkeys                                                         | One that was removed comes back with the copy. The restore must delete `challenges`; and its screen should say that passkeys removed since the copy work again                                                                                                                                                                           |
+| 10  | "Last sign-in"                                                                            | An arrival by setup or a link is its own row and no `signed_in` beside it. Task 12 reads four actions                                                                                                                                                                                                                                    |
+| 11  | The demo opens its database to read                                                       | So its setup stays closed, even with a code, until the deploy gives it one it can write                                                                                                                                                                                                                                                  |
+| 12  | A stale prompt's passkey, saved in a device's chooser by a finish the server then refuses | The handle is new, so it saves beside the working one, and the server keeps it dead (B8, B9). A device's chooser may still offer it, and a sign-in with it is a 401. Pick: leave it; removing it from a device is the device's own, and task 18 needs no more than the refusal                                                           |
 
 **Lines of `spec.md` to change:**
 
