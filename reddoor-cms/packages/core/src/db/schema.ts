@@ -200,6 +200,8 @@ export interface InvitesTable {
   expires_at: string;
   used_at: string | null;
   created_by: string;
+  /** What became of its mail. Null when it was handed over. */
+  mail: "sending" | "sent" | "failed" | null;
 }
 
 export interface SetupCodesTable {

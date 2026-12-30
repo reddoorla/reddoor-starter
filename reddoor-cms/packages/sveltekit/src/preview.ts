@@ -31,10 +31,27 @@ export function lend(kit: Kit): void {
  * The platform's way to be told of work that goes on after the answer, or undefined where it has
  * none. Netlify's adapter puts its function's context there, and stops the function without it.
  */
-export function waitUntilOf(request: Request): ((work: Promise<unknown>) => unknown) | undefined {
+function waitUntilOf(request: Request): ((work: Promise<unknown>) => unknown) | undefined {
   type Platform = { context?: { waitUntil?: (work: Promise<unknown>) => unknown } } | undefined;
   const context = (kits.get(request)?.event.platform as Platform)?.context;
   return typeof context?.waitUntil === "function" ? (work) => context.waitUntil?.(work) : undefined;
+}
+
+/**
+ * Hands work that goes on after the answer to the platform. What fails is reported, and a
+ * platform that refuses the work does not turn the answer into a failure.
+ */
+export function goesOn(
+  request: Request,
+  work: Promise<unknown>,
+  report: (error: unknown) => void,
+): void {
+  const reported = work.catch(report);
+  try {
+    waitUntilOf(request)?.(reported);
+  } catch (error) {
+    report(error);
+  }
 }
 
 // Rule 2. What the preview now being drawn may read, and for which request. Only what `render` calls

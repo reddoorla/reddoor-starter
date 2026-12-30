@@ -6,6 +6,7 @@ import { editorRoutes } from "./editor.ts";
 import { sessionRoutes } from "./sessions.ts";
 import { mailRoutes } from "./mail.ts";
 import { passkeyRoutes } from "./passkeys.ts";
+import { peopleRoutes } from "./people.ts";
 import { readingRoutes } from "./reading.ts";
 import { writingRoutes } from "./writing.ts";
 
@@ -50,6 +51,7 @@ export function cmsRoutes({
     ...sessionRoutes(content.db),
     ...passkeyRoutes({ db: content.db, editorOrigin, setupCode, hasMail }),
     ...mailRoutes({ content, editorOrigin, mail, secret, report }),
+    ...peopleRoutes({ content, editorOrigin, mail, report }),
     ...readingRoutes(content),
     ...writingRoutes(content),
     ...previewRoutes(content),

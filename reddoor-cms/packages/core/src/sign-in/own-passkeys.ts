@@ -2,9 +2,10 @@
 import type { Kysely, Transaction } from "kysely";
 import type { Db } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
+import { refuseOld, sessionHere } from "./actor.ts";
 import { writeSignInAudit } from "./audit.ts";
 import { takeChallenge } from "./challenges.ts";
-import { endUnusedLinks } from "./links.ts";
+import { endUnusedWaysOf } from "./links.ts";
 import {
   checkNewPasskey,
   countPasskeys,
@@ -15,9 +16,6 @@ import {
 } from "./passkeys.ts";
 import type { Answer, Editor, NewPasskeyOptions } from "./passkeys.ts";
 import { Refused } from "./refused.ts";
-import { sessionOn } from "./sessions.ts";
-
-const RECENT = 15 * 60_000;
 
 export interface OwnPasskey {
   id: string;
@@ -37,13 +35,10 @@ export function listPasskeys(db: Db, personId: string): Promise<OwnPasskey[]> {
     .execute();
 }
 
-/** The session, if it started in the last 15 minutes. Somebody at an open laptop has an older one. */
+/** The session, if it started in the last 15 minutes. */
 async function recentSession(db: Kysely<Database>, cookie: string | null, now: Date) {
-  const session = await sessionOn(db, cookie, now);
-  if (session === undefined) throw new Refused(401, "not_signed_in", "Sign in to do this.");
-  if (Date.parse(session.started_at) <= now.getTime() - RECENT) {
-    throw new Refused(403, "sign_in_again", "Sign in again to change your passkeys.");
-  }
+  const session = await sessionHere(db, cookie, now);
+  refuseOld(session, now, "Sign in again to change your passkeys.");
   return session;
 }
 
@@ -114,7 +109,7 @@ export async function removePasskey(
       .where("person_id", "=", personId)
       .where("hash", "!=", hash)
       .execute();
-    await endUnusedLinks(tx, personId, now);
+    await endUnusedWaysOf(tx, personId, now);
     await writeSignInAudit(tx, personId, "passkey_removed", id, now);
   });
 }

@@ -92,7 +92,7 @@ const NULLABLE: { [T in Table]: Only<NullKeys<T>> } = {
   },
   locks: {},
   tokens: { last_used_at: true, revoked_at: true },
-  invites: { role: true, user_id: true, used_at: true },
+  invites: { role: true, user_id: true, used_at: true, mail: true },
   setup_codes: { user_id: true },
   limits: {},
   audit: { object: true },
@@ -208,7 +208,8 @@ it("E1 stores exactly the 15 tables, 15 triggers and no view, statement by state
 });
 
 it("E2 the types' nullable, defaulted and number columns are the database's", async () => {
-  await migrate(db, migrations);
+  // All of them: a later one adds a column.
+  await migrate(db, every);
   expect(listed).not.toContain(false);
   for (const table of Object.keys(NULLABLE) as Table[]) {
     const { rows } = await db.client.execute(`PRAGMA table_info(${table})`);

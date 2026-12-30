@@ -80,14 +80,18 @@ The code is typed with its address, so the tab that asked keeps the address in m
 - Removing or holding somebody ends their emailed links by itself: each use reads the person again. A new role
   is what they come in with. On removal, task 12 also deletes the person's emailed links by id, though each is
   refused anyway.
-- **Taking somebody's passkeys away must call `endUnusedLinks(tx, personId, now)`** (`sign-in/links.ts`; export it from
-  `sign-in/index.ts`): that person is neither held nor removed, so their live mails and links work until it does. A new
-  sign-in link that ends the older ones with it also ends their unused mails.
+- **Taking somebody's passkeys away ends their unused mails and links inside core**: `endUnusedWaysOf(tx, personId, now)`
+  (`sign-in/links.ts`), which calls `endUnusedLinks`, is called by `endWaysIn` in `sign-in/manage.ts` and by
+  `removePasskey`, so removal shares it. Neither is exported from `sign-in/index.ts`, as nothing outside core calls
+  them. That person is neither held nor removed, so their live mails and links work until it does. A new sign-in link
+  that ends the older ones with it also ends their unused mails. Task 12 also ends the unused invites and sign-in links
+  that person made (rule 11 of `12-people.md`).
 - A hold makes a link answer 410 and does not end it: one released within ten minutes works again. Only the restore
   holds anybody, and it empties the table.
-- Mail that goes after the answer is given to `waitUntilOf(request)`, as the routes here do. A `waitUntil`
-  may throw at once: catch that and report it, as `/auth/email` does, and answer 200. Without
-  `waitUntilOf` Netlify stops the function and the mail is lost.
+- Mail that goes after the answer is given to the platform by `goesOn(request, work, report)` (`preview.ts`), as the
+  routes here do, and task 12's people routes too. A `waitUntil` may throw at once: `goesOn` catches that and reports
+  it, and the answer stays 200. `waitUntilOf` is private to `preview.ts`. Without the platform's `waitUntil` Netlify
+  stops the function and the mail is lost.
 
 ## The rules, how each is attacked, and the row that shows it fails
 

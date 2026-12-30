@@ -6,7 +6,7 @@ import type { Db } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
 import { matchPath } from "../gate/routes.ts";
 import { writeSignInAudit } from "./audit.ts";
-import { MailFailed, signInMail, type Mail } from "./mail.ts";
+import { sendMail, signInMail, type Mail } from "./mail.ts";
 import { Refused } from "./refused.ts";
 import type { KeyedHash } from "./secret.ts";
 import { hashOf, newToken, sameHash, startSession, TOKEN } from "./sessions.ts";
@@ -75,11 +75,8 @@ export async function mailSignIn(
   const fragment = new URLSearchParams({ token, ...(to === undefined ? {} : { to }) });
   const link = `${editorOrigin}/cms/sign-in#${fragment}`;
   const words = signInMail(site, link, `${code.slice(0, 4)}-${code.slice(4)}`);
-  try {
-    await mail.send({ to: email, ...words, key: id });
-  } catch (error) {
-    // Told first: the delete can fail too. An adapter's own error may name the address.
-    report(error instanceof MailFailed ? error : new Error("The mail adapter failed to send."));
+  // It is told of before the row goes: the delete can fail too.
+  if (!(await sendMail(mail, { to: email, ...words, key: id }, report))) {
     await db.kysely.deleteFrom("emailed_links").where("id", "=", id).execute();
   }
 }
