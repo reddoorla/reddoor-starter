@@ -89,6 +89,30 @@ for (const [name, html] of Object.entries({ ...PLANTS, ...SWALLOWS, beacons: BEA
   await draft(`plant-${name}`, "plants", `plant-${name}`, page(`Plant ${name}`, [raw(html)]));
 }
 
+// Pages that try to leave the frame, each in one way, and one whose names are the app's own: what
+// page.spec.ts holds in P12 and P18. A link is a box of 180 pixels at the frame's top left, moved
+// along for each one.
+const LEAVE = "https://evil.example/login";
+const box = (left: number, attrs: string) =>
+  `<a style="position:absolute;z-index:99;top:0;left:${left}px;width:180px;height:180px;background:#fff;display:block" ${attrs}>Press</a>`;
+const LEAVES: Record<string, string> = {
+  // Closed shadow roots: a link to the top, a new window, and a download.
+  "reach-shadow": `<div id="host"><template shadowrootmode="closed">${box(0, `href="${LEAVE}" target="_top"`)}${box(200, `href="${LEAVE}" target="_blank" rel="opener"`)}${box(400, `href="/favicon.png" download="x.exe"`)}</template></div>`,
+  // A picture that never ends, on a page that a refresh reaches at once.
+  "reach-second": `${box(0, `href="${LEAVE}" target="_top"`)}<img src="/cms/media/slow" alt="">`,
+  "reach-refresh-second": `<meta http-equiv="refresh" content="0;url=/preview/reach-second">`,
+  "reach-plain": `<p>Plain</p>${box(0, `href="${LEAVE}" target="_top"`)}`,
+  "reach-refresh-late": `<meta http-equiv="refresh" content="3;url=/preview/reach-plain">`,
+  "reach-refresh-hash": `<meta http-equiv="refresh" content="3;url=#x">`,
+  // Two pictures with the name of a property that the app reads from the document.
+  "reach-names": `<img name="documentElement"><img name="documentElement"><p>Still shown</p>`,
+};
+await release("reach");
+for (const [name, html] of Object.entries(LEAVES)) {
+  await document(name, name);
+  await draft(name, "reach", name, page(`Reach ${name}`, [raw(html)]));
+}
+
 // A draft whose JSON is not UTF-8. The table takes it.
 await release("broken");
 await document("broken");

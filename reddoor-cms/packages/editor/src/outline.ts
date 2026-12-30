@@ -166,10 +166,6 @@ function group(schema: Schema, label: string, fields: Fields, value: unknown): R
 function fieldRow(schema: Schema, id: string, field: FieldDef, value: unknown): Row {
   const label = labelOf(id, field);
   if (field.type === "Group") return group(schema, label, field.config.fields, value);
-  if (field.type === "Slices") {
-    const rows = blocks(schema, value);
-    return rows.length === 0 ? { label } : { label, text: "", rows };
-  }
   const text = valueLine(field, value);
   return text === "" ? { label } : { label, text };
 }

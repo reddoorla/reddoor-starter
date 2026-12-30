@@ -3,7 +3,16 @@
   import { endSession, redraw, SLOW } from "./load.svelte.ts";
 
   // The site's own page, as its preview draws it. Rules 4 to 8 of docs/tasks/17-page-in-frame.md.
+  // Rule 7 and the sandbox: see `hold`.
   let { src, title }: { src: string; title: string } = $props();
+  // The Navigation API, where the browser has it. The compiler's library may not describe it.
+  interface NavigateEvent extends Event {
+    readonly hashChange: boolean;
+    readonly destination: { readonly sameDocument: boolean };
+  }
+  interface NavigationLike {
+    addEventListener(type: "navigate", listener: (event: NavigateEvent) => void): void;
+  }
   const LOADING = "Loading the page…";
   // Phase 2, when the panel can edit: "The preview couldn't load. You can still edit in the panel."
   const FAILED = "The preview couldn't load. Its blocks and fields are still in the outline.";
@@ -52,6 +61,14 @@
 
   /** What the app does to the page in its frame, until the bridge takes the clicks. */
   function hold(page: Window): void {
+    // A move of the frame to a hash, or to another document, is cancelled. Where the browser has
+    // no Navigation API, what a page does to its own frame is held at its load alone.
+    const { navigation } = page as Window & { navigation?: NavigationLike };
+    navigation?.addEventListener("navigate", (event) => {
+      if (event.cancelable && (event.hashChange || !event.destination.sameDocument)) {
+        event.preventDefault();
+      }
+    });
     // Before any listener of the site's. A menu made of links still opens: they only lead nowhere.
     const stay = (event: Event): void => {
       const names = event.composedPath().map((one) => (one as Element).localName);
@@ -70,9 +87,13 @@
     );
     // The browser closes the menu for a click in this document alone.
     page.addEventListener("pointerdown", closeMenu, true);
-    const { style } = page.document.documentElement;
-    style.scrollbarWidth = "thin";
-    style.scrollbarColor = "#6e6f72 transparent";
+    try {
+      const { style } = page.document.documentElement;
+      style.scrollbarWidth = "thin";
+      style.scrollbarColor = "#6e6f72 transparent";
+    } catch {
+      // A name in the page can stand in for the element. The page keeps its own scrollbar.
+    }
   }
 
   /** While it is slow the words and the button stay, so the focus does too. */
@@ -98,6 +119,16 @@
   {/if}
   <!-- Until it has loaded nothing in it answers: a link would still lead away. -->
   {#key tries}
-    <iframe {src} {title} {onload} inert={now === "loading"}></iframe>
+    <!--
+      No barrier to a script that runs, for it is of this origin; one to HTML that needs no script.
+      Nothing may open a window, start a download, send a form or move the editor's own page.
+    -->
+    <iframe
+      sandbox="allow-same-origin allow-scripts"
+      {src}
+      {title}
+      {onload}
+      inert={now === "loading"}
+    ></iframe>
   {/key}
 {/if}

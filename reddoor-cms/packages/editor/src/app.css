@@ -418,6 +418,28 @@ main:has(.work) h1:focus-visible {
   margin-left: 0.5rem;
 }
 
+/* The wide layout (rule 9): Facts is cut with "…" before the title gives up its room. The status
+   word is first in Facts, so it is the last part to be cut. Below 56.25rem Facts wraps instead. */
+@container (width >= 56.25rem) {
+  main:has(.work) {
+    grid-template-columns: auto minmax(0, 1fr) fit-content(50%) clamp(20rem, 30%, 26rem);
+  }
+
+  .facts {
+    min-width: 0;
+    max-width: 55vw;
+    justify-self: end;
+    justify-content: start;
+  }
+
+  .facts > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 /* In the wide layout the bar and what is under it are one grid, so these two are no boxes. */
 .work,
 .side {

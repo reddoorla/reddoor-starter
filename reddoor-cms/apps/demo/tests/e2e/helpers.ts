@@ -160,8 +160,9 @@ export async function wrongBoxes(page: Page): Promise<string[]> {
     for (const one of document.querySelectorAll<HTMLElement>("a, button, input, summary")) {
       if (!one.checkVisibility()) continue;
       // The whole row is its link's target, and the whole label its field's. A link in a line of
-      // text has the line's height, which the rule allows.
-      const target = one.closest("li, label, .field") ?? one;
+      // text has the line's height, which the rule allows. A summary is measured as itself: an
+      // open one's row holds its fields, and would pass for the summary's size.
+      const target = one.localName === "summary" ? one : (one.closest("li, label, .field") ?? one);
       if (one.matches(".prose p a")) continue;
       const { width, height } = target.getBoundingClientRect();
       if (height < 44 || (width < 44 && !one.matches("nav a"))) {

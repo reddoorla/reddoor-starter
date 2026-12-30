@@ -38,6 +38,17 @@ async function framed(page: Page) {
   if (frame === undefined) throw new Error("There is no frame.");
   return frame;
 }
+/** Where the editor is and what its frame shows: what a leaving link or a refresh would change. */
+async function where(page: Page) {
+  const inside = page.frames().find((one) => one !== page.mainFrame());
+  return {
+    address: page.url(),
+    title: await page.title(),
+    steps: await page.evaluate(() => history.length),
+    pages: page.context().pages().length,
+    frame: inside?.url(),
+  };
+}
 /** The real answer for a document, changed on its way. */
 type Json = Record<string, unknown> & { live: { data: Record<string, unknown> } | null };
 const change = (page: Page, edit: (document: Json) => void) =>
@@ -85,6 +96,11 @@ test("P1 each page of the site is in its frame, live, beside its outline", async
     const blocks = panel(page).locator(".rows").first().locator(":scope > li");
     await expect(blocks).toHaveCount(one.data.slices?.length ?? 0);
     expect(await stopped()).toEqual([]);
+    // The policy reports to the window that broke it: the frame's own, not the editor's.
+    const stoppedInFrame = await frame.evaluate(
+      () => (window as unknown as { stopped: string[] }).stopped,
+    );
+    expect(stoppedInFrame).toEqual([]);
   }
   expect(errors).toEqual([]);
 });
@@ -94,6 +110,18 @@ test("P2 a block opens to its fields, a group to its rows, and a row to its fiel
 }) => {
   await page.goto(`${SIGNED_IN}/cms/pages/${CONTACT}`);
   await outline(page);
+  await expect(panel(page).getByRole("heading")).toHaveText(["Blocks", "Page fields"]);
+  // An open row is as large a target as a closed one, and its mark turns.
+  const opener = panel(page).locator("summary").first();
+  const mark = () =>
+    opener.evaluate((one) => {
+      const before = getComputedStyle(one, "::before");
+      return [one.getBoundingClientRect().height >= 44, before.display !== "none", before.rotate];
+    });
+  expect(await mark()).toEqual([true, true, "-45deg"]);
+  await opener.click();
+  expect(await mark()).toEqual([true, true, "45deg"]);
+  await opener.click();
   await row(page, "Contact Details").click();
   const first = panel(page).locator(".rows .rows").first();
   await expect(first.locator(".label")).toHaveText(["Image", "Heading", "Body"]);
@@ -113,6 +141,24 @@ test("P2 a block opens to its fields, a group to its rows, and a row to its fiel
   // Closed again, it holds nothing.
   await row(page, /^\s*Main\s*$/).click();
   await expect(row(page, "s2 icons")).toHaveCount(0);
+});
+
+test("P2 a block with no fields has no row to open", async ({ page }) => {
+  await page.route("**/cms/api/v1/schema", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    for (const slice of Object.values<{ variations: Record<string, object> }>(json.slices)) {
+      for (const variation of Object.values(slice.variations)) {
+        Object.assign(variation, { primary: {}, items: {} });
+      }
+    }
+    await route.fulfill({ response, json });
+  });
+  await page.goto(`${SIGNED_IN}/cms/pages/${CONTACT}`);
+  await outline(page);
+  const first = panel(page).locator(".rows").first().locator(":scope > li").first();
+  await expect(first).toBeVisible();
+  await expect(panel(page).locator(".rows").first().locator("summary")).toHaveCount(0);
 });
 
 test("P3 the draft is shown, in the frame and in the outline, at the address it will have", async ({
@@ -423,6 +469,16 @@ test("P10 a quick preview says nothing", async ({ page }) => {
   await expect(page.locator(".wait")).toHaveCount(0);
 });
 
+test("P10 a page left at once says nothing of its preview", async ({ page }) => {
+  await page.route(FRAME, () => undefined);
+  await page.goto(`${SIGNED_IN}/cms`);
+  await page.locator("main li").getByRole("link", { name: "Contact Us" }).click();
+  await expect(page.locator("iframe")).toBeAttached();
+  await page.goBack();
+  await page.waitForTimeout(900);
+  await expect(said(page)).not.toHaveText(LOADING);
+});
+
 test("P11 the frame waits for the page's own answer, whatever the list said", async ({ page }) => {
   await page.goto(`${SIGNED_IN}/cms`);
   const asked: string[] = [];
@@ -446,7 +502,7 @@ test("P11 the frame waits for the page's own answer, whatever the list said", as
   await expect(heading(page, "Contact Us")).toBeFocused();
 });
 
-test("P12 in the frame a link leads nowhere and a form sends nothing; menus and dialogs work", async ({
+test("P12 in the frame a link leads nowhere and a form sends nothing; menus work", async ({
   page,
 }) => {
   await page.goto(`${SIGNED_IN}/cms/pages/${CONTACT}`);
@@ -462,6 +518,7 @@ test("P12 in the frame a link leads nowhere and a form sends nothing; menus and 
       <svg width="50" height="20"><a id="svg" href="/contact"><text y="15">Svg</text></a></svg>
       <map name="m"><area id="area" href="/contact" shape="rect" coords="0,0,9,9" /></map>
       <details><summary id="more">More</summary><p>There</p></details>
+      <a id="own" href="/cms/help">Own</a>
       <form id="form" action="/contact"><button id="send">Send</button></form>`;
     planted.style.cssText = "position:relative;z-index:99;background:#fff";
     planted.id = "planted";
@@ -470,12 +527,14 @@ test("P12 in the frame a link leads nowhere and a form sends nothing; menus and 
     Object.assign(window, { seen });
     planted.querySelector("form")?.addEventListener("submit", () => seen.push("sent"));
     planted.querySelector("#hash")?.addEventListener("click", () => seen.push("opened"));
+    // A link's own listener may stop the click; the app's listener is before it all the same.
+    planted.querySelector("#own")?.addEventListener("click", (event) => event.stopPropagation());
   });
   const asked: string[] = [];
   page.context().on("request", (request) => {
     if (request.isNavigationRequest()) asked.push(request.url());
   });
-  for (const id of ["top", "new", "hash", "svg", "area", "send", "more"]) {
+  for (const id of ["top", "new", "hash", "svg", "area", "own", "send", "more"]) {
     await frame.locator(`#${id}`).evaluate((one) => {
       one.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     });
@@ -507,6 +566,83 @@ test("P12 in the frame a link leads nowhere and a form sends nothing; menus and 
   expect(await frame.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([
     "opened",
   ]);
+});
+
+test("P12 the site's own script cannot take the frame to another page either", async ({ page }) => {
+  await page.goto(`${SIGNED_IN}/cms/pages/${CONTACT}`);
+  const frame = await framed(page);
+  const before = await where(page);
+  await frame.evaluate(() => location.assign("/preview"));
+  await page.waitForTimeout(1000);
+  expect(await where(page)).toEqual(before);
+});
+
+test("P12 with no Navigation API, what comes into the frame is judged at its load, and held", async ({
+  page,
+}) => {
+  await page.addInitScript(() => Object.defineProperty(window, "navigation", { value: undefined }));
+  await page.goto(`${SIGNED_IN}/cms/pages/${CONTACT}`);
+  const frame = await framed(page);
+  await frame.evaluate(() => location.assign("/preview"));
+  await expect.poll(() => page.frames()[1]?.url()).toBe(`${SIGNED_IN}/preview`);
+  await page.waitForTimeout(500);
+  const held = await page.frames()[1]!.evaluate(() => {
+    const a = document.createElement("a");
+    a.href = "#x";
+    document.body.append(a);
+    return !a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  });
+  expect(held).toBe(true);
+  await page.route(FRAME, (route) =>
+    route.fulfill({ status: 500, contentType: "text/html", body: "x" }),
+  );
+  await page.frames()[1]!.evaluate(() => location.assign("/preview/contact"));
+  await expect(retry(page)).toBeVisible();
+});
+
+test("P12 a link in a closed shadow root leads nowhere, whatever its target or download", async ({
+  page,
+}) => {
+  const downloads: string[] = [];
+  page.on("download", (download) => downloads.push(download.suggestedFilename()));
+  await page.goto(`${DRAFTS}/cms/pages/reach-shadow`);
+  await framed(page);
+  const before = await where(page);
+  expect(before.frame).toBe(`${DRAFTS}/preview/reach-shadow`);
+  const box = await page.locator("iframe").boundingBox();
+  // Each link is a box of 180 pixels, 200 apart, from the frame's top left.
+  for (const left of [20, 220, 420]) {
+    await page.mouse.click((box?.x ?? 0) + left, (box?.y ?? 0) + 20);
+  }
+  await page.waitForTimeout(900);
+  expect(await where(page)).toEqual(before);
+  expect(downloads).toEqual([]);
+});
+
+test("P12 a page that refreshes itself to another page at once stays where it is", async ({
+  page,
+}) => {
+  await page.route("**/cms/media/slow", () => undefined);
+  await page.goto(`${DRAFTS}/cms/pages/reach-refresh-second`);
+  await framed(page);
+  const before = await where(page);
+  expect(before.frame).toBe(`${DRAFTS}/preview/reach-refresh-second`);
+  await page.waitForTimeout(1000);
+  expect(await where(page)).toEqual(before);
+});
+
+test("P12 a page that refreshes itself after three seconds, to a page or to #x, stays where it is", async ({
+  page,
+}) => {
+  for (const id of ["reach-refresh-late", "reach-refresh-hash"]) {
+    await page.goto(`${DRAFTS}/cms/pages/${id}`);
+    await framed(page);
+    const before = await where(page);
+    expect(before.frame).toBe(`${DRAFTS}/preview/${id}`);
+    // Its refresh comes three seconds after it was read: four is past it.
+    await page.waitForTimeout(4000);
+    expect(await where(page), id).toEqual(before);
+  }
 });
 
 test("P13 until the frame has loaded, a click and a key in it do nothing", async ({ page }) => {
@@ -569,6 +705,9 @@ test("P15 on a phone Page and Outline change places, and the frame is loaded onc
     await view(page, "Outline").getAttribute("aria-pressed"),
   ];
   expect(await pressed()).toEqual(["true", "false"]);
+  const underlined = (name: "Page" | "Outline") =>
+    view(page, name).evaluate((one) => getComputedStyle(one).textDecorationLine);
+  expect([await underlined("Page"), await underlined("Outline")]).toEqual(["underline", "none"]);
   await view(page, "Outline").click();
   expect(await pressed()).toEqual(["false", "true"]);
   await expect(panel(page)).toBeVisible();
@@ -596,9 +735,13 @@ test("P16 the menu that is open closes when the page in the frame is tapped", as
   test.skip(!isPhone(page), "The links are in a row from 900 up.");
   await page.goto(`${SIGNED_IN}/cms/pages/${CONTACT}`);
   const frame = await framed(page);
+  const button = await page.getByRole("button", { name: "Menu" }).boundingBox();
   await page.getByRole("button", { name: "Menu" }).click();
   const menu = page.getByRole("navigation", { name: "Reddoor CMS" });
   await expect(menu.getByRole("link")).toHaveText(["Pages", "Help"]);
+  // It opens under its button, not over it.
+  const box = await menu.boundingBox();
+  expect(box?.y ?? 0).toBeGreaterThanOrEqual((button?.y ?? 0) + (button?.height ?? 0) - 1);
   await frame.locator("h1").first().click();
   await expect(menu).toBeHidden();
 });
@@ -617,7 +760,12 @@ async function misplaced(page: Page): Promise<string[]> {
     const shown = ["header", ".back", "h1", ".facts", ".frame", ".switch"].flatMap((name) => {
       const one = document.querySelector<HTMLElement>(name);
       const there = one?.checkVisibility({ visibilityProperty: true });
-      return one && there ? [{ name, box: one.getBoundingClientRect() }] : [];
+      if (!one || !there) return [];
+      const { left, top, right, bottom, width, height } = one.getBoundingClientRect();
+      // On a phone Facts is in the part that scrolls, which shows no more than its own box.
+      const side = name === ".facts" ? one.closest(".side") : null;
+      const end = side?.checkVisibility() ? side.getBoundingClientRect().bottom : bottom;
+      return [{ name, box: { left, top, right, bottom: Math.min(bottom, end), width, height } }];
     });
     for (const [index, { name, box }] of shown.entries()) {
       if (box.width < 1 || box.height < 1) wrong.push(`${name} is empty`);
@@ -637,10 +785,23 @@ async function misplaced(page: Page): Promise<string[]> {
   });
 }
 
-// A long title, and one of each thing that a panel can hold.
-async function crowded(page: Page): Promise<void> {
+/** The room the title's text has, in rems: its box less its padding. */
+async function titleRoom(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const title = document.querySelector("h1") as HTMLElement;
+    const style = getComputedStyle(title);
+    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const padding = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+    return (title.clientWidth - padding) / rem;
+  });
+}
+
+// A long title, a long release and author, and one of each thing that a panel can hold.
+async function crowded(page: Page, release = "R".repeat(160)): Promise<void> {
   await change(page, (json) => {
     json.title = "A title that is much too long for the strip it stands in ".repeat(4);
+    json.release = { id: "long", name: release };
+    json.changed = { ...(json.changed as object), by: `${"a".repeat(40)}@example.org` };
     const data = json.live?.data ?? {};
     const [block] = data.slices as Record<string, unknown>[];
     data.slices = [
@@ -655,26 +816,31 @@ async function crowded(page: Page): Promise<void> {
 test("P17 the layout: nothing over another, no sideways scroll, no target too small, at 200% too", async ({
   page,
 }) => {
-  await crowded(page);
-  await page.goto(`${SIGNED_IN}/cms/pages/${CONTACT}`);
-  await framed(page);
   const wide = page.viewportSize()?.width ?? 0;
-  for (const view of isPhone(page) ? ["Page", "Outline"] : ["both"]) {
-    if (view === "Outline") await outline(page);
-    if (view !== "Page") await panel(page).locator("summary").first().click();
-    for (const [width, height] of [
-      [wide, 900],
-      [wide === 390 ? 320 : wide, 480],
-    ] as const) {
-      await page.setViewportSize({ width, height });
-      for (const size of ["", "200%"]) {
-        await page.evaluate((given) => (document.documentElement.style.fontSize = given), size);
-        const at = `${view}, ${width}x${height}, text ${size || "100%"}`;
-        // Large text on a wide screen gets the phone's layout.
-        if (size === "" || isPhone(page)) expect(await misplaced(page), at).toEqual([]);
-        expect(await wrongBoxes(page), at).toEqual([]);
+  // A release of 46 characters, then of 160; each is the title's room that is checked.
+  for (const release of ["Spring fundraiser and grant announcements 2027", "R".repeat(160)]) {
+    await page.unroute(ONE);
+    await crowded(page, release);
+    await page.goto(`${SIGNED_IN}/cms/pages/${CONTACT}`);
+    await framed(page);
+    for (const view of isPhone(page) ? ["Page", "Outline"] : ["both"]) {
+      if (view === "Outline") await outline(page);
+      if (view !== "Page") await panel(page).locator("summary").first().click();
+      for (const [width, height] of [
+        [wide, 900],
+        [wide === 390 ? 320 : wide, 480],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        for (const size of ["", "200%"]) {
+          await page.evaluate((given) => (document.documentElement.style.fontSize = given), size);
+          const at = `${view}, ${width}x${height}, text ${size || "100%"}, release ${release.length}`;
+          expect(await misplaced(page), at).toEqual([]);
+          expect(await wrongBoxes(page), at).toEqual([]);
+          // On a phone the title shares the strip with the menu, so its room is not asked for.
+          if (width >= 900) expect(await titleRoom(page), at).toBeGreaterThanOrEqual(8);
+        }
+        await page.evaluate(() => (document.documentElement.style.fontSize = ""));
       }
-      await page.evaluate(() => (document.documentElement.style.fontSize = ""));
     }
   }
   // Each check finds its own fault when there is one.
@@ -692,6 +858,13 @@ test("P17 the layout: nothing over another, no sideways scroll, no target too sm
   expect(new Set((await wrongBoxes(page)).map((line) => line.split(":")[0]))).toEqual(
     new Set(["scrollbar", "small"]),
   );
+});
+
+test("P18 a page with names of its own that the app reads is still shown", async ({ page }) => {
+  await page.goto(`${DRAFTS}/cms/pages/reach-names`);
+  await expect(page.locator("iframe")).toBeAttached();
+  await expect(page.frameLocator("iframe").getByText("Still shown")).toBeVisible();
+  await expect(page.getByText(FAILED)).toHaveCount(0);
 });
 
 test("P18 the frame has the space the panel leaves, at its real width; its scrollbar is quiet", async ({

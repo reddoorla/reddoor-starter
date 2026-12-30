@@ -7,6 +7,8 @@ import {
   type Schema,
 } from "@reddoorla/cms-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+// A date is read in the zone of the reader: this file is written for Los Angeles, whatever the machine.
+vi.hoisted(() => vi.stubEnv("TZ", "America/Los_Angeles"));
 import { previewAt } from "./addresses.ts";
 import { outlineOf as outlined, wordsOf, type Row } from "./outline.ts";
 import { forget, readList, readPage } from "./pages.ts";
@@ -129,7 +131,7 @@ const fieldOf = (id: string, value: unknown): string | undefined => {
 describe("O1 a value on one line", () => {
   const own = "https://www.example.com/a.png";
   const at = new Date(2026, 9, 5, 14, 5).toISOString();
-  it.each<[string, unknown, string]>([
+  const ROWS: [string, unknown, string][] = [
     ["text", "  Two\n\n words ", "Two words"],
     ["text", "<b>Bold</b> & co", "<b>Bold</b> & co"],
     ["text", "Empty", "Empty"],
@@ -175,9 +177,14 @@ describe("O1 a value on one line", () => {
     ["time", "2026-02-30T10:00:00+0000", "2026-02-30T10:00:00+0000"],
     ["time", "2026-10-05", "2026-10-05"],
     ["time", "2026-10-05Tnoon", "2026-10-05Tnoon"],
-  ])("%s %j", (id, value, wanted) => {
-    expect(fieldOf(id, value)).toBe(wanted);
-  });
+  ];
+  // Named by place, so two rows that look alike are two tests.
+  it.each(ROWS.map((row, index) => [index + 1, ...row] as const))(
+    "row %i: %s %j",
+    (_, id, value, wanted) => {
+      expect(fieldOf(id, value)).toBe(wanted);
+    },
+  );
 });
 
 describe("O7 a developer's name, in words", () => {
@@ -538,5 +545,85 @@ describe("O6 a page and the models, read side by side", () => {
     expect(await readPage("nope", signal())).toStrictEqual({ kind: "missing" });
     status["documents/a"] = 401;
     expect(await readPage("a", signal())).toStrictEqual({ kind: "signedOut" });
+  });
+});
+
+describe("O8 dates, pictures and links, and the words of a block", () => {
+  const url = "https://www.example.com/a.png";
+  const KILL = loadSchema({
+    customTypes: [
+      {
+        id: "p",
+        label: "P",
+        repeatable: true,
+        json: {
+          Main: {
+            date: { type: "Date" },
+            time: { type: "Timestamp" },
+            link: { type: "Link" },
+            rich: { type: "StructuredText" },
+            odd: { type: "Text", config: { label: " \n" } },
+            slices: { type: "Slices", config: { choices: { hero: {} } } },
+          },
+        },
+      },
+    ],
+    slices: [
+      {
+        id: "hero",
+        name: "Hero",
+        variations: [
+          {
+            id: "default",
+            name: "Default",
+            primary: {
+              tone: { type: "Select" },
+              to: { type: "Link" },
+              key: { type: "UID" },
+              pic: { type: "StructuredText" },
+              said: { type: "Text" },
+            },
+          },
+        ],
+      },
+    ],
+  });
+  const of = (id: string, value: unknown) =>
+    outlined(KILL, "p", { data: { [id]: value }, uid: null })?.tabs[0]?.rows?.find(
+      (row) => row.label === wordsOf(id),
+    )?.text;
+  it.each<[string, unknown, string | undefined]>([
+    ["date", "2026-10-05", "Oct 5, 2026"],
+    ["date", "2026-13-45", "2026-13-45"],
+    ["time", "2026-13-45T10:00:00+0000", "2026-13-45T10:00:00+0000"],
+    ["date", "2026-10", "2026-10"],
+    ["link", { link_type: "Media", name: "a.pdf" }, undefined],
+    [
+      "rich",
+      [
+        { type: "paragraph", text: "" },
+        { type: "image", url },
+      ],
+      "Picture, no alt text",
+    ],
+  ])("%s %j", (id, value, wanted) => expect(of(id, value)).toBe(wanted));
+  it("a run of capitals is one word, and the word after it starts small", () => {
+    expect(wordsOf("CTAAside")).toBe("CTA aside");
+  });
+  it("a label with nothing to see is no label", () => {
+    expect(outlined(KILL, "p", { data: {}, uid: null })?.tabs[0]?.rows?.[4]).toStrictEqual({
+      label: "Odd",
+    });
+  });
+  it("a block's first line is text, whatever comes before it", () => {
+    const primary = {
+      tone: "Loud",
+      to: { link_type: "Web", url },
+      key: "k",
+      pic: [{ type: "image", url }],
+      said: "Read",
+    };
+    const data = { slices: [{ slice_type: "hero", variation: "default", primary }] };
+    expect(outlined(KILL, "p", { data, uid: null })?.zones[0]?.rows[0]?.text).toBe("Read");
   });
 });
