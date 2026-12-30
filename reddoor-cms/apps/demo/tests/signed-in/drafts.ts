@@ -89,9 +89,48 @@ for (const [name, html] of Object.entries({ ...PLANTS, ...SWALLOWS, beacons: BEA
   await draft(`plant-${name}`, "plants", `plant-${name}`, page(`Plant ${name}`, [raw(html)]));
 }
 
+// Pages that try to leave the frame, each in one way, and one whose names are the app's own: what
+// page.spec.ts holds in P12 and P18. A link is a box of 180 pixels at the frame's top left, moved
+// along for each one.
+const LEAVE = "https://evil.example/login";
+const box = (left: number, attrs: string) =>
+  `<a style="position:absolute;z-index:99;top:0;left:${left}px;width:180px;height:180px;background:#fff;display:block" ${attrs}>Press</a>`;
+const LEAVES: Record<string, string> = {
+  // A link in a frame that carries its own page.
+  "reach-frame-link": `<iframe style="position:absolute;z-index:99;top:0;left:0;width:220px;height:220px;border:0" srcdoc='${box(0, `href="${LEAVE}" target="_blank"`)}'></iframe>`,
+  // Closed shadow roots: a link to the top, a new window, and a download.
+  "reach-shadow": `<div id="host"><template shadowrootmode="closed">${box(0, `href="${LEAVE}" target="_top"`)}${box(200, `href="${LEAVE}" target="_blank" rel="opener"`)}${box(400, `href="/favicon.png" download="x.exe"`)}</template></div>`,
+  // A picture that never ends, on a page that a refresh reaches at once.
+  "reach-second": `${box(0, `href="${LEAVE}" target="_top"`)}<img src="/cms/media/slow" alt="">`,
+  "reach-refresh-second": `<meta http-equiv="refresh" content="0;url=/preview/reach-second">`,
+  "reach-plain": `<p>Plain</p>${box(0, `href="${LEAVE}" target="_top"`)}`,
+  "reach-refresh-late": `<meta http-equiv="refresh" content="3;url=/preview/reach-plain">`,
+  // The policy stops a frame with an address, and not one that carries its own page.
+  // One such frame is in another; and one with an address, which the policy stops, breaks nothing.
+  "reach-frames":
+    `<iframe srcdoc="<meta http-equiv='refresh' content='2;url=about:blank'>"></iframe>`.repeat(3) +
+    `<iframe srcdoc="<iframe srcdoc=&quot;<meta http-equiv='refresh' content='2;url=about:blank'>&quot;></iframe>"></iframe>` +
+    `<iframe src="https://evil.example/"></iframe>`,
+  "reach-refresh-hash": `<meta http-equiv="refresh" content="3;url=#x">`,
+  // Two pictures with the name of a property that the app reads from the document.
+  "reach-names": `<img name="documentElement"><img name="documentElement"><p>Still shown</p>`,
+};
+await release("reach");
+for (const [name, html] of Object.entries(LEAVES)) {
+  await document(name, name);
+  await draft(name, "reach", name, page(`Reach ${name}`, [raw(html)]));
+}
+
 // A draft whose JSON is not UTF-8. The table takes it.
 await release("broken");
 await document("broken");
 await draft("broken", "broken", "broken", page(`${SECRET}: broken`));
 await run("update drafts set data = cast(x'5b22ff225d' as text) where document_id = 'broken'");
+
+// Two pages with nothing to show: one that was taken off the site, and one that was put away.
+for (const id of ["taken-off", "put-away"]) {
+  await document(id, id, page(`${SECRET}: ${id}`));
+  await run("update documents set published_revision = null where id = ?", id);
+}
+await run("update documents set archived_at = ? where id = 'put-away'", AT);
 await close();

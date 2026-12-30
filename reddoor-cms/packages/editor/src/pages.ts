@@ -1,4 +1,4 @@
-import type { DocumentSummary, Schema } from "@reddoorla/cms-core";
+import type { DocumentDetail, DocumentSummary, Schema } from "@reddoorla/cms-core";
 import { ask, type Answer } from "./api.ts";
 import { writeSearch, type Search } from "./search.ts";
 
@@ -18,14 +18,21 @@ export interface List {
   labels: ReadonlyMap<string, string>;
 }
 
-let labels: ReadonlyMap<string, string> | undefined;
+/** A page as its own screen shows it. */
+export interface Opened {
+  document: DocumentDetail;
+  schema: Schema;
+}
+
+// The models, once they are read. A deploy brings new ones, and a reload then reads them.
+let schema: Schema | undefined;
 // The lists seen last, by their search, the newest at the end.
 const KEPT = 5;
 const lists = new Map<string, List>();
 
 /** For when a session ends: what it was shown is not for whoever comes next. */
 export function forget(): void {
-  labels = undefined;
+  schema = undefined;
   lists.clear();
 }
 
@@ -42,17 +49,33 @@ export function listed(id: string): DocumentSummary | undefined {
     .find((document) => document.id === id);
 }
 
+async function readSchema(signal: AbortSignal): Promise<Answer<Schema>> {
+  if (schema !== undefined) return { kind: "ok", value: schema };
+  const answer = await ask<Schema>("schema", signal);
+  // A session that ended in the meantime has been forgotten, and stays so.
+  if (answer.kind === "ok" && !signal.aborted) schema = answer.value;
+  return answer;
+}
+
+export async function readPage(id: string, signal: AbortSignal): Promise<Answer<Opened>> {
+  const [models, answer] = await Promise.all([
+    readSchema(signal),
+    ask<DocumentDetail>(`documents/${id}`, signal),
+  ]);
+  if (answer.kind !== "ok") return answer;
+  if (models.kind !== "ok") return models;
+  return { kind: "ok", value: { document: answer.value, schema: models.value } };
+}
+
 export async function readList(search: Search, signal: AbortSignal): Promise<Answer<List>> {
-  const [schema, answer] = await Promise.all([
-    labels === undefined ? ask<Schema>("schema", signal) : undefined,
+  const [models, answer] = await Promise.all([
+    readSchema(signal),
     ask<Pick<List, "documents" | "more">>(`documents${writeSearch(search)}`, signal),
   ]);
   if (answer.kind !== "ok") return answer;
-  if (schema !== undefined) {
-    if (schema.kind !== "ok") return schema;
-    labels = new Map(Object.values(schema.value.types).map(({ id, label }) => [id, label]));
-  }
-  const list = { ...answer.value, search, labels: labels ?? new Map<string, string>() };
+  if (models.kind !== "ok") return models;
+  const labels = new Map(Object.values(models.value.types).map(({ id, label }) => [id, label]));
+  const list = { ...answer.value, search, labels };
   if (!signal.aborted) {
     const key = writeSearch(search);
     lists.delete(key);

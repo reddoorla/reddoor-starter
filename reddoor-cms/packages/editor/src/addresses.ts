@@ -12,3 +12,19 @@ export function screenAt(path: string): Screen | undefined {
   const id = /^\/cms\/pages\/([\w-]{1,64})$/.exec(path)?.[1];
   return id === undefined ? undefined : { name: "page", id };
 }
+
+/**
+ * Where the preview shows what is at `url`, an address of the site. Only its path and query are used,
+ * so that a whole address, or one like "//host/x", stays on this origin. Rule 4 of
+ * docs/tasks/17-page-in-frame.md.
+ */
+export function previewAt(url: string | null): string | undefined {
+  if (!url) return undefined;
+  try {
+    const { protocol, pathname, search } = new URL(url, "http://site");
+    if (!/^https?:$/.test(protocol)) return undefined;
+    return `/preview${pathname === "/" ? "" : pathname}${search}`;
+  } catch {
+    return undefined;
+  }
+}
