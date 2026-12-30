@@ -1,8 +1,10 @@
 // The rows of docs/tasks/26-rich-text-converter.md.
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { Fragment, Schema as EditorSchema, Slice, type Node } from "prosemirror-model";
 import { Transform } from "prosemirror-transform";
 import { describe, expect, test } from "vitest";
+import { fileURLToPath } from "node:url";
 import type { Dict } from "../schema/guards.ts";
 import type { Schema } from "../schema/types.ts";
 import { validateDocument } from "../schema/validate.ts";
@@ -206,7 +208,7 @@ const eachValue = (part: number, run: (roll: Dice, value: Dict[], seed: number) 
   for (let seed = part * EACH; seed < (part + 1) * EACH; seed += 1) {
     const roll = dice(seed);
     try {
-      run(roll, anyValue(roll), seed);
+      run(roll, JSON.parse(JSON.stringify(anyValue(roll))) as Dict[], seed);
     } catch (error) {
       throw new Error(`seed ${seed}`, { cause: error });
     }
@@ -328,6 +330,81 @@ describe("A. to the editor", () => {
       ["ab", b.url],
       ["cdef", a.url],
     ]);
+  });
+  test.each([
+    ["a kind that ends in heading1", block("x", [], "subheading1")],
+    ["heading12", block("x", [], "heading12")],
+    ["heading0", block("x", [], "heading0")],
+    ["spans that are no list", { ...block("x"), spans: {} }],
+    ["a label whose data is null", block("x", [{ ...span("label", 0, 1), data: null }])],
+    ["a link whose data is a list", block("x", [{ ...span("hyperlink", 0, 1), data: [] }])],
+  ])("A6 %s is locked, and comes back as it was", (_, value) => {
+    expect(toEditor([value]).content).toEqual([{ type: "locked", attrs: { block: value } }]);
+    comesBack([block("before"), value, block("after")]);
+  });
+
+  test("A7 all four formats on the same letters keep rule 5's order", () => {
+    const all = [
+      span("em", 0, 2),
+      span("strong", 0, 2),
+      span("hyperlink", 0, 2, web("https://a.example")),
+      span("label", 0, 2, { label: "a" }),
+    ];
+    expect(fromEditor(toEditor([block("ab", [...all].reverse())]), [])).toEqual([block("ab", all)]);
+  });
+
+  test("A8 two equal labels that are two objects, as JSON gives them, are one mark", () => {
+    const value = [
+      block("ab", [span("label", 0, 2, { label: "a" }), span("label", 0, 1, { label: "a" })]),
+    ];
+    comesBack(value);
+    expect(toEditor(value).content?.[0]?.content?.[0]?.marks).toHaveLength(1);
+  });
+
+  test("A9 labels with one name and other data stay two", () => {
+    const value = [
+      block("ab", [span("label", 0, 2, { label: "a" }), span("label", 0, 2, { label: "a", x: 1 })]),
+    ];
+    expect(fromEditor(toEditor(value), [])).toEqual(value);
+  });
+
+  test("A11 two labels with the same data, its keys in another order, are one mark", () => {
+    const value = [
+      block("ab", [
+        span("label", 0, 2, { label: "a", x: 1 }),
+        span("label", 0, 1, { x: 1, label: "a" }),
+      ]),
+    ];
+    expect(toEditor(value).content?.[0]?.content?.[0]?.marks).toHaveLength(1);
+  });
+
+  test("A12 a link on two touching texts, its data's keys in another order, is one span", () => {
+    const doc = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "a", marks: [{ type: "link", attrs: { data: web("/a") } }] },
+            {
+              type: "text",
+              text: "b",
+              marks: [{ type: "link", attrs: { data: { url: "/a", link_type: "Web" } } }],
+            },
+          ],
+        },
+      ],
+    };
+    expect(fromEditor(doc, [])).toEqual([block("ab", [span("hyperlink", 0, 2, web("/a"))])]);
+  });
+
+  test("A10 the marks of right-to-left text and a byte order mark are no hidden characters", () => {
+    const value = [
+      block("a\u200E\u200F\uFEFF\u2060b"),
+      block("x", [], "paragraph", { direction: "" }),
+    ];
+    expect(errorsOf(value)).toEqual([]);
+    expect(fromEditor(toEditor(value), [])).toEqual(value);
   });
 });
 
@@ -492,6 +569,27 @@ describe("B. the round trip", () => {
       expect(alone.map(lettersOf)).toEqual((value as Block[]).map(lettersOf));
       expect(fromEditor(toEditor(alone), [])).toEqual(alone);
     });
+  });
+  test("B9 one link in two spans, its keys in another order, comes back untouched", () => {
+    comesBack([
+      block("ab", [
+        span("hyperlink", 0, 1, { link_type: "Web", url: "/a" }),
+        span("hyperlink", 1, 2, { url: "/a", link_type: "Web" }),
+      ]),
+    ]);
+  });
+
+  test("B10 a long address over many line breaks is written once, not once a break", () => {
+    const text = "a\n".repeat(10_000);
+    const was = [
+      block(text, [
+        span("hyperlink", 0, text.length, web(`https://a.example/${"a".repeat(100_000)}`)),
+      ]),
+    ];
+    const document = toEditor(was);
+    const start = performance.now();
+    expect(fromEditor(document, was)[0]).toBe(was[0]);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
 
@@ -716,7 +814,11 @@ describe("C. an edited document", () => {
       const back = fromEditor(change.doc.toJSON(), value) as Block[];
       expect(errorsOf(back)).toEqual([]);
       if (back.length === 0)
-        return expect(change.doc.textContent.replace(/[\u200B\u2063]/g, "")).toBe("");
+        return expect(
+          change.doc.children.flatMap((node) =>
+            node.type.name === "locked" ? ["locked"] : lettersOfNode(node),
+          ),
+        ).toEqual([]);
       expect(back).toHaveLength(change.doc.childCount);
       change.doc.forEach((node, _offset, index) => {
         const one = back[index] as Block;
@@ -749,6 +851,313 @@ describe("C. an edited document", () => {
       }
       expect(errorsOf(back)).toEqual([]);
     });
+  });
+
+  // Rule 9 of the fix brief: the hidden characters a person deletes leave, and the comparison is one.
+  test("C13 the hidden character itself is deleted, and nothing else", () => {
+    const value = [block("before"), block("a\u200Bb")];
+    const change = new Transform(editor.nodeFromJSON(toEditor(value)));
+    change.delete(10, 11); // 8 = after "before"; 9 = start of the text; 10 = before U+200B
+    expect(change.doc.child(1).textContent).toBe("ab");
+    const back = fromEditor(change.doc.toJSON(), value);
+    expect(back).toEqual([block("before"), block("ab")]);
+    expect(errorsOf(back)).toEqual([]);
+  });
+
+  test("C14 a text of one hidden character can be emptied", () => {
+    const value = [block("\u200B")];
+    const change = new Transform(editor.nodeFromJSON(toEditor(value)));
+    change.delete(1, 2);
+    expect(fromEditor(change.doc.toJSON(), value)).toEqual([]);
+  });
+
+  test("C15 the twin with the hidden character is deleted, and the clean one stays", () => {
+    const value = [block("Read more\u200B"), block("Read more")];
+    const change = new Transform(editor.nodeFromJSON(toEditor(value)));
+    change.delete(0, change.doc.child(0).nodeSize);
+    expect(fromEditor(change.doc.toJSON(), value)[0]).toBe(value[1]);
+  });
+
+  test("C16 of two blocks alike the first is edited, and the second stays itself", () => {
+    const value = [block("Read more", [], "paragraph", { label: "button" }), block("Read more")];
+    const change = new Transform(editor.nodeFromJSON(toEditor(value)));
+    change.insert(1, editor.text("X"));
+    expect(fromEditor(change.doc.toJSON(), value)[1]).toBe(value[1]);
+  });
+
+  test("C17 a block is typed until it says what a later one does, and the later one stays itself", () => {
+    const value = [block("Read mor"), block("Read more", [], "paragraph", { label: "button" })];
+    const change = new Transform(editor.nodeFromJSON(toEditor(value)));
+    change.insert(9, editor.text("e"));
+    const back = fromEditor(change.doc.toJSON(), value);
+    expect(back[0]).toEqual(block("Read more"));
+    expect(back[1]).toBe(value[1]);
+  });
+
+  // A generator of random steps, twins included: 2,000 seeds, each run again from its number.
+  test("C18 random steps, twins included: 2,000 seeds, no fault", () => {
+    const tally: Record<string, number> = {};
+    const hit = (key: string) => {
+      tally[key] = (tally[key] ?? 0) + 1;
+    };
+    const N = Number(process.env.N ?? 2000);
+    const words = [
+      "x",
+      "ab",
+      "a\nb",
+      "\n",
+      "e\u0301",
+      "👍🏽",
+      "\u2028q",
+      "a\u200Bb",
+      "\u200B",
+      "\ud83d\u200B\ude00",
+      "",
+    ];
+    const datas = [
+      { link_type: "Web", url: "/a" },
+      { link_type: "Web", url: "/b" },
+    ];
+    for (let seed = 1; seed <= N; seed += 1) {
+      const r = dice(seed * 7919);
+      const mk = () => {
+        const text = r.pick(words) + (r.upTo(3) ? "" : r.pick(words));
+        const spans = text
+          ? Array.from({ length: r.upTo(5) }, () => {
+              const s = r.upTo(text.length);
+              const e = s + 1 + r.upTo(text.length - s);
+              const t = r.pick(["strong", "em", "hyperlink", "label"]);
+              return span(
+                t,
+                s,
+                e,
+                t === "hyperlink"
+                  ? r.pick(datas)
+                  : t === "label"
+                    ? { label: r.pick(["p", "q"]) }
+                    : undefined,
+              );
+            })
+          : [];
+        return block(
+          text,
+          spans,
+          r.pick(["paragraph", "heading2", "list-item"]),
+          r.pick([{}, {}, { direction: "rtl" }]),
+        );
+      };
+      const value: unknown[] = Array.from({ length: 1 + r.upTo(4) }, () =>
+        r.upTo(10) ? mk() : picture,
+      );
+      if (r.upTo(2)) value.push(JSON.parse(JSON.stringify(value[0])));
+      const start = editor.nodeFromJSON(toEditor(value));
+      const same = fromEditor(start.toJSON(), value) as unknown[];
+      if (!same.every((b, i) => b === value[i])) hit("roundtrip");
+      const change = new Transform(start);
+      const kids = [...start.children];
+      const steps = 1 + r.upTo(3);
+      for (let k = 0; k < steps; k += 1) {
+        const size = change.doc.content.size;
+        const a = r.upTo(size + 1);
+        const b = a + r.upTo(size - a + 1);
+        const $a = change.doc.resolve(a);
+        const m = r.pick([
+          editor.marks.bold!.create(),
+          editor.marks.italic!.create(),
+          editor.marks.link!.create({ data: r.pick(datas) }),
+          editor.marks.label!.create({ data: { label: r.pick(["p", "q"]) } }),
+        ]);
+        try {
+          switch (r.upTo(8)) {
+            case 0:
+              if ($a.parent.isTextblock)
+                change.insert(a, editor.text(r.pick(["y", "👍", "\u200Bz", "n\nm"]), $a.marks()));
+              break;
+            case 1:
+              change.delete(a, Math.min(b, a + 3));
+              break;
+            case 2:
+              if ($a.parent.isTextblock) change.split(a);
+              break;
+            case 3:
+              change.addMark(a, b, m);
+              break;
+            case 4:
+              change.removeMark(a, b, m);
+              break;
+            case 5:
+              change.setBlockType(
+                a,
+                b,
+                r.pick([editor.nodes.heading!, editor.nodes.bulletItem!]),
+                (o) => ({ direction: o.attrs.direction as unknown, level: 3 }),
+              );
+              break;
+            case 6:
+              if (
+                $a.depth === 0 &&
+                a > 0 &&
+                a < size &&
+                $a.nodeBefore?.isTextblock &&
+                $a.nodeAfter?.isTextblock
+              )
+                change.join(a);
+              break;
+            case 7:
+              change.replace(a, b, start.slice(0, r.upTo(start.content.size + 1)));
+              break;
+          }
+        } catch {
+          // A step ProseMirror refuses changes nothing: it is not a fault of the converter.
+        }
+      }
+      let back: Block[];
+      try {
+        back = fromEditor(change.doc.toJSON(), value) as Block[];
+      } catch (error) {
+        if (!(error instanceof RichTextError)) throw error;
+        hit(`threw ${error.code}`);
+        continue;
+      }
+      const now = [...change.doc.children];
+      if (back.length !== now.length) {
+        if (
+          back.length ||
+          now.length !== 1 ||
+          now[0]!.textContent.replace(/\u200B/g, "") ||
+          now[0]!.type.name === "locked"
+        )
+          hit("length");
+        continue;
+      }
+      now.forEach((node, i) => {
+        const one = back[i]!;
+        if (node.type.name === "locked") {
+          if (one !== node.attrs.block && JSON.stringify(one) !== JSON.stringify(node.attrs.block))
+            hit("locked");
+          return;
+        }
+        const drop = (l: string[]) => l.filter((x) => !x.startsWith("8203 ")).join("|");
+        if (drop(lettersOf(one)) !== drop(lettersOfNode(node))) hit("letters");
+        const was = value.includes(one);
+        if (!was && errorsOf([one]).length) hit("invalid");
+        if (was && JSON.stringify(one).includes("\u200B") && !node.textContent.includes("\u200B"))
+          hit("hidden came back");
+        const from = kids.indexOf(node);
+        if (
+          from >= 0 &&
+          kids.lastIndexOf(node) === from &&
+          now.indexOf(node) === now.lastIndexOf(node) &&
+          JSON.stringify(one) !== JSON.stringify(value[from])
+        )
+          hit(
+            now.length === kids.length && kids.filter((k, j) => now[j] !== k).length === 1
+              ? "one block edited, another changed"
+              : "untouched changed, several edits",
+          );
+      });
+    }
+    expect(tally).toEqual({});
+  }, 100_000);
+
+  // Rule 8: the first fault is named, at its own place, beside blocks that are kept.
+  test("C19 the first fault is named, at its own place beside blocks that are kept", () => {
+    const value = [block("kept"), block("kept too")];
+    const bad = { type: "locked", attrs: { block: { type: "embed" } } };
+    const [one, two] = toEditor(value).content ?? [];
+    expect(refusal(() => fromEditor(doc(one, two, bad, { type: "locked" }), value))).toEqual({
+      code: "unknown_block",
+      path: "2/type",
+    });
+  });
+
+  const made = (text: string, type = "paragraph"): EditorNode => ({
+    type,
+    content: [{ type: "text", text }],
+  });
+  test.each(["paragraph", "bulletItem", "numberItem"])("C20 an emptied %s is []", (type) => {
+    const kind = { paragraph: "paragraph", bulletItem: "list-item" }[type] ?? "o-list-item";
+    const value = [block("a", [], kind)];
+    expect(fromEditor(doc({ type }), value)).toEqual([]);
+  });
+
+  test("C21 a deep value anywhere in a text is refused by name", () => {
+    const deepest = JSON.parse(`${"[".repeat(20_000)}${"]".repeat(20_000)}`) as unknown;
+    expect(refusal(() => toEditor([deepest, block("x")])).code).toBe("too_deep");
+    expect(refusal(() => fromEditor(doc(), [deepest, block("x")])).code).toBe("too_deep");
+  });
+
+  test.each([
+    ["no type", {}, "not_a_document"],
+    ["a list item as the document", made("a", "bulletItem"), "not_a_document"],
+    ["content that is null", { type: "doc", content: null }, "not_a_document"],
+    ["a level that is text", doc({ type: "heading", attrs: { level: "1" } }), "unknown_node"],
+  ])("C22 %s is refused by name", (_, given, code) => {
+    expect(refusal(() => fromEditor(given, [])).code).toBe(code);
+  });
+
+  test("C23 an error has its name", () => {
+    expect(() => toEditor(null)).toThrow(
+      expect.objectContaining({ name: "RichTextError" }) as Error,
+    );
+  });
+
+  test("C24 a stored block that is bad is given back once: a copy of it is refused", () => {
+    const was = [block("a", [span("hyperlink", 0, 1, web("javascript:alert(1)"))])];
+    const [node] = toEditor(was).content ?? [];
+    expect(refusal(() => fromEditor(doc(node, node), was))).toEqual({
+      code: "bad_link_scheme",
+      path: "1/spans/0/data",
+    });
+    expect(refusal(() => fromEditor(doc(node), []))).toEqual({
+      code: "bad_link_scheme",
+      path: "0/spans/0/data",
+    });
+  });
+
+  test("C26 a clean block into which a hidden character was pasted is written anew", () => {
+    const value = [block("ab")];
+    const change = new Transform(editor.nodeFromJSON(toEditor(value)));
+    change.insert(3, editor.text("\u200B"));
+    const back = fromEditor(change.doc.toJSON(), value);
+    expect(back).toEqual([block("ab")]);
+    expect(back[0]).not.toBe(value[0]);
+  });
+
+  test("C27 two blocks alike, between blocks that are edited, each get their own original", () => {
+    const value = [block("X"), block("A"), block("A"), block("Y")];
+    const edited = doc(
+      paragraph("Q"),
+      toEditor([value[1]]).content?.[0],
+      toEditor([value[2]]).content?.[0],
+      paragraph("R"),
+    );
+    const back = fromEditor(edited, value);
+    expect(back[1]).toBe(value[1]);
+    expect(back[2]).toBe(value[2]);
+  });
+
+  test("C28 a locked block nobody edited is the very object stored", () => {
+    expect(fromEditor(toEditor([picture]), [picture])[0]).toBe(picture);
+  });
+
+  // Stored: the list is depth 0, a block 1, its spans 2, a span 3, its data 4. The editor's document
+  // holds the same data at depth 8, so 91 nested objects are the most that come back; 96 is too deep.
+  test("C29 data 91 deep comes back; 96 deep is too deep for the stored value", () => {
+    const nest = (k: number): Dict => (k === 0 ? ({ leaf: "x" } as Dict) : { a: nest(k - 1) });
+    const ok = [block("a", [span("hyperlink", 0, 1, nest(91))])];
+    expect(fromEditor(toEditor(ok), ok)[0]).toBe(ok[0]);
+    const deeper = [block("a", [span("hyperlink", 0, 1, nest(96))])];
+    expect(refusal(() => toEditor(deeper)).code).toBe("too_deep");
+  });
+
+  test("C25 a script inside a locked block that is not from the stored value is refused", () => {
+    const bad = block("a", [span("hyperlink", 0, 1, web("javascript:alert(1)"))]);
+    const linked = { ...picture, linkTo: web("javascript:alert(1)") };
+    for (const one of [bad, linked]) {
+      const node = { type: "locked", attrs: { block: one } };
+      expect(refusal(() => fromEditor(doc(node), [picture])).code).toBe("bad_link_scheme");
+    }
   });
 });
 
@@ -824,7 +1233,11 @@ const JUNK: unknown[] = [
 ];
 /** Puts junk in place of one value, or takes one away, anywhere. */
 function breakOne(root: object, roll: Dice): void {
-  let holder = root as Dict;
+  const { content } = root as { content?: unknown };
+  const blocks = (Array.isArray(content) ? content : []).filter(
+    (one) => typeof one === "object" && one !== null,
+  );
+  let holder = (blocks.length > 0 && roll.upTo(8) > 0 ? roll.pick(blocks) : root) as Dict;
   for (;;) {
     const keys = Object.keys(holder);
     if (keys.length === 0) return;
@@ -832,7 +1245,7 @@ function breakOne(root: object, roll: Dice): void {
     const child = holder[key];
     if (typeof child === "object" && child !== null && roll.upTo(5) > 0) holder = child as Dict;
     else if (roll.upTo(4) === 0) return void Reflect.deleteProperty(holder, key);
-    else return void (holder[key] = roll.pick(JUNK));
+    else return void (holder[key] = structuredClone(roll.pick(JUNK)));
   }
 }
 
@@ -843,7 +1256,9 @@ describe("D. where it runs, and the fleet's run", () => {
       if (seen.has(file.href)) return;
       seen.add(file.href);
       const source = readFileSync(file, "utf8");
-      for (const [, from = ""] of source.matchAll(/^(?:import|export|\}) .*?from "([^"]+)";/gm)) {
+      for (const [, from = ""] of source.matchAll(
+        /(?:^import |^(?:import|export|\}) .*?from |\bimport\()\s*"([^"]+)"/gm,
+      )) {
         expect(from).toMatch(/^\.\.?\//);
         visit(new URL(from, file));
       }
@@ -878,5 +1293,186 @@ describe("D. where it runs, and the fleet's run", () => {
     const counts: Counts = new Map();
     countValue(counts, [{ type: "embed", oembed: {} }]);
     expect(counts.get("without its original: refused, unknown_block")).toBe(1);
+  });
+
+  // Rule 12, with Prismic's API made of a few lines: no network.
+  const run = (site: string, ...names: string[]) => {
+    const stub = `globalThis.fetch = async (url) => {
+      const { hostname, pathname, searchParams: q } = new URL(url);
+      const name = hostname.split(".")[0];
+      const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+      const site = ${site};
+      if (name === "secret") return json({}, 401);
+      if (name === "closed") return json({}, 403);
+      if (name === "down") return json({}, 500);
+      if (name === "junk") return new Response("<p>a text, not JSON</p>", { status: 200 });
+      if (pathname.endsWith("/search") && name === "pages") return json({ total_pages: 2.5, results: [] });
+      if (pathname.endsWith("/search") && name === "missing") return json({ results: [] });
+      if (pathname.endsWith("/search") && name === "zero") return json({ total_pages: 0, results: [] });
+      if (!pathname.endsWith("/search")) return json({ refs: [{ ref: "draft" }, { ref: "live", isMasterRef: true }] });
+      if (q.get("ref") !== "live" || q.get("lang") !== "*") return json({}, 400);
+      return json({ total_pages: site.length, results: [{ data: site[Number(q.get("page")) - 1] }] });
+    };`;
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(stub)}`,
+        fileURLToPath(new URL("./fleet.ts", import.meta.url)),
+        ...names,
+      ],
+      { encoding: "utf8" },
+    );
+    const counts = Object.fromEntries(
+      stdout
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => [line.slice(8), Number(line.slice(0, 6))]),
+    );
+    return { status, stdout, stderr, counts };
+  };
+  const two = JSON.stringify([
+    { a: [block("a")] },
+    { a: [block("b")], b: [picture, block("c")], c: [{ type: "x" }, block("d")] },
+  ]);
+
+  test("D4 the run reads the published ref, every language and page, and passes over what asks a token", () => {
+    const { status, stderr, counts } = run(two, "good", "secret", "closed");
+    expect([status, stderr]).toEqual([0, ""]);
+    expect(counts).toMatchObject({
+      documents: 2,
+      values: 3,
+      "repositories read": 1,
+      "repositories that ask a token": 2,
+    });
+  });
+
+  test("D5 the run ends in 1 for a failure, a refusal, or nothing read, and names no repository", () => {
+    const down = run(two, "good", "down", "no/name");
+    expect(down.status).toBe(1);
+    expect(down.counts["repositories that FAILED"]).toBe(2);
+    expect(down.stderr).toMatch(/argument 2: .*\n/);
+    expect(down.stderr).not.toMatch(/down|no\/name/);
+    const embed = run(JSON.stringify([{ a: [{ type: "embed" }] }, { a: [block("a")] }]), "good");
+    expect([embed.status, embed.counts["without its original: refused, unknown_block"]]).toEqual([
+      1, 1,
+    ]);
+    expect(run("[{}]", "good").status).toBe(1);
+  });
+
+  // A converter that drops every mark, given to the run through a loader: its letters differ.
+  test("D6 a converter that drops every mark is caught by the letters, and the run ends in 1", () => {
+    const hook = `export async function load(url, context, next) {
+      const result = await next(url, context);
+      if (!url.endsWith("/rich-text/convert.ts")) return result;
+      const source = String(result.source).replace("span.start <= start && start < span.end", "span.start < 0");
+      return { ...result, source };
+    }`;
+    const site = JSON.stringify([{ a: [block("ab", [span("strong", 0, 1), span("em", 1, 2)])] }]);
+    const stub = `globalThis.fetch = async (url) => {
+      const { pathname, searchParams: q } = new URL(url);
+      const json = (body) => new Response(JSON.stringify(body), { status: 200 });
+      if (!pathname.endsWith("/search")) return json({ refs: [{ ref: "live", isMasterRef: true }] });
+      return json({ total_pages: 1, results: [{ data: ${site}[Number(q.get("page")) - 1] }] });
+    };`;
+    const loader = `import { register } from "node:module"; register("data:text/javascript,${encodeURIComponent(hook)}");`;
+    const { status, stdout } = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(stub)}`,
+        "--import",
+        `data:text/javascript,${encodeURIComponent(loader)}`,
+        fileURLToPath(new URL("./fleet.ts", import.meta.url)),
+        "good",
+      ],
+      { encoding: "utf8" },
+    );
+    const counts = Object.fromEntries(
+      stdout
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => [line.slice(8), Number(line.slice(0, 6))]),
+    );
+    expect(status).toBe(1);
+    expect(counts["DIFFERENT without its original, in letters"]).toBe(1);
+  });
+
+  test("D7 a kind or a span the run does not know is counted, never printed; an answer that is not JSON gets one sentence", () => {
+    const odd = JSON.stringify([
+      {
+        a: [{ type: "weird-SECRET", text: "x", spans: [{ start: 0, end: 1, type: "zz-SECRET" }] }],
+      },
+    ]);
+    const { stdout, counts } = run(odd, "good");
+    expect(stdout).not.toMatch(/SECRET/);
+    expect(counts).toMatchObject({ "block another kind": 1, "span another kind": 1 });
+    const junk = run(two, "junk");
+    expect([junk.status, junk.stderr]).toEqual([1, "argument 1: an answer that is not JSON\n"]);
+  });
+
+  // The run with its converter's source changed by a loader: a row's own converter, not the shipped one.
+  const runWith = (from: string, to: string, site: string) => {
+    const hook = `export async function load(url, context, next) {
+      const result = await next(url, context);
+      if (!url.endsWith("/rich-text/convert.ts")) return result;
+      return { ...result, source: String(result.source).replace(${JSON.stringify(from)}, ${JSON.stringify(to)}) };
+    }`;
+    const stub = `globalThis.fetch = async (url) => {
+      const { pathname, searchParams: q } = new URL(url);
+      const json = (body) => new Response(JSON.stringify(body), { status: 200 });
+      if (!pathname.endsWith("/search")) return json({ refs: [{ ref: "live", isMasterRef: true }] });
+      return json({ total_pages: ${site}.length, results: [{ data: ${site}[Number(q.get("page")) - 1] }] });
+    };`;
+    const loader = `import { register } from "node:module"; register("data:text/javascript,${encodeURIComponent(hook)}");`;
+    const { status, stdout } = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        `data:text/javascript,${encodeURIComponent(stub)}`,
+        "--import",
+        `data:text/javascript,${encodeURIComponent(loader)}`,
+        fileURLToPath(new URL("./fleet.ts", import.meta.url)),
+        "good",
+      ],
+      { encoding: "utf8" },
+    );
+    const counts = Object.fromEntries(
+      stdout
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => [line.slice(8), Number(line.slice(0, 6))]),
+    );
+    return { status, counts };
+  };
+
+  test("D9 a converter that fails with an error of its own ends the run in 1", () => {
+    const { status, counts } = runWith(
+      "  checkDepth(was);",
+      '  checkDepth(was);\n  throw new TypeError("boom");',
+      two,
+    );
+    expect([status, counts["repositories that FAILED"]]).toEqual([1, 1]);
+  });
+
+  test("D10 a converter that changes a block nobody edited is counted as a difference", () => {
+    const { status, counts } = runWith(
+      "if (original !== undefined) return originals[original];",
+      "if (original !== undefined) return { ...originals[original], extra: 1 };",
+      two,
+    );
+    expect(status).toBe(1);
+    expect(counts["DIFFERENT unedited"]).toBeGreaterThan(0);
+    expect(counts["DIFFERENT beside the typing"]).toBeGreaterThan(0);
+  });
+
+  test("D8 a total of pages that is missing or not whole fails its repository, and 0 is an empty one", () => {
+    for (const name of ["pages", "missing"]) {
+      const failed = run(two, name);
+      expect([failed.status, failed.counts["repositories that FAILED"]]).toEqual([1, 1]);
+      expect(failed.stderr).toBe("argument 1: total_pages is not a whole number\n");
+    }
+    const empty = run(two, "good", "zero");
+    expect([empty.status, empty.stderr, empty.counts["repositories read"]]).toEqual([0, "", 2]);
   });
 });

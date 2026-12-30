@@ -2,7 +2,6 @@
 // no name, no text. Rule 12 of docs/tasks/26-rich-text-converter.md.
 //   node packages/core/src/rich-text/fleet.ts <repository> <repository> …
 // It reads Prismic's public API without a token, and writes nothing anywhere.
-import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { isRecord, isString } from "../schema/guards.ts";
 import { fromEditor, RichTextError, toEditor, type EditorNode } from "./convert.ts";
@@ -14,6 +13,20 @@ const add = (counts: Counts, key: string, by = 1): void => {
 };
 const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+// Kinds and spans this run knows. Any other is counted as "another kind", and its name is never printed.
+const KINDS = new Set([
+  "paragraph",
+  ...[1, 2, 3, 4, 5, 6].map((n) => `heading${n}`),
+  "list-item",
+  "o-list-item",
+  "image",
+  "embed",
+  "preformatted",
+]);
+const SPANS = new Set(["strong", "em", "hyperlink", "label"]);
+const known = (name: unknown, kinds: Set<string>): string =>
+  typeof name === "string" && kinds.has(name) ? name : "another kind";
+
 // Rich text has no name of its own in what Prismic serves, so it is told by its shape.
 const isRichText = (value: unknown): value is Record<string, unknown>[] =>
   Array.isArray(value) &&
@@ -24,6 +37,49 @@ const isRichText = (value: unknown): value is Record<string, unknown>[] =>
       isString(block.type) &&
       ("spans" in block || block.type === "image" || block.type === "embed"),
   );
+
+// A value as JSON, with its keys sorted at every depth, so that two equal data give one text.
+const canon = (value: unknown): string =>
+  JSON.stringify(value, (_, one) =>
+    isRecord(one)
+      ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : one,
+  );
+
+// Each letter's look, worked out here and not by the converter: the letter, whether it is strong and
+// whether it is em, its inner link's data (the later start, then the nearer end), and its labels.
+// Hidden characters are not letters.
+const HIDDEN_CHAR = /[\u200B\u200C\u2063\u2064]/;
+function lettersOf(block: Record<string, unknown>): string[] {
+  const text = isString(block.text) ? block.text : "";
+  const spans = (Array.isArray(block.spans) ? block.spans : []).filter(isRecord);
+  const letters: string[] = [];
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text.charAt(at);
+    if (HIDDEN_CHAR.test(char)) continue;
+    const here = spans.filter((span) => Number(span.start) <= at && at < Number(span.end));
+    const inner = here
+      .filter(({ type }) => type === "hyperlink")
+      .reduce<Record<string, unknown> | undefined>(
+        (best, span) =>
+          best === undefined ||
+          Number(span.start) > Number(best.start) ||
+          (Number(span.start) === Number(best.start) && Number(span.end) <= Number(best.end))
+            ? span
+            : best,
+        undefined,
+      );
+    const labels = [
+      ...new Set(here.filter(({ type }) => type === "label").map(({ data }) => canon(data))),
+    ];
+    const strong = here.some(({ type }) => type === "strong");
+    const em = here.some(({ type }) => type === "em");
+    letters.push(canon([char, strong, em, inner?.data, labels.sort()]));
+  }
+  return letters;
+}
+const lettersIn = (blocks: readonly unknown[]): string[] =>
+  blocks.flatMap((block) => (isRecord(block) && isString(block.text) ? lettersOf(block) : []));
 
 const typed = (doc: EditorNode, at: number): EditorNode => ({
   ...doc,
@@ -48,21 +104,24 @@ function attempt(counts: Counts, what: string, run: () => void): void {
 export function countValue(counts: Counts, value: readonly Record<string, unknown>[]): void {
   add(counts, "values");
   for (const block of value) {
-    add(counts, `block ${String(block.type)}`);
+    add(counts, `block ${known(block.type, KINDS)}`);
     for (const span of Array.isArray(block.spans) ? (block.spans as unknown[]) : []) {
-      add(counts, `span ${isRecord(span) ? String(span.type) : "?"}`);
+      add(counts, `span ${known(isRecord(span) ? span.type : undefined, SPANS)}`);
     }
   }
   const doc = toEditor(value);
   attempt(counts, "unedited", () => {
-    const back = fromEditor(doc, value);
-    if (!isDeepStrictEqual(back, value)) add(counts, "DIFFERENT unedited, in value");
-    else if (!isSame(back, value)) add(counts, "DIFFERENT unedited, in the order of keys");
+    if (!isSame(fromEditor(doc, value), value)) add(counts, "DIFFERENT unedited");
   });
   attempt(counts, "without its original", () => {
-    fromEditor(doc, []).forEach((block, index) => {
+    const back = fromEditor(doc, []);
+    back.forEach((block, index) => {
       if (!isSame(block, value[index])) add(counts, "blocks that need their original");
     });
+    // The letters, with hidden characters out and each letter's look worked out here, must be the same.
+    if (!isSame(lettersIn(back), lettersIn(value))) {
+      add(counts, "DIFFERENT without its original, in letters");
+    }
   });
   value.forEach((block, at) => {
     if (doc.content?.[at]?.type === "locked") return add(counts, "locked blocks");
@@ -87,7 +146,11 @@ export function countAll(counts: Counts, data: unknown): void {
 
 async function ask(url: string): Promise<{ status: number; body: Record<string, unknown> }> {
   const answer = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-  const body: unknown = answer.ok ? await answer.json() : undefined;
+  const body: unknown = answer.ok
+    ? await answer.json().catch(() => {
+        throw new Error("an answer that is not JSON");
+      })
+    : undefined;
   return { status: answer.status, body: isRecord(body) ? body : {} };
 }
 
@@ -104,6 +167,10 @@ async function countRepository(counts: Counts, name: string): Promise<void> {
     const query = new URLSearchParams({ ref, lang: "*", pageSize: "100", page: String(page) });
     const { status, body } = await ask(`${api}/documents/search?${query}`);
     if (!Array.isArray(body.results)) throw new Error(`no documents, status ${status}`);
+    // A repository with nothing published has 0 pages.
+    if (!Number.isInteger(body.total_pages) || Number(body.total_pages) < 0) {
+      throw new Error("total_pages is not a whole number");
+    }
     pages = Number(body.total_pages);
     for (const document of body.results as Record<string, unknown>[]) {
       add(counts, "documents");
