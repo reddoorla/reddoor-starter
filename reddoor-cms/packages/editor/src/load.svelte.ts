@@ -8,8 +8,8 @@ interface Words<T> {
   loading: string;
   /** For a 404. */
   missing: string;
-  /** Left out: its coming is not said. */
-  done?: (value: T) => string;
+  /** Left out, or no words: its coming is not said. */
+  done?: (value: T) => string | undefined;
 }
 
 /**

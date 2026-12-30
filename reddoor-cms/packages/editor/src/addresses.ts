@@ -2,17 +2,21 @@
 // screen for each, so the two cannot differ. Rule 4 of docs/tasks/15-editor-app.md.
 
 /** Where somebody who signs in can land. The server and the page both read `to` against this list. */
-export const landings = ["/cms", "/cms/pages/:id", "/cms/help", "/cms/account"] as const;
+export const landings = [
+  ...["/cms", "/cms/pages/:id", "/cms/help", "/cms/account"],
+  ...["/cms/people", "/cms/people/:id"],
+] as const;
 export const addresses = [...landings, "/cms/sign-in", "/cms/invite", "/cms/setup"] as const;
 
 export type Screen =
-  | { name: "pages" | "help" | "account" | "signIn" | "invite" | "setup" }
-  | { name: "page"; id: string };
+  | { name: "pages" | "help" | "account" | "people" | "signIn" | "invite" | "setup" }
+  | { name: "page" | "person"; id: string };
 
 const PLAIN: Record<string, Screen> = {
   "/cms": { name: "pages" },
   "/cms/help": { name: "help" },
   "/cms/account": { name: "account" },
+  "/cms/people": { name: "people" },
   "/cms/sign-in": { name: "signIn" },
   "/cms/invite": { name: "invite" },
   "/cms/setup": { name: "setup" },
@@ -22,21 +26,23 @@ const PLAIN: Record<string, Screen> = {
 export function screenAt(path: string): Screen | undefined {
   if (Object.hasOwn(PLAIN, path)) return PLAIN[path];
   // An id is what the gate takes for one.
-  const id = /^\/cms\/pages\/([\w-]{1,64})$/.exec(path)?.[1];
-  return id === undefined ? undefined : { name: "page", id };
+  const [, list, id] = /^\/cms\/(pages|people)\/([\w-]{1,64})$/.exec(path) ?? [];
+  if (id === undefined) return undefined;
+  return { name: list === "pages" ? "page" : "person", id };
 }
 
 /** Whether the screen at `path` shows what only somebody signed in may see. */
 export const needsSignIn = (path: string): boolean =>
-  ["pages", "page", "account"].includes(screenAt(path)?.name ?? "");
+  ["pages", "page", "account", "people", "person"].includes(screenAt(path)?.name ?? "");
 
 /** `path`, if it is one of `landings`. Rule 7 of docs/tasks/18-sign-in-screens.md. */
 export function landingAt(path: string | null | undefined): string | undefined {
   if (path === null || path === undefined) return undefined;
-  const isOne = landings.some((one) =>
-    one === "/cms/pages/:id" ? screenAt(path)?.name === "page" : one === path,
-  );
-  return isOne ? path : undefined;
+  const name = screenAt(path)?.name;
+  if (name === undefined) return undefined;
+  return landings.some((one) => screenAt(one.replace(":id", "a"))?.name === name)
+    ? path
+    : undefined;
 }
 
 /**

@@ -1,12 +1,14 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { Act } from "./act.svelte.ts";
-  import { ask, LONGEST, send } from "./api.ts";
+  import { ask, LONGEST, send, type Answer } from "./api.ts";
   import { app, land, redraw, say } from "./app.svelte.ts";
   import Busy from "./Busy.svelte";
   import Dialog from "./Dialog.svelte";
   import { Load } from "./load.svelte.ts";
+  import NameLine from "./NameLine.svelte";
   import { canPasskey, Ceremony } from "./passkey.ts";
+  import { ROLES } from "./people.ts";
   import { askWho, endSession } from "./session.svelte.ts";
   import SignInAgain from "./SignInAgain.svelte";
   import Trouble from "./Trouble.svelte";
@@ -19,14 +21,8 @@
     created_at: string;
     last_used_at: string | null;
   }
-  const ROLES: Record<string, string> = {
-    viewer: "Viewer: you can see every page and its drafts.",
-    editor: "Editor: you can change pages. A publisher puts the changes on the site.",
-    publisher: "Publisher: you can change pages and put the changes on the site.",
-    admin: "Admin: you can do everything, and say who else may sign in.",
-  };
-
   const person = $derived(app.me?.person);
+  const role = $derived(ROLES.find((one) => one.role === person?.role));
   /** What was done, for whoever looks and whoever listens. */
   let note = $state("");
 
@@ -50,6 +46,8 @@
 
   let removing = $state<Passkey>();
   let again = $state(false);
+  /** A new name that is not saved yet. */
+  let typed = $state<string>();
   const act = new Act();
   // Made anew after a removal: what the last prompt kept names a passkey that is gone now.
   let passkey = new Ceremony("create");
@@ -152,6 +150,22 @@
     if (words !== "") say(words);
     void redraw();
   }
+  /** Whose name it is, is settled at the press: another tab may have signed somebody else in. */
+  async function rename(name: string | null): Promise<Answer<unknown>> {
+    const mine = app.me?.person.id;
+    const who = await askWho();
+    if (who.kind !== "ok") return who;
+    if (who.value.person.id === mine) return send("PATCH", "me", { name });
+    return {
+      kind: "refused",
+      message: "Somebody else is signed in here now. Nothing was changed.",
+    };
+  }
+  /** The name in the app's own memory follows. The question drops the answer to any before it. */
+  function named(name: string | null): void {
+    if (app.me) app.me.person.name = name;
+    void askWho();
+  }
   const made = (one: Passkey) => `Made ${when(one.created_at)}`;
 </script>
 
@@ -171,13 +185,12 @@
   <section>
     <h2>You</h2>
     <dl>
-      <!-- "Change" goes beside the name, once `PATCH /me` is there. -->
       <dt>Name</dt>
-      <dd>{person.name ?? "None yet"}</dd>
+      <dd><NameLine name={person.name} save={rename} done={named} bind:typed /></dd>
       <dt>Email</dt>
       <dd>{person.email}</dd>
       <dt>Role</dt>
-      <dd>{ROLES[person.role] ?? person.role}</dd>
+      <dd>{role ? `${role.label}: ${role.may}` : person.role}</dd>
     </dl>
   </section>
   <section>

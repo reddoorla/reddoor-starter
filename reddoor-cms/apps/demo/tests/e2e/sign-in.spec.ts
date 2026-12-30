@@ -1034,7 +1034,7 @@ test("B20 Account: who, the passkeys, one more, and one less after a question", 
   await follow(page, "Account");
   await expect(heading(page, "Account")).toBeFocused();
   await says(page, LONG);
-  await says(page, "Admin: you can do everything, and say who else may sign in.");
+  await says(page, "Admin: can do everything, and say who else may sign in.");
   const rows = page.locator(".keys li");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText(/Made today, .*\. (?:Not used yet|Last used .*)\./);
@@ -1917,7 +1917,7 @@ const nav = (page: Page) => page.locator("nav a");
 test("S1 a tab left alone asks who it is each hour", async ({ page, site }) => {
   await page.clock.install();
   await setUp(page, site);
-  await expect(nav(page)).toHaveText(["Pages", "Help", "Account"]);
+  await expect(nav(page)).toHaveText(["Pages", "People", "Help", "Account"]);
   const asked = page.waitForRequest((request) => request.url().endsWith("/me"), { timeout: 5000 });
   await page.clock.fastForward(61 * 60_000);
   await asked;
@@ -2232,7 +2232,7 @@ test("Q1 'Sign in' of the menu while the form is in place: signed in, they get t
   await follow(page, "Sign in");
   await expect.poll(() => page.url()).toBe(`${site.origin}/cms/sign-in`);
   await button(page, "Use a passkey").click();
-  await expect(nav(page)).toHaveText(["Pages", "Help", "Account"]);
+  await expect(nav(page)).toHaveText(["Pages", "People", "Help", "Account"]);
   await expect(heading(page, "Pages")).toBeFocused();
   expect(page.url()).toBe(`${site.origin}/cms`);
 });

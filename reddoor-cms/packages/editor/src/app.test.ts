@@ -1,5 +1,10 @@
 // Tests U of docs/tasks/15-editor-app.md: what the app works out without a browser.
-import { readTo, type DocumentSummary } from "@reddoorla/cms-core";
+import {
+  readTo,
+  type DocumentSummary,
+  type ListedInvite,
+  type ListedPerson,
+} from "@reddoorla/cms-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { addresses, landingAt, landings, needsSignIn, screenAt } from "./addresses.ts";
 import { ask, refusal, send, serverNow, trouble } from "./api.ts";
@@ -15,6 +20,7 @@ import {
   waitingIn,
   type List,
 } from "./pages.ts";
+import { called, cameBy, howMany, isLower, isSending, maker, mayGive, news } from "./people.ts";
 import { readSearch, writeSearch } from "./search.ts";
 import { when } from "./when.ts";
 
@@ -50,7 +56,9 @@ describe("U1 addresses", () => {
   it("each has a screen of its own", () => {
     const shown = addresses.map((path) => screenAt(path.replace(":id", "aB_-9"))?.name);
     const doors = ["signIn", "invite", "setup"];
-    expect(shown).toStrictEqual(["pages", "page", "help", "account", ...doors]);
+    const screens = ["pages", "page", "help", "account", "people", "person"];
+    expect(shown).toStrictEqual([...screens, ...doors]);
+    expect(screenAt("/cms/people/aB_-9")).toStrictEqual({ name: "person", id: "aB_-9" });
     expect(screenAt("/cms/pages/aB_-9")).toStrictEqual({ name: "page", id: "aB_-9" });
     expect(screenAt(`/cms/pages/${"a".repeat(64)}`)).toBeDefined();
   });
@@ -67,6 +75,10 @@ describe("U1 addresses", () => {
     `/cms/pages/${"a".repeat(65)}`,
     "/cms/pages/a\n",
     "/cms/help/x",
+    "/cms/people/",
+    "/cms/people/a/b",
+    "/cms/people/a.b",
+    `/cms/people/${"a".repeat(65)}`,
     "/cms/sign-in/",
     "/cms/Account",
     "constructor",
@@ -325,7 +337,7 @@ describe("U6 where a sign-in may land, as the server and the page read it", () =
       expect([landingAt(path), readTo(path, landings)], path).toStrictEqual([wanted, wanted]);
     }
     expect(addresses.filter((path) => needsSignIn(real(path)))).toStrictEqual([
-      ...["/cms", "/cms/pages/:id", "/cms/account"],
+      ...["/cms", "/cms/pages/:id", "/cms/account", "/cms/people", "/cms/people/:id"],
     ]);
   });
   it.each([
@@ -334,6 +346,7 @@ describe("U6 where a sign-in may land, as the server and the page read it", () =
     ...["https://evil.example/cms", "//evil.example/cms", "\\\\evil.example", "/\\evil.example"],
     ...["javascript:alert(1)", "data:text/html,x", "/cms\n", " /cms", "/cms ", "/cms\t/help"],
     ...["/cms?to=//evil.example", "/cms#token=a", "/cms/help?x", "/cms/%68elp", "/cms/pages/a%2Fb"],
+    ...["/cms/people/", "/cms/people/a/b", "/cms/people/a%2Fb", "/cms/people/:id", "/cms/People"],
     ...["/cms/pages/", "/cms/pages/a/b", "/cms/pages/a.b", "/cms/pages/..", "/cms/pages/:id"],
     ...[
       "/cms/pages/\u0430",
@@ -440,5 +453,82 @@ describe("U7 what a press came to", () => {
       await answered(() => Response.json({}, { headers }));
       expect(Math.abs(serverNow() - Date.parse(at))).toBeLessThan(1000);
     }
+  });
+});
+
+describe("U8 people (docs/tasks/19-people-screen.md)", () => {
+  const person = (id: string, more: Partial<ListedPerson> = {}): ListedPerson => ({
+    ...{ id, email: `${id}@b.co`, name: null, role: "editor", held: false, last_sign_in: null },
+    ...{ created: { by: "system:setup", name: null, at: "2026-01-01T00:00:00.000Z" } },
+    ...{ has_passkey: false, sign_in_link: null, ...more },
+  });
+  const invite = (id: string, mail: ListedInvite["mail"]): ListedInvite => ({
+    ...{ id, email: `${id}@b.co`, role: "editor", sent: { by: "a", name: "Ada" }, mail },
+    ...{ expires_at: "2026-01-08T00:00:00.000Z", can_cancel: true },
+  });
+  const link = (mail: ListedInvite["mail"]) => ({
+    sign_in_link: { expires_at: "2026-01-08T00:00:00.000Z", mail },
+  });
+  it("who may give what", () => {
+    const table = ["viewer", "editor", "publisher", "admin", "owner", undefined].map(mayGive);
+    const all = ["viewer", "editor", "publisher", "admin"];
+    expect(table).toStrictEqual([[], [], ["viewer", "editor"], all, [], []]);
+    expect([isLower("viewer", "editor"), isLower("admin", "admin")]).toStrictEqual([true, false]);
+  });
+  it("what somebody is called, and who made something", () => {
+    const names = ["Erin", null, "x".repeat(40), "\u{1f600}".repeat(41)].map((name) =>
+      called({ name, email: "e@b.co" }),
+    );
+    const cut = `${"\u{1f600}".repeat(40)}\u2026`;
+    expect(names).toStrictEqual(["Erin", "e@b.co", "x".repeat(40), cut]);
+    const makers = [
+      ...[maker({ by: "me", name: "Ada" }, "me"), maker({ by: "p", name: "Pat" }, "me")],
+      ...[maker({ by: "system:setup", name: null }, "me"), maker({ by: "gone", name: null }, "me")],
+    ];
+    expect(makers).toStrictEqual(["you", "Pat", "Reddoor", "gone"]);
+  });
+  it("who came by whom, but for the one who looks", () => {
+    const by = (id: string) => ({ created: { by: id, name: null, at: "" } });
+    const people = [person("a", by("x")), person("b", by("y")), person("c"), person("me", by("x"))];
+    expect(cameBy(["x"], people, "me").map(({ id }) => id)).toStrictEqual(["a"]);
+    expect(cameBy(["x", "y"], people, "me").map(({ id }) => id)).toStrictEqual(["a", "b"]);
+  });
+  it("how many, whether a mail is on its way, and what is new of it", () => {
+    const at = (invites: ListedInvite[], people = [person("a")]) => ({ people, invites });
+    expect(howMany(at([]))).toBe("1 person");
+    expect(howMany(at([invite("i", null)], [person("a"), person("b")]))).toBe(
+      "2 people, 1 invite waiting",
+    );
+    const states = (["sending", "sent", "failed", null] as const).flatMap((mail) => [
+      isSending(at([invite("i", mail)])),
+      isSending(at([], [person("a", link(mail))])),
+    ]);
+    expect(states).toStrictEqual([true, true, false, false, false, false, false, false]);
+    const before = at(
+      [invite("i", "sending"), invite("j", "sent")],
+      [person("a", link("sending"))],
+    );
+    expect(news(before, before)).toBe("");
+    // One that was used or cancelled meanwhile has no news of its mail, and an old one none again.
+    expect(news(before, at([invite("j", "sent")]))).toBe("");
+    const after = at([invite("i", "failed"), invite("j", "failed")], [person("a", link("sent"))]);
+    expect(news(before, after)).toBe(
+      "The email to i@b.co couldn't be sent. The email to a@b.co was sent.",
+    );
+  });
+});
+
+describe("U9 what the app asks by itself says so", () => {
+  it("with one header, and no other question has it", async () => {
+    const fetched = vi.fn(async () => Response.json({}));
+    vi.stubGlobal("fetch", fetched);
+    await ask("users", signal(), true);
+    await ask("users", signal());
+    await send("POST", "invites", {});
+    const headers = fetched.mock.calls.map(
+      (call) => (call as unknown as [string, RequestInit])[1].headers,
+    );
+    const json = { "Content-Type": "application/json" };
+    expect(headers).toStrictEqual([{ "CMS-Quiet": "1" }, undefined, json]);
   });
 });

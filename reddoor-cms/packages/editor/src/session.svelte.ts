@@ -4,6 +4,7 @@ import { needsSignIn } from "./addresses.ts";
 import { ask, serverNow, type Answer } from "./api.ts";
 import { app, redraw, say, type Me } from "./app.svelte.ts";
 import { forget } from "./pages.ts";
+import { forgetPeople } from "./people.svelte.ts";
 import { clock } from "./when.ts";
 
 const WARNING = 2 * 60_000;
@@ -57,6 +58,7 @@ export function know(me: Me): void {
 /** Nothing that the one before was shown is for whoever comes next. */
 function startOver(): void {
   forget();
+  forgetPeople();
   // A link opened by the one before is not for whoever comes next, unless this is its own page.
   if (app.link?.path !== app.path) app.link = undefined;
   app.people += 1;
@@ -83,6 +85,7 @@ export function endSession(): void {
   turn += 1;
   clearTimeout(timer);
   forget();
+  forgetPeople();
   // On Help, or at a link's page, it is news only to somebody who was signed in.
   const isNews = app.me !== undefined || needsSignIn(app.path);
   // A link opened by somebody who was signed in is no sign-in for whoever comes next.
