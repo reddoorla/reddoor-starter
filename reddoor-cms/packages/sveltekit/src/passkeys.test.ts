@@ -1243,7 +1243,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect(
         await ask(`DELETE /me/passkeys/${randomUUID()}`, undefined, erin.cookie),
       ).toStrictEqual(said(404, NO_PASSKEY));
-      const here = said(200, { kind: "sign_in", email: "erin@b.co" });
+      const here = said(200, { kind: "sign_in", email: "erin@b.co", without_passkey: false });
       expect(await ask("POST /auth/invite", { token: waiting.token })).toStrictEqual(here);
       // The used link is used now: it ends the waiting one, and keeps saying it was used.
       const cookie = cookieIn((await follow(used.token)).done);
