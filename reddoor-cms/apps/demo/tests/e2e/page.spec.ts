@@ -7,6 +7,7 @@ import {
   DRAFTS,
   SIGNED_IN,
   signIn,
+  tabSeen,
   watchPolicy,
   wrongBoxes,
 } from "./helpers.ts";
@@ -311,12 +312,13 @@ test("P7 a session that ended before the frame was asked for is the signed-out s
     await route.fulfill({ response });
   });
   await page.locator("main li").getByRole("link", { name: "Contact Us" }).click();
-  await expect(heading(page, "You're not signed in")).toBeFocused();
+  await expect(heading(page, "Sign in")).toBeFocused();
   await expect(said(page)).toHaveText("You're not signed in");
   expect(new URL(page.url()).pathname).toBe(`/cms/pages/${CONTACT}`);
   // Nothing of that session is kept: neither its lists nor its models.
-  await page.route(/\/cms\/api\//, () => undefined);
-  await page.getByRole("button", { name: "Try again" }).click();
+  await page.route(/\/cms\/api\/v1\/(?!me$)/, () => undefined);
+  await signIn(page.context(), "viewer");
+  await tabSeen(page);
   await expect(said(page)).toHaveText(LOADING);
   await expect(page.locator("main")).not.toContainText("Contact Us");
 });
@@ -754,7 +756,7 @@ test("P16 the menu that is open closes when the page in the frame is tapped", as
   const button = await page.getByRole("button", { name: "Menu" }).boundingBox();
   await page.getByRole("button", { name: "Menu" }).click();
   const menu = page.getByRole("navigation", { name: "Reddoor CMS" });
-  await expect(menu.getByRole("link")).toHaveText(["Pages", "Help"]);
+  await expect(menu.getByRole("link")).toHaveText(["Pages", "Help", "Account"]);
   // It opens under its button, not over it.
   const box = await menu.boundingBox();
   expect(box?.y ?? 0).toBeGreaterThanOrEqual((button?.y ?? 0) + (button?.height ?? 0) - 1);
@@ -1041,7 +1043,12 @@ test("P23 a page the list knows is on its way at once, and one that is gone says
   page,
 }) => {
   await page.goto(`${SIGNED_IN}/cms`);
-  await page.route(ONE, (route) => route.fulfill({ status: 404, json: { error: {} } }));
+  await page.route(ONE, (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: "not_found", message: "No such page." } },
+    }),
+  );
   await page.locator("main li").getByRole("link", { name: "Contact Us" }).click();
   await expect(heading(page, "Page not found")).toBeFocused();
   await expect(page.locator(".work, .switch, .facts")).toHaveCount(0);

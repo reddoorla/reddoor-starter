@@ -1,7 +1,7 @@
 // Tests A of docs/tasks/15-editor-app.md: the app's page and files, as rows of the gate's table.
 import { readFile } from "node:fs/promises";
 import type { GateContext } from "@reddoorla/cms-core";
-import { files, page } from "@reddoorla/cms-editor";
+import { addresses, files, page } from "@reddoorla/cms-editor";
 import { describe, expect, it } from "vitest";
 import { editorRoutes, lostPage } from "./editor.ts";
 
@@ -24,6 +24,10 @@ describe("the editor app's rows", () => {
       ["GET /cms", "open", undefined],
       ["GET /cms/pages/:id", "open", undefined],
       ["GET /cms/help", "open", undefined],
+      ["GET /cms/account", "open", undefined],
+      ["GET /cms/sign-in", "open", undefined],
+      ["GET /cms/invite", "open", undefined],
+      ["GET /cms/setup", "open", undefined],
       ...names.map((name) => [`GET /cms/app/${name}`, "open", true]),
     ]);
   });
@@ -37,13 +41,13 @@ describe("the editor app's rows", () => {
 
   it("A3 answers every address with the same page, as HTML, holding the answer's nonce", async () => {
     const answers = await Promise.all(
-      ["/cms", "/cms/pages/:id", "/cms/help"].map(async (path) => {
+      addresses.map(async (path) => {
         const response = await run(path);
         return [response.status, response.headers.get("content-type"), await response.text()];
       }),
     );
     const wanted = [200, "text/html; charset=utf-8", page("N0+/==")];
-    expect(answers).toStrictEqual([wanted, wanted, wanted]);
+    expect(answers).toStrictEqual(addresses.map(() => wanted));
   });
 
   it("A9 answers a lost address with that page too, as a 404", async () => {

@@ -522,8 +522,13 @@ describe("O6 a page and the models, read side by side", () => {
     vi.stubGlobal("fetch", async (address: string) => {
       const path = address.replace("/cms/api/v1/", "");
       calls.push(path);
-      const body = path === "schema" ? models : { id: "a", documents: [], more: false };
-      return Response.json(body, { status: status[path] ?? 404 });
+      // What the server says of an error: its code and words, in a body of JSON.
+      const code = status[path] ?? 404;
+      if (code !== 200) {
+        const error = { 401: "not_signed_in", 404: "not_found" }[code] ?? "server";
+        return Response.json({ error: { code: error, message: "Said." } }, { status: code });
+      }
+      return Response.json(path === "schema" ? models : { id: "a", documents: [], more: false });
     });
     const ended = new AbortController();
     ended.abort();
@@ -540,7 +545,11 @@ describe("O6 a page and the models, read side by side", () => {
     await readPage("a", signal());
     expect(calls.filter((path) => path === "schema")).toHaveLength(3);
     forget();
-    expect(await readPage("a", signal())).toStrictEqual({ kind: "failed" });
+    expect(await readPage("a", signal())).toStrictEqual({
+      kind: "failed",
+      message: "Said.",
+      code: "server",
+    });
     // The document's own answer is told before the models'.
     expect(await readPage("nope", signal())).toStrictEqual({ kind: "missing" });
     status["documents/a"] = 401;

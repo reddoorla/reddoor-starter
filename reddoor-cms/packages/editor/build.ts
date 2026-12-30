@@ -5,7 +5,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build, type Rolldown } from "vite";
-import { addresses } from "./src/addresses.ts";
+import { addresses, landings } from "./src/addresses.ts";
 import { NONCE } from "./vite.config.ts";
 
 const TYPES: Record<string, string> = {
@@ -44,6 +44,7 @@ await writeFile(
   join(root, "dist/index.js"),
   `export const files = ${JSON.stringify(files, null, 1)};
 export const addresses = ${JSON.stringify(addresses)};
+export const landings = ${JSON.stringify(landings)};
 const parts = ${JSON.stringify(parts)};
 export const page = (nonce) => parts.join(nonce);
 `,

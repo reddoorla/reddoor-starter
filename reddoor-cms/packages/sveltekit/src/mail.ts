@@ -21,6 +21,7 @@ import {
   type Limit,
   type Mail,
 } from "@reddoorla/cms-core";
+import { landings } from "@reddoorla/cms-editor";
 import { cookieOf, openRoutes, signedIn, text, tooMany } from "./passkeys.ts";
 import { goesOn } from "./preview.ts";
 
@@ -73,7 +74,7 @@ export function mailRoutes(options: MailRoutesOptions): readonly GateRoute[] {
 
   return [
     open("/auth/email", async (body, { request }) => {
-      const [email, to] = [readEmail(text(body.email)), readTo(body.to)];
+      const [email, to] = [readEmail(text(body.email)), readTo(body.to, landings)];
       const address = countedAddress(request);
       const over =
         (address !== undefined && (await takeLimit(db, MAILS_FROM_ONE, address)) === undefined) ||

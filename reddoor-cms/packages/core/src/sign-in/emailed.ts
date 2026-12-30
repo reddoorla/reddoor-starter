@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { sql, type Kysely } from "kysely";
 import type { Db } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
+import { matchPath } from "../gate/routes.ts";
 import { writeSignInAudit } from "./audit.ts";
 import { sendMail, signInMail, type Mail } from "./mail.ts";
 import { Refused } from "./refused.ts";
@@ -30,10 +31,12 @@ export function readCode(given: string): string | undefined {
   return typed.toUpperCase().replace(/[ILOU]/g, (letter) => LIKE[letter] ?? letter);
 }
 
-/** `to`, if it is a plain path of the editor's own. */
-export function readTo(given: unknown): string | undefined {
-  if (typeof given !== "string" || given.length > 300) return undefined;
-  return /^\/cms(?:\/(?!\.\.?(?:\/|$))[\w.~-]+)*$/.test(given) ? given : undefined;
+/** `to`, if it is the path of one of `landings`: the editor's screens, as the gate writes a path. */
+export function readTo(given: unknown, landings: readonly string[]): string | undefined {
+  if (typeof given !== "string") return undefined;
+  // `matchPath` takes a path from a URL, which has its slash.
+  if (!given.startsWith("/")) return undefined;
+  return landings.some((path) => matchPath(path, given) !== undefined) ? given : undefined;
 }
 
 export interface SignInMailing {
