@@ -294,7 +294,10 @@ export function fromEditor(doc: unknown, was: unknown): unknown[] {
   }
   const rest = new Map<string, number[]>();
   for (let at = low; at <= highWanted; at += 1) {
-    rest.set(wanted[at] ?? "", [...(rest.get(wanted[at] ?? "") ?? []), at]);
+    const key = wanted[at] ?? "";
+    const same = rest.get(key);
+    if (same) same.push(at);
+    else rest.set(key, [at]);
   }
   for (let at = low; at <= highGot; at += 1) {
     const original = rest.get(got[at] ?? "")?.shift();

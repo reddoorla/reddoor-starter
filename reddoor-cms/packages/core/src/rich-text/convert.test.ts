@@ -895,6 +895,17 @@ describe("C. an edited document", () => {
   });
 
   // A generator of random steps, twins included: 2,000 seeds, each run again from its number.
+  test("C31 25,000 blocks that say the same, the first and the last edited, take under a second", () => {
+    const value = Array.from({ length: 25_000 }, () => block(""));
+    const doc = toEditor(value);
+    const [first, last] = [doc.content![0]!, doc.content!.at(-1)!];
+    for (const node of [first, last]) node.content = [{ type: "text", text: "x" }];
+    const start = performance.now();
+    const back = fromEditor(doc, value);
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(back.filter((one) => one === value[0] || one === value[1])).toHaveLength(2);
+  });
+
   test("C18 random steps, twins included: 2,000 seeds, no fault", () => {
     const tally: Record<string, number> = {};
     const hit = (key: string) => {
@@ -1464,6 +1475,52 @@ describe("D. where it runs, and the fleet's run", () => {
     expect(status).toBe(1);
     expect(counts["DIFFERENT unedited"]).toBeGreaterThan(0);
     expect(counts["DIFFERENT beside the typing"]).toBeGreaterThan(0);
+  });
+
+  // Each part of a letter's look is asked for by itself, and so are a block's kind and direction.
+  test.each([
+    ["strong", `if (here.some(({ type }) => type === "strong"))`, "if (false)"],
+    ["em", `if (here.some(({ type }) => type === "em"))`, "if (false)"],
+    ["links", "if (link) marks", "if (false) marks"],
+    ["labels", "for (const data of each.values())", "for (const data of [])"],
+    [
+      "a letter",
+      'else if (one.type === "text" && isString(one.text)) text += one.text;',
+      'else if (one.type === "text" && isString(one.text)) text += one.text.toLowerCase();',
+    ],
+    [
+      "the outer link",
+      ".sort((a, b) => a.start - b.start || b.end - a.end)",
+      ".sort((a, b) => b.start - a.start || a.end - b.end)",
+    ],
+    ["the level", "level: Number(level)", "level: 1"],
+    ["the direction", "isString(block.direction) ? block.direction : null", "null"],
+  ])("D11 a converter that loses %s ends the run in 1", (_, from, to) => {
+    const link = (at: number, url: string, end = at + 1) => span("hyperlink", at, end, web(url));
+    const spans = [
+      span("strong", 0, 1),
+      span("em", 1, 2),
+      link(2, "/a"),
+      span("label", 3, 4, { label: "p" }),
+      link(4, "/o", 7),
+      link(5, "/i"),
+    ];
+    const site = JSON.stringify([
+      { a: [block("ABcdefg", spans, "heading2", { direction: "rtl" })] },
+    ]);
+    expect(runWith("", "", site).status).toBe(0);
+    expect(runWith(from, to, site).status).toBe(1);
+  });
+
+  test("D12 a hidden character, and equal data with its keys in another order, are no difference", () => {
+    const [one, two] = [
+      { link_type: "Web", url: "/a" },
+      { url: "/a", link_type: "Web" },
+    ];
+    const site = JSON.stringify([
+      { a: [block("a\u200Bb", [span("hyperlink", 0, 1, one), span("hyperlink", 1, 3, two)])] },
+    ]);
+    expect(runWith("", "", site).status).toBe(0);
   });
 
   test("D8 a total of pages that is missing or not whole fails its repository, and 0 is an empty one", () => {

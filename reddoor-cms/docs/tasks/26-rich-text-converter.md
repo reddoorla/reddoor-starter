@@ -67,7 +67,7 @@ functions change nothing they are given, and what they answer shares objects wit
    more than 100 spans included. It is never mended. A span is held when it is `strong` or `em`, or a link or
    a label with a `data` object in range. So a `javascript:` link, a wrong `link_type` and a label with no name
    stay editable, so that a person can take them off; the save is refused until then (C24, C25 for the
-   `javascript:` link; `wrong link_type` and the label with no name are [not run]).
+   `javascript:` link; a wrong `link_type` and a label with no name do the same: `bad_shape`).
 4. **Back to a block,** with its keys in the order Prismic serves: `type`, `text`, `spans`, `direction`;
    `start`, `end`, `type`, `data`. A `direction` that is no text is left out, as the server refuses one.
    `U+200B`, `U+200C`, `U+2063` and `U+2064` are taken out of what is written, and each span moves with its
@@ -88,11 +88,13 @@ functions change nothing they are given, and what they answer shares objects wit
    the same to `fromEditor`. The original is given once, to one of them, and the other is written anew (C24).
    It has the same letters and formats; its spans are in this converter's order and its hidden characters are
    out. C18 asks more than that and is red: an open question (#313).
+   When two stored blocks say the same but are stored in different ways, and there are several edits at once, an
+   untouched one can get the other's original.
 8. **What is not from `was` passes the validator, or `fromEditor` throws.** It is run on the result, with
    the untouched blocks left out. The error has the validator's code, the path, and words that repeat
    nothing of the text.
 9. **A text with nothing in it is `[]`:** one block, of any kind but a locked one, with no letter, unless `was`
-   holds that very block. `toEditor([])` is a document with no block. Task 27 gives it the first kind the field allows.
+   holds that very block, hidden characters aside. (A locked node made by hand around an empty text is `[]` too.) `toEditor([])` is a document with no block. Task 27 gives it the first kind the field allows.
 10. **Every refusal is a `RichTextError`:** `not_rich_text` (a value that is no list), `not_a_document`,
     `unknown_node`, `unknown_mark`, `too_deep` (over 100 deep), or a code of the validator. What is given
     is taken to be JSON: a `BigInt` or a getter that throws is not met.
@@ -103,7 +105,7 @@ functions change nothing they are given, and what they answer shares objects wit
     sentence; a fault names the argument's number. A total of pages that is missing or not whole
     fails its repository. A repository that asks for a token is counted and passed over. It ends in 1 if a
     value differs, is refused, a repository failed, or no value was read. Four things are asked of each value:
-    does it come back; which blocks need `was` for it; without `was`, is each letter's look the same (the text
+    does it come back; which blocks need `was` for it; without `was`, is each letter's look the same (its block's kind and direction, the text
     without hidden characters, whether it is strong or em, its inner link's data, its labels: worked out by the
     run itself, not by the converter); and with a letter typed at the end of each block in turn, do the others stay.
 
@@ -194,7 +196,8 @@ Without `was`, each letter's look of the same values, rule 12's third check: run
 | C15 | The twin with the hidden character deleted: the clean one stays itself                                                                                                     |
 | C16 | Of two blocks alike, the first edited: the second stays itself                                                                                                             |
 | C17 | A block typed until it says what a later one does: the later one stays itself                                                                                              |
-| C18 | 2,000 seeds of random steps, twins included: no fault (see Still open in rule 7)                                                                                           |
+| C31 | 25,000 blocks that say the same, the first and the last edited: under a second                                                                                             |
+| C18 | 2,000 seeds of random steps, twins included: no fault (but see rule 7)                                                                                                     |
 | C19 | The first fault is named, at its place, beside blocks that are kept                                                                                                        |
 | C20 | An emptied paragraph, list item or numbered item is `[]`                                                                                                                   |
 | C21 | An object 100 deep anywhere in a text is refused by name                                                                                                                   |
@@ -221,6 +224,8 @@ Without `was`, each letter's look of the same values, rule 12's third check: run
 | D6  | A converter that drops every mark (its source changed by a loader) is caught by the letters, and ends in 1                                                                 |
 | D7  | An unknown kind or span is counted as `another kind`, never printed; an answer that is not JSON gets one sentence                                                          |
 | D8  | A total of pages that is missing or not whole fails its repository; 0 is an empty one                                                                                      |
+| D11 | A converter that loses strong, em, links, labels, a letter's case, the inner link, the level or the direction: each ends the run in 1                                      |
+| D12 | A hidden character, and equal data with its keys in another order, are no difference                                                                                       |
 | D9  | A converter that fails with an error of its own ends the run in 1                                                                                                          |
 | D10 | A converter that changes a block nobody edited is counted as a difference                                                                                                  |
 
@@ -267,6 +272,9 @@ run with it in shows every mutant red: the table below is the run without it.
 | Depth 75, 99, 101, 1000                                                                                                            | C7 C29                                                                |
 | B5 undone (letters not compared); B6 undone (any kind printed; the parser's words printed); B7 undone (total of pages not checked) | D6; D7; D8                                                            |
 | Unedited changed in the run not counted; typing's others not counted; a converter's own error swallowed                            | D10; D10; D9                                                          |
+
+**Round 2 (2026-12-30).** The letters' check blind to strong, em, a link's data, labels, the letter, or the later start: D11.
+Hidden characters not passed over, or keys not sorted in it: D12. The list of blocks alike copied for each block: C31.
 
 Equivalent, or not reached by any row, so not red: an `attrs` that is no record; the letters' hidden
 characters tested twice; a span that is an array; the joins of a break and of pieces (commutative, or after a

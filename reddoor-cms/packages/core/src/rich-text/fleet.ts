@@ -46,7 +46,8 @@ const canon = (value: unknown): string =>
       : one,
   );
 
-// Each letter's look, worked out here and not by the converter: the letter, whether it is strong and
+// Each letter's look, worked out here and not by the converter: its block's kind and direction, the
+// letter, whether it is strong and
 // whether it is em, its inner link's data (the later start, then the nearer end), and its labels.
 // Hidden characters are not letters.
 const HIDDEN_CHAR = /[\u200B\u200C\u2063\u2064]/;
@@ -54,6 +55,7 @@ function lettersOf(block: Record<string, unknown>): string[] {
   const text = isString(block.text) ? block.text : "";
   const spans = (Array.isArray(block.spans) ? block.spans : []).filter(isRecord);
   const letters: string[] = [];
+  const kind = [block.type, block.direction ?? null];
   for (let at = 0; at < text.length; at += 1) {
     const char = text.charAt(at);
     if (HIDDEN_CHAR.test(char)) continue;
@@ -74,7 +76,7 @@ function lettersOf(block: Record<string, unknown>): string[] {
     ];
     const strong = here.some(({ type }) => type === "strong");
     const em = here.some(({ type }) => type === "em");
-    letters.push(canon([char, strong, em, inner?.data, labels.sort()]));
+    letters.push(canon([kind, char, strong, em, inner?.data, labels.sort()]));
   }
   return letters;
 }
