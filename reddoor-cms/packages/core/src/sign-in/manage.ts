@@ -118,15 +118,19 @@ export function removePerson(
       .where("email", "=", email)
       .where("used_at", "is", null)
       .execute();
-    await endLinksBy(tx, id, []);
     await writeAudit(tx, actor.id, "removed", id, {}, now);
   });
 }
 
+/**
+ * Every way in that the person has, and the unused links they made for others: a copied passkey
+ * made them, so an admin's link or an invite made by them must not outlive it (rule 11).
+ */
 async function endWaysIn(tx: Tx, id: string, now: Date): Promise<void> {
   await tx.deleteFrom("passkeys").where("person_id", "=", id).execute();
   await endSessionsOf(tx, id);
   await endUnusedLinks(tx, id, now);
+  await endLinksBy(tx, id, []);
 }
 
 /** For a stolen device, or a passkey that was copied. They need a new link then, or a mail. */

@@ -56,6 +56,7 @@ const HELD = error("held", "Confirm this person first.");
 const BAD_EMAIL = error("bad_email", "Give an email address, such as erin@example.com.", "email");
 const BAD_ROLE = error("bad_role", "Choose viewer, editor, publisher or admin.", "role");
 const BAD_NAME = error("bad_name", "This name can't be used.", "name");
+const SEND_NAME = error("bad_body", "Send a name.");
 const OVER = error("link_over", "Ask the person who invited you for a new link.");
 const NO_TOKEN = error("not_allowed", "A token can't do this.");
 const MANY = error(
@@ -363,6 +364,17 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
       expect((body as { invites: Row[] }).invites).toHaveLength(2);
     });
 
+    it("V2 invites that end at the same moment are listed by id", async () => {
+      const { cookie, id } = await signedIn("admin");
+      for (const n of ["b", "a", "c"]) {
+        await db.client.execute(
+          `insert into invites (id, hash, email, emailed, role, expires_at, created_by) values ('${n}', 'h${n}', '${n}@b.co', 0, 'viewer', '${iso(DAY)}', '${id}')`,
+        );
+      }
+      const { body } = await ask("GET /invites", undefined, cookie);
+      expect((body as { invites: Row[] }).invites.map((row) => row.id)).toStrictEqual(["a", "b", "c"]); // prettier-ignore
+    });
+
     it("U2 500 people and 500 invites are all in one answer, in order", async () => {
       const { cookie, id } = await signedIn("admin", "a@a.co");
       const names = Array.from({ length: 500 }, (_, n) => `p${String(n).padStart(3, "0")}@b.co`);
@@ -378,6 +390,17 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
       expect(users.users.map(({ email }) => email)).toStrictEqual(["a@a.co", ...names]);
       const list = (await ask("GET /invites", undefined, cookie)).body as { invites: Row[] };
       expect(list.invites.map((row) => row.id)).toStrictEqual(names.map((_, n) => `i${499 - n}`));
+    });
+
+    it("U3 a removed maker is still named where people are listed", async () => {
+      const { cookie } = await signedIn("admin");
+      const gone = await person("gone@b.co", "admin");
+      await person("erin@b.co", "editor", gone);
+      await set(gone, { removed_at: iso(0) });
+      const { body } = await ask("GET /users", undefined, cookie);
+      expect((body as { users: Row[] }).users[1]).toMatchObject({
+        created: { by: gone, name: "gone@b.co" },
+      });
     });
 
     // ---- who may do what: written by hand from spec section 7 and the rulings
@@ -694,9 +717,11 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
         if (typeof what === "number") expect(got.status, cell).toBe(what);
         else expect(got, cell).toStrictEqual(said(400, what));
       }
-      for (const name of ["a\nb", 1, undefined]) {
+      for (const name of ["a\nb", 1]) {
         expect(await ask("PATCH /me", { name }, cookie)).toStrictEqual(said(400, BAD_NAME));
       }
+      // No name at all is not a name that is bad: it is a body with nothing to change.
+      expect(await ask("PATCH /me", {}, cookie)).toStrictEqual(said(400, SEND_NAME));
       expect(await all()).toStrictEqual(before);
       // What else is sent beside a name goes nowhere.
       await ask("PATCH /me", { name: "Ann", role: "viewer", id: erin, held: 1 }, cookie);
@@ -815,14 +840,15 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
         ...before,
         passkeys: before.passkeys?.filter((row) => row.person_id === sam.id),
         sessions: before.sessions?.filter((row) => row.person_id !== erin.id),
-        invites: before.invites?.filter(({ id }) => id !== links[0]?.id),
+        invites: before.invites?.filter(({ id }) => id !== links[0]?.id && id !== made.id),
         emailed_links: before.emailed_links?.map((row) =>
           row.person_id === erin.id ? { ...row, used_at: iso(0) } : row,
         ),
         audit: after.audit,
       });
       expect(await meOf(erin.cookie)).toBe(401);
-      expect([await look(String(links[0]?.token)), await look(made.token)]).toStrictEqual(["link_over", 200]); // prettier-ignore
+      // The invite erin made is over too: it was made with a copy of the passkey that was taken away.
+      expect([await look(String(links[0]?.token)), await look(made.token)]).toStrictEqual(["link_over", "link_over"]); // prettier-ignore
       for (const [n, message] of mail.sent.entries()) {
         const { token } = readMail(message);
         const { status } = await ask("POST /auth/link/finish", { token }, undefined, mailing);
@@ -851,6 +877,70 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
         [`DELETE /users/${erin.id}`, undefined],
       ] as const) {
         expect(await ask(what, body, boss.cookie), what).toStrictEqual(OK);
+      }
+    });
+
+    it("R9 taking passkeys away ends the unused links that person made, and nobody else's", async () => {
+      const [boss, victim, keeper] = [await signedIn("admin"), await signedIn("admin", "victim@b.co"), await signedIn("admin", "keeper@b.co")]; // prettier-ignore
+      // Made by a copy of the victim's passkey: a sign-in link for another admin, and invites of three roles.
+      const sign = await linkFor(victim.cookie, keeper.id);
+      const [editor, admin] = [await invite(victim.cookie, "ed@b.co", "editor"), await invite(victim.cookie, "ad@b.co", "admin")]; // prettier-ignore
+      const used = await invite(victim.cookie, "used@b.co", "viewer");
+      await follow(used.token);
+      const [others, theirs] = [await linkFor(boss.cookie, keeper.id), await invite(boss.cookie, "theirs@b.co", "editor")]; // prettier-ignore
+      await log();
+      expect(
+        await ask(`DELETE /users/${victim.id}/passkeys`, undefined, boss.cookie),
+      ).toStrictEqual(OK);
+      expect(await log()).toStrictEqual([line(boss.id, "passkeys_removed", victim.id)]);
+      expect([await look(sign.token), await look(editor.token), await look(admin.token)]).toStrictEqual(["link_over", "link_over", "link_over"]); // prettier-ignore
+      expect(await look(used.token)).toBe("link_used");
+      expect(await rows("invites")).toContainEqual(expect.objectContaining({ id: used.id }));
+      expect([await look(others.token), await look(theirs.token)]).toStrictEqual([200, 200]);
+    });
+
+    it("R10 confirming one lifts that one's hold alone, and a mail's word lands on its own invite", async () => {
+      const { cookie } = await signedIn("admin");
+      const [erin, sam] = [await person("erin@b.co"), await person("sam@b.co")];
+      for (const id of [erin, sam]) await set(id, { held: 1 });
+      expect(await ask(`POST /users/${erin}/confirm`, undefined, cookie)).toStrictEqual(OK);
+      expect((await rows("people")).filter(({ held }) => held === 1)).toMatchObject([{ id: sam }]);
+      await ask("POST /invites", { email: "one@b.co", role: "viewer" }, cookie, mailing);
+      await settle();
+      mail.send = () => Promise.reject(new Error("x"));
+      await ask("POST /invites", { email: "two@b.co", role: "viewer" }, cookie, mailing);
+      await settle();
+      const words = (await rows("invites")).map((row) => [row.email, row.mail]);
+      expect(words.sort()).toStrictEqual([["one@b.co", "sent"], ["two@b.co", "failed"]]); // prettier-ignore
+    });
+
+    it("R11 a name of 200 characters is kept whole", async () => {
+      const { cookie } = await signedIn("viewer");
+      const name = "x".repeat(200);
+      expect(await ask("PATCH /me", { name }, cookie)).toStrictEqual(OK);
+      expect(await meOf(cookie)).toMatchObject({ name });
+    });
+
+    it("R12 a role taken, or a removal, ends the links that its person made, and giving the role back wakes none", async () => {
+      const boss = await signedIn("admin");
+      const steps: [string, unknown?][] = [["DELETE"], ["PATCH", { role: "editor" }], ["PATCH", { role: "publisher" }]]; // prettier-ignore
+      for (const [n, [method, body]] of steps.entries()) {
+        const a = await signedIn("admin", `a${n}@b.co`);
+        const erin = await person(`e${n}@b.co`);
+        const made = [await invite(a.cookie, `x${n}@b.co`, "admin"), await invite(a.cookie, `y${n}@b.co`, "editor"), await linkFor(a.cookie, erin)]; // prettier-ignore
+        const answers: unknown[] = [];
+        for (const { token } of made) answers.push((await answerTo(token)).answer);
+        expect((await ask(`${method} /users/${a.id}`, body, boss.cookie)).status).toBe(200);
+        const got: number[] = [];
+        for (const [k, { token }] of made.entries())
+          got.push((await finish(token, answers[k])).status);
+        expect(got).toStrictEqual(n === 2 ? [410, 200, 410] : [410, 410, 410]);
+        // Given the role back, nothing wakes: the admin's invite is over, and their session is not back.
+        if (n > 0) {
+          await ask(`PATCH /users/${a.id}`, { role: "admin" }, boss.cookie);
+          expect(await look(String(made[0]?.token))).toBe("link_over");
+          expect(await meOf(a.cookie)).toBe(401);
+        }
       }
     });
 
@@ -1206,6 +1296,16 @@ If you did not expect this mail, do not open the link, and tell your site's admi
       await invite(await cookieOf(admin.id), "z@b.co");
     }, 20_000);
 
+    it("L10 an invite for a removed person's address is listed, and a second one ends it", async () => {
+      const { cookie } = await signedIn("admin");
+      await set(await person("again@b.co"), { removed_at: iso(0) });
+      const first = await invite(cookie, "again@b.co");
+      const { body } = await ask("GET /invites", undefined, cookie);
+      expect(body).toMatchObject({ invites: [{ id: first.id }] });
+      await invite(cookie, "again@b.co");
+      expect(await look(first.token)).toBe("link_over");
+    });
+
     // ---- at once
 
     it("Z1 two admins remove or lower each other at once: one is left", async () => {
@@ -1375,6 +1475,48 @@ If you did not expect this mail, do not open the link, and tell your site's admi
       expect(errors).toStrictEqual([]);
     });
 
+    it("Z7 a cancel looks at the invite at its own moment: one finished meanwhile stays used", async () => {
+      const { cookie } = await signedIn("admin");
+      const made = await invite(cookie, "new@b.co");
+      const { answer } = await answerTo(made.token);
+      beforeCommit(async () => expect((await finish(made.token, answer, other)).status).toBe(200));
+      const got = await ask(`DELETE /invites/${made.id}`, undefined, cookie);
+      expect(got).toStrictEqual(said(404, NO_INVITE));
+      expect(await look(made.token)).toBe("link_used");
+    });
+
+    it("Z8 a passkey sign-in, or a new passkey, finished as its person is removed or loses its passkeys, leaves no way in", async () => {
+      const boss = await signedIn("admin");
+      const keyed = async (email: string) => {
+        const made = await invite(boss.cookie, email, "publisher");
+        const { answer, passkey } = await answerTo(made.token);
+        expect((await finish(made.token, answer)).status).toBe(200);
+        const id = String(await idOf(email));
+        return { id, passkey, cookie: await cookieOf(id) };
+      };
+      // A sign-in that was checked; then the removal, on the other server; then the sign-in's own write.
+      const v = await keyed("v@b.co");
+      const signIn = browser.get(v.passkey, ((await ask("POST /auth/passkey", {})).body as { options: never }).options); // prettier-ignore
+      beforeCommit(async () => expect((await ask(`DELETE /users/${v.id}`, undefined, boss.cookie, other)).status).toBe(200)); // prettier-ignore
+      expect((await ask("POST /auth/passkey/finish", { answer: signIn })).status).toBe(401);
+      expect((await rows("sessions")).filter(({ person_id }) => person_id === v.id)).toStrictEqual(
+        [],
+      );
+      expect((await rows("passkeys")).filter(({ person_id }) => person_id === v.id)).toStrictEqual(
+        [],
+      );
+      // A new passkey that was checked; then the passkeys taken away on the other server; then its write.
+      const w = await keyed("w@b.co");
+      const adding = browser.create(((await ask("POST /me/passkeys", {}, w.cookie)).body as { options: never }).options).answer; // prettier-ignore
+      beforeCommit(async () => expect((await ask(`DELETE /users/${w.id}/passkeys`, undefined, boss.cookie, other)).status).toBe(200)); // prettier-ignore
+      expect((await ask("POST /me/passkeys/new/finish", { answer: adding }, w.cookie)).status).toBe(
+        401,
+      );
+      expect((await rows("passkeys")).filter(({ person_id }) => person_id === w.id)).toStrictEqual(
+        [],
+      );
+    });
+
     // ---- what goes wrong
 
     it("F1 a write that fails at its last step leaves nothing of itself, and says nothing", async () => {
@@ -1403,9 +1545,12 @@ If you did not expect this mail, do not open the link, and tell your site's admi
         expect(await all(), what).toStrictEqual(before);
       }
       await unplant();
-      for (const [what, body] of lines.slice(2)) {
-        expect((await ask(what, body, cookie)).status, what).toBeLessThan(202 + 203);
-      }
+      const statuses: number[] = [];
+      for (const [what, body] of lines.slice(2))
+        statuses.push((await ask(what, body, cookie)).status);
+      // Confirmed; a sign-in link made; passkeys taken away; the admin's invite made, which replaces
+      // `kept`; and `kept`, now replaced, is a 404.
+      expect(statuses).toStrictEqual([200, 201, 200, 201, 404]);
     });
 
     it("F2 the word of a mail that cannot be kept is told of, and the answer stands", async () => {

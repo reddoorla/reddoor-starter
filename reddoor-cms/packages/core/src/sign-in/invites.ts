@@ -39,15 +39,10 @@ export interface ListedInvite {
   can_cancel: boolean;
 }
 
-interface Pending {
-  id: string;
-  email: string;
-  role: Role;
+interface Pending extends Omit<ListedInvite, "sent" | "can_cancel"> {
   by: string;
   by_name: string | null;
   by_role: Role | null;
-  expires_at: string;
-  mail: LinkMail;
 }
 
 /** The invites that work now, the oldest first. One for an address that has an account does not. */

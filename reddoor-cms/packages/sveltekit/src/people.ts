@@ -18,6 +18,7 @@ import {
   ROLES,
   type Access,
   type ClientOptions,
+  type Db,
   type GateContext,
   type GateRoute,
   type LinkPlace,
@@ -52,9 +53,9 @@ export function peopleRoutes(options: PeopleRoutesOptions): readonly GateRoute[]
   const site = new URL(publicOrigin).host;
   const place: LinkPlace = { editorOrigin, site, hasMail: mail !== undefined };
 
-  const done = (run: (id: string, context: GateContext) => Promise<void>) =>
+  const done = (run: (db: Db, id: string, cookie: string | null) => Promise<void>) =>
     step(async (context) => {
-      await run(context.params.id ?? "", context);
+      await run(db, context.params.id ?? "", cookieOf(context));
       return Response.json({});
     });
   const withBody = (run: (body: Body, context: GateContext) => Promise<Response>) =>
@@ -96,24 +97,9 @@ export function peopleRoutes(options: PeopleRoutesOptions): readonly GateRoute[]
         return Response.json({});
       }),
     ),
-    route(
-      "DELETE",
-      "/users/:id",
-      "people",
-      done((id, context) => removePerson(db, id, cookieOf(context))),
-    ),
-    route(
-      "POST",
-      "/users/:id/confirm",
-      "confirmHeld",
-      done((id, context) => confirmPerson(db, id, cookieOf(context))),
-    ),
-    route(
-      "DELETE",
-      "/users/:id/passkeys",
-      "makeSignInLink",
-      done((id, context) => removePasskeysOf(db, id, cookieOf(context))),
-    ),
+    route("DELETE", "/users/:id", "people", done(removePerson)),
+    route("POST", "/users/:id/confirm", "confirmHeld", done(confirmPerson)),
+    route("DELETE", "/users/:id/passkeys", "makeSignInLink", done(removePasskeysOf)),
     route(
       "POST",
       "/users/:id/sign-in-link",
@@ -136,17 +122,13 @@ export function peopleRoutes(options: PeopleRoutesOptions): readonly GateRoute[]
         return answer(await invite(db, whom, place, cookieOf(context)), context);
       }),
     ),
-    route(
-      "DELETE",
-      "/invites/:id",
-      "invites",
-      done((id, context) => cancelInvite(db, id, cookieOf(context))),
-    ),
+    route("DELETE", "/invites/:id", "invites", done(cancelInvite)),
     route(
       "PATCH",
       "/me",
       "signedIn",
       withBody(async ({ name }, context) => {
+        if (name === undefined) throw new Refused(400, "bad_body", "Send a name.");
         await changeOwnName(db, readName(name), cookieOf(context));
         return Response.json({});
       }),
