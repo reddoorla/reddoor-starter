@@ -1,6 +1,7 @@
 import { messageOf } from "../schema/messages.ts";
 import type { Schema } from "../schema/types.ts";
 import { validateDocument, type Issue } from "../schema/validate.ts";
+import { withoutHidden } from "./clean.ts";
 import { isRepository, parseAssetUrl, safeFileName } from "./urls.ts";
 
 export type Rect = readonly [x: number, y: number, width: number, height: number];
@@ -35,6 +36,7 @@ export interface Prepared {
   assets: PreparedAsset[];
   unknown: string[];
   leftovers: string[];
+  cleaned: string[]; // the path of each string that lost a hidden character
 }
 
 export const MAX_DOCUMENTS = 2_000;
@@ -357,6 +359,7 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
     assets: [],
     unknown: [],
     leftovers: [],
+    cleaned: [],
   });
   if (!isRepository(repository)) {
     return refusedAll([
@@ -421,6 +424,7 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
   const run: Run = { repository, assets: new Map(), pictures: new Map(), foreign: [] };
   const documents: PreparedDocument[] = [];
   const leftovers: string[] = [];
+  const cleaned: string[] = [];
   const unknown: string[] = [];
 
   for (const { outer, group } of accepted) {
@@ -430,8 +434,9 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
       for (const issue of errors)
         issues.push({ path: at(issue.path), code: issue.code, message: messageOf(issue) });
     };
-    const data = outer.doc.data as Obj;
-    // Step 1: the validator on the data as Prismic served it.
+    // Before step 1: the hidden characters go, so the validator, the rewrite and the alt texts see the clean words.
+    const data = withoutHidden(outer.doc.data, at(""), cleaned) as Obj;
+    // Step 1: the validator on the cleaned data.
     const first = validateDocument(schema, { type: outer.type, data: data as Obj });
     if (!first.ok) {
       report(first.errors);
@@ -501,5 +506,5 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
   }
 
   if (issues.length > 0) return refusedAll(issues);
-  return { issues, documents, assets: picturesOf(documents), unknown, leftovers };
+  return { issues, documents, assets: picturesOf(documents), unknown, leftovers, cleaned };
 }

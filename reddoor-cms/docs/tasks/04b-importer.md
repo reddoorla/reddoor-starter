@@ -230,7 +230,8 @@ the lead's rulings on the draft: ruling 1 is the split, 2 to 4 are these three.
     and its alternates' ids. Every document of a group works out the same value.
 16. Each document then goes through these steps, and stops at the first that
     fails:
-    1. `validateDocument` on the data as Prismic served it. This also bounds its
+    1. `validateDocument` on the data as Prismic served it, less its hidden
+       characters (task 04c). This also bounds its
        depth and size, so it must come before any walk of your own.
     2. The rewrite (rules 17 to 22).
     3. `validateDocument` on a copy of the result in which each `url` string that
