@@ -8,7 +8,8 @@ import { migrate } from "../db/migrate.ts";
 import { migrations } from "../db/migrations.ts";
 import { openDb, type Db } from "../db/open.ts";
 import type { Role } from "../db/schema.ts";
-import { addPerson, normalEmail, normalName, type NewPerson } from "./index.ts";
+import { addPerson, normalEmail, normalName } from "./index.ts";
+import type { NewPerson } from "./people.ts";
 
 const binary = findSqld();
 const T = "2026-12-01T00:00:00.000Z";
@@ -386,7 +387,7 @@ it("T3 a database of tasks 01 to 08 gains the two tables, and keeps what it hold
       ).rows.map((row) => String(row.name));
     const before = await objects();
     await db.client.execute("INSERT INTO settings (key, value) VALUES ('k', 'v')");
-    expect(await migrate(db, migrations)).toStrictEqual({
+    expect(await migrate(db, migrations.slice(0, 3))).toStrictEqual({
       applied: ["0003_people"],
       skipped: ["0001_settings", "0002_tables"],
     });

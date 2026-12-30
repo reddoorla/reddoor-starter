@@ -24,6 +24,17 @@ const EDITOR = "https://demo.example.app";
 const NAMED: Record<string, string> = {
   "GET /cms/api/v1/health": "open",
   "GET /cms/api/v1/schema": "see",
+  "POST /cms/api/v1/setup": "open",
+  "POST /cms/api/v1/setup/finish": "open",
+  "POST /cms/api/v1/auth/invite": "open",
+  "POST /cms/api/v1/auth/invite/passkey": "open",
+  "POST /cms/api/v1/auth/invite/finish": "open",
+  "POST /cms/api/v1/auth/passkey": "open",
+  "POST /cms/api/v1/auth/passkey/finish": "open",
+  "GET /cms/api/v1/me/passkeys": "signedIn",
+  "POST /cms/api/v1/me/passkeys": "signedIn",
+  "POST /cms/api/v1/me/passkeys/new/finish": "signedIn",
+  "DELETE /cms/api/v1/me/passkeys/:id": "signedIn",
   "POST /cms/api/v1/auth/stay": "signedIn",
   // Open, so that a cookie whose session is over is cleared too.
   "POST /cms/api/v1/auth/sign-out": "open",
@@ -41,6 +52,10 @@ const NAMED: Record<string, string> = {
   "GET /preview": "see",
   "GET /preview/*": "see",
 };
+// The steps of signing in (docs/tasks/10-setup-and-passkeys.md).
+const NEEDS_BODY = Object.fromEntries(
+  Object.entries(NAMED).filter(([key]) => /v1\/(?:setup|auth\/(?:invite|passkey))/.test(key)),
+);
 const FILES = Object.keys(files).map((name) => `/cms/app/${name}`);
 // A path of NAMED as PATHS writes it, with its ids filled in.
 const filled = (path: string) =>
@@ -52,7 +67,10 @@ const filled = (path: string) =>
 // Every path the spec gives the CMS, with ids filled in, and a few beside them. A path that is not
 // in NAMED must answer 404 to every method.
 const API =
-  `health schema setup auth auth/sign-in auth/stay auth/sign-out auth/sign-out-everywhere documents documents/a documents/a/duplicate
+  `health schema setup setup/finish setup/a auth auth/invite auth/invite/a auth/invite/passkey
+  auth/invite/finish auth/passkey auth/passkey/a auth/passkey/finish me/passkeys me/passkeys/finish/a me/passkeys/new/finish
+  me/passkeys/a me/passkeys/a/b
+  auth/sign-in auth/stay auth/sign-out auth/sign-out-everywhere documents documents/a documents/a/duplicate
   documents/a/draft documents/a/move documents/a/unpublish documents/a/archive documents/a/unarchive
   documents/a/checks documents/a/revisions documents/a/restore documents/a/lock revisions/1 diff
   releases releases/a releases/a/request-review releases/a/approve releases/a/request-changes
@@ -95,6 +113,8 @@ beforeEach(async () => {
     imageKey: "test-image-key-0123456789abcdefghij",
     publicOrigin: "https://www.example.com",
     editorOrigin: EDITOR,
+    // Setup is a 404 without one, like a path that is not served.
+    setupCode: "0123456789abcdef0123456789abcdef",
   };
   cms = createCms(options);
 });
@@ -129,7 +149,7 @@ async function ask(method: string, path: string, headers: Record<string, string>
 
 describe("the routes the hook serves", () => {
   it("are the ones named, each with what it needs", () => {
-    const routes = cmsRoutes({ content: options, report: () => undefined });
+    const routes = cmsRoutes({ content: options, editorOrigin: EDITOR, report: () => undefined });
     expect(wrong(routes)).toStrictEqual([]);
     // The check itself, on a table with one row too many, one too few, and one opened up.
     const [health] = routes as [GateRoute];
@@ -184,6 +204,11 @@ describe("the routes the hook serves", () => {
         const [method = "", path = ""] = key.split(" ");
         for (const headers of strangers) {
           const answer = await ask(method, filled(path), headers);
+          if (key in NEEDS_BODY) {
+            // Open, but nothing was sent, and a token is refused.
+            expect(answer.status).toBe("Authorization" in headers ? 403 : 400);
+            continue;
+          }
           answers.push(`${key} ${answer.status}`);
           if (NAMED[key] === "open") continue;
           expect(await answer.json()).toStrictEqual({
@@ -194,7 +219,7 @@ describe("the routes the hook serves", () => {
     }
     const times = (line: string) => Array.from({ length: strangers.length }, () => line);
     const once = Object.entries(NAMED).flatMap(([key, access]) =>
-      times(`${key} ${access === "open" ? 200 : 401}`),
+      key in NEEDS_BODY ? [] : times(`${key} ${access === "open" ? 200 : 401}`),
     );
     expect(answers).toStrictEqual([...once, ...once]);
   });

@@ -22,7 +22,13 @@ const migrations = every.slice(0, 2);
 
 type Table = Exclude<
   keyof Database,
-  "settings" | "cms_migrations" | "cms_migration_claim" | "people" | "sessions"
+  | "settings"
+  | "cms_migrations"
+  | "cms_migration_claim"
+  | "people"
+  | "sessions"
+  | "passkeys"
+  | "challenges"
 >;
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Sel<T extends Table> = Selectable<Database[T]>;

@@ -28,6 +28,11 @@ export interface CmsOptions {
   imageKey: string;
   publicOrigin: string;
   editorOrigin: string;
+  /**
+   * Opens setup, once, for whoever holds it: the first admin, or the one who recovers the site. At
+   * least 128 random bits, from the environment and never from the code. Unset or empty: closed.
+   */
+  setupCode?: string | undefined;
   routes?: readonly Route[];
   linkResolver?: LinkResolver;
   locales?: readonly Locale[];
@@ -91,7 +96,7 @@ export function createCms(options: CmsOptions): Cms {
 // The hook, given who a request is from. Never exported from index.ts, and no option of createCms
 // may stand in for it: a site could then switch sign-in off. The tests' server calls it.
 export function buildCms(options: CmsOptions, identify: Identify): Cms {
-  const { db, schema, imageKey, publicOrigin, editorOrigin } = options;
+  const { db, schema, imageKey, publicOrigin, editorOrigin, setupCode } = options;
   const report = reporter(options.onError);
   const media = createMediaHandler(options);
   const client = createPreviewClient(options, () => previewOf(undefined));
@@ -108,7 +113,7 @@ export function buildCms(options: CmsOptions, identify: Identify): Cms {
   if (editorHost === publicHost) throw new Error(SAME_HOST);
 
   const gate = createGate({
-    routes: cmsRoutes({ content: options, report }),
+    routes: cmsRoutes({ content: options, editorOrigin, setupCode, report }),
     editorOrigin,
     publicOrigin,
     identify,

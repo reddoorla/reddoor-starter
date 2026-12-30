@@ -5,10 +5,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./guards": "./src/schema/guards.ts"
+    "./guards": "./src/schema/guards.ts",
+    "./testing": "./src/testing.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
+    "@simplewebauthn/server": "14.2.1",
     "kysely": "^0.29.10",
     "sharp": "^0.35.6"
   },
