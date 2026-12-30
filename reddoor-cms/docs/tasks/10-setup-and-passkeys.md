@@ -39,7 +39,7 @@ credential's `toJSON()`. `name` is what the person calls the passkey, and may be
 | ------------------------------ | ------------------------ | ------------------------------------------------------------------ |
 | `POST /setup`                  | `{code, email}`          | `{options}`                                                        |
 | `POST /setup/finish`           | `{code, answer, name?}`  | `{}` and the cookie                                                |
-| `POST /auth/invite`            | `{token}`                | `{kind, email}`; `kind` is `invite` or `sign_in`                   |
+| `POST /auth/invite`            | `{token}`                | `{kind, email, without_passkey}`; `kind` is `invite` or `sign_in`  |
 | `POST /auth/invite/passkey`    | `{token}`                | `{options}`                                                        |
 | `POST /auth/invite/finish`     | `{token, answer, name?}` | `{}` and the cookie                                                |
 | `POST /auth/passkey`           | `{}`                     | `{options}`                                                        |
@@ -176,7 +176,7 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
     signed in does not make it younger (O3).
 36. **Both steps look, and the write looks again on its transaction** (L6).
 37. **Adding leaves the session as it is.**
-38. **The only passkey stays.** _Attack: all three removed at once on two servers, five times over (O2)._
+38. **The only passkey stays, where there is no mail** (task 11, rule 35). _Attack: all three removed at once on two servers, five times over (O2)._
 39. **A removal ends the person's other sessions** in the same transaction, and keeps this one. It ends their unused
     sign-in links too (L8).
 

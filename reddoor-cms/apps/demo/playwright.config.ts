@@ -3,6 +3,8 @@ import { defineConfig } from "@playwright/test";
 // Rule 25. The tests run against the production build, served on two hosts of one server: the
 // public one and the editor's. The key is a test key; the endpoint checks its signatures with it.
 const IMAGE_KEY = "test-image-key-0123456789abcdefghij";
+// All that is started here gets the variables of this shell, and one may hold a real key.
+process.env.RESEND_API_KEY = "";
 const PUBLIC_ORIGIN = "http://localhost:4173";
 const EDITOR_ORIGIN = "http://127.0.0.1:4173";
 

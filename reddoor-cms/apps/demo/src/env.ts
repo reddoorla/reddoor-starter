@@ -17,6 +17,20 @@ export const variables = defineEnvVars({
     description:
       "Opens setup once, for the first admin: `openssl rand -hex 32`. Optional; without it setup is closed.",
   },
+  CMS_SECRET: {
+    schema: (value) => value,
+    description:
+      "Hashes what is stored of emailed codes: `openssl rand -hex 32`. Needed as soon as there is mail.",
+  },
+  RESEND_API_KEY: {
+    schema: (value) => value,
+    description:
+      "Sends the mails that sign people in. Optional; without it there is no mail. With it, CMS_SECRET and CMS_MAIL_FROM must be set too, or the build fails.",
+  },
+  CMS_MAIL_FROM: {
+    schema: (value) => value,
+    description: "Whom those mails are from, such as Example <cms@example.com>.",
+  },
   CMS_CONTENT_DIR: {
     schema: (value) => value,
     description: "The folder with the seeded site.db. Optional; otherwise content/ is looked in.",

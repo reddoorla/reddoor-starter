@@ -2,13 +2,16 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { directoryStore, loadSchema, openDb } from "@reddoorla/cms-core";
-import { createCms, type Route } from "@reddoorla/cms-sveltekit";
+import { createCms, resend, type Route } from "@reddoorla/cms-sveltekit";
 import {
   CMS_CONTENT_DIR,
   CMS_EDITOR_ORIGIN,
   CMS_IMAGE_KEY,
+  CMS_MAIL_FROM,
   CMS_PUBLIC_ORIGIN,
+  CMS_SECRET,
   CMS_SETUP_CODE,
+  RESEND_API_KEY,
 } from "$app/env/private";
 
 const SITE_FILE = "site.db";
@@ -51,6 +54,8 @@ export const cms = createCms({
   publicOrigin: CMS_PUBLIC_ORIGIN,
   editorOrigin: CMS_EDITOR_ORIGIN,
   setupCode: CMS_SETUP_CODE,
+  mail: resend(RESEND_API_KEY, CMS_MAIL_FROM),
+  secret: CMS_SECRET,
   routes,
   onError: (error) => console.error(error),
 });

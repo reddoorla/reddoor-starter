@@ -1,10 +1,11 @@
 // The site's own createCms, with a setup code and no stand-in, over an empty database of its own:
 //
-//   node tests/passkeys/server.ts <setup code>
+//   node tests/passkeys/server.ts <setup code> [mail]
 //
 // It takes a free port and prints it. Nobody can be signed in here but by setup, a link or a
 // passkey. /make-link does what task 12 will: it stores a link and shows its token. It is in this
-// file alone, and listens to this machine alone.
+// file alone, and listens to this machine alone. With "mail" the site has mail, which goes nowhere:
+// /mails shows what was sent.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -19,6 +20,7 @@ import {
   openDb,
   type Role,
 } from "@reddoorla/cms-core";
+import { capturedMail } from "@reddoorla/cms-core/testing";
 import { createCms, type Cms } from "@reddoorla/cms-sveltekit";
 
 const dir = mkdtempSync(join(tmpdir(), "cms-passkeys-"));
@@ -28,15 +30,19 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => process.e
 const db = openDb({ url: `file:${join(dir, "site.db")}` });
 await migrate(db, migrations);
 
+const mail = process.argv[3] === "mail" ? capturedMail() : undefined;
+
 async function site(url: URL): Promise<Response> {
+  if (url.pathname === "/mails") return Response.json(mail?.sent);
   if (url.pathname !== "/make-link") return new Response("The site.");
   const token = randomBytes(32).toString("base64url");
   const [role, user, email] = ["role", "user", "email"].map((name) => url.searchParams.get(name));
+  const emailed = url.searchParams.has("emailed") ? 1 : 0;
   await db.kysely
     .insertInto("invites")
     .values({
       ...{ id: randomUUID(), hash: createHash("sha256").update(token).digest("hex") },
-      ...{ email: String(email), emailed: 0, role: role as Role | null, user_id: user ?? null },
+      ...{ email: String(email), emailed, role: role as Role | null, user_id: user ?? null },
       ...{ expires_at: new Date(Date.now() + 7 * 86_400_000).toISOString(), used_at: null },
       created_by: "system:test",
     })
@@ -76,6 +82,8 @@ const server = createServer((incoming, outgoing) => {
     publicOrigin: `http://127.0.0.1:${port}`,
     editorOrigin: `http://localhost:${port}`,
     setupCode: process.argv[2],
+    mail,
+    secret: randomBytes(32).toString("hex"),
     onError: (error) => console.error(error),
   });
   console.log(String(port));

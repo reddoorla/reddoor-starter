@@ -4,7 +4,14 @@ import type { Transaction } from "kysely";
 import type { Database } from "../db/schema.ts";
 
 export type SignInAction =
-  "setup_used" | "invite_used" | "link_used" | "signed_in" | "passkey_added" | "passkey_removed";
+  | "setup_used"
+  | "invite_used"
+  // The account was made, and nobody was signed in.
+  | "invite_continued"
+  | "link_used"
+  | "signed_in"
+  | "passkey_added"
+  | "passkey_removed";
 
 /**
  * One row, in the transaction of what it is about. `object` is an id of ours. No address, token,
@@ -16,8 +23,9 @@ export async function writeSignInAudit(
   action: SignInAction,
   object: string | null,
   now: Date,
+  how: "passkey" | "link" | "code" = "passkey",
 ): Promise<void> {
-  const detail = JSON.stringify(action === "signed_in" ? { how: "passkey" } : {});
+  const detail = JSON.stringify(action === "signed_in" ? { how } : {});
   await tx
     .insertInto("audit")
     .values({

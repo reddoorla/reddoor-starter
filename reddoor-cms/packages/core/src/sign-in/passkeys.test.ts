@@ -33,7 +33,9 @@ describe.each(["file", "sqld"] as const)("the tables of 0004, over %s", (engine)
       await migrate(db, migrations.slice(0, 3));
       const erin = { email: "erin@b.co", name: null, role: "editor", by: "system:test" } as const;
       person = String(await addPerson(db.kysely, erin));
-      expect(await migrate(db, migrations)).toMatchObject({ applied: ["0004_passkeys"] });
+      expect(await migrate(db, migrations.slice(0, 4))).toMatchObject({
+        applied: ["0004_passkeys"],
+      });
     });
     afterAll(async () => {
       await db.close();

@@ -274,6 +274,19 @@ export interface ChallengesTable {
   ends_at: string;
 }
 
+export interface EmailedLinksTable {
+  /** Ours, for the audit and the mail service. */
+  id: string;
+  /** The SHA-256 of the link's token. */
+  hash: string;
+  /** The code, hashed with a key that is not in the database. */
+  code_hash: string;
+  person_id: string;
+  ends_at: string;
+  tries: Generated<number>;
+  used_at: string | null;
+}
+
 export interface Database {
   settings: SettingsTable;
   cms_migrations: MigrationsTable;
@@ -297,4 +310,5 @@ export interface Database {
   sessions: SessionsTable;
   passkeys: PasskeysTable;
   challenges: ChallengesTable;
+  emailed_links: EmailedLinksTable;
 }

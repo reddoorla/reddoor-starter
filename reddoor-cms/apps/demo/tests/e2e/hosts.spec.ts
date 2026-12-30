@@ -129,7 +129,7 @@ test("E13 the built function finds apps/demo/content from its bundle's root, wit
       env: { CMS_IMAGE_KEY: KEY, CMS_PUBLIC_ORIGIN: PUBLIC, CMS_EDITOR_ORIGIN: EDITOR },
     });
     expect(out.trim().split("\n")).toEqual([
-      '200 {"database":true}',
+      '200 {"database":true,"mail_set_up":false}',
       "/cms/app/favicon.png 200 true",
       "/cms/app/app.js 200 true",
       "/cms/app/index.css 200 true",

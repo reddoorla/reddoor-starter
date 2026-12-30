@@ -883,7 +883,7 @@ describe("the second look, more", () => {
 
 // Rule 22 of docs/tasks/09-sessions.md: a request from another site, or a prefetch, is no sign of work.
 describe("quiet, for a request that is no sign that the person is at work", () => {
-  it("is told so for each Sec-Fetch-Site and Sec-Purpose, and for a quiet row, and for no other", async () => {
+  it("is told so for each Sec-Fetch-Site, Sec-Fetch-Dest and Sec-Purpose, and for a quiet row, and for no other", async () => {
     const told: boolean[] = [];
     const ask = gateOf(
       [
@@ -904,6 +904,16 @@ describe("quiet, for a request that is no sign that the person is at work", () =
       ["cross-site", { "Sec-Fetch-Site": "cross-site" }, true],
       ["same-site", { "Sec-Fetch-Site": "same-site" }, true],
       ["prefetch", { "Sec-Purpose": "prefetch" }, true],
+      // Task 11: a stored page's animated picture asks again and again, with nobody there.
+      ["a script's own", { "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "empty" }, false],
+      ["a page opened", { "Sec-Fetch-Site": "none", "Sec-Fetch-Dest": "document" }, false],
+      ...["image", "style", "font", "iframe", "script", "video", "object", "embed", ""].map(
+        (dest): [string, Record<string, string>, boolean] => [
+          `dest ${dest}`,
+          { "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": dest },
+          true,
+        ],
+      ),
       ["prefetch;prerender", { "Sec-Purpose": "prefetch;prerender" }, true],
     ];
     for (const [name, headers, quiet] of cases) {

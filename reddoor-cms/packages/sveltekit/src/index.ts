@@ -19,5 +19,6 @@ export type {
   RepositoryInfo,
   Route,
 } from "@reddoorla/cms-core";
+export { resend, type Mail, type MailMessage } from "@reddoorla/cms-core";
 export { createCms, type Cms, type CmsOptions } from "./create-cms.ts";
 export { editorHostRedirect } from "./editor-host.ts";

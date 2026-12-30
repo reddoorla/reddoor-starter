@@ -2,6 +2,8 @@
 // docs/tasks/10-setup-and-passkeys.md; rules 41 to 46 are here.
 import {
   addPasskeyOptions,
+  canContinue,
+  continueInvite,
   countedAddress,
   editorOf,
   errorResponse,
@@ -41,24 +43,29 @@ const WRONG_CODES: Limit = { name: "setup-code", max: 10, windowMs: WINDOW };
 // What a passkey's answer, a code and a name need, with room: an honest RS256 answer is far below.
 const PASSKEY_BODY_MAX = 100_000;
 
-type Body = Record<string, unknown>;
+export type Body = Record<string, unknown>;
 
 export interface PasskeyRoutesOptions {
   db: Db;
   editorOrigin: string;
   setupCode?: string | undefined;
+  /** Whether people can come in by mail. */
+  hasMail: boolean;
 }
 
-function tooMany(): Response {
-  const message = "Too many tries from your network. Wait ten minutes, then try again.";
+export function tooMany(
+  message = "Too many tries from your network. Wait ten minutes, then try again.",
+  windowMs = WINDOW,
+): Response {
   const answer = errorResponse(429, "too_many", message);
-  answer.headers.set("Retry-After", String(WINDOW / 1000));
+  answer.headers.set("Retry-After", String(windowMs / 1000));
   return answer;
 }
 
-const cookieOf = ({ request }: GateContext) => request.headers.get("cookie");
-const text = (value: unknown) => (typeof value === "string" ? value : "");
-const signedIn = (cookie: string) => Response.json({}, { headers: { "Set-Cookie": cookie } });
+export const cookieOf = ({ request }: GateContext) => request.headers.get("cookie");
+export const text = (value: unknown) => (typeof value === "string" ? value : "");
+export const signedIn = (cookie: string) =>
+  Response.json({}, { headers: { "Set-Cookie": cookie } });
 
 /** What the person calls the passkey, or null. */
 function passkeyName({ name = null }: Body): string | null {
@@ -67,27 +74,24 @@ function passkeyName({ name = null }: Body): string | null {
   return named;
 }
 
-export function passkeyRoutes(options: PasskeyRoutesOptions): readonly GateRoute[] {
-  const { db } = options;
-  const editor = editorOf(options.editorOrigin);
-  const setupHash = setupCodeHash(options.setupCode);
+const step =
+  (run: (context: GateContext) => Promise<Response>): GateRoute["handler"] =>
+  async (context) => {
+    try {
+      return await run(context);
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      return errorResponse(error.status, error.code, error.message, error.field);
+    }
+  };
 
+/** What makes the open routes of signing in, here and in mail.ts. */
+export function openRoutes(db: Db) {
   /** Counts a try. Where no address is known nothing is counted: a count for all would shut out all. */
   async function overLimit(request: Request): Promise<boolean> {
     const address = countedAddress(request);
     return address !== undefined && (await takeLimit(db, TRIES, address)) === undefined;
   }
-
-  const step =
-    (run: (context: GateContext) => Promise<Response>): GateRoute["handler"] =>
-    async (context) => {
-      try {
-        return await run(context);
-      } catch (error) {
-        if (!(error instanceof Refused)) throw error;
-        return errorResponse(error.status, error.code, error.message, error.field);
-      }
-    };
 
   /** An open route: for a person in a browser, over a database that can be written. */
   const open = (
@@ -110,6 +114,25 @@ export function passkeyRoutes(options: PasskeyRoutesOptions): readonly GateRoute
       return body instanceof Response ? body : run(body, context);
     }),
   });
+
+  /** A route that counts as a try. What it reads of the body is refused before it counts. */
+  const counted = (
+    path: string,
+    read: (body: Body) => (context: GateContext) => Promise<Response>,
+  ): GateRoute =>
+    open(path, async (body, context) => {
+      const run = read(body);
+      return (await overLimit(context.request)) ? tooMany() : run(context);
+    });
+
+  return { open, counted, overLimit };
+}
+
+export function passkeyRoutes(options: PasskeyRoutesOptions): readonly GateRoute[] {
+  const { db, hasMail } = options;
+  const { open, counted, overLimit } = openRoutes(db);
+  const editor = editorOf(options.editorOrigin);
+  const setupHash = setupCodeHash(options.setupCode);
 
   // Closed is a 404 before anything that was sent is looked at. A copy to read has no setup.
   const setupOpen = () => refuseClosedSetup(db.kysely, db.readOnly ? undefined : setupHash);
@@ -137,16 +160,6 @@ export function passkeyRoutes(options: PasskeyRoutesOptions): readonly GateRoute
       setupOpen,
     );
 
-  /** A route that counts as a try. What it reads of the body is refused before it counts. */
-  const counted = (
-    path: string,
-    read: (body: Body) => (context: GateContext) => Promise<Response>,
-  ): GateRoute =>
-    open(path, async (body, context) => {
-      const run = read(body);
-      return (await overLimit(context.request)) ? tooMany() : run(context);
-    });
-
   return [
     setup("/setup", ({ email }) => async (hash) => {
       return Response.json({ options: await setupOptions(db, editor, hash, text(email)) });
@@ -157,8 +170,9 @@ export function passkeyRoutes(options: PasskeyRoutesOptions): readonly GateRoute
         signedIn(await finishSetup(db, editor, hash, answer, name, cookieOf(context)));
     }),
     counted("/auth/invite", ({ token }) => async () => {
-      const { kind, email } = await findLink(db.kysely, text(token), new Date());
-      return Response.json({ kind, email });
+      const link = await findLink(db.kysely, text(token), new Date());
+      const { kind, email } = link;
+      return Response.json({ kind, email, without_passkey: canContinue(link, hasMail) });
     }),
     counted("/auth/invite/passkey", ({ token }) => async () => {
       return Response.json({ options: await linkOptions(db, editor, text(token)) });
@@ -167,6 +181,10 @@ export function passkeyRoutes(options: PasskeyRoutesOptions): readonly GateRoute
       const [answer, name] = [readAnswer(body.answer, "new"), passkeyName(body)];
       return async (context) =>
         signedIn(await finishLink(db, editor, text(body.token), answer, name, cookieOf(context)));
+    }),
+    counted("/auth/invite/continue", ({ token }) => async () => {
+      await continueInvite(db, text(token), hasMail);
+      return Response.json({});
     }),
     counted("/auth/passkey", () => async () => {
       return Response.json({ options: await signInOptions(db, editor) });
@@ -211,7 +229,7 @@ export function passkeyRoutes(options: PasskeyRoutesOptions): readonly GateRoute
       path: `${API}/me/passkeys/:id`,
       access: "signedIn",
       handler: step(async (context) => {
-        await removePasskey(db, context.params.id ?? "", cookieOf(context));
+        await removePasskey(db, context.params.id ?? "", cookieOf(context), hasMail);
         return Response.json({});
       }),
     },

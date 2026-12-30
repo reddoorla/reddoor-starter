@@ -285,13 +285,16 @@ describe("the edge function", () => {
 });
 
 describe("the environment", () => {
-  test("src/env.ts declares exactly the four names of rule 13, and the setup code", () => {
+  test("src/env.ts declares exactly the four names of rule 13, the setup code and the mail three", () => {
     expect(Object.keys(variables).sort()).toEqual([
       "CMS_CONTENT_DIR",
       "CMS_EDITOR_ORIGIN",
       "CMS_IMAGE_KEY",
+      "CMS_MAIL_FROM",
       "CMS_PUBLIC_ORIGIN",
+      "CMS_SECRET",
       "CMS_SETUP_CODE",
+      "RESEND_API_KEY",
     ]);
   });
 

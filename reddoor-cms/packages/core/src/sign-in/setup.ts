@@ -1,6 +1,6 @@
 // Setup: the first admin, or the one who recovers a site. Rules 21 to 27 of
 // docs/tasks/10-setup-and-passkeys.md.
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { sql, type Kysely } from "kysely";
 import type { Db } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
@@ -8,37 +8,20 @@ import { arrive } from "./arrive.ts";
 import { takeChallenge } from "./challenges.ts";
 import { checkNewPasskey, newPasskeyOptions } from "./passkeys.ts";
 import type { Answer, Editor, NewPasskeyOptions } from "./passkeys.ts";
-import { addPerson, normalEmail } from "./people.ts";
+import { addPerson, readEmail } from "./people.ts";
 import { Refused } from "./refused.ts";
-import { hashOf } from "./sessions.ts";
+import { readSecret } from "./secret.ts";
+import { hashOf, sameHash } from "./sessions.ts";
 
-const WEAK =
-  "setupCode must be at least 128 random bits in plain characters, such as `openssl rand -hex 32` gives.";
-
-/**
- * The hash of the site's setup code, or undefined when it has none. It throws for a code that
- * cannot hold 128 bits: its length times the bits of the smallest alphabet it could be from.
- * How random it is, nobody can see from one code.
- */
+/** The hash of the site's setup code, or undefined when it has none. It throws for a weak one. */
 export function setupCodeHash(given: string | undefined): string | undefined {
-  const code = given?.trim() ?? "";
-  if (code === "") return undefined;
-  const letters = code.replaceAll("-", "");
-  const alphabets: [RegExp, number][] = [
-    [/^\d*$/, 10],
-    [/^(?:[\da-f]*|[\dA-F]*)$/, 16],
-    [/^(?:[\da-z]*|[\dA-Z]*)$/, 36],
-    [/^\w*$/, 64],
-    [/^[!-~]*$/, 94],
-  ];
-  const size = alphabets.find(([pattern]) => pattern.test(letters))?.[1] ?? 1;
-  if (letters.length * Math.log2(size) < 128) throw new Error(WEAK);
-  return hashOf(code);
+  const code = readSecret("setupCode", given);
+  return code === undefined ? undefined : hashOf(code);
 }
 
 /** Whether what was typed is the code. Two hashes are compared, so the time says nothing. */
 export const isSetupCode = (hash: string, given: string): boolean =>
-  timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(hashOf(given.trim()), "hex"));
+  sameHash(hash, hashOf(given.trim()));
 
 const closed = () => new Refused(404, "not_found", "There is nothing at this address.");
 const taken = () =>
@@ -66,15 +49,7 @@ export async function setupOptions(
   given: string,
   now: Date = new Date(),
 ): Promise<NewPasskeyOptions> {
-  const email = normalEmail(given);
-  if (email === undefined) {
-    throw new Refused(
-      400,
-      "bad_email",
-      "Give an email address, such as erin@example.com.",
-      "email",
-    );
-  }
+  const email = readEmail(given);
   const somebody = await db.kysely
     .selectFrom("people")
     .select("id")

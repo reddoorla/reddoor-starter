@@ -1,6 +1,6 @@
 // Our own sessions: a random token in a cookie, and its hash in a row. Rules 9 to 24 of
 // docs/tasks/09-sessions.md. No token goes into an error, a log or the body of an answer.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { sql, type Kysely, type Transaction } from "kysely";
 import type { Db } from "../db/open.ts";
 import type { Database, Role } from "../db/schema.ts";
@@ -18,7 +18,8 @@ const CLOCK_SLACK = 5 * MINUTE;
 
 const COOKIE = "__Host-cms-session";
 const ATTRIBUTES = "Path=/; HttpOnly; Secure; SameSite=Lax";
-const TOKEN = /^[\w-]{43}$/;
+/** What `newToken` makes. */
+export const TOKEN = /^[\w-]{43}$/;
 
 /** The Set-Cookie that takes the session's cookie away. */
 export const NO_SESSION_COOKIE = `${COOKIE}=; Max-Age=0; ${ATTRIBUTES}`;
@@ -33,7 +34,12 @@ export interface SignedIn {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
+/** For a cookie or a link: 32 random bytes. Only `hashOf` it is stored. */
+export const newToken = () => randomBytes(32).toString("base64url");
 export const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
+/** Whether two hashes are the same. The time it takes says nothing. */
+export const sameHash = (a: string, b: string) =>
+  timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
 
 /**
  * Every value the header has under the cookie's name. Only spaces and tabs are cut, and only before
@@ -140,7 +146,7 @@ export async function startSession(
   cookie: string | null,
   now: Date = new Date(),
 ): Promise<string | undefined> {
-  const token = randomBytes(32).toString("base64url");
+  const token = newToken();
   const at = now.toISOString();
   const { rows } = await sql`
     insert into sessions (hash, person_id, started_at, seen_at)

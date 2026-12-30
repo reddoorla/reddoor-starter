@@ -11,6 +11,7 @@ describe("@reddoorla/cms-sveltekit exports", () => {
       "createCms",
       "createMediaHandler",
       "editorHostRedirect",
+      "resend",
     ]);
   });
 

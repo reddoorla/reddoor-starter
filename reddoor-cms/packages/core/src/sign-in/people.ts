@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { sql, type Kysely } from "kysely";
 import type { Database, Role } from "../db/schema.ts";
+import { Refused } from "./refused.ts";
 
 // What a browser's own email field takes, with a dot in the domain.
 const LABEL = "[a-z\\d](?:[a-z\\d-]{0,61}[a-z\\d])?";
@@ -18,6 +19,14 @@ export function normalEmail(given: string): string | undefined {
   if (!PRINTABLE.test(text)) return undefined;
   const email = text.toLowerCase();
   return EMAIL.test(email) ? email : undefined;
+}
+
+/** The same for an address that somebody typed: a refusal when it is none. */
+export function readEmail(given: string): string {
+  const email = normalEmail(given);
+  if (email !== undefined) return email;
+  const message = "Give an email address, such as erin@example.com.";
+  throw new Refused(400, "bad_email", message, "email");
 }
 
 export interface NewPerson {

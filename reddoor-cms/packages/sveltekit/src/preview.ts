@@ -27,6 +27,16 @@ export function lend(kit: Kit): void {
   kits.set(kit.event.request, kit);
 }
 
+/**
+ * The platform's way to be told of work that goes on after the answer, or undefined where it has
+ * none. Netlify's adapter puts its function's context there, and stops the function without it.
+ */
+export function waitUntilOf(request: Request): ((work: Promise<unknown>) => unknown) | undefined {
+  type Platform = { context?: { waitUntil?: (work: Promise<unknown>) => unknown } } | undefined;
+  const context = (kits.get(request)?.event.platform as Platform)?.context;
+  return typeof context?.waitUntil === "function" ? (work) => context.waitUntil?.(work) : undefined;
+}
+
 // Rule 2. What the preview now being drawn may read, and for which request. Only what `render` calls
 // runs inside it, and only the gate calls `render`: nothing a request says can put it there. A client
 // that a site keeps from here reads what is published when another request uses it.
