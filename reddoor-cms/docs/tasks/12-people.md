@@ -40,7 +40,7 @@ All under `/cms/api/v1`, on the editor's host. Every write with `Content-Type: a
 | `GET /invites`                 |                                      | `{invites}`, the oldest first                                 |
 | `POST /invites`                | `{email, role}`                      | 201, the same two shapes                                      |
 | `DELETE /invites/:id`          |                                      | `{}`                                                          |
-| `PATCH /me`                    | `{name}`                             | `{}`                                                          |
+| `PATCH /me`                    | `{name}`, which may be null          | `{}`                                                          |
 
 A user is `{id, email, name, role, held, created: {by, name, at}, last_sign_in, has_passkey, sign_in_link}`.
 `sign_in_link` is null, or `{expires_at, mail}` of the unused one an admin made. An invite is
@@ -118,7 +118,8 @@ invite. For a stolen device: `DELETE …/passkeys` first, then `POST …/sign-in
 11. **Taking passkeys away** deletes all of them, with their sessions, their unused links and mails, and the unused
     invites and sign-in links they made for others, and leaves everybody else's (R7, R9). _Attack: keep a session, a
     link, a mail or an invite from before (R7); a sign-in link for another admin, and invites, made with a copy of the
-    passkey (R9)._ The price is that real invites made by that person have to be sent again: gap 2.
+    passkey (R9)._ Removing one's own passkey under Account ends the same unused links and invites, and nothing else of
+    this rule (P1, P1b). The price of either is that real invites made by that person have to be sent again: gap 2.
 12. **Confirming lifts a hold.** Somebody who is not held is a 200 that does nothing (R8).
 13. **`GET /users`** is everybody not removed. The last sign-in is the last audit row of theirs that is `setup_used`,
     `invite_used`, `link_used` or `signed_in` (U1).
@@ -172,7 +173,7 @@ invite. For a stolen device: `DELETE …/passkeys` first, then `POST …/sign-in
 
 **What the log can still say of an invite whose row is gone:** who made it, when and for which role, and who cancelled it;
 not for which address. One that was used is found by `invite_used`, which has the invite's id, and the person as its actor.
-One that ended with its maker's role or removal has no row of its own: `role_changed` or `removed` says why.
+One that ended with its maker's role, removal or passkeys has no row of its own: `role_changed`, `removed` or `passkeys_removed` says why.
 
 ### Failures
 
@@ -197,14 +198,15 @@ Both lists are one answer, with no pages. 500 people with 400 rows each in the l
 - Whoever sees a handed link can use it for seven days. Where there is no mail there is no other way.
 - Cancelling does not call a mail back. Its link is dead (Z6).
 - An address's own existence is no secret from a publisher: they see People.
+- Signing out everywhere ends no invite or link the person made. People press it out of caution, and making a link, or a publisher or an admin, needs a sign-in from the last 15 minutes. A sign-in link that a thief has used for another admin cannot be told from `GET /users`: it is in the log (`link_made`, `link_used`), and task 19 tells an admin who takes passkeys away to look at who the person invited.
 
 ## Tests
 
-| File                                     | Rows                                                                                                                                                                                                                                                                                                                                             |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `packages/sveltekit/src/people.test.ts`  | Through `createCms`, over a file and over sqld: U1 to U3, V1 and V2 the lists; X1 to X5 who may do what; R1 to R12 people; L1 to L10 invites and links; Z1 to Z8 at once, on two connections; F1, F2, O1 failures; S1 planted secrets. 47 rows, each on both: 94 tests. O1's second half, a database that refuses writes, runs over a file alone |
-| `packages/core/src/sign-in/mail.test.ts` | T2 the migration over a row that is there; V4 the roles in plain words                                                                                                                                                                                                                                                                           |
-| `packages/sveltekit/src/routes.test.ts`  | The ten routes and what each needs                                                                                                                                                                                                                                                                                                               |
+| File                                     | Rows                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/sveltekit/src/people.test.ts`  | Through `createCms`, over a file and over sqld: U1 to U3, V1 and V2 the lists; X1 to X5 who may do what; R1 to R12 people; P1 to P1c one's own passkey and the links a copy made; L1 to L10 invites and links; Z1 to Z8 at once, on two connections; F1, F2, O1 failures; S1 planted secrets. 50 rows, each on both: 100 tests. O1's second half, a database that refuses writes, runs over a file alone |
+| `packages/core/src/sign-in/mail.test.ts` | T2 the migration over a row that is there; V4 the roles in plain words                                                                                                                                                                                                                                                                                                                                   |
+| `packages/sveltekit/src/routes.test.ts`  | The ten routes and what each needs                                                                                                                                                                                                                                                                                                                                                                       |
 
 No browser test of its own: there is no screen, and the gate's checks of origin and type are the same for every write.
 No mail left any test.
@@ -216,7 +218,7 @@ were red at first [M].** The three that stayed green have a row now and are red:
 gone, a sign-in link listed as an invite (both L7), and a person listed twice for a used link (L8). The races marked * were
 made over sqld as well, and are red there.
 
-**Added in fix 1 [M]:** nine more, each made alone in the worktree and run on its own row over both databases, and each red
+**Added in fix 1 [M]:** ten more, each made alone in the worktree and run on its own row over both databases, and each red
 for its reason: taking passkeys away without ending the links the person made (R9); a confirmation that lifts every hold
 (R10); a name cut at 60 characters (R11); a role change that keeps the links its person made (R12); an invite for a removed
 person's address not listed (L10); a list with no tie by id (V2); a removed maker not named (U3); a cancel that reads the
@@ -241,16 +243,16 @@ between the check and the write, so they do not depend on timing.
 
 ## Gaps in the spec, and what this does
 
-| #   | The gap                                                                           | Here, and the pick                                                                                                                                                                                             |
-| --- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Where a failed mail of a **sign-in link** is told                                 | The rulings name only the invites' list. Here `GET /users` has `sign_in_link`. Without it an admin would never know                                                                                            |
-| 2   | A copied passkey may have made invites and sign-in links                          | Taking the passkeys away ends the unused invites and links that person made, as ruled (11). The price: real invites they made have to be sent again. Pick: end them, since a copy of the passkey can make them |
-| 3   | "Change roles" is an admin's in section 7's table                                 | A publisher may turn a viewer into an editor and back, by ruling 2                                                                                                                                             |
-| 4   | Taking passkeys away has no row in section 7's table                              | It goes by the row of the sign-in link, an admin's                                                                                                                                                             |
-| 5   | A new name is not in the log                                                      | The rulings do not list it. Pick: leave it                                                                                                                                                                     |
-| 6   | Task 09 wanted the number of ended sessions, and a row for signing out everywhere | Not in the rulings, so not done                                                                                                                                                                                |
-| 7   | Invites that ran out keep their row                                               | Nothing deletes them until their address is removed. At most 30 an hour for each person. Pick: phase 4's scheduled function                                                                                    |
-| 8   | A publisher cancels an invite an admin made, once that admin is lowered           | The maker's role is read as it is now (16), as for any maker: a publisher may cancel it. Pick: the role now, not the role then                                                                                 |
+| #   | The gap                                                                           | Here, and the pick                                                                                                                                                                                                                                           |
+| --- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Where a failed mail of a **sign-in link** is told                                 | The rulings name only the invites' list. Here `GET /users` has `sign_in_link`. Without it an admin would never know                                                                                                                                          |
+| 2   | A copied passkey may have made invites and sign-in links                          | Taking the passkeys away, and removing one's own passkey under Account, end the unused invites and links that person made, as ruled (11). The price: real invites they made have to be sent again. Pick: end them, since a copy of the passkey can make them |
+| 3   | "Change roles" is an admin's in section 7's table                                 | A publisher may turn a viewer into an editor and back, by ruling 2                                                                                                                                                                                           |
+| 4   | Taking passkeys away has no row in section 7's table                              | It goes by the row of the sign-in link, an admin's                                                                                                                                                                                                           |
+| 5   | A new name is not in the log                                                      | The rulings do not list it. Pick: leave it                                                                                                                                                                                                                   |
+| 6   | Task 09 wanted the number of ended sessions, and a row for signing out everywhere | Not in the rulings, so not done                                                                                                                                                                                                                              |
+| 7   | Invites that ran out keep their row                                               | Nothing deletes them until their address is removed. At most 30 an hour for each person. Pick: phase 4's scheduled function                                                                                                                                  |
+| 8   | A publisher cancels an invite an admin made, once that admin is lowered           | The maker's role is read as it is now (16), as for any maker: a publisher may cancel it. Pick: the role now, not the role then                                                                                                                               |
 
 **Lines of `spec.md` to change:**
 

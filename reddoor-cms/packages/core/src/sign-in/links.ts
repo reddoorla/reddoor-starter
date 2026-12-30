@@ -92,6 +92,24 @@ export async function endUnusedLinks(
   await useUpMails(db, personId, now);
 }
 
+/**
+ * What a copy of one of the person's passkeys may have made: their unused sign-in links and mails,
+ * as `endUnusedLinks` ends them, and the unused invites and links that they made for others. Taking
+ * a passkey away, or the person, calls it (rule 11 of docs/tasks/12-people.md, rule 39 of 10).
+ */
+export async function endUnusedWaysOf(
+  db: Kysely<Database>,
+  personId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await endUnusedLinks(db, personId, now);
+  await db
+    .deleteFrom("invites")
+    .where("created_by", "=", personId)
+    .where("used_at", "is", null)
+    .execute();
+}
+
 /** The second: the link used up, the person, the passkey, the audit row and the session, or none. */
 export async function finishLink(
   db: Db,

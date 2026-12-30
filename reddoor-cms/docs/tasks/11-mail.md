@@ -80,11 +80,12 @@ The code is typed with its address, so the tab that asked keeps the address in m
 - Removing or holding somebody ends their emailed links by itself: each use reads the person again. A new role
   is what they come in with. On removal, task 12 also deletes the person's emailed links by id, though each is
   refused anyway.
-- **Taking somebody's passkeys away ends their unused mails and links inside core**: `endUnusedLinks(tx, personId, now)`
-  (`sign-in/links.ts`) is called by `endWaysIn` in `sign-in/manage.ts`, which removal shares. It is not exported from
-  `sign-in/index.ts`, as nothing outside core calls it. That person is neither held nor removed, so their live mails and
-  links work until it does. A new sign-in link that ends the older ones with it also ends their unused mails. Task 12
-  also ends the unused invites that person made (rule 11 of `12-people.md`).
+- **Taking somebody's passkeys away ends their unused mails and links inside core**: `endUnusedWaysOf(tx, personId, now)`
+  (`sign-in/links.ts`), which calls `endUnusedLinks`, is called by `endWaysIn` in `sign-in/manage.ts` and by
+  `removePasskey`, so removal shares it. Neither is exported from `sign-in/index.ts`, as nothing outside core calls
+  them. That person is neither held nor removed, so their live mails and links work until it does. A new sign-in link
+  that ends the older ones with it also ends their unused mails. Task 12 also ends the unused invites and sign-in links
+  that person made (rule 11 of `12-people.md`).
 - A hold makes a link answer 410 and does not end it: one released within ten minutes works again. Only the restore
   holds anybody, and it empties the table.
 - Mail that goes after the answer is given to the platform by `goesOn(request, work, report)` (`preview.ts`), as the

@@ -5,7 +5,7 @@ import type { Database, Flag, Role } from "../db/schema.ts";
 import { act, isHigh, mayGrant, notAllowed, otherPerson, refuseOld } from "./actor.ts";
 import { writeAudit } from "./audit.ts";
 import { linkMail, type LinkMail } from "./invites.ts";
-import { endUnusedLinks } from "./links.ts";
+import { endUnusedWaysOf } from "./links.ts";
 import type { Maker } from "./people.ts";
 import { endSessionsOf } from "./sessions.ts";
 
@@ -124,13 +124,12 @@ export function removePerson(
 
 /**
  * Every way in that the person has, and the unused links they made for others: a copied passkey
- * made them, so an admin's link or an invite made by them must not outlive it (rule 11).
+ * may have made them, so an admin's link or an invite made by them must not outlive it (rule 11).
  */
 async function endWaysIn(tx: Tx, id: string, now: Date): Promise<void> {
   await tx.deleteFrom("passkeys").where("person_id", "=", id).execute();
   await endSessionsOf(tx, id);
-  await endUnusedLinks(tx, id, now);
-  await endLinksBy(tx, id, []);
+  await endUnusedWaysOf(tx, id, now);
 }
 
 /** For a stolen device, or a passkey that was copied. They need a new link then, or a mail. */

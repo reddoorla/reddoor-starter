@@ -739,6 +739,9 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
         expect(await meOf(cookie)).toMatchObject({ name: role, role });
         expect(await ask("PATCH /me", { name: " " }, cookie)).toStrictEqual(OK);
         expect(await meOf(cookie)).toMatchObject({ name: null });
+        await ask("PATCH /me", { name: role }, cookie);
+        expect(await ask("PATCH /me", { name: null }, cookie)).toStrictEqual(OK);
+        expect(await meOf(cookie)).toMatchObject({ name: null });
       }
     });
 
@@ -887,7 +890,7 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
       const [editor, admin] = [await invite(victim.cookie, "ed@b.co", "editor"), await invite(victim.cookie, "ad@b.co", "admin")]; // prettier-ignore
       const used = await invite(victim.cookie, "used@b.co", "viewer");
       await follow(used.token);
-      const [others, theirs] = [await linkFor(boss.cookie, keeper.id), await invite(boss.cookie, "theirs@b.co", "editor")]; // prettier-ignore
+      const [others, theirs] = [await linkFor(boss.cookie, await person("sam@b.co")), await invite(boss.cookie, "theirs@b.co", "editor")]; // prettier-ignore
       await log();
       expect(
         await ask(`DELETE /users/${victim.id}/passkeys`, undefined, boss.cookie),
@@ -942,6 +945,66 @@ describe.each(["file", "sqld"] as const)("people, over %s", (engine) => {
           expect(await meOf(a.cookie)).toBe(401);
         }
       }
+    });
+
+    // ---- a copy of a passkey, and the links it made
+
+    /** A person with one passkey, from an admin's invite; `boss` is that admin's cookie. */
+    async function keyed(boss: string, email: string) {
+      const made = await invite(boss, email, "admin");
+      const { answer, passkey } = await answerTo(made.token);
+      expect((await finish(made.token, answer)).status).toBe(200);
+      const id = String(await idOf(email));
+      return { id, passkey, cookie: await cookieOf(id) };
+    }
+    /** Adds a passkey for the person of `cookie`, and gives it. */
+    async function addKey(cookie: string) {
+      const options = ((await ask("POST /me/passkeys", {}, cookie)).body as { options: Options }).options; // prettier-ignore
+      const { answer, passkey } = browser.create(options);
+      expect((await ask("POST /me/passkeys/new/finish", { answer }, cookie)).status).toBe(201);
+      return passkey;
+    }
+
+    it("P1 removing one's own passkey ends the unused links and invites the person made, and no others'", async () => {
+      const boss = await signedIn("admin", "boss@b.co");
+      const [free, free2] = [await signedIn("admin", "free@b.co"), await signedIn("admin", "free2@b.co")]; // prettier-ignore
+      const victim = await keyed(boss.cookie, "victim@b.co");
+      const [first] = await rows("passkeys");
+      await addKey(victim.cookie);
+      // A session of the first passkey makes them: a sign-in link for another admin, an invite, and one that is used.
+      const thief = await cookieOf(victim.id);
+      const [link, inv, usedLink] = [await linkFor(thief, boss.id), await invite(thief, "thief@evil.co", "admin"), await linkFor(thief, free2.id)]; // prettier-ignore
+      expect((await follow(usedLink.token)).status).toBe(200);
+      const others = await linkFor(boss.cookie, free.id);
+      const own = await cookieOf(victim.id);
+      expect(await ask(`DELETE /me/passkeys/${String(first?.id)}`, undefined, own)).toStrictEqual(
+        OK,
+      );
+      expect(await meOf(thief)).toBe(401);
+      expect([await look(link.token), await look(inv.token), await look(usedLink.token), await look(others.token)]).toStrictEqual(["link_over", "link_over", "link_used", 200]); // prettier-ignore
+    });
+
+    it("P1b the only admin's passkey, removed under Account, ends the same links", async () => {
+      const root = await signedIn("admin", "root@b.co");
+      const victim = await keyed(root.cookie, "victim@b.co");
+      await set(root.id, { removed_at: iso(0) });
+      const [first] = await rows("passkeys");
+      await addKey(victim.cookie);
+      const thief = await cookieOf(victim.id);
+      const [link, inv] = [await linkFor(thief, await person("ed@b.co")), await invite(thief, "thief@evil.co", "admin")]; // prettier-ignore
+      const own = await cookieOf(victim.id);
+      expect(await ask(`DELETE /me/passkeys/${String(first?.id)}`, undefined, own)).toStrictEqual(
+        OK,
+      );
+      expect([await look(link.token), await look(inv.token)]).toStrictEqual(["link_over", "link_over"]); // prettier-ignore
+    });
+
+    it("P1c using a handed link ends none of the invites its person made", async () => {
+      const boss = await signedIn("admin", "boss@b.co");
+      const keeper = await signedIn("admin", "keeper@b.co");
+      const early = await invite(keeper.cookie, "early@e.co", "editor");
+      expect((await follow((await linkFor(boss.cookie, keeper.id)).token)).status).toBe(200);
+      expect(await look(early.token)).toBe(200);
     });
 
     // ---- invites and links

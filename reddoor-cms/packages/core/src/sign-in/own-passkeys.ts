@@ -5,7 +5,7 @@ import type { Database } from "../db/schema.ts";
 import { refuseOld, sessionHere } from "./actor.ts";
 import { writeSignInAudit } from "./audit.ts";
 import { takeChallenge } from "./challenges.ts";
-import { endUnusedLinks } from "./links.ts";
+import { endUnusedWaysOf } from "./links.ts";
 import {
   checkNewPasskey,
   countPasskeys,
@@ -109,7 +109,7 @@ export async function removePasskey(
       .where("person_id", "=", personId)
       .where("hash", "!=", hash)
       .execute();
-    await endUnusedLinks(tx, personId, now);
+    await endUnusedWaysOf(tx, personId, now);
     await writeSignInAudit(tx, personId, "passkey_removed", id, now);
   });
 }
