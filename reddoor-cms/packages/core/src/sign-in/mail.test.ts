@@ -8,9 +8,10 @@ import { findSqld, startSqld } from "../db/local-server.ts";
 import { migrate } from "../db/migrate.ts";
 import { migrations } from "../db/migrations.ts";
 import { openDb, type Db } from "../db/open.ts";
+import type { Role } from "../db/schema.ts";
 import { readMail } from "./captured-mail.ts";
 import { mailSignIn, readCode, readTo } from "./emailed.ts";
-import { isSender, MailFailed, resend, signInMail, type MailMessage } from "./mail.ts";
+import { inviteMail, isSender, MailFailed, resend, signInMail, type MailMessage } from "./mail.ts";
 import { addPerson } from "./people.ts";
 import { keyedHash, readSecret } from "./secret.ts";
 
@@ -34,7 +35,9 @@ describe.each(["file", "sqld"] as const)("the table of 0005, over %s", (engine) 
       person = String(await addPerson(db.kysely, erin));
       // The migration runs over a database that has people, and rows in `limits`.
       await db.client.execute(`insert into limits values ('a:b', 1, '${NOW}')`);
-      expect(await migrate(db, migrations)).toMatchObject({ applied: ["0005_emailed_links"] });
+      expect(await migrate(db, migrations.slice(0, 5))).toMatchObject({
+        applied: ["0005_emailed_links"],
+      });
     });
     afterAll(async () => {
       await db.close();
@@ -77,6 +80,25 @@ describe.each(["file", "sqld"] as const)("the table of 0005, over %s", (engine) 
         ["2", 0],
       ]);
       await db.client.execute("delete from emailed_links");
+    });
+
+    // Rule 21 of docs/tasks/12-people.md.
+    it("T2 an invite made before 0006 has no mail to tell of, and a wrong word is refused", async () => {
+      const columns = "(id, hash, email, emailed, role, expires_at, created_by";
+      const values = `'a', 'x@b.co', 1, 'viewer', '${NOW}', 'u'`;
+      await db.client.execute(`insert into invites ${columns}) values ('old', ${values})`);
+      expect(await migrate(db, migrations)).toMatchObject({ applied: ["0006_link_mails"] });
+      const { rows } = await db.client.execute("select id, emailed, mail from invites");
+      expect(rows.map((row) => ({ ...row }))).toStrictEqual([
+        { id: "old", emailed: 1, mail: null },
+      ]);
+      for (const [mail, ok] of Object.entries({ sending: 1, sent: 1, failed: 1, "": 0, Sent: 0 })) {
+        const go = db.client.execute(
+          `insert into invites ${columns}, mail) values ('${mail}', '${mail}-${values.slice(1)}, '${mail}')`,
+        );
+        if (ok) await go;
+        else await expect(go, mail).rejects.toThrow(/constraint/i);
+      }
     });
 
     it.skipIf(engine === "sqld")(
@@ -227,6 +249,20 @@ describe("the mail", () => {
       ",
       }
     `);
+  });
+});
+
+describe("the mail of an invite", () => {
+  it("V4 says each role in plain words", () => {
+    const first = (role: Role) =>
+      inviteMail("www.example.com", "ann@b.co", role, "https://e.co/x").text.split("\n")[0];
+    const start = "ann@b.co invites you to the editor of www.example.com, as";
+    expect((["viewer", "editor", "publisher", "admin"] as const).map(first)).toStrictEqual([
+      `${start} a viewer: you can see pages before they are published, and comment on them.`,
+      `${start} an editor: you can change pages, and ask for them to be published.`,
+      `${start} a publisher: you can change pages and publish them.`,
+      `${start} an admin: you can do everything, and decide who else may.`,
+    ]);
   });
 });
 

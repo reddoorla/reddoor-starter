@@ -3,7 +3,7 @@
 //   node tests/passkeys/server.ts <setup code> [mail]
 //
 // It takes a free port and prints it. Nobody can be signed in here but by setup, a link or a
-// passkey. /make-link does what task 12 will: it stores a link and shows its token. It is in this
+// passkey. /make-link stores a link as an admin would make it, and shows its token. It is in this
 // file alone, and listens to this machine alone. With "mail" the site has mail, which goes nowhere:
 // /mails shows what was sent.
 import { createHash, randomBytes, randomUUID } from "node:crypto";

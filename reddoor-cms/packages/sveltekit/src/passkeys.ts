@@ -15,8 +15,8 @@ import {
   isSetupCode,
   linkOptions,
   listPasskeys,
-  normalName,
   readAnswer,
+  readName,
   refuseClosedSetup,
   Refused,
   removePasskey,
@@ -68,13 +68,10 @@ export const signedIn = (cookie: string) =>
   Response.json({}, { headers: { "Set-Cookie": cookie } });
 
 /** What the person calls the passkey, or null. */
-function passkeyName({ name = null }: Body): string | null {
-  const named = name === null || typeof name === "string" ? normalName(name, 60) : undefined;
-  if (named === undefined) throw new Refused(400, "bad_name", "This name can't be used.", "name");
-  return named;
-}
+const passkeyName = ({ name = null }: Body) => readName(name, 60);
 
-const step =
+/** Answers what a step refuses. */
+export const step =
   (run: (context: GateContext) => Promise<Response>): GateRoute["handler"] =>
   async (context) => {
     try {

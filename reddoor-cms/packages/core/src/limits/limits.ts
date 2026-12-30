@@ -22,10 +22,11 @@ const iso = (ms: number) => new Date(ms).toISOString();
 /**
  * Counts one try of `value` against `limit`: a Taken when it is allowed, undefined when the window
  * is full. One statement, so two at once are never both the last one. It throws when the database
- * does, and a caller must then refuse. Never call it inside a transaction.
+ * does, and a caller must then refuse. Inside a transaction give it `{ kysely: tx }`, never the site's
+ * own `db`, which would wait for ever: a write that is refused then takes its count back with it.
  */
 export async function takeLimit(
-  db: Db,
+  db: Pick<Db, "kysely">,
   limit: Limit,
   value: string,
   now: Date = new Date(),

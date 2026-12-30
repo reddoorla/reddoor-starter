@@ -1,5 +1,5 @@
 // A link that was handed over: an invite, or a sign-in link for somebody who has an account. Rules
-// 28 to 33 of docs/tasks/10-setup-and-passkeys.md. Making and cancelling them is task 12's.
+// 28 to 33 of docs/tasks/10-setup-and-passkeys.md. Making and cancelling them is in invites.ts.
 import { randomUUID } from "node:crypto";
 import type { Kysely } from "kysely";
 import type { Db } from "../db/open.ts";
@@ -10,7 +10,7 @@ import { takeChallenge } from "./challenges.ts";
 import { useUpMails } from "./emailed.ts";
 import { checkNewPasskey, newPasskeyOptions, passkeyIds, refuseTooMany } from "./passkeys.ts";
 import type { Answer, Editor, NewPasskeyOptions } from "./passkeys.ts";
-import { addPerson } from "./people.ts";
+import { addPerson, hasAccount } from "./people.ts";
 import { Refused } from "./refused.ts";
 import { hashOf, TOKEN } from "./sessions.ts";
 
@@ -39,16 +39,13 @@ export async function findLink(db: Kysely<Database>, token: string, now: Date): 
   }
   // A time that is none is NaN, and is over.
   if (!(Date.parse(row.expires_at) > now.getTime())) throw over();
-  const people = db.selectFrom("people").select(["id", "email", "name", "held"]);
   if (role !== null) {
-    const somebody = await people
-      .where("email", "=", email)
-      .where("removed_at", "is", null)
-      .executeTakeFirst();
-    if (somebody !== undefined) throw over();
+    if (await hasAccount(db, email)) throw over();
     return { id, email, kind: "invite", role, by: row.created_by, emailed: row.emailed === 1 };
   }
-  const person = await people
+  const person = await db
+    .selectFrom("people")
+    .select(["id", "email", "name", "held"])
     .where("id", "=", personId)
     .where("removed_at", "is", null)
     .executeTakeFirst();

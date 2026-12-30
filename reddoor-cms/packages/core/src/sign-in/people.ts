@@ -29,6 +29,12 @@ export function readEmail(given: string): string {
   throw new Refused(400, "bad_email", message, "email");
 }
 
+/** Who made something: `name` is the person's, or their email. Null when `by` is no person. */
+export interface Maker {
+  by: string;
+  name: string | null;
+}
+
 export interface NewPerson {
   email: string;
   name: string | null;
@@ -59,6 +65,22 @@ export function normalName(given: string | null, max = 200): string | null | und
   if (text === "") return null;
   if (CONTROL.test(text) || !VISIBLE.test(text) || [...text].length > max) return undefined;
   return text;
+}
+
+/** The same for a name that somebody typed: null is none. */
+export function readName(given: unknown, max?: number): string | null {
+  const name = given === null || typeof given === "string" ? normalName(given, max) : undefined;
+  if (name === undefined) throw new Refused(400, "bad_name", "This name can't be used.", "name");
+  return name;
+}
+
+export const addressTaken = () =>
+  new Refused(409, "address_taken", "Somebody has an account with this address.", "email");
+
+/** Whether somebody who is not removed has it. `email` is in the form `normalEmail` gives. */
+export async function hasAccount(db: Kysely<Database>, email: string): Promise<boolean> {
+  const people = db.selectFrom("people").select("id").where("email", "=", email);
+  return (await people.where("removed_at", "is", null).executeTakeFirst()) !== undefined;
 }
 
 /**

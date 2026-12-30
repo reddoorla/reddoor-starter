@@ -49,7 +49,17 @@ const NAMED: Record<string, string> = {
   "GET /cms/api/v1/documents/:id": "see",
   "POST /cms/api/v1/documents": "editPage",
   "PUT /cms/api/v1/documents/:id/draft": "editPage",
+  "GET /cms/api/v1/users": "people",
+  "PATCH /cms/api/v1/users/:id": "people",
+  "DELETE /cms/api/v1/users/:id": "people",
+  "POST /cms/api/v1/users/:id/sign-in-link": "makeSignInLink",
+  "POST /cms/api/v1/users/:id/confirm": "confirmHeld",
+  "DELETE /cms/api/v1/users/:id/passkeys": "makeSignInLink",
+  "GET /cms/api/v1/invites": "invites",
+  "POST /cms/api/v1/invites": "invites",
+  "DELETE /cms/api/v1/invites/:id": "invites",
   "GET /cms/api/v1/me": "signedIn",
+  "PATCH /cms/api/v1/me": "signedIn",
   "GET /cms": "open",
   "GET /cms/pages/:id": "open",
   "GET /cms/help": "open",
@@ -86,7 +96,7 @@ const API =
   releases/a/publish releases/a/schedule releases/a/unschedule releases/a/rollback
   releases/a/rebuild releases/a/live assets assets/a assets/a/uses assets/a/replace uploads
   uploads/a/parts/1 uploads/a/finish comments comments/a/resolve users users/a
-  users/a/sign-in-link users/a/confirm invites invites/a tokens tokens/a tokens/a/confirm settings
+  users/a/sign-in-link users/a/confirm users/a/passkeys users/a/passkeys/a invites invites/a tokens tokens/a tokens/a/confirm settings
   audit export me`.split(/\s+/);
 const PATHS = [
   ...API.map((path) => `/cms/api/v1/${path}`),
@@ -167,8 +177,8 @@ describe("the routes the hook serves", () => {
     expect(wrong(routes)).toStrictEqual([]);
     // The check itself, on a table with one row too many, one too few, and one opened up.
     const [health] = routes as [GateRoute];
-    const extra: GateRoute = { ...health, path: "/cms/api/v1/users", access: "people" };
-    expect(wrong([...routes, extra])).toStrictEqual(["GET /cms/api/v1/users"]);
+    const extra: GateRoute = { ...health, path: "/cms/api/v1/tokens", access: "administer" };
+    expect(wrong([...routes, extra])).toStrictEqual(["GET /cms/api/v1/tokens"]);
     expect(wrong(routes.slice(1))).toStrictEqual(["GET /cms/api/v1/health"]);
     expect(wrong([...routes.slice(1), { ...health, access: "see" }])).toStrictEqual([
       "GET /cms/api/v1/health",

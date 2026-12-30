@@ -22,7 +22,7 @@ import {
   type Mail,
 } from "@reddoorla/cms-core";
 import { cookieOf, openRoutes, signedIn, text, tooMany } from "./passkeys.ts";
-import { waitUntilOf } from "./preview.ts";
+import { goesOn } from "./preview.ts";
 
 const WINDOW = 10 * 60_000;
 const DAY = 24 * 60 * 60_000;
@@ -82,15 +82,8 @@ export function mailRoutes(options: MailRoutesOptions): readonly GateRoute[] {
       if ((await takeLimit(db, MAILS_TO_DAY, addressHash(email))) === undefined) {
         return tooMany(MANY_MAILS_DAY, DAY);
       }
-      const work = sleep(HEAD_START)
-        .then(() => mailSignIn(mailing, email, to))
-        .catch(report);
-      // A platform that refuses the work must not turn the answer into a failure.
-      try {
-        waitUntilOf(request)?.(work);
-      } catch (error) {
-        report(error);
-      }
+      const work = sleep(HEAD_START).then(() => mailSignIn(mailing, email, to));
+      goesOn(request, work, report);
       return Response.json({});
     }),
     counted("/auth/link", ({ token }) => async () => {
