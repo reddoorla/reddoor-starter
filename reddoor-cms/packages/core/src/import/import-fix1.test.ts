@@ -761,6 +761,7 @@ for (const [name, withDb, available] of databases) {
           assets: { imported: [], present: [] },
           unknown: [],
           leftovers: [],
+          cleaned: [],
         };
         expect(await run(db, [])).toEqual(none);
         expect(await counts(db)).toEqual([[0, 0, 0, 0]]);

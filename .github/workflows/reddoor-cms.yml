@@ -42,5 +42,30 @@ jobs:
           "$bin" --version
           echo "SQLD_BIN=$bin" >> "$GITHUB_ENV"
       - run: pnpm verify
+
+  # The browser tests, in parts side by side: whole, they ran past 20 minutes with task 19, and a job
+  # past its limit is cancelled, not failed. Playwright cuts its whole list in three, so no test is
+  # left out when a file or a width is added. Today each part is one width.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: reddoor-cms
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          package_json_file: reddoor-cms/package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: reddoor-cms/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @reddoorla/cms-demo exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
+      - run: pnpm test:e2e --shard=${{ matrix.part }}/3
