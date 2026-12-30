@@ -441,6 +441,8 @@ describe("H11: 2,000 made blocks", () => {
         const now = after.text as string;
         const moved = afterSpans[i] as Obj;
         expect(now.slice(moved.start as number, moved.end as number)).toBe(words);
+        // The same words may stand elsewhere too: these are the ones.
+        expect(moved.start).toBe(strip(text.slice(0, s.start as number)).length);
       });
     });
 

@@ -36,7 +36,7 @@ interface Ctx {
 
 // The limits checkLimits enforces before any other pass reads data. After it, every walk reads
 // a tree of at most MAX_VALUES values, MAX_DEPTH deep, with keys of at most MAX_KEY_LENGTH.
-export const MAX_DEPTH = 64;
+const MAX_DEPTH = 64;
 export const MAX_VALUES = 200_000;
 const MAX_KEY_LENGTH = 256;
 const MAX_ERRORS = 100;
@@ -114,7 +114,7 @@ function isInteger(value: unknown): value is number {
 // Rule 0: one walk of data, before any other pass. It stops at the first limit broken and reports
 // only that, so nothing after it runs on a tree that is too deep, too large or has a long key.
 // A cycle meets the depth limit; an object referenced many times over meets the size limit.
-function checkLimits(data: unknown, root: string): Issue | undefined {
+export function checkLimits(data: unknown, root: string): Issue | undefined {
   let count = 0;
   const walk = (value: unknown, path: string, depth: number): Issue | undefined => {
     if (depth > MAX_DEPTH) {
