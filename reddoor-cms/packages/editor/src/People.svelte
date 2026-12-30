@@ -42,7 +42,7 @@
   const all = $derived(load.answer?.kind === "ok" ? load.answer.value : undefined);
   const removed = (name: string) => `${name} was removed.`;
   /** What the press that went to sign-in again said, and which button it was: the one to press again. */
-  let resume = { words: "", label: "" };
+  let resume = { words: "", label: "", where: "form" };
 
   const act = new Act();
   /** What the last answer belongs to: the form, the question, or an invite, by its id. */
@@ -58,6 +58,8 @@
   let again = $state(false);
 
   function tell(words: string, to = ""): void {
+    // At the top of the screen, unless the press that came back is beside its row (rule 16).
+    at = "form";
     note = words;
     mailed = to;
     say(words);
@@ -93,6 +95,7 @@
           ? `You're signed in. Nothing is done yet: what you typed is still here, so press "${label}" again.`
           : `You're signed in. Nothing is done yet: press "${label}" again.`,
       label,
+      where,
     };
     const address = whom.trim().toLowerCase();
     const before = new Set(all?.invites.map(({ id }) => id));
@@ -148,17 +151,12 @@
     const one = cancelling;
     if (one === undefined || act.busy) return;
     at = "question";
-    const label = `Cancel the invite for ${one.email}`;
-    resume = {
-      words: `You're signed in. The invite for ${one.email} is not cancelled yet: press "${label}" again.`,
-      label,
-    };
     const isGone = { done: true };
     void act.run(
       () =>
         write("DELETE", `invites/${one.id}`, {}, ({ invites, people }) =>
           // Not there any more, and not because it was used.
-          invites.some(({ id, email }) => id === one.id || email === one.email) ||
+          invites.some(({ email }) => email === one.email) ||
           people.some((p) => p.email === one.email)
             ? undefined
             : isGone,
@@ -186,18 +184,22 @@
     await tick();
     opener?.focus();
   }
-  function back(words = "", label = ""): void {
+  function back(words = "", label = "", where = "form"): void {
     again = false;
     mailed = "";
     note = words;
+    // Beside the button to press again, in its row, if the invite is still there; else at the top.
+    if (words !== "") at = where;
     if (words !== "") say(words);
     void redraw().then(() => {
       focusButton(label);
-      // The words stand at the top of the screen: they are brought into view as the button is.
-      if (words !== "") document.querySelector("main p.told")?.scrollIntoView({ block: "nearest" });
+      // The words are brought into view as the button is.
+      document.querySelector("main p.told")?.scrollIntoView({ block: "nearest" });
     });
   }
   const title = $derived(again ? "Sign in again" : "People");
+  /** The words that are beside an invite's button, when that invite is still there. */
+  const isBeside = $derived(all?.invites.some(({ id }) => id === at) ?? false);
   const isWrong = $derived(at === "form" && act.words !== "");
 </script>
 
@@ -209,12 +211,12 @@
   <div class="door">
     <SignInAgain
       to="/cms/people"
-      done={() => back(resume.words, resume.label)}
+      done={() => back(resume.words, resume.label, resume.where)}
       back={() => back()}
     />
   </div>
 {:else}
-  {#if note && !(all && hasFailed(mailed, all))}<p class="told">{note}</p>{/if}
+  {#if note && !isBeside && !(all && hasFailed(mailed, all))}<p class="told">{note}</p>{/if}
   {#if all && me}
     {#if after.removed.length > 0}
       <div class="told">
@@ -321,7 +323,12 @@
                   <span class="edited">Only an admin can send this again or cancel it.</span>
                 {/if}
               </div>
-              {#if at === one.id}<Busy {act} />{/if}
+              {#if at === one.id}
+                {#if note && !(all && hasFailed(mailed, all))}
+                  <p class="told">{note}</p>
+                {/if}
+                <Busy {act} />
+              {/if}
             </li>
           {/each}
         </ul>

@@ -34,6 +34,10 @@ export function forgetPeople(): void {
   unsure = new Set();
   leavePeople();
 }
+/** Puts one person in a list of `after`, once: seen gone at a look and at the press, it is one removal. */
+export function leftOut(list: Known[], one: Known): void {
+  if (!list.some(({ id }) => id === one.id)) list.push(one);
+}
 export function leavePeople(): void {
   after.removed = [];
   after.lost = [];

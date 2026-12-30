@@ -669,6 +669,14 @@ dialog > .plain {
   padding-inline: 0;
 }
 
+/* In forced colours a button that has the focus is ringed by its outline, which is drawn there. */
+@media (forced-colors: active) {
+  button:focus {
+    outline: 2px solid;
+    outline-offset: 2px;
+  }
+}
+
 /* In forced colours the border shows, so it must not touch the words. */
 @media (forced-colors: active) {
   .door p > .plain,

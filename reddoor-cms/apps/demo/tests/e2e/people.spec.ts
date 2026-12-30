@@ -10,6 +10,15 @@ const PAT = "pat@company.example";
 const LONG = `${"every.name.a.site.could.have.".repeat(2)}abc@${"a-long-host-name.".repeat(8)}example.com`;
 const CHANGED = "Somebody else changed this.";
 const NOW = `${CHANGED} This is how it is now.`;
+// Every row: no page error is thrown on the screen it uses (fix 3, item 11). One hook for the file.
+let thrown: string[] = [];
+test.beforeEach(({ page }) => {
+  thrown = [];
+  page.on("pageerror", (error) => thrown.push(String(error).slice(0, 300)));
+});
+test.afterEach(() => {
+  expect(thrown, "page errors").toEqual([]);
+});
 const UNSURE = "We don't know if that went through. Check your connection, then try again.";
 const NOTHING_YET = "You're signed in. Nothing is done yet:";
 
@@ -979,9 +988,9 @@ test("P19 two admins at once: a role, a removal, an invite, and one's own", asyn
   await page.getByLabel("Name (you can leave this empty)").fill("Erin B");
   await byPat(page, site, "DELETE", `users/${erin}`);
   await button(page, "Save the name").click();
-  await says(page, `${CHANGED} Erin has been removed.`);
-  await expect(heading(page, "Erin")).toBeFocused();
-  await expect(page.locator("main button:visible")).toHaveCount(0);
+  await says(page, "Erin was removed.");
+  await expect(heading(page, "People")).toBeFocused();
+  await expect(row(page, ERIN)).toHaveCount(0);
 
   const { origin } = new URL(at);
   await page.goto(`${origin}/cms/people`);
@@ -2305,7 +2314,7 @@ test("P77 a refused address is seen where the person is", async ({ page, site })
   }
 });
 
-test("P78 forced colours, reduced motion: the question's first button has a ring that is drawn", async ({
+test("P78 forced colours, reduced motion: the question's first button has an outline that is drawn", async ({
   page,
   site,
 }) => {
@@ -2316,17 +2325,13 @@ test("P78 forced colours, reduced motion: the question's first button has a ring
   await expect(dialog(page)).toBeVisible();
   const leave = button(page, "Leave it");
   await expect(leave).toBeFocused();
-  // Under forced colours the colour goes, and a ring must still be there: an outline or a border of
-  // a style and a width that are drawn.
+  // Under forced colours the colour goes, and the outline must still be there: a style that is not
+  // none, and a width that is more than none.
   const drawn = await leave.evaluate((el) => {
     const s = getComputedStyle(el);
-    const shown = (style: string, width: string) => style !== "none" && parseFloat(width) > 0;
-    return {
-      outline: shown(s.outlineStyle, s.outlineWidth),
-      border: shown(s.borderTopStyle, s.borderTopWidth),
-    };
+    return { style: s.outlineStyle, width: s.outlineWidth };
   });
-  expect(drawn.outline || drawn.border, JSON.stringify(drawn)).toBe(true);
+  expect(drawn.style !== "none" && parseFloat(drawn.width) > 0, JSON.stringify(drawn)).toBe(true);
 });
 
 test("P79 Enter held on Make them an admin", async ({ page, site }) => {
@@ -2560,6 +2565,8 @@ test("P93 somebody removed by another admin while a question about them is open:
   page,
   site,
 }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
   const { erin } = await atErin(page, site);
   await site.get("/mail", { as: "hold" });
   await send(page).click();
@@ -2567,7 +2574,9 @@ test("P93 somebody removed by another admin while a question about them is open:
   await button(page, "Remove Erin").click();
   await byPat(page, site, "DELETE", `users/${erin}`);
   await expect(dialog(page)).toHaveCount(0, { timeout: 15_000 });
-  await expect(said(page)).toHaveText(`${CHANGED} Erin has been removed.`);
+  await expect(heading(page, "People")).toBeVisible();
+  await expect(said(page)).toContainText("Erin was removed.");
+  expect(errors).toEqual([]);
 });
 
 // Round 2, lens B, kill rows. Paste after the rows above. Green on 215da32; each is red with its rule broken.
@@ -2882,7 +2891,7 @@ test.describe("a handed-over link, and the role changed under it", () => {
   });
 });
 
-test("P113 the role saved while the lists cannot be read: nothing old is claimed, and Try again shows the change", async ({
+test("P113 a role saved while the lists cannot be read: no role is claimed as saved, and Try again shows the role another admin set", async ({
   page,
   site,
 }) => {
@@ -2906,28 +2915,7 @@ test("P113 the role saved while the lists cannot be read: nothing old is claimed
   await expect(radio(page, "Viewer")).toBeChecked();
 });
 
-test("P114 a look that was on its way when the role was saved, and came back after: the saved role stays", async ({
-  page,
-  site,
-}) => {
-  await atErin(page, site);
-  await site.get("/mail", { as: "hold" });
-  await send(page).click();
-  await says(page, `A sign-in link is on its way to ${ERIN}.`);
-  // The next look of the lists is held, with the role it has now.
-  const release = await hold(page, "GET", "/users");
-  await page.waitForRequest((r) => r.method() === "GET" && r.url().endsWith(`${API}/users`));
-  await page.unroute(`**${API}/users`);
-  await radio(page, "Publisher").check();
-  await button(page, "Save the role").click();
-  await says(page, "Erin is a publisher now.");
-  release();
-  await page.evaluate(() => null);
-  expect(await fact(page, "Role").textContent()).toBe("Publisher");
-  expect(await radio(page, "Publisher").isChecked()).toBe(true);
-});
-
-test("P115 an odd name, a publisher's: after signing in again the button named is the one with the focus", async ({
+test("P115 a name too long for its button: after signing in again the button is focused, and the words name it", async ({
   page,
   site,
 }) => {
@@ -2944,9 +2932,10 @@ test("P115 an odd name, a publisher's: after signing in again the button named i
   await expect(heading(page, "Sign in again")).toBeFocused();
   await button(page, "Use a passkey").click();
   await expect(opener).toBeFocused();
+  await expect(page.locator("main p.told")).toContainText('press "Remove ');
 });
 
-test("P116 an odd name, an admin's own sentence: after signing in again the button named is the one with the focus", async ({
+test("P116 a name with markup, quotes and a no-break space: after signing in again the button is focused, and the words name it", async ({
   page,
   site,
 }) => {
@@ -2963,23 +2952,6 @@ test("P116 an odd name, an admin's own sentence: after signing in again the butt
   await expect(heading(page, "Sign in again")).toBeFocused();
   await button(page, "Use a passkey").click();
   await expect(opener).toBeFocused();
-});
-
-test("P117 a press on an invite, in a short list: the words and the row's button are both in view, at each width", async ({
-  page,
-  site,
-}) => {
-  await start(page, site);
-  await inviteErin(page);
-  await expect(waiting(page)).toContainText("The email was sent.", { timeout: 10_000 });
-  await byPat(page, site, "POST", "invites", { email: "guest@company.example", role: "viewer" });
-  await page.reload();
-  await expect(waiting(page)).toHaveCount(2);
-  await button(page, `Send again, for ${ERIN}`).click();
-  await says(page, `The invite is on its way to ${ERIN}.`);
-  const its = waiting(page).filter({ hasText: ERIN }).getByRole("button").first();
-  await expect(page.locator("main p.told")).toBeInViewport({ ratio: 1 });
-  await expect(its).toBeInViewport({ ratio: 1 });
 });
 
 test("P118 a role saved while the list is slow, and a lower one picked: asked as lower than the role saved", async ({
@@ -3027,7 +2999,8 @@ test.describe("a lost phone taken with no mail, and the person looked at again",
   });
 });
 
-test("P120 a short screen: after signing in again the words are in view, with the button that opened the question", async ({
+// Round 3 rows, verbatim from the reviewers (lens A: P134 to P140; lens E: P122 to P133).
+test("P122 the button that opened the question at the lower edge of the screen: after signing in again the words under it are seen", async ({
   page,
   site,
 }) => {
@@ -3035,18 +3008,432 @@ test("P120 a short screen: after signing in again the words are in view, with th
   await device(page);
   await button(page, "Add a passkey").click();
   await says(page, "The passkey is saved.");
-  const name = "Erin of the long committee, the first";
-  const erin = await site.add(ERIN, "editor", { name });
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  await page.goto(`${site.origin}/cms/people/${erin}`);
+  await expect(send(page)).toBeVisible();
+  const { width, height } = page.viewportSize() ?? { width: 390, height: 900 };
+  // Tall enough that the button needs no scroll, and its words do.
+  await page.setViewportSize({ width, height: 3000 });
+  const box = await send(page).boundingBox();
+  await page.setViewportSize({ width, height: Math.ceil((box?.y ?? 0) + (box?.height ?? 0)) + 4 });
+  await page.evaluate(() => scrollTo(0, 0));
+  await old(site);
+  await send(page).click();
+  await button(page, "Use a passkey").click();
+  await expect(send(page)).toBeFocused();
+  await expect(page.locator("main p.told")).toBeInViewport({ ratio: 1 });
+  await expect(send(page)).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width, height });
+});
+
+test("P123 somebody gone is said once, not at each look that follows", async ({ page, site }) => {
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  await start(page, site);
+  await site.get("/mail", { as: "hold" });
+  await inviteErin(page, "carl@company.example");
+  await expect(waiting(page)).toContainText("The email is on its way.");
+  await row(page, ERIN).getByRole("link").click();
+  await expect(heading(page, "Erin")).toBeFocused();
+  await byPat(page, site, "DELETE", `users/${erin}`);
+  const hear = await listen(page);
+  const gone = "Erin was removed.";
+  await expect(heading(page, "People")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("main")).toContainText(gone);
+  await expect(said(page)).toContainText(gone);
+  // The next look, of a mail that is still on its way, brings nothing new.
+  await page.waitForResponse((r) => r.url().endsWith(`${API}/invites`), { timeout: 20_000 });
+  await page.waitForTimeout(300);
+  expect((await hear()).filter((words) => words.includes(gone))).toHaveLength(1);
+});
+
+test("P133 somebody gone, and another's mail sent after: the mail's news is what is heard last", async ({
+  page,
+  site,
+}) => {
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  await start(page, site);
+  await site.get("/mail", { as: "hold" });
+  await inviteErin(page, "carl@company.example");
+  await expect(waiting(page)).toContainText("The email is on its way.");
+  await row(page, ERIN).getByRole("link").click();
+  await expect(heading(page, "Erin")).toBeFocused();
+  await byPat(page, site, "DELETE", `users/${erin}`);
+  const hear = await listen(page);
+  await expect(said(page)).toContainText("Erin was removed.", { timeout: 20_000 });
+  await site.get("/mail", { as: "ok" });
+  await expect
+    .poll(async () => (await hear()).join(" | "), { timeout: 25_000 })
+    .toContain("The email to carl@company.example was sent.");
+  await page.waitForTimeout(300);
+  expect((await hear()).at(-1), (await hear()).join(" | ")).toBe(
+    "The email to carl@company.example was sent.",
+  );
+});
+
+test("P124 one's own removal, its answer slow, and a look meanwhile: not called somebody else's", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  await site.get("/mail", { as: "hold" });
+  await send(page).click();
+  await says(page, `A sign-in link is on its way to ${ERIN}.`);
+  const hear = await listen(page);
+  const release = await hold(page, "DELETE", `/users/${erin}`);
+  await button(page, "Remove Erin").click();
+  await button(page, "Remove them").click();
+  // The next look by itself finds her gone, before the removal is answered.
+  await page.waitForResponse((r) => r.url().endsWith(`${API}/invites`), { timeout: 20_000 });
+  await page.waitForTimeout(300);
+  release();
+  await expect(heading(page, "People")).toBeFocused();
+  expect((await hear()).join(" | ")).not.toContain(CHANGED);
+});
+
+test("P125 a form's invite that never arrived, and one's own of another role from another tab: not called made", async ({
+  page,
+  site,
+}) => {
+  await start(page, site);
+  await expect(rows(page)).toHaveCount(1);
+  await button(page, "Invite somebody").click();
+  await field(page).fill(ERIN);
+  await radio(page, "Viewer").check();
+  const other = await page.context().request.post(`${site.origin}${API}/invites`, {
+    data: { email: ERIN, role: "admin" },
+    headers: { Origin: site.origin },
+  });
+  expect(other.ok()).toBe(true);
+  await lose(page, "POST", "/invites", "before");
+  await button(page, "Invite them").click();
+  await says(page, UNSURE);
+  await expect(page.locator("main")).not.toContainText("is on its way to");
+});
+
+test("P126 a look asked before the role was saved, answered before the list after it: the saved role stays", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  await site.get("/mail", { as: "hold" });
+  await send(page).click();
+  await says(page, `A sign-in link is on its way to ${ERIN}.`);
+  const early = await hold(page, "GET", "/users");
+  await page.waitForRequest((r) => r.method() === "GET" && r.url().endsWith(`${API}/users`));
+  await page.waitForTimeout(300);
+  await page.unroute(`**${API}/users`);
+  let late = (): void => undefined;
+  await page.route(`**${API}/users/${erin}`, async (route) => {
+    const response = await route.fetch();
+    late = await hold(page, "GET", "/users");
+    await route.fulfill({ response });
+  });
+  await radio(page, "Publisher").check();
+  await button(page, "Save the role").click();
+  await says(page, "Erin is a publisher now.");
+  early();
+  await page.waitForTimeout(500);
+  const role = await fact(page, "Role").textContent();
+  const isPicked = await radio(page, "Publisher").isChecked();
+  late();
+  expect([role, isPicked]).toEqual(["Publisher", true]);
+  await expect(fact(page, "Role")).toHaveText("Publisher");
+});
+
+test("P127 the last of eight invites, after signing in again: the words and its button are both in view", async ({
+  page,
+  site,
+}) => {
+  await start(page, site, "/cms/account");
+  await device(page);
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  for (let n = 0; n < 8; n += 1) {
+    const made = await page.context().request.post(`${site.origin}${API}/invites`, {
+      data: { email: `guest${n}@company.example`, role: "admin" },
+      headers: { Origin: site.origin },
+    });
+    expect(made.ok()).toBe(true);
+  }
+  await page.goto(`${site.origin}/cms/people`);
+  await expect(waiting(page)).toHaveCount(8);
+  await expect(waiting(page).getByText("The email was sent.")).toHaveCount(8, { timeout: 15_000 });
+  await old(site);
+  const last = waiting(page).last().getByRole("button").first();
+  await last.click();
+  await button(page, "Use a passkey").click();
+  await expect(last).toBeFocused();
+  await expect(page.locator("main p.told")).toBeInViewport({ ratio: 0.9 });
+  await expect(last).toBeInViewport({ ratio: 0.9 });
+});
+
+test("P128 somebody gone while a question is open: the focus is on the heading, not nowhere", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  await site.get("/mail", { as: "hold" });
+  await send(page).click();
+  await says(page, `A sign-in link is on its way to ${ERIN}.`);
+  await button(page, "Remove Erin").click();
+  await byPat(page, site, "DELETE", `users/${erin}`);
+  await expect(dialog(page)).toHaveCount(0, { timeout: 15_000 });
+  await expect(heading(page, "People")).toBeFocused();
+});
+
+test("P129 somebody held, removed by a publisher: after signing in again the button named is the one there", async ({
+  page,
+  site,
+}) => {
+  await start(page, site, "/cms/account", "publisher");
+  await device(page);
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  await site.get("/hold", { email: ERIN });
   await page.goto(`${site.origin}/cms/people/${erin}`);
   await old(site);
-  await page.setViewportSize({ width: page.viewportSize()?.width ?? 390, height: 300 });
-  const opener = send(page, name);
-  await expect(opener).toBeVisible();
-  await opener.click();
+  await button(page, "Remove Erin").click();
+  await button(page, "Remove them").click();
   await button(page, "Use a passkey").click();
-  await expect(opener).toBeFocused();
-  await expect(page.locator("main p.told")).toContainText(
-    `press "Send ${name} a new sign-in link" again.`,
+  await expect(button(page, "Remove Erin")).toBeFocused();
+  await says(page, 'press "Remove Erin" again.');
+});
+
+test("P130 made an admin while the list is slow, and then a publisher: the question names what stops working", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  let armed = false;
+  await page.route(`**${API}/users/${erin}`, async (route) => {
+    const response = await route.fetch();
+    if (!armed) {
+      armed = true;
+      await hold(page, "GET", "/users");
+    }
+    await route.fulfill({ response });
+  });
+  await radio(page, "Admin").check();
+  await button(page, "Save the role").click();
+  await button(page, "Make them an admin").click();
+  await says(page, "Erin is an admin now.");
+  await radio(page, "Publisher").check();
+  await button(page, "Save the role").click();
+  await expect(dialog(page)).toContainText(
+    "Invites they sent for a publisher or an admin, that nobody has used, stop working. So do sign-in links they made for others.",
   );
-  await expect(page.locator("main p.told")).toBeInViewport({ ratio: 1 });
+});
+
+test.describe("a lost phone, on a site with no mail", () => {
+  test.use({ hasMail: false });
+  test("P131 the question does not warn of an email that cannot let anybody in", async ({
+    page,
+    site,
+  }) => {
+    await atErin(page, site);
+    await stolen(page).click();
+    await expect(dialog(page)).toContainText("The passkeys on it stop working");
+    await expect(dialog(page)).not.toContainText("ask for a sign-in link");
+  });
+  test("P132 whoever may make a new link is told that they can", async ({ page, site }) => {
+    await start(page, site);
+    await inviteErin(page);
+    await expect(once(page)).toBeFocused();
+    await expect(waiting(page)).toContainText(
+      "Its link was shown once, to whoever made it. If it's lost, make a new one: the old one stops working.",
+    );
+  });
+});
+
+const withPasskey = async (page: Page, site: Site) => {
+  const ada = await start(page, site, "/cms/account");
+  await device(page);
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  return ada;
+};
+
+test("P134 somebody removed by another admin, and another mail still on its way: said once, no more", async ({
+  page,
+  site,
+}) => {
+  test.slow();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error).slice(0, 200)));
+  await site.get("/mail", { as: "hold" });
+  await start(page, site);
+  await inviteErin(page, "carl@company.example");
+  await expect(waiting(page)).toHaveCount(1);
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  await page.goto(`${site.origin}/cms/people/${erin}`);
+  await expect(heading(page, "Erin")).toBeVisible();
+  const hear = await listen(page);
+  await button(page, "Remove Erin").click();
+  await byPat(page, site, "DELETE", `users/${erin}`);
+  await expect(dialog(page)).toHaveCount(0, { timeout: 15_000 });
+  await expect(heading(page, "People")).toBeFocused();
+  // The looks after 8 and 16 seconds bring nothing new about Erin.
+  await page.waitForTimeout(27_000);
+  const heard = await hear();
+  const gone = heard.filter((words) => words.includes("Erin was removed."));
+  expect([gone.length, heard.filter((words) => words.includes(CHANGED)), errors]).toEqual([
+    1,
+    [],
+    [],
+  ]);
+});
+
+test("P135 one's own removal, slow, and a look meanwhile: not called somebody else's", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  await site.get("/mail", { as: "hold" });
+  await send(page).click();
+  await says(page, `A sign-in link is on its way to ${ERIN}.`);
+  const hear = await listen(page);
+  const release = await hold(page, "DELETE", `/users/${erin}`);
+  await button(page, "Remove Erin").click();
+  await button(page, "Remove them").click();
+  await page.waitForTimeout(9_000);
+  const seen = await page.locator("main").innerText();
+  release();
+  await expect(heading(page, "People")).toBeVisible();
+  // The answer that came after the landing adds nothing: the list names Erin once.
+  await page.waitForTimeout(500);
+  await expect(page.locator("main")).toContainText(
+    "Nobody else here came in by an invite from Erin.",
+  );
+  expect(seen).not.toContain(CHANGED);
+  expect((await hear()).filter((words) => words.includes(CHANGED))).toEqual([]);
+});
+
+test("P136 somebody removed while 'Sign in again' is open: after it nothing says that they are not removed yet", async ({
+  page,
+  site,
+}) => {
+  test.slow();
+  await withPasskey(page, site);
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  await page.goto(`${site.origin}/cms/people/${erin}`);
+  await site.get("/mail", { as: "hold" });
+  await send(page).click();
+  await says(page, `A sign-in link is on its way to ${ERIN}.`);
+  await old(site);
+  await button(page, "Remove Erin").click();
+  await button(page, "Remove them").click();
+  await expect(heading(page, "Sign in again")).toBeFocused();
+  // The passkey's answer is let go after Erin is gone and the screen has been left for the list.
+  const release = await hold(page, "POST", "/auth/passkey/finish");
+  const hear = await listen(page);
+  await button(page, "Use a passkey").click();
+  await byPat(page, site, "DELETE", `users/${erin}`);
+  await expect(heading(page, "People")).toBeFocused({ timeout: 20_000 });
+  await expect(said(page)).toContainText("Erin was removed.");
+  release();
+  await page.waitForTimeout(1_000);
+  expect((await hear()).join("\n")).not.toContain("not removed yet");
+  expect((await hear()).join("\n")).not.toContain("You're signed in");
+  await expect(said(page)).toContainText("Erin was removed.");
+});
+
+test("P137 one's own removal whose answer and lists were lost, and a look that finds it done: whom to look at is still told", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site, "admin");
+  await site.add("carl@company.example", "editor", { name: "Carl", by: erin });
+  await site.get("/mail", { as: "hold" });
+  await send(page).click();
+  await says(page, `A sign-in link is on its way to ${ERIN}.`);
+  const back = await lose(page, "DELETE", `/users/${erin}`, "after", true);
+  await button(page, "Remove Erin").click();
+  await button(page, "Remove them").click();
+  await expect(dialog(page).getByText(UNSURE).first()).toBeVisible();
+  await back();
+  await expect(dialog(page)).toHaveCount(0, { timeout: 40_000 });
+  await expect(page.locator("main")).not.toContainText(CHANGED);
+  // Whether it went there by itself or not.
+  if (new URL(page.url()).pathname !== "/cms/people") await page.locator(".back a").click();
+  // Once: removed by one press and also seen gone at a look, it is still one removal.
+  await expect(page.locator("main")).toContainText(
+    "These came in by an invite from Erin. Look at each",
+  );
+});
+
+test("P138 eight invites: after signing in again the words and the row's button are both in view", async ({
+  page,
+  site,
+}) => {
+  await withPasskey(page, site);
+  for (let n = 1; n <= 8; n += 1) {
+    const data = { email: `guest-${n}@company.example`, role: "admin" };
+    const headers = { Origin: site.origin };
+    await page.context().request.post(`${site.origin}${API}/invites`, { data, headers });
+  }
+  for (const n of [1, 4, 8]) {
+    await page.goto(`${site.origin}/cms/people`);
+    const its = button(page, `Send again, for guest-${n}@company.example`);
+    await expect(its).toBeVisible();
+    await old(site);
+    await its.click();
+    await button(page, "Use a passkey").click();
+    await expect(its).toBeFocused();
+    await page.waitForTimeout(200);
+    const words = page.locator("main p.told").filter({ hasText: "You're signed in." });
+    await expect.soft(words, `words ${n}`).toBeInViewport({ ratio: 1 });
+    await expect.soft(its, `button ${n}`).toBeInViewport({ ratio: 1 });
+    // Beside its button, in its own row, and not again at the top.
+    const row = waiting(page).filter({ hasText: `guest-${n}@company.example` });
+    await expect(row.locator("p.told")).toHaveText(/^You're signed in\./);
+    await expect(words).toHaveCount(1);
+  }
+});
+
+test("P139 a person removed since the list was drawn: said once, with no error, and the app goes on", async ({
+  page,
+  site,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  await start(page, site);
+  await expect(rows(page)).toHaveCount(2);
+  await byPat(page, site, "DELETE", `users/${erin}`);
+  const hear = await listen(page);
+  await row(page, ERIN).getByRole("link").click();
+  await says(page, "Erin was removed.");
+  await expect(heading(page, "People")).toBeFocused();
+  expect(errors).toEqual([]);
+  expect((await hear()).filter((words) => words.includes("Erin was removed."))).toHaveLength(1);
+});
+
+test("P140 at the screen of somebody who is gone, what is said after is heard", async ({
+  page,
+  site,
+}) => {
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  await start(page, site);
+  await byPat(page, site, "DELETE", `users/${erin}`);
+  await row(page, ERIN).getByRole("link").click();
+  await says(page, "Erin was removed.");
+  await page.waitForTimeout(500);
+  // The session has a minute left: the page warns of it.
+  const { session } = await api<{ session: { ends_at: string } }>(page.context(), site, "me");
+  await page.route(`**${API}/me`, async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    me.session = { ...session, ends_at: new Date(Date.now() + 60_000).toISOString() };
+    await route.fulfill({ response, json: me });
+  });
+  await tabSeen(page);
+  await expect(
+    page
+      .locator("main, body")
+      .getByText(/signed out at/)
+      .first(),
+  ).toBeAttached();
+  await page.waitForTimeout(500);
+  await expect(said(page)).toContainText("You'll be signed out at");
 });

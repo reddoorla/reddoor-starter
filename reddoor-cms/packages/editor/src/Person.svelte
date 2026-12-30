@@ -21,7 +21,7 @@
     mayGive,
     roleWord,
   } from "./people.ts";
-  import { after, focusButton, readNow, write, type Made } from "./people.svelte.ts";
+  import { after, focusButton, leftOut, readNow, write, type Made } from "./people.svelte.ts";
   import Roles from "./Roles.svelte";
   import SignInAgain from "./SignInAgain.svelte";
   import Trouble from "./Trouble.svelte";
@@ -29,6 +29,8 @@
 
   // Rules 8 to 14 of docs/tasks/19-people-screen.md. Made anew for each person.
   let { id }: { id: string } = $props();
+  // Read after a wait, when the screen may be gone and `id` with it: this is the one of this screen.
+  const who = untrack(() => id);
   const CHANGED = "Somebody else changed this.";
 
   const me = $derived(app.me?.person);
@@ -37,17 +39,14 @@
 
   /** What they were called when they were last seen here: they may be gone now. */
   let known = $state<string>();
-  const lost = () =>
-    known === undefined
-      ? "There is nobody here. They may have been removed."
-      : `${CHANGED} ${known} has been removed.`;
+  const NOBODY = "There is nobody here. They may have been removed.";
   let isFirst = true;
   // The role saved, shown until the lists say it: then they say it, or they say somebody else's.
   let wanted = $state<Role>();
   const load = new EverybodyLoad((lists) => {
     wanted = undefined;
     const now = lists.people.find((one) => one.id === id);
-    if (now === undefined) return known === undefined ? lost() : undefined;
+    if (now === undefined) return known === undefined ? NOBODY : undefined;
     known = called(now);
     if (!isFirst) return hasFailed(mailed, lists) ? failedWords(mailed) : undefined;
     isFirst = false;
@@ -62,10 +61,16 @@
   const canTouch = $derived(person !== undefined && !isMine && may.includes(person.role));
   const isLost = $derived(after.lost.some((one) => one.id === id));
 
+  /** Seen here, and not in the lists any more. */
+  const isGone = $derived(all !== undefined && person === undefined && known !== undefined);
+  // People says it, whoever removed them: this screen is left for it. Rule 12.
   $effect(() => {
-    if (all === undefined || person !== undefined || known === undefined) return;
-    asking = undefined;
-    say(lost());
+    if (!isGone) return;
+    untrack(() => {
+      asking = undefined;
+      leftOut(after.removed, { id, name: known ?? "" });
+      land("/cms/people");
+    });
   });
   /** The role that is there, as far as this screen knows. */
   const is = $derived(wanted ?? person?.role);
@@ -98,7 +103,7 @@
     });
   }
   $effect(() => {
-    if (asking === "lost" || (isAdmin && isLost)) untrack(asksMail);
+    if (asking === "lost" || isLost) untrack(asksMail);
   });
   let opener: HTMLElement | undefined;
   let result = $state<HTMLElement>();
@@ -167,18 +172,17 @@
   function saveRole(): void {
     const [to, whom] = [picked, name];
     if (to === undefined || act.busy) return;
-    const was = from;
     void act.run<unknown>(
       async () => {
         // Somebody may have changed it since it was drawn: then nothing is sent over theirs.
         const now = await readNow();
         if (now.kind !== "ok") return now;
-        const there = now.value.people.find((one) => one.id === id);
+        const there = now.value.people.find((one) => one.id === who);
         // Gone, or another role: somebody else's change, as the same words say.
         if (there?.role === to) return { kind: "ok", value: undefined };
-        if (there?.role !== was) return { kind: "refused", code: "changed", message: "" };
-        return write("PATCH", `users/${id}`, { role: to }, ({ people }) =>
-          people.some((one) => one.id === id && one.role === to) ? {} : undefined,
+        if (there?.role !== from) return { kind: "refused", code: "changed", message: "" };
+        return write("PATCH", `users/${who}`, { role: to }, ({ people }) =>
+          people.some((one) => one.id === who && one.role === to) ? {} : undefined,
         );
       },
       () => {
@@ -198,11 +202,11 @@
     let isUnseen = false;
     void act.run<Made | undefined>(
       () =>
-        write("POST", `users/${id}/sign-in-link`, {}, ({ people }) => {
-          const made = people.find((one) => one.id === id)?.sign_in_link;
+        write("POST", `users/${who}/sign-in-link`, {}, ({ people }) => {
+          const made = people.find((one) => one.id === who)?.sign_in_link;
           if (!made || made.expires_at === before?.expires_at) return undefined;
           isUnseen = made.mail === null;
-          return { id, expires_at: made.expires_at };
+          return { id: who, expires_at: made.expires_at };
         }),
       (made) => {
         if (isUnseen) tell("The link is made, but it didn't reach this page. Make another one.");
@@ -223,11 +227,11 @@
     const [had, whom, list] = [person?.has_passkey, name, after.lost];
     void act.run<unknown>(
       () =>
-        write("DELETE", `users/${id}/passkeys`, {}, ({ people }) =>
-          had && people.some((one) => one.id === id && !one.has_passkey) ? {} : undefined,
+        write("DELETE", `users/${who}/passkeys`, {}, ({ people }) =>
+          had && people.some((one) => one.id === who && !one.has_passkey) ? {} : undefined,
         ),
       () => {
-        list.push({ id, name: whom });
+        leftOut(list, { id: who, name: whom });
         asking = undefined;
         say(`${whom} is signed out everywhere, and has no passkey now.`);
         load.refresh();
@@ -243,11 +247,11 @@
     const [whom, list] = [name, after.removed];
     void act.run<unknown>(
       async () => {
-        const answer = await write("DELETE", `users/${id}`, {}, ({ people }) =>
-          people.some((one) => one.id === id) ? undefined : {},
+        const answer = await write("DELETE", `users/${who}`, {}, ({ people }) =>
+          people.some((one) => one.id === who) ? undefined : {},
         );
         // It has happened, also when the person has gone back to the list since.
-        if (answer.kind === "ok") list.push({ id, name: whom });
+        if (answer.kind === "ok") leftOut(list, { id: who, name: whom });
         return answer;
       },
       () => land("/cms/people"),
@@ -256,12 +260,11 @@
   }
   function confirm(): void {
     if (!start("top")) return;
-    doing("Confirm");
     const whom = name;
     void act.run<unknown>(
       () =>
-        write("POST", `users/${id}/confirm`, {}, ({ people }) =>
-          people.some((one) => one.id === id && !one.held) ? {} : undefined,
+        write("POST", `users/${who}/confirm`, {}, ({ people }) =>
+          people.some((one) => one.id === who && !one.held) ? {} : undefined,
         ),
       () => tell(`${whom} is confirmed, and can sign in again.`),
       refused,
@@ -277,7 +280,7 @@
     void redraw().then(() => {
       focusButton(label);
       // Below the screen, or under the button's place: the words are seen too.
-      if (words !== "") document.querySelector("main p.told")?.scrollIntoView({ block: "nearest" });
+      document.querySelector("main p.told")?.scrollIntoView({ block: "nearest" });
     });
   }
   const title = $derived.by(() => {
@@ -345,17 +348,12 @@
           {#if canTouch}
             <NameLine
               name={person.name}
-              save={(given) => {
-                doing(
-                  "Save the name",
-                  `You're signed in. Nothing is done yet: what you typed is still here, so press "Save the name" again.`,
-                );
-                return write("PATCH", `users/${id}`, { name: given }, ({ people }) =>
-                  people.some((one) => one.id === id && (one.name ?? null) === given)
+              save={(given) =>
+                write("PATCH", `users/${who}`, { name: given }, ({ people }) =>
+                  people.some((one) => one.id === who && (one.name ?? null) === given)
                     ? {}
                     : undefined,
-                );
-              }}
+                )}
               done={load.refresh}
               {refused}
               bind:typed
@@ -466,7 +464,7 @@
       {/if}
     {/if}
   {:else if all}
-    <p>{lost()}</p>
+    <p>{NOBODY}</p>
   {:else if load.answer && load.answer.kind !== "ok"}
     <Trouble answer={load.answer} missing="" again={load.again} />
     {#if load.answer.kind === "refused"}<p class="link"><a href="/cms">Go to Pages</a></p>{/if}
