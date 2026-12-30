@@ -44,10 +44,14 @@ export function setSearch(search: string): void {
   app.search = search;
 }
 
+export function closeMenu(): void {
+  document.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover();
+}
+
 /** Back and Forward. In the list the focus goes to the row of the page that was left. */
 export function onpopstate(): void {
   const left = app.path;
-  document.querySelector<HTMLElement>("[popover]:popover-open")?.hidePopover();
+  closeMenu();
   show();
   const row = document.querySelector<HTMLElement>(`li a[href="${left}"]`);
   if (row === null) focusHeading();

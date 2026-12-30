@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./guards": "./src/schema/guards.ts",
     "./testing": "./src/testing.ts"
   },
   "dependencies": {
