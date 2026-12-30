@@ -24,7 +24,8 @@ export const variables = defineEnvVars({
   },
   RESEND_API_KEY: {
     schema: (value) => value,
-    description: "Sends the mails that sign people in. Optional; without it there is no mail.",
+    description:
+      "Sends the mails that sign people in. Optional; without it there is no mail. With it, CMS_SECRET and CMS_MAIL_FROM must be set too, or the build fails.",
   },
   CMS_MAIL_FROM: {
     schema: (value) => value,

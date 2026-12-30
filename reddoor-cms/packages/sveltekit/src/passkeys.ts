@@ -172,7 +172,7 @@ export function passkeyRoutes(options: PasskeyRoutesOptions): readonly GateRoute
     counted("/auth/invite", ({ token }) => async () => {
       const link = await findLink(db.kysely, text(token), new Date());
       const { kind, email } = link;
-      return Response.json({ kind, email, without_passkey: hasMail && canContinue(link) });
+      return Response.json({ kind, email, without_passkey: canContinue(link, hasMail) });
     }),
     counted("/auth/invite/passkey", ({ token }) => async () => {
       return Response.json({ options: await linkOptions(db, editor, text(token)) });

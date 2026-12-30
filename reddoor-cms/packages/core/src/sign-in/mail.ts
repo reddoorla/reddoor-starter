@@ -14,7 +14,10 @@ export interface MailMessage {
 export interface Mail {
   /** An address, or `Name <address>`. */
   from: string;
-  /** Rejects when the mail was not taken. */
+  /**
+   * Rejects when the mail was not taken. `onError` is told that a mail failed and not why, as your
+   * error may name the address: throw a `MailFailed` from @reddoorla/cms-core to say why.
+   */
   send: (message: MailMessage) => Promise<unknown>;
 }
 
@@ -58,6 +61,9 @@ export function resend(key: string | undefined, from: string | undefined): Mail 
       }
       // What it says may repeat the address, so only the number is kept.
       answer.body?.cancel().catch(() => undefined);
+      if (answer.status === 429) {
+        throw new MailFailed("Resend refused a mail: 429. Its limit on mails is reached.");
+      }
       if (!answer.ok) throw new MailFailed(`Resend refused a mail: ${answer.status}.`);
     },
   };
@@ -85,7 +91,7 @@ ${code}
 
 Each works for 10 minutes, and using one uses up both.
 
-If you did not ask for this, ignore it: without it nobody can sign in as you by mail. Nobody from Reddoor will ever ask you for the code or the link.
+If you did not ask for this mail, ignore it. It signs nobody in unless you give them the link or the code. Nobody from Reddoor will ever ask you for the code or the link.
 `,
   };
 }

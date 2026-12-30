@@ -11,9 +11,7 @@ import { checkNewPasskey, newPasskeyOptions, passkeyIds, refuseTooMany } from ".
 import type { Answer, Editor, NewPasskeyOptions } from "./passkeys.ts";
 import { addPerson } from "./people.ts";
 import { Refused } from "./refused.ts";
-import { hashOf } from "./sessions.ts";
-
-const TOKEN = /^[\w-]{43}$/;
+import { hashOf, TOKEN } from "./sessions.ts";
 
 /** A link that can be used now. */
 export type Link = { id: string; email: string } & (
@@ -79,14 +77,24 @@ export async function linkOptions(
 }
 
 /**
- * Ends the person's unused sign-in links. A sign-in link is for one arrival, and so is a passkey's
- * loss (L8, rule 33 of docs/tasks/10-setup-and-passkeys.md). Invites are not theirs. A link's
- * finish marks its own as used first, so that one is not among them.
+ * Ends the person's unused sign-in links and unused mails. A sign-in link is for one arrival, and so
+ * is a passkey's loss (L8, rule 33 of docs/tasks/10-setup-and-passkeys.md). Invites are not theirs.
+ * A link's finish marks its own as used first, so that one is not among them.
  */
-export async function endUnusedLinks(db: Kysely<Database>, personId: string): Promise<void> {
+export async function endUnusedLinks(
+  db: Kysely<Database>,
+  personId: string,
+  now: Date = new Date(),
+): Promise<void> {
   await db
     .deleteFrom("invites")
     .where("user_id", "=", personId)
+    .where("used_at", "is", null)
+    .execute();
+  await db
+    .updateTable("emailed_links")
+    .set({ used_at: now.toISOString() })
+    .where("person_id", "=", personId)
     .where("used_at", "is", null)
     .execute();
 }
@@ -118,15 +126,18 @@ export async function finishLink(
       const added = await addPerson(tx, { id: personId, email, name: null, role, by }, now);
       if (added === undefined) throw over();
     } else {
-      await endUnusedLinks(tx, link.personId);
+      await endUnusedLinks(tx, link.personId, now);
     }
     const action = link.kind === "invite" ? "invite_used" : "link_used";
     return arrive(tx, personId, passkey, passkeyName, action, link.id, cookie, now);
   });
 }
 
-/** Whether an invite may be finished with no passkey: its mail has proven the address. */
-export const canContinue = (link: Link): boolean => link.kind === "invite" && link.emailed;
+/** Whether it may be finished with no passkey: its mail has proven the address, and mail lets them in. */
+export const canContinue = (
+  link: Link,
+  hasMail: boolean,
+): link is Extract<Link, { kind: "invite" }> => hasMail && link.kind === "invite" && link.emailed;
 
 /**
  * "Continue without a passkey", on a site that has mail: the invite used up, the person and the
@@ -140,7 +151,7 @@ export async function continueInvite(
 ): Promise<void> {
   await db.kysely.transaction().execute(async (tx) => {
     const link = await findLink(tx, token, now);
-    if (!hasMail || link.kind !== "invite" || !canContinue(link)) {
+    if (!canContinue(link, hasMail)) {
       throw new Refused(409, "needs_passkey", "This link needs a passkey.");
     }
     await tx

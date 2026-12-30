@@ -34,9 +34,9 @@ export interface CmsOptions {
    * least 128 random bits, from the environment and never from the code. Unset or empty: closed.
    */
   setupCode?: string | undefined;
-  /** Sends the mails that sign people in: `resend(key, from)`, or your own. Left out: no mail. */
+  /** Sends the mails that sign people in: `resend(key, from)`, or your own. Left out: no mail. It needs `secret`, and a sender. */
   mail?: Mail | undefined;
-  /** At least 128 random bits, from the environment. What is stored of emailed codes needs it. */
+  /** At least 128 random bits, from the environment. Needed with `mail`. A new one ends the codes that are out. */
   secret?: string | undefined;
   routes?: readonly Route[];
   linkResolver?: LinkResolver;

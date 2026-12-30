@@ -1,6 +1,6 @@
 // Signing in by mail: one row for one mail, with its link and its code. Rules 1 to 4 and 14 to 29 of
 // docs/tasks/11-mail.md.
-import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { sql, type Kysely } from "kysely";
 import type { Db } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
@@ -8,7 +8,7 @@ import { writeSignInAudit } from "./audit.ts";
 import { MailFailed, signInMail, type Mail } from "./mail.ts";
 import { Refused } from "./refused.ts";
 import type { KeyedHash } from "./secret.ts";
-import { hashOf, startSession } from "./sessions.ts";
+import { hashOf, newToken, sameHash, startSession, TOKEN } from "./sessions.ts";
 
 const LIVES = 10 * 60_000;
 /** How long an expired link can still say whose it is. */
@@ -19,18 +19,15 @@ const TRIES = 5;
 // likely as any other.
 const LETTERS = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const LIKE: Record<string, string> = { I: "1", L: "1", O: "0", U: "V" };
-const CODE = /^[0-9A-HJKMNP-TV-Z]{8}$/;
-const TOKEN = /^[\w-]{43}$/;
 
 const newCode = () => [...randomBytes(8)].map((byte) => LETTERS[byte % 32]).join("");
 
 /** The code in what was typed, or undefined when it can hold none. */
 export function readCode(given: string): string | undefined {
   // toUpperCase makes an I of a dotless i, so this look comes first and takes ASCII alone.
-  const typed = given.replace(/[\s\p{Pd}]/gu, "");
+  const typed = given.replace(/[\s\p{Pd}\p{Cf}\u2212]/gu, "");
   if (!/^[\da-zA-Z]{8}$/.test(typed)) return undefined;
-  const code = typed.toUpperCase().replace(/[ILOU]/g, (letter) => LIKE[letter] ?? letter);
-  return CODE.test(code) ? code : undefined;
+  return typed.toUpperCase().replace(/[ILOU]/g, (letter) => LIKE[letter] ?? letter);
 }
 
 /** `to`, if it is a plain path of the editor's own. */
@@ -63,7 +60,7 @@ export async function mailSignIn(
   const long = new Date(now.getTime() - KEPT).toISOString();
   await db.kysely.deleteFrom("emailed_links").where("ends_at", "<=", long).execute();
   await db.kysely.deleteFrom("limits").where("window_ends_at", "<=", at).execute();
-  const [id, token, code] = [randomUUID(), randomBytes(32).toString("base64url"), newCode()];
+  const [id, token, code] = [randomUUID(), newToken(), newCode()];
   // One statement looks for the person and stores the row, so both kinds of address cost the same.
   const { rows } = await sql`
     insert into emailed_links (id, hash, code_hash, person_id, ends_at)
@@ -139,9 +136,7 @@ export async function tryCode(
       select id from people where email = ${email} and held = 0 and removed_at is null)
       and used_at is null and ends_at > ${now.toISOString()} and tries < ${TRIES}
     returning id, code_hash`.execute(db.kysely);
-  const right = rows.find(({ id, code_hash }) =>
-    timingSafeEqual(Buffer.from(code_hash, "hex"), Buffer.from(codeHash(`${id} ${code}`), "hex")),
-  );
+  const right = rows.find((row) => sameHash(row.code_hash, codeHash(`${row.id} ${code}`)));
   if (right === undefined) throw noCode();
   return right.id;
 }
@@ -169,6 +164,13 @@ export async function signInByMail(
       .returning("person_id")
       .executeTakeFirst();
     if (row === undefined) throw refused;
+    // The person's other mails end with this one: a sign-in by mail is for one arrival.
+    await tx
+      .updateTable("emailed_links")
+      .set({ used_at: at })
+      .where("person_id", "=", row.person_id)
+      .where("used_at", "is", null)
+      .execute();
     // It looks at `held` and `removed_at` on this transaction.
     const set = await startSession(tx, row.person_id, cookie, now);
     if (set === undefined) throw refused;

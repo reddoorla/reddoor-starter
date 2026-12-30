@@ -114,6 +114,10 @@ describe("what was typed", () => {
     ["K7QM\u20112XRP", "K7QM2XRP"],
     ["K7QM\u20132XRP", "K7QM2XRP"],
     ["K7QM\u00a02XRP", "K7QM2XRP"],
+    // A zero-width space, a soft hyphen and a minus sign.
+    ["K7QM\u200b2XRP", "K7QM2XRP"],
+    ["K7QM\u00ad2XRP", "K7QM2XRP"],
+    ["K7QM\u22122XRP", "K7QM2XRP"],
     ["OoIiLlUu", "001111VV"],
     ["00000000", "00000000"],
   ])("Y1 %j is the code %s", (given, code) => {
@@ -166,10 +170,10 @@ describe("what was typed", () => {
 
 describe("the secret", () => {
   it("K1 none is none, and one that cannot hold 128 bits is refused and not repeated", () => {
-    for (const none of [undefined, "", "  \n"]) expect(readSecret(none)).toBeUndefined();
-    expect(readSecret(` ${SECRET}\n`)).toBe(SECRET);
+    for (const none of [undefined, "", "  \n"]) expect(readSecret("secret", none)).toBeUndefined();
+    expect(readSecret("secret", ` ${SECRET}\n`)).toBe(SECRET);
     for (const weak of ["hunter2", SECRET.slice(1), "a".repeat(24), `${SECRET.slice(1)}é`]) {
-      const read = () => readSecret(weak);
+      const read = () => readSecret("secret", weak);
       expect(read).toThrow(
         "secret must be at least 128 random bits in plain characters, such as `openssl rand -hex 32` gives.",
       );
@@ -219,7 +223,7 @@ describe("the mail", () => {
 
       Each works for 10 minutes, and using one uses up both.
 
-      If you did not ask for this, ignore it: without it nobody can sign in as you by mail. Nobody from Reddoor will ever ask you for the code or the link.
+      If you did not ask for this mail, ignore it. It signs nobody in unless you give them the link or the code. Nobody from Reddoor will ever ask you for the code or the link.
       ",
       }
     `);
@@ -277,7 +281,7 @@ describe("Resend", () => {
   });
 
   it("N4 anything but a 2xx fails once, with the number alone", async () => {
-    for (const status of [301, 302, 307, 400, 401, 403, 409, 422, 429, 500, 503]) {
+    for (const status of [301, 302, 307, 400, 401, 403, 409, 422, 500, 503]) {
       const fetch = answering(
         async () =>
           new Response(`{"message":"${message.to} ${KEY}"}`, {
@@ -292,6 +296,16 @@ describe("Resend", () => {
       expect(failed).toStrictEqual(new MailFailed(`Resend refused a mail: ${status}.`));
       expect(fetch).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it("N7 a 429 says that its limit on mails is reached, and no more", async () => {
+    answering(async () => new Response(`{"message":"${KEY}"}`, { status: 429 }));
+    const failed: unknown = await resend(KEY, "a@b.co")
+      ?.send(message)
+      .catch((e: unknown) => e);
+    expect(failed).toStrictEqual(
+      new MailFailed("Resend refused a mail: 429. Its limit on mails is reached."),
+    );
   });
 
   it("N5 no answer fails with words of ours", async () => {

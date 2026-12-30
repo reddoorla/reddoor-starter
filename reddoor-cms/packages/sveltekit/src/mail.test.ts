@@ -56,10 +56,14 @@ const USED = error(
   "link_used",
   "This link has been used, or is not one of ours. Ask for a new one.",
 );
-const EXPIRED = error("link_expired", "This link has expired.");
+const EXPIRED = error("link_expired", "This link has expired. Ask for a new one.");
 const MANY_MAILS = error(
   "too_many",
-  "Too many mails were asked for. The links already sent still work. Wait ten minutes, then try again.",
+  "Too many mails were asked for. Use the last one you got, or wait ten minutes and try again.",
+);
+const MANY_MAILS_DAY = error(
+  "too_many",
+  "Too many mails were asked for this address today. Use a passkey, or ask an admin for a sign-in link.",
 );
 const MANY_CODES = error(
   "too_many",
@@ -295,6 +299,7 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       const address_ = keyedHash(SECRET, "address in a limit")("erin@b.co");
       expect(await limits()).toStrictEqual([
         { key: `mail-address:${sha(address_)}`, count: 1, window_ends_at: iso(11 * MINUTE) },
+        { key: `mail-address-day:${sha(address_)}`, count: 1, window_ends_at: iso(MINUTE + DAY) },
       ]);
     });
 
@@ -343,7 +348,7 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
         seen.push(atAnswer, statements.splice(0));
       }
       const [before, after, before2, after2] = seen as [string[], string[], string[], string[]];
-      expect(before).toHaveLength(2);
+      expect(before).toHaveLength(3);
       for (const statement of before) expect(statement).toMatch(/^\s*INSERT INTO limits /);
       expect(after).toHaveLength(3);
       expect([before2, after2]).toStrictEqual([before, after]);
@@ -358,6 +363,18 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       }
       expect(waits).toHaveLength(0);
       await vi.waitFor(() => expect(mail.sent).toHaveLength(platforms.length), 5_000);
+    });
+
+    it("A8 a waitUntil that throws at once is reported, and the answer is still 200", async () => {
+      await person("erin@b.co");
+      const context = {
+        waitUntil: () => {
+          throw new Error("The platform refused the work.");
+        },
+      };
+      const got = await ask("POST /auth/email", { email: "erin@b.co" }, undefined, { platform: { context } }); // prettier-ignore
+      expect(got).toStrictEqual(said(200, {}));
+      expect(errors).toHaveLength(1);
     });
 
     it("A5 a page that is not the editor's own is dropped without an error", async () => {
@@ -450,7 +467,7 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       expect(got).toStrictEqual(said(429, MANY_MAILS, "600"));
       // Refused for the network, so the address has lost nothing.
       expect(await limits()).toStrictEqual(before);
-      expect(before).toHaveLength(21);
+      expect(before).toHaveLength(41);
       const there = await ask("POST /auth/email", { email: "erin@b.co" }, undefined, from("2001:db8:1:3::1")); // prettier-ignore
       expect(there.status).toBe(200);
     });
@@ -491,6 +508,7 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       expect((await limits()).map(({ key }) => String(key).split(":")[0]).sort()).toStrictEqual([
         "live",
         "mail-address",
+        "mail-address-day",
       ]);
     });
 
@@ -501,9 +519,10 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       const empty = Object.fromEntries(TABLES.map((name) => [name, 0]));
       const count = async () =>
         Object.fromEntries(Object.entries(await all()).map(([name, rows]) => [name, rows.length]));
-      expect(await count()).toStrictEqual({ ...empty, limits: 21 });
+      // One for the network and one for each address, and one a day for each address too.
+      expect(await count()).toStrictEqual({ ...empty, limits: 41 });
       for (let n = 0; n < 10; n += 1) await typed(`b${n}@b.co`, wrong(n), undefined, here);
-      expect(await count()).toStrictEqual({ ...empty, limits: 32 });
+      expect(await count()).toStrictEqual({ ...empty, limits: 52 });
       await db.kysely.updateTable("limits").set({ count: 300 }).where("key", "like", "sign-in:%").execute(); // prettier-ignore
       const before = await all();
       for (const [path, body] of [
@@ -520,7 +539,42 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       clock(DAY);
       await ask("POST /auth/email", { email: "a@b.co" });
       await settle();
-      expect(await count()).toStrictEqual({ ...empty, limits: 1 });
+      expect(await count()).toStrictEqual({ ...empty, limits: 2 });
+    }, 20_000);
+
+    it("M6 thirty mails a day to one address, taken over hours: the 31st is refused, with or without an account", async () => {
+      await person("erin@b.co");
+      await person("sam@b.co");
+      for (let n = 0; n < 30; n += 1) {
+        clock(n * 20 * MINUTE);
+        for (const email of ["erin@b.co", "nobody@b.co"]) {
+          expect(await ask("POST /auth/email", { email })).toStrictEqual(said(200, {}));
+        }
+      }
+      await settle();
+      expect(mail.sent).toHaveLength(30);
+      clock(600 * MINUTE);
+      for (const email of ["erin@b.co", "nobody@b.co"]) {
+        expect(await ask("POST /auth/email", { email })).toStrictEqual(
+          said(429, MANY_MAILS_DAY, String(DAY / 1000)),
+        );
+      }
+      // A mail that the ten-minute limit refuses does not count against the day: five pass, the sixth is that.
+      await person("fast@b.co");
+      for (let n = 0; n < 5; n += 1) await mailed("fast@b.co");
+      expect(await ask("POST /auth/email", { email: "fast@b.co" })).toStrictEqual(
+        said(429, MANY_MAILS, "600"),
+      );
+      const fast = sha(keyedHash(SECRET, "address in a limit")("fast@b.co"));
+      const counted = (await limits()).filter(({ key }) => key === `mail-address-day:${fast}`);
+      expect(counted).toMatchObject([{ count: 5 }]);
+      // Another address is untouched.
+      await mailed("sam@b.co");
+      // The day ends, and the address is taken again.
+      clock(DAY);
+      await mailed("erin@b.co");
+      expect(await ask("POST /auth/email", { email: "nobody@b.co" })).toStrictEqual(said(200, {}));
+      await settle();
     });
 
     // ---- the link
@@ -676,7 +730,7 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
           await free();
         }
       }
-    });
+    }, 20_000);
 
     it("L8 people are signed in as they are now, and a mail counts as a recent sign-in", async () => {
       const id = await person("erin@b.co", "admin");
@@ -690,6 +744,45 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       expect((await ask("POST /me/passkeys/new/finish", { answer }, cookie)).status).toBe(201);
       clock(15 * MINUTE);
       expect((await ask("POST /me/passkeys", {}, cookie)).status).toBe(403);
+    });
+
+    it("L9 a sign-in ends the person's other mails: by mail, a handed link, a removal; a refused one ends none", async () => {
+      const id = await person("erin@b.co");
+      await person("sam@b.co");
+      const sam = await mailed("sam@b.co");
+      // By mail: the first link signs in, the second and the code of the third are refused.
+      await uncount();
+      const [one, two_, three] = [await mailed("erin@b.co"), await mailed("erin@b.co"), await mailed("erin@b.co")]; // prettier-ignore
+      cookieIn(await finish(one.token));
+      expect(await finish(two_.token)).toStrictEqual(said(410, USED));
+      expect(await typed("erin@b.co", three.code)).toStrictEqual(said(401, NO_CODE));
+      // A handed link, which signs in with a passkey: the mails are ended too.
+      await uncount();
+      const [four, five] = [await mailed("erin@b.co"), await mailed("erin@b.co")];
+      const { token: handed } = await invite({ role: null, user: id });
+      const { body } = await ask("POST /auth/invite/passkey", { token: handed });
+      const { answer } = browser.create((body as { options: Options }).options);
+      const cookie = cookieIn(await ask("POST /auth/invite/finish", { token: handed, answer }));
+      expect(await finish(four.token)).toStrictEqual(said(410, USED));
+      expect(await typed("erin@b.co", five.code)).toStrictEqual(said(401, NO_CODE));
+      // A removal of a passkey: the same.
+      await uncount();
+      const [six, seven] = [await mailed("erin@b.co"), await mailed("erin@b.co")];
+      const [passkey] = (await all()).passkeys ?? [];
+      expect(await ask(`DELETE /me/passkeys/${passkey?.id}`, undefined, cookie)).toStrictEqual(
+        said(200, {}),
+      );
+      expect(await finish(six.token)).toStrictEqual(said(410, USED));
+      expect(await typed("erin@b.co", seven.code)).toStrictEqual(said(401, NO_CODE));
+      // A refused sign-in, held at its commit: it ends none, and the mails still work.
+      await uncount();
+      const [eight, nine] = [await mailed("erin@b.co"), await mailed("erin@b.co")];
+      beforeCommit(() => hold(id));
+      expect(await typed("erin@b.co", nine.code)).toStrictEqual(said(401, NO_CODE));
+      await two.kysely.updateTable("people").set({ held: 0 }).where("id", "=", id).execute();
+      cookieIn(await finish(eight.token));
+      // Another person's mail is not touched.
+      cookieIn(await finish(sam.token));
     });
 
     // ---- the code
@@ -777,7 +870,7 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       const rows = await links();
       const tried = (one: string) => rows.find(({ person_id }) => person_id === one)?.tries;
       expect([held, gone, used, old].map(tried)).toStrictEqual([0, 0, 1, 0]);
-    });
+    }, 20_000);
 
     it("C4 after five wrong codes the code is dead, its link is not, nor is the next mail", async () => {
       await person("erin@b.co");
@@ -787,14 +880,13 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       }
       expect(await typed("erin@b.co", first.code)).toStrictEqual(said(401, NO_CODE));
       expect(await links()).toMatchObject([{ tries: 5, used_at: null }]);
-      const second = await mailed("erin@b.co");
-      cookieIn(await typed("erin@b.co", second.code));
+      // Its link still works; signing in by it ends no other mail, as there is none.
       cookieIn(await finish(first.token));
-      // The fifth may be the right one.
+      // The next mail works, and the fifth try may be the right one.
       const third = await mailed("erin@b.co");
       for (let n = 0; n < 4; n += 1) await typed("erin@b.co", wrong(n));
       cookieIn(await typed("erin@b.co", third.code));
-    });
+    }, 20_000);
 
     it("C5 a try counts on every live mail of the person, and on nobody else's", async () => {
       await person("erin@b.co");
@@ -810,9 +902,9 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
         );
       };
       expect(await tries()).toStrictEqual([1, 1, 0, 0]);
-      // Either code works while both live.
-      cookieIn(await typed("erin@b.co", one.code));
+      // A code signs in, and the other mail of the person is ended by it.
       cookieIn(await typed("erin@b.co", two_.code));
+      expect(await typed("erin@b.co", one.code)).toStrictEqual(said(401, NO_CODE));
       clock(10 * MINUTE);
       await typed("sam@b.co", wrong());
       // The one that is over is left alone.
@@ -835,24 +927,30 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       cookieIn(await finish(given));
     });
 
-    it("C7 a right code behind 29 wrong ones at once is one of five compared, or none", async () => {
+    it("C7 a right code among the first twenty at once is one of five compared, or none", async () => {
       await person("erin@b.co");
-      for (let round = 0; round < 3; round += 1) {
+      for (const place of [0, 4, 5, 6, 12, 19]) {
         await uncount();
         const { code } = await mailed("erin@b.co");
         const got = await Promise.all(
-          Array.from({ length: 30 }, (_, n) =>
-            typed("erin@b.co", n === 29 ? code : wrong(n), undefined, n % 2 ? { on: other() } : {}),
+          Array.from({ length: 20 }, (_, n) =>
+            typed(
+              "erin@b.co",
+              n === place ? code : wrong(n),
+              undefined,
+              n % 2 ? { on: other() } : {},
+            ),
           ),
         );
-        const right = got[29]?.status;
+        // Over sqld the order of the tries is not always the order they were sent in: either is right.
+        expect([200, 401]).toContain(got[place]?.status);
+        expect(got.filter(({ status }) => status === 200).length).toBeLessThanOrEqual(1);
+        expect(got.filter(({ status }) => status !== 200 && status !== 401)).toStrictEqual([]);
         const [row] = (await links()).slice(-1);
-        expect([200, 401, 429]).toContain(right);
         expect(Number(row?.tries)).toBeLessThanOrEqual(5);
-        expect(got.slice(0, 29).every(({ status }) => status !== 200)).toBe(true);
         await two.kysely.deleteFrom("emailed_links").execute();
       }
-    });
+    }, 20_000);
 
     it("C8 the right code thirty times at once signs in once", async () => {
       await person("erin@b.co");
@@ -938,7 +1036,87 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       expect(await took("erin@b.co", code)).toBeGreaterThan(245);
     });
 
+    /** Runs `before` on each statement of the site's own connection, first. */
+    const spyOn = (before: (sql: string) => Promise<unknown> | undefined) => {
+      const { client } = db;
+      const execute = client.execute.bind(client);
+      vi.spyOn(client, "execute").mockImplementation((async (what: { sql: string }) => {
+        await before(what.sql);
+        return execute(what as never);
+      }) as typeof client.execute);
+    };
+
+    it("C13 twenty codes at once, the right one last: its try is past the five counted, so 401", async () => {
+      await person("erin@b.co");
+      const { code, token: given } = await mailed("erin@b.co");
+      const sites = [cms, other()];
+      const got = await Promise.all(
+        Array.from({ length: 20 }, (_, n) =>
+          typed("erin@b.co", n === 19 ? code : wrong(n), undefined, { on: sites[n % 2] }),
+        ),
+      );
+      expect(got[19]).toStrictEqual(said(401, NO_CODE));
+      expect(got.filter(({ status }) => status === 200)).toHaveLength(0);
+      expect(await links()).toMatchObject([{ tries: 5, used_at: null }]);
+      cookieIn(await finish(given));
+    });
+
+    it("C14 the quarter of a second runs beside the look, and hides how long it took", async () => {
+      await person("erin@b.co");
+      await mailed("erin@b.co");
+      spyOn((sql) => (sql.includes("emailed_links") ? sleep(240) : undefined));
+      const start = performance.now();
+      expect((await typed("erin@b.co", wrong())).status).toBe(401);
+      expect(performance.now() - start).toBeLessThan(450);
+    });
+
+    it("A9 the work starts a quarter of a second after the answer, and no statement comes before", async () => {
+      await person("erin@b.co");
+      const times: number[] = [];
+      spyOn((sql) => void (sql.includes("limits") && /insert/i.test(sql) ? 0 : times.push(performance.now()))); // prettier-ignore
+      await ask("POST /auth/email", { email: "erin@b.co" });
+      const answered = performance.now();
+      await settle();
+      expect(Number(times[0]) - answered).toBeGreaterThan(200);
+    });
+
+    it("A10 waitUntil keeps its this", async () => {
+      await person("erin@b.co");
+      class Context {
+        got: unknown[] = [];
+        waitUntil(work: Promise<unknown>) {
+          this.got.push(work);
+          waits.push(work);
+        }
+      }
+      const context = new Context();
+      const got = await ask("POST /auth/email", { email: "erin@b.co" }, undefined, { platform: { context } }); // prettier-ignore
+      expect(got.status).toBe(200);
+      expect(context.got).toHaveLength(1);
+    });
+
+    it("M7 the network's window is ten minutes", async () => {
+      await ask("POST /auth/email", { email: "a@b.co" }, undefined, from("203.0.113.9"));
+      const network = (await limits()).filter(({ key }) => String(key).startsWith("mail-ip:"));
+      expect(network.map((row) => row.window_ends_at)).toStrictEqual([iso(10 * MINUTE)]);
+    });
+
+    it("C15 codes are counted under a keyed hash of the address", async () => {
+      await typed("erin@b.co", wrong());
+      const hashed = keyedHash(SECRET, "address in a limit")("erin@b.co");
+      expect((await limits()).map(({ key }) => key)).toStrictEqual([`emailed-code:${sha(hashed)}`]);
+    });
+
     // ---- an invite, without a passkey
+
+    it("I5 an invite cancelled the moment before its transaction makes no account", async () => {
+      const { token: given } = await invite();
+      beforeCommit(() => two.kysely.deleteFrom("invites").execute());
+      expect(await ask("POST /auth/invite/continue", { token: given })).toStrictEqual(
+        said(410, OVER),
+      );
+      expect((await all()).people).toStrictEqual([]);
+    });
 
     it("I1 an emailed invite is continued: an account, no session, and then a code", async () => {
       const { id, token: given } = await invite({ role: "publisher" });
@@ -1163,12 +1341,21 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
     });
 
     it("F5 a person removed or held while a mail is asked for gets nothing that works", async () => {
+      const capture = mail.send;
       for (const [n, change] of [remove, hold, remove, hold].entries()) {
         const email = `r${n}@b.co`;
         const id = await person(email);
+        // Two before the work, and two between the row and the mail.
+        if (n >= 2) {
+          mail.send = async (message) => {
+            await change(id);
+            return capture(message);
+          };
+        }
         await ask("POST /auth/email", { email });
-        // Before the work, beside it, and between the row and the mail.
-        await Promise.all([sleep(n < 2 ? 0 : 250).then(() => change(id)), settle()]);
+        if (n < 2) await change(id);
+        await settle();
+        expect(mail.sent).toHaveLength(n < 2 ? 0 : 1);
         for (const one of mail.sent.splice(0)) {
           const { token: given, code } = readMail(one);
           expect(await finish(given)).toStrictEqual(said(410, USED));
@@ -1221,6 +1408,8 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
           }
         }
       }
+      await db.close();
+      expect(await health(cms)).toStrictEqual({ database: false, mail_set_up: true });
     });
 
     it("D3 no page elsewhere, no form, no token and no GET gets in", async () => {

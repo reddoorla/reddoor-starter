@@ -114,7 +114,7 @@ export async function removePasskey(
       .where("person_id", "=", personId)
       .where("hash", "!=", hash)
       .execute();
-    await endUnusedLinks(tx, personId);
+    await endUnusedLinks(tx, personId, now);
     await writeSignInAudit(tx, personId, "passkey_removed", id, now);
   });
 }

@@ -78,7 +78,12 @@ The code is typed with its address, so the tab that asked keeps the address in m
 - The link's origin is `editorOrigin`, its token in the fragment, as here.
 - "Last sign-in" stays the last of the four actions task 10 names. `invite_continued` is none of them.
 - Removing or holding somebody ends their emailed links by itself: each use reads the person again. A new role
-  is what they come in with. Nothing here has to be called.
+  is what they come in with. Nothing here has to be called. On removal, task 12 also deletes the person's emailed
+  links by id, though each is refused anyway.
+- A hold makes a link answer 410 and does not end it: one released within ten minutes works again. Only the restore
+  holds anybody, and it empties the table.
+- Mail that goes after the answer is given to `waitUntilOf(request)`, as the routes here do, and a `waitUntil` that
+  throws is reported and the answer is still 200. Without it Netlify stops the function and the mail is lost.
 
 ## The rules, how each is attacked, and the row that shows it fails
 
@@ -108,7 +113,8 @@ The code is typed with its address, so the tab that asked keeps the address in m
 8. **`{from, send({to, subject, text, key})}`.** `send` rejects when the mail was not taken. `key` is the row's id.
 9. **`resend(key, from)`** makes one `POST` to `https://api.resend.com/emails` with `Authorization`,
    `Idempotency-Key` and `User-Agent` (a 403 without one) **[R]**. 10 seconds; a redirect is not followed, so the
-   key and the token go to nobody else (N2 to N5). No key, no mail (N1). A live send was not tried.
+   key and the token go to nobody else (N2 to N5). A 429 says that its limit on mails is reached (N7). No key, no
+   mail (N1). A live send was not tried.
 10. **The sender is an address, or a plain name and an address** (V1, V2). _Attack: a line break that adds a
     header._ The value is ours, not a stranger's; a wrong one should still show at the start.
 11. **Plain text only.** Resend rewrites links for its click count in the HTML body **[R]**; it does not say
@@ -124,18 +130,23 @@ The code is typed with its address, so the tab that asked keeps the address in m
 ### Asking
 
 14. **One answer** for an address with an account, without one, held and removed: status, headers and body (A2).
-15. **Nothing about the account is asked before the answer.** Before it, two statements on `limits`, the same
-    two for everybody. After it, the same three for everybody, and then the mail (A3). The work starts 250 ms
-    after the answer is made and is given to `waitUntil`, which the Netlify adapter hands over as
-    `platform.context`; where there is none it runs on (A4). _Attack: time the answers (Measured, below)._
+15. **Nothing about the account is asked before the answer.** Before it, three statements on `limits`, the same
+    three for everybody (rule 17). After it, the work: the old rows go and the mail is made (A3). The work starts
+    250 ms after the answer is made and is given to `waitUntil`, which the Netlify adapter hands over as
+    `platform.context`; where there is none it runs on (A4), and one that throws is reported (A8 to A10).
+    _Attack: time the answers (Measured, below)._
 16. **`to` is a path at or under `/cms`,** of letters, digits, `.`, `_`, `~`, `-` and `/`, no segment `.` or
     `..`, at most 300; anything else is dropped without an error (Y3 to Y5, A5). _Attack: an address that leads
     away after signing in._
 17. **5 mails to one address and 20 from one network in 10 minutes,** looked at before the answer, the network
-    first, so that one that is over costs no address its five (M1 to M3). The address is counted under a keyed
+    first, so that one that is over costs no address its five (M1 to M3). **30 mails to one address in a day,**
+    taken after those two, so a mail they refuse does not count (M6). The address is counted under a keyed
     hash: a plain one could be tried against every address. _Attack: twelve at once on two servers (M3); capitals
-    and spaces (M1); a new IPv6 address each time (M2)._ What was sent works on. Windows are fixed (D36), so up
-    to 9 can come around the moment one ends.
+    and spaces (M1); a new IPv6 address each time (M2); 720 mails a day to one address (M6)._ What was sent works
+    on. Windows are fixed (D36), so up to 9 can come around the moment one ends. **The price of the day's 30:** a
+    stranger who knows one address can use up that person's mails for a day. The person then comes in by a passkey
+    or an admin's link. Each mail they caused did reach the person and works for 10 minutes. A site with mail needs
+    a mail plan above 30 a day for each person who has an account.
 18. **A stranger fills nothing** (M5). Table below.
 19. **A mail that failed has no row** (F1): a code nobody got cannot be guessed. The failure is reported before
     the row is deleted, as the delete can fail for the same reason (F2). Only words of ours are reported. Tried
@@ -155,8 +166,8 @@ The code is typed with its address, so the tab that asked keeps the address in m
     are forgiven; O is read as 0, I and L as 1, U as V (Y1, C1). What can be no code is a 400 for every address
     and no try (Y2, C2).
 24. **A try is counted, then compared,** on every live mail of the person, in one statement. _Attack: thirty at
-    once on two servers: five are compared (C6, C7). Three mails, and so three times the tries: one try counts on
-    each (C5)._
+    once on two servers: five are compared (C6, C7); twenty at once with the right one last is refused (C13).
+    Three mails, and so three times the tries: one try counts on each (C5)._
 25. **After five wrong ones the code is dead and its link is not** (C4). _Attack: a stranger kills somebody's
     codes. The link works on, and so does a passkey._
 26. **20 wrong codes a day for an address,** with an account or without, counted before the look and given back
@@ -170,8 +181,11 @@ for one account in one year.** Whoever does it sends that person mails all year.
 
 ### Signing in
 
-28. **One transaction:** the mail is used up, the person read again, the session, the audit row (`signed_in`, the
-    object the mail's id, `how` `link` or `code`). The cookie is sent after it. _Attack: the person held or removed,
+28. **One transaction:** the mail is used up, the person's other unused mails are used up too, the person read
+    again, the session, the audit row (`signed_in`, the object the mail's id, `how` `link` or `code`). The cookie
+    is sent after it. A handed link's finish and a passkey's removal use up the person's unused mails the same way
+    (`endUnusedLinks`); a link an admin handed over stays, as it is for saving a passkey. _Attack: three mails, and
+    the first signs in: the second and third are refused (L9); the person held or removed,
     the mail used, ended or deleted after the look (L7); a removal beside the asking (F5); the session's or the
     audit's insert failing: nothing is spent (F4)._
 29. **It goes to the mail's person, whoever is signed in there,** and that session ends (L6). They come in as they
@@ -205,11 +219,11 @@ for one account in one year.** Whoever does it sends that person mails all year.
 
 ## What a stranger can leave behind
 
-| Table           | By asking                                                                | By trying codes                                                       | What clears it                            |
-| --------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------- | ----------------------------------------- |
-| `limits`        | One row for the network, one for each address: 21 in 10 minutes (M5)     | One for each address, kept a day: 300 in 10 minutes, 43,200 a day [I] | The first ask of anybody after its window |
-| `emailed_links` | At most 5 in 10 minutes for an address with an account, none for another | None                                                                  | The first ask a day after its end         |
-| All others      | None                                                                     | None                                                                  |                                           |
+| Table           | By asking                                                                                                          | By trying codes                                                       | What clears it                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- | ----------------------------------------- |
+| `limits`        | One row for the network, two for each address, one of them kept a day: 41 in 10 minutes (M5), 2,880 a day kept [I] | One for each address, kept a day: 300 in 10 minutes, 43,200 a day [I] | The first ask of anybody after its window |
+| `emailed_links` | At most 5 in 10 minutes for an address with an account, none for another                                           | None                                                                  | The first ask a day after its end         |
+| All others      | None                                                                                                               | None                                                                  |                                           |
 
 "Network" is an IPv4 address or an IPv6 /64.
 
@@ -243,44 +257,25 @@ Without rule 27's 250 ms a wrong code was 2.79 against 1.93 ms over a file (0.81
 
 ## Tests
 
-| File                                                                          | Rows                                                                                                                                                                                                                                                                                  |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/sveltekit/src/mail.test.ts`                                         | Through `createCms`, over a file and over sqld: A1 to A7 asking; M1 to M5 limits and what is left; L1 to L8 the link; C1 to C12 the code; I1 to I4 an invite without a passkey; P1 the only passkey; F1 to F5 failures; D1 to D5 the start, the doors, a copy to read, planted values |
-| `packages/core/src/sign-in/mail.test.ts`                                      | T1 the table; W1 800 codes; Y1 to Y5 what can be a code and a page; K1, K2 the secret; V1 to V3 the sender and the words; N1 to N6 Resend, with a `fetch` that goes nowhere                                                                                                           |
-| `packages/core/src/gate/gate.test.ts`, `routes.test.ts`, `create-cms.test.ts` | Rule 36; the five new routes, and that four are gone without mail; `/health`                                                                                                                                                                                                          |
-| `apps/demo/tests/e2e/mail.spec.ts`                                            | In Chromium: B1 an emailed invite continued without a passkey, then a code typed in the same tab; B2 the link in another browser, its token in no request before the button; B3 a page of the public host can use neither. At 1280 only, as there is no screen                        |
+| File                                                                          | Rows                                                                                                                                                                                                                                                                                   |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/sveltekit/src/mail.test.ts`                                         | Through `createCms`, over a file and over sqld: A1 to A10 asking; M1 to M7 limits and what is left; L1 to L9 the link; C1 to C15 the code; I1 to I5 an invite without a passkey; P1 the only passkey; F1 to F5 failures; D1 to D5 the start, the doors, a copy to read, planted values |
+| `packages/core/src/sign-in/mail.test.ts`                                      | T1 the table; W1 800 codes; Y1 to Y5 what can be a code and a page; K1, K2 the secret; V1 to V3 the sender and the words; N1 to N7 Resend, with a `fetch` that goes nowhere                                                                                                            |
+| `packages/core/src/gate/gate.test.ts`, `routes.test.ts`, `create-cms.test.ts` | Rule 36; the five new routes, and that four are gone without mail; `/health`                                                                                                                                                                                                           |
+| `apps/demo/tests/e2e/mail.spec.ts`                                            | In Chromium: B1 an emailed invite continued without a passkey, then a code typed in the same tab; B2 the link in another browser, its token in no request before the button; B3 a page of the public host can use neither. At 1280 only, as there is no screen                         |
 
 No mail left any test. W1 runs over a file alone, as it asks nothing of the database that differs.
 
 ## Mutations
 
-Each was made in a frozen copy, over a file, beside runs of the unchanged copy before and after, all green. 84 were
-made and **84 are red, none survived** [M]. Two (used codes are tried; held people) were green at first, as signing in
-refuses them too; C3 now looks at the counts.
+The first 84 were made by the author, in a frozen copy; none was said to survive. That was wrong: one had been
+switched off, and review found nine more that stayed green. Each has a row now. With the fix after round 1, 54 were
+made in place, over a file, one at a time beside a green run of the unchanged tree: **47 are red [M]**.
 
-| In          | What was changed, and the rows that saw it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| table       | no foreign key (T1); hashes not unique (T1); tries unbounded (T1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ask         | held people get mail (A2); removed people get mail (A2); the token is stored as it is (A1, C4, C5, C6 and 14 more); the code is hashed without a key (A1, C1, C10, C3 and 9 more); lives 11 minutes (A1, C3, C5, L2); old rows stay (A3, L2, M4); rows go as soon as they are over (M4); old counts stay (A3, M4, M5); all counts go (A1, C10, C9, M1 and 2 more); a failed mail keeps its row (F1, F2); a failed mail takes every row (D5, F1); the adapter's own error is told (D5, F1, F2); a failed mail is not told (F1, F2); the delete before the report (F2); tried twice (F2) |
-| ask and try | the hash is not bound to its row (A1, C11)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| code        | half of the letters (W1); the look-alikes are not forgiven (C1, Y1); capitals first (Y2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| to          | dots go up (A5, Y4); any length (Y4); anything that starts with /cms (A5, Y4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| link        | used ones are found (L1, L3); held people are named (L3); removed people are named (L3); good at its last moment (L2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| try         | not counted (C4, C5, C6); six (C4, C6, C8); four (C4, C6); expired codes work (C5, L2); used codes are tried (C3); held people (C3); everybody's mails (C5)                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| sign in     | used up twice (C8, L4, L5, L7); over by then (L7); not marked used (C1, C3, C8, L1 and 3 more); held is not looked at (C12, L7); no audit row (C1, D5, F4, L1 and 2 more); how is not said (C1, L1); the browser's session goes on (L6)                                                                                                                                                                                                                                                                                                                                                |
-| continue    | one handed over (I2); with no mail (I2); not used up (I1); counted as a sign-in (I1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| passkeys    | the only one goes without mail (P1); the only one stays with mail (P1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| secret      | weak ones (D1, K1); one key for all (K2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| start       | no secret (D1); any sender (D1); no mail before the secret is read (D1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| limits      | six to one (M1, M3); 21 from one (M2, M5); the address is hashed without a key (A1, D5); by the whole IPv6 address (M2); the address counted first (M2, M5); 21 wrong codes (C10, C6, C9); for an hour (C9); a right code is counted (C10); wrong ones are given back (C10, C6, C9); the day is looked at after the code (C10, C6, C9, M5)                                                                                                                                                                                                                                             |
-| answer      | the work starts at once (A3); it waits for the work (A3, M2, M5); the platform is not told (A1, A2, A3, A5 and 35 more); a failure is unhandled (D5, F2, F3); a bad code is a try (C2); a refused code comes at once (C12)                                                                                                                                                                                                                                                                                                                                                             |
-| finish      | an expired link (L2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| platform    | waitUntil that is none (A4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| health      | does not say (D2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| gate        | a picture counts as work (quiet); a script counts as none (quiet); an opened page counts as none (quiet)                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| resend      | follows redirects (N2); any status is good (N4); no time limit (N2, N3); no key of the mail (N2); any key (N6)                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| words       | nobody is warned (V3); the request's page in the subject (A1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| sender      | any name (V2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+Seven stayed green. Two change nothing: an empty text added to an error, and ending the person's other mails twice.
+One has a row now (D2: `/health` says `mail_set_up` with the database down too). **Four are held by no row:** an
+`editorOrigin` given with a path is not cut to its origin; the body of Resend's refusal is not cancelled; the tables'
+indexes are gone; a right code is given back to the count only after the sign-in.
 
 ## Gaps in the spec, and what this does
 
@@ -305,9 +300,13 @@ refuses them too; C3 now looks at the counts.
 - Section 2.10: rows for a wrong code, too many codes, and a used or unknown emailed link.
 - Section 3: a row `emailed_links` (rule 1), without a rowid; `limits` also counts mails and codes, addresses hashed.
 - Section 5.1, "Sign-in": the five routes above. `/health`: it says whether there is mail.
-- Section 7, "Sign-in links": 20 wrong codes a day, no refusal before 250 ms, the year's number, plain text only.
-  "Limits": 300 tries and the 5 and 20 are different counts. "Sessions": rule 36. "Mail": the sender.
+- Section 7, "Sign-in links": 20 wrong codes a day, no refusal before 250 ms, the year's number, plain text only,
+  and which unused links a sign-in, a handed link's finish or a passkey's removal ends (rule 28).
+  "Limits": 300 tries and the 5 and 20 are different counts; 30 mails a day to one address, after the 5, which a
+  stranger can use up for the person (rule 17). "Sessions": rule 36. "Mail": the sender.
   "Invites": only one that was mailed can be continued.
+- Section 7, "Setup and recovery": the secret is judged as the setup code is (rule 7, K1), by one check that names
+  its option.
 - Section 14, the claim on accounts made only with a passkey: "for setup with no mail" is "for setup".
 - Section 15: a restore empties `emailed_links` and `limits`, and the export leaves them out.
 
