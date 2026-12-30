@@ -600,34 +600,39 @@ test("P12 with no Navigation API, what comes into the frame is judged at its loa
   await expect(retry(page)).toBeVisible();
 });
 
-test("P12 a link in a closed shadow root leads nowhere, whatever its target or download", async ({
+test("P12 a link in a closed shadow root, or in a frame, leads nowhere, whatever its target, button or key", async ({
   page,
 }) => {
   const downloads: string[] = [];
   page.on("download", (download) => downloads.push(download.suggestedFilename()));
-  await page.goto(`${DRAFTS}/cms/pages/reach-shadow`);
-  await framed(page);
-  const before = await where(page);
-  expect(before.frame).toBe(`${DRAFTS}/preview/reach-shadow`);
-  const box = await page.locator("iframe").boundingBox();
   // Each link is a box of 180 pixels, 200 apart, from the frame's top left.
-  const press = async (button: "left" | "middle" = "left") => {
-    for (const left of [20, 220, 420]) {
-      if (left > (box?.width ?? 0)) continue;
-      await page.mouse.click((box?.x ?? 0) + left, (box?.y ?? 0) + 20, { button });
-    }
-  };
-  await press();
-  // With these the browser itself opens a tab, a window or a download, whatever the sandbox says.
-  await press("middle");
-  for (const key of ["Control", "Shift", "Alt"]) {
-    await page.keyboard.down(key);
+  for (const [id, places] of [
+    ["reach-shadow", [20, 220, 420]],
+    ["reach-frame-link", [20]],
+  ] as const) {
+    await page.goto(`${DRAFTS}/cms/pages/${id}`);
+    await framed(page);
+    const before = await where(page);
+    expect(before.frame).toBe(`${DRAFTS}/preview/${id}`);
+    const box = await page.locator("iframe").boundingBox();
+    const press = async (button: "left" | "middle" = "left") => {
+      for (const left of places) {
+        if (left > (box?.width ?? 0)) continue;
+        await page.mouse.click((box?.x ?? 0) + left, (box?.y ?? 0) + 20, { button });
+      }
+    };
     await press();
-    await page.keyboard.up(key);
+    // With these the browser itself opens a tab, a window or a download, whatever the sandbox says.
+    await press("middle");
+    for (const key of ["Control", "Shift", "Alt"]) {
+      await page.keyboard.down(key);
+      await press();
+      await page.keyboard.up(key);
+    }
+    await page.waitForTimeout(900);
+    expect(await where(page), id).toEqual(before);
+    expect(downloads, id).toEqual([]);
   }
-  await page.waitForTimeout(900);
-  expect(await where(page)).toEqual(before);
-  expect(downloads).toEqual([]);
 });
 
 test("P12 a page that refreshes itself to another page at once stays where it is", async ({
