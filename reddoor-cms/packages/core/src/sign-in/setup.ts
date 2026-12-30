@@ -48,7 +48,7 @@ const taken = () =>
 export async function refuseClosedSetup(
   db: Kysely<Database>,
   hash: string | undefined,
-): Promise<string> {
+): Promise<void> {
   if (hash === undefined) throw closed();
   const used = await db
     .selectFrom("setup_codes")
@@ -56,7 +56,6 @@ export async function refuseClosedSetup(
     .where("hash", "=", hash)
     .executeTakeFirst();
   if (used !== undefined) throw closed();
-  return hash;
 }
 
 /** The first step, for somebody who gave the right code. It spends nothing. */

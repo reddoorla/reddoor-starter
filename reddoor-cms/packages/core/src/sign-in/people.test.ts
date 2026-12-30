@@ -8,7 +8,8 @@ import { migrate } from "../db/migrate.ts";
 import { migrations } from "../db/migrations.ts";
 import { openDb, type Db } from "../db/open.ts";
 import type { Role } from "../db/schema.ts";
-import { addPerson, normalEmail, normalName, type NewPerson } from "./index.ts";
+import { addPerson, normalEmail, normalName } from "./index.ts";
+import type { NewPerson } from "./people.ts";
 
 const binary = findSqld();
 const T = "2026-12-01T00:00:00.000Z";

@@ -1,4 +1,4 @@
-export { addPerson, normalEmail, normalName, type NewPerson } from "./people.ts";
+export { addPerson, normalEmail, normalName } from "./people.ts";
 export {
   endSession,
   endSessionsOf,
@@ -9,17 +9,8 @@ export {
   staySignedIn,
   type SignedIn,
 } from "./sessions.ts";
-export {
-  editorOf,
-  readAnswer,
-  signInByPasskey,
-  signInOptions,
-  type Answer,
-  type Editor,
-  type NewPasskeyOptions,
-  type SignInOptions,
-} from "./passkeys.ts";
-export { findLink, finishLink, linkOptions, type Link } from "./links.ts";
+export { editorOf, readAnswer, signInByPasskey, signInOptions } from "./passkeys.ts";
+export { findLink, finishLink, linkOptions } from "./links.ts";
 export {
   finishSetup,
   isSetupCode,
@@ -32,6 +23,5 @@ export {
   finishAddPasskey,
   listPasskeys,
   removePasskey,
-  type OwnPasskey,
 } from "./own-passkeys.ts";
 export { Refused } from "./refused.ts";

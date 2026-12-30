@@ -11,7 +11,7 @@ type Dict = Record<string, unknown>;
 
 // The bytes of the body, or undefined once there are too many. Content-Length is not looked at: it
 // can be missing or false, and the count is right either way.
-async function bytesOf(request: Request): Promise<Uint8Array | undefined> {
+async function bytesOf(request: Request, max: number): Promise<Uint8Array | undefined> {
   const reader = request.body?.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -19,14 +19,14 @@ async function bytesOf(request: Request): Promise<Uint8Array | undefined> {
     const part = await reader?.read();
     if (part === undefined || part.done) break;
     size += part.value.byteLength;
-    if (size <= BODY_MAX) chunks.push(part.value);
+    if (size <= max) chunks.push(part.value);
     else chunks.length = 0;
     if (size > READ_MAX) {
       reader?.cancel().catch(() => undefined);
       break;
     }
   }
-  return size > BODY_MAX ? undefined : Buffer.concat(chunks);
+  return size > max ? undefined : Buffer.concat(chunks);
 }
 
 // The first value no table should hold: a NUL ends a text for some readers of SQLite, half a
@@ -59,18 +59,18 @@ function badValue(value: unknown, field: string, depth: number): Response | unde
  * turned into somebody else is refused. What is left is the moment between that look and the
  * write's own transaction (rule 18 of docs/tasks/09-sessions.md).
  */
-export async function readBody(context: GateContext): Promise<Dict | Response> {
-  const body = await readOwnBody(context.request);
+export async function readBody(context: GateContext, max = BODY_MAX): Promise<Dict | Response> {
+  const body = await readOwnBody(context.request, max);
   if (body instanceof Response) return body;
   return (await context.stillAllowed()) ?? body;
 }
 
-async function readOwnBody(request: Request): Promise<Dict | Response> {
+async function readOwnBody(request: Request, max: number): Promise<Dict | Response> {
   let body: unknown;
   try {
-    const bytes = await bytesOf(request);
+    const bytes = await bytesOf(request, max);
     if (bytes === undefined) {
-      return errorResponse(413, "too_large", `Send at most ${BODY_MAX} bytes.`);
+      return errorResponse(413, "too_large", `Send at most ${max} bytes.`);
     }
     body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch {

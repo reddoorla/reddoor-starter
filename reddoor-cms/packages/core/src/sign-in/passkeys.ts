@@ -15,7 +15,7 @@ import { Refused } from "./refused.ts";
 import { startSession } from "./sessions.ts";
 
 /** At most so many a person. */
-export const PASSKEYS_MAX = 20;
+const PASSKEYS_MAX = 20;
 
 export type NewPasskeyOptions = PublicKeyCredentialCreationOptionsJSON;
 export type SignInOptions = PublicKeyCredentialRequestOptionsJSON;
@@ -189,6 +189,15 @@ export async function checkNewPasskey(editor: Editor, answer: Answer): Promise<N
     counter,
     transports: answer.transports,
   };
+}
+
+/** The ids a person's passkeys have, for `excludeCredentials`: a device that has one says so, and makes no other. */
+export function passkeyIds(db: Kysely<Database>, personId: string): Promise<{ id: string }[]> {
+  return db
+    .selectFrom("passkeys")
+    .select("credential_id as id")
+    .where("person_id", "=", personId)
+    .execute();
 }
 
 export async function countPasskeys(db: Kysely<Database>, personId: string): Promise<number> {

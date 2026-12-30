@@ -38,6 +38,8 @@ const WINDOW = 10 * 60_000;
 const TRIES: Limit = { name: "sign-in", max: 300, windowMs: WINDOW };
 // Setup is one person's, with a code that is pasted.
 const WRONG_CODES: Limit = { name: "setup-code", max: 10, windowMs: WINDOW };
+// What a passkey's answer, a code and a name need, with room: an honest RS256 answer is far below.
+const PASSKEY_BODY_MAX = 100_000;
 
 type Body = Record<string, unknown>;
 
@@ -104,7 +106,7 @@ export function passkeyRoutes(options: PasskeyRoutesOptions): readonly GateRoute
       if (db.readOnly) {
         return errorResponse(503, "read_only", "Nobody can sign in here: this is a copy to read.");
       }
-      const body = await readBody(context);
+      const body = await readBody(context, PASSKEY_BODY_MAX);
       return body instanceof Response ? body : run(body, context);
     }),
   });
@@ -197,7 +199,7 @@ export function passkeyRoutes(options: PasskeyRoutesOptions): readonly GateRoute
       path: `${API}/me/passkeys/new/finish`,
       access: "signedIn",
       handler: step(async (context) => {
-        const body = await readBody(context);
+        const body = await readBody(context, PASSKEY_BODY_MAX);
         if (body instanceof Response) return body;
         const [answer, name] = [readAnswer(body.answer, "new"), passkeyName(body)];
         const id = await finishAddPasskey(db, editor, answer, name, cookieOf(context));

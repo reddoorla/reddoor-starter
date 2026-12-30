@@ -4,10 +4,12 @@ import type { Db } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
 import { writeSignInAudit } from "./audit.ts";
 import { takeChallenge } from "./challenges.ts";
+import { endUnusedLinks } from "./links.ts";
 import {
   checkNewPasskey,
   countPasskeys,
   newPasskeyOptions,
+  passkeyIds,
   refuseTooMany,
   savePasskey,
 } from "./passkeys.ts";
@@ -53,11 +55,7 @@ export async function addPasskeyOptions(
 ): Promise<NewPasskeyOptions> {
   const person = await recentSession(db.kysely, cookie, now);
   await refuseTooMany(db.kysely, person.id);
-  const rows = await db.kysely
-    .selectFrom("passkeys")
-    .select("credential_id as id")
-    .where("person_id", "=", person.id)
-    .execute();
+  const rows = await passkeyIds(db.kysely, person.id);
   const made = { purpose: "add", subject: person.id, email: null } as const;
   return newPasskeyOptions(db.kysely, editor, person, made, rows, now);
 }
@@ -112,6 +110,7 @@ export async function removePasskey(
       .where("person_id", "=", personId)
       .where("hash", "!=", hash)
       .execute();
+    await endUnusedLinks(tx, personId);
     await writeSignInAudit(tx, personId, "passkey_removed", id, now);
   });
 }

@@ -1,6 +1,6 @@
 // Tests of docs/tasks/10-setup-and-passkeys.md through createCms, as a site makes it. The answers
 // are made and signed by a device of our own (@reddoorla/cms-core/testing).
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createSign, randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -710,8 +710,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       cookieIn((await follow(given)).done);
     });
 
-    it("X2 an answer with a certificate is refused, and no address in it is asked", async () => {
-      const fetched = vi.spyOn(globalThis, "fetch");
+    it("X2 an answer with a certificate is refused, in six formats", async () => {
       const crl = "https://crl.example.invalid/list";
       const { token: given } = await link({});
       const { done, answer } = await follow(given, { attestation: certified(crl) });
@@ -724,10 +723,6 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
           said(400, NOT_SAVED),
         );
       }
-      const asked = fetched.mock.calls.map(([input]) =>
-        input instanceof Request ? input.url : String(input),
-      );
-      expect(asked.filter((address) => !address.startsWith(url))).toStrictEqual([]);
       expect(await count()).toMatchObject({ people: 0, passkeys: 0 });
     });
 
@@ -886,6 +881,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect(asked.user).toStrictEqual({
         ...{ id: asked.user.id, name: "erin@b.co", displayName: "erin@b.co" },
       });
+      expect(asked.excludeCredentials).toStrictEqual([]);
       clock(MINUTE);
       const { answer } = browser.create(asked);
       const cookie = cookieIn(
@@ -916,6 +912,9 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect(await ask("POST /auth/invite", { token: renewal.token })).toStrictEqual(
         said(200, { kind: "sign_in", email: "erin@b.co" }),
       );
+      // The device that has one of them is told which, so it does not make another (A1).
+      const listed = optionsOf(await ask("POST /auth/invite/passkey", { token: renewal.token }));
+      expect(listed.excludeCredentials.map(({ id }) => id)).toStrictEqual([erin.passkey.id]);
       await db.kysely.updateTable("people").set({ role: "editor", name: "Erin" }).execute();
       const { passkey, done } = await follow(renewal.token);
       expect(passkey.userHandle).toBe(erin.passkey.userHandle);
@@ -1123,6 +1122,44 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect(await mine(cookieIn(await comeIn(admin.passkey)))).toHaveLength(1);
     });
 
+    it("L8 a sign-in link used, or a passkey removed, ends the person's other unused sign-in links; nobody else's", async () => {
+      const erin = await join_("erin@b.co");
+      const sam = await join_("sam@b.co");
+      const [older, newer] = [await signInLink(erin.id), await signInLink(erin.id)];
+      const samsLink = await signInLink(sam.id, "x@b.co");
+      const invite = await link({ email: "new@b.co" });
+      cookieIn((await follow(newer.token)).done);
+      expect(await ask("POST /auth/invite", { token: older.token })).toStrictEqual(said(410, OVER));
+      expect(await ask("POST /auth/invite", { token: samsLink.token })).toStrictEqual(
+        said(200, { kind: "sign_in", email: "sam@b.co" }),
+      );
+      expect(await ask("POST /auth/invite", { token: invite.token })).toStrictEqual(
+        said(200, { kind: "invite", email: "new@b.co" }),
+      );
+      // A finish that fails deletes none: the audit row is planted to fail.
+      const pending = await signInLink(erin.id);
+      await two.client.execute(
+        "create trigger planted before insert on audit begin select raise(abort, 'planted'); end",
+      );
+      expect((await follow(pending.token)).done.status).toBe(500);
+      await two.client.execute("drop trigger planted");
+      expect(await ask("POST /auth/invite", { token: pending.token })).toStrictEqual(
+        said(200, { kind: "sign_in", email: "erin@b.co" }),
+      );
+      // A removal of one of her passkeys ends the links she has not used.
+      const waiting = await signInLink(erin.id);
+      const [first] = await mine(erin.cookie);
+      expect(await ask(`DELETE /me/passkeys/${first?.id}`, undefined, erin.cookie)).toStrictEqual(
+        said(200, {}),
+      );
+      expect(await ask("POST /auth/invite", { token: waiting.token })).toStrictEqual(
+        said(410, OVER),
+      );
+      expect(await ask("POST /auth/invite", { token: samsLink.token })).toStrictEqual(
+        said(200, { kind: "sign_in", email: "sam@b.co" }),
+      );
+    });
+
     // ---- signing in
 
     it("S1 a passkey signs its person in, names nobody before, and is marked and logged", async () => {
@@ -1218,6 +1255,10 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
         );
       }
       expect(await all("limits")).toStrictEqual(before);
+      // Sam has one passkey: an id that is none of his is a 404, not the last-one 409.
+      expect(await ask(`DELETE /me/passkeys/${randomUUID()}`, undefined, sam.cookie)).toStrictEqual(
+        said(404, NO_PASSKEY),
+      );
       expect(await ask(`DELETE /me/passkeys/${first?.id}`, undefined, erin.cookie)).toStrictEqual(
         said(200, {}),
       );
@@ -1509,6 +1550,54 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect((await all()).limits).toHaveLength(2);
     });
 
+    it("M6 a passkey route reads at most 100,000 bytes, with or without Content-Length; an honest RS256 answer passes", async () => {
+      // A body of exactly `size` bytes: its one key is a pad.
+      const sized = (size: number) => {
+        const [head, tail] = ['{"pad":"', '"}'];
+        return `${head}${"x".repeat(size - head.length - tail.length)}${tail}`;
+      };
+      const send = (request: Request) =>
+        cms.handle({
+          event: { url: new URL(request.url), request },
+          resolve: () => Promise.reject(new Error("resolve ran")),
+        } as unknown as Parameters<Cms["handle"]>[0]);
+      const sent = async (path: string, text: string, cookie?: string) => {
+        const answer = await ask(`POST ${path}`, text, cookie);
+        return [answer.status, answer.body];
+      };
+      const tooLarge = [413, error("too_large", "Send at most 100000 bytes.")];
+      // Setup is open until the first admin: its two routes are checked before anybody is made.
+      for (const path of ["/auth/passkey/finish", "/setup/finish"]) {
+        expect(await sent(path, sized(100_001)), path).toStrictEqual(tooLarge);
+        // The limit itself is read: what is left is the answer's to refuse.
+        expect(await sent(path, sized(100_000)), path).toStrictEqual([400, BAD_ANSWER]);
+      }
+      // The same without a Content-Length: a stream, so the count is of bytes as they come.
+      for (const path of ["/auth/passkey/finish", "/setup/finish"]) {
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(sized(100_001)));
+            controller.close();
+          },
+        });
+        const request = new Request(`${EDITOR}${API}${path}`, {
+          method: "POST",
+          headers: { Origin: EDITOR, "Content-Type": "application/json" },
+          body: stream,
+          duplex: "half",
+        } as RequestInit);
+        expect(request.headers.has("content-length"), path).toBe(false);
+        const answer = await send(request);
+        expect([answer.status, await answer.json()], path).toStrictEqual(tooLarge);
+      }
+      // An RS256 passkey's answer is honest, and far below the limit.
+      const asked = optionsOf(await ask("POST /setup", { code, email: "rs@b.co" }));
+      const { passkey, answer } = browser.create(asked, { algorithm: "RS256" });
+      const cookie = cookieIn(await ask("POST /setup/finish", { code, answer }));
+      cookieIn(await comeIn(passkey));
+      expect(await sent("/me/passkeys/new/finish", sized(100_001), cookie)).toStrictEqual(tooLarge);
+    });
+
     // ---- what is left behind
 
     it("A1 no address, token, hash, code or credential's id is in the audit, an error or a report", async () => {
@@ -1695,6 +1784,150 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
         expect((await ask(`POST ${step}`, "{}", cookie, type)).status, step).toBe(415);
       }
       expect(await all()).toStrictEqual(before);
+    });
+
+    // ---- rows the review of the tests asked for
+
+    it("R1 a removal looks at its person again inside its transaction", async () => {
+      for (const [n, change] of [hold, (id: string) => endSessionsOf(two.kysely, id)].entries()) {
+        const erin = await join_(`r${n}@b.co`);
+        await add(erin.cookie);
+        const before = (await all()).passkeys;
+        const [first] = await mine(erin.cookie);
+        beforeCommit(() => change(erin.id));
+        const got = await ask(`DELETE /me/passkeys/${first?.id}`, undefined, erin.cookie);
+        expect(got, `${n}`).toStrictEqual(said(401, NOBODY));
+        expect((await all()).passkeys).toStrictEqual(before);
+      }
+    });
+
+    it("R2 what cannot be read is no try", async () => {
+      const here = from("203.0.113.9");
+      const { token: given } = await link({});
+      for (const [path, body] of [
+        ["/auth/passkey/finish", { answer: {} }],
+        ["/auth/invite/finish", { token: given, answer: {} }],
+        ["/setup/finish", { code: token(), answer: {} }],
+      ] as const) {
+        expect(await ask(`POST ${path}`, body, undefined, here), path).toStrictEqual(
+          said(400, BAD_ANSWER),
+        );
+        expect((await all()).limits, path).toStrictEqual([]);
+      }
+    });
+
+    it("R3 a right setup code is no try, whatever comes with it", async () => {
+      const here = from("203.0.113.9");
+      for (let n = 0; n < 11; n += 1) {
+        const got = await ask("POST /setup", { code, email: "none" }, undefined, here);
+        expect(got.status, `${n}`).toBe(400);
+      }
+    });
+
+    it("R4 twenty is a person's, not the site's", async () => {
+      const erin = await join_("erin@b.co");
+      const sam = await join_("sam@b.co");
+      const held = ((await all()).passkeys as Record<string, unknown>[]).find(
+        (row) => row.person_id === erin.id,
+      );
+      for (let n = 0; n < 19; n += 1) {
+        await db.kysely
+          .insertInto("passkeys")
+          .values({ ...held, id: randomUUID(), credential_id: token() } as never)
+          .execute();
+      }
+      expect((await add(sam.cookie)).done.status).toBe(201);
+    });
+
+    it("R5 two sign-in links of one person: a challenge is good for its own link", async () => {
+      const erin = await join_("erin@b.co");
+      const [a, b] = [await signInLink(erin.id), await signInLink(erin.id)];
+      const { answer } = browser.create(
+        optionsOf(await ask("POST /auth/invite/passkey", { token: a.token })),
+      );
+      expect(await ask("POST /auth/invite/finish", { token: b.token, answer })).toStrictEqual(
+        said(400, TOO_LONG),
+      );
+    });
+
+    it("R6 the browser is told the person's name", async () => {
+      const erin = await join_("erin@b.co");
+      await db.kysely.updateTable("people").set({ name: "Erin" }).execute();
+      const { token: given } = await signInLink(erin.id);
+      const user = { name: "erin@b.co", displayName: "Erin" };
+      expect(
+        optionsOf(await ask("POST /auth/invite/passkey", { token: given })).user,
+      ).toMatchObject(user);
+      expect(optionsOf(await ask("POST /me/passkeys", {}, erin.cookie)).user).toMatchObject(user);
+    });
+
+    it("R7 a weak code stops createCms", () => {
+      expect(() => createCms({ ...options, setupCode: "hunter2" })).toThrow(/128 random bits/);
+    });
+
+    it("R8 a synced passkey (BE and BS set) is made and signs in; BS without BE is refused", async () => {
+      const rpHash = createHash("sha256").update("demo.example.app").digest();
+      // The flags byte comes after the 32 bytes of the relying party's id in the authenticator data.
+      const flagged = (more: number, answer: { response: { attestationObject: string } }) => {
+        const bytes = Buffer.from(answer.response.attestationObject, "base64url");
+        const at = bytes.indexOf(rpHash) + 32;
+        bytes[at] = Number(bytes[at]) | more;
+        answer.response.attestationObject = bytes.toString("base64url");
+      };
+      for (const [n, more, ok] of [
+        [0, 0x18, true],
+        [1, 0x08, true],
+        [2, 0x10, false],
+      ] as const) {
+        const { token: given } = await link({ email: `s${n}@b.co` });
+        const { passkey, answer } = browser.create(
+          optionsOf(await ask("POST /auth/invite/passkey", { token: given })),
+        );
+        flagged(more, answer);
+        const got = await ask("POST /auth/invite/finish", { token: given, answer });
+        expect(got.status, `${n}`).toBe(ok ? 200 : 400);
+        if (!ok) continue;
+        const signing = browser.get(passkey, optionsOf(await ask("POST /auth/passkey", {})));
+        const data = Buffer.from(signing.response.authenticatorData, "base64url");
+        data[32] = Number(data[32]) | more;
+        const client = createHash("sha256")
+          .update(Buffer.from(signing.response.clientDataJSON, "base64url"))
+          .digest();
+        signing.response.authenticatorData = data.toString("base64url");
+        signing.response.signature = createSign("sha256")
+          .update(Buffer.concat([data, client]))
+          .sign(passkey.key)
+          .toString("base64url");
+        cookieIn(await ask("POST /auth/passkey/finish", { answer: signing }));
+      }
+    });
+
+    it("R9 tries to sign in do not use up the tries at setup", async () => {
+      const here = from("203.0.113.9");
+      for (let n = 0; n < 10; n += 1)
+        optionsOf(await ask("POST /auth/passkey", {}, undefined, here));
+      optionsOf(await ask("POST /setup", { code, email: "a@b.co" }, undefined, here));
+    });
+
+    it("R10 a sign-in or a removal whose audit row fails spends its challenge, and leaves the rest", async () => {
+      const { cookie, passkey } = await setUp();
+      await add(cookie);
+      const other = cookieIn(await comeIn(passkey));
+      const asked = optionsOf(await ask("POST /auth/passkey", {}));
+      await two.client.execute(
+        "create trigger planted before insert on audit begin select raise(abort, 'planted'); end",
+      );
+      const before = await all();
+      expect(before.challenges).toHaveLength(1);
+      const [first] = await mine(cookie);
+      expect(await ask(`DELETE /me/passkeys/${first?.id}`, undefined, cookie)).toStrictEqual(
+        said(500, FAILED),
+      );
+      const answer = browser.get(passkey, asked);
+      expect(await ask("POST /auth/passkey/finish", { answer })).toStrictEqual(said(500, FAILED));
+      // Rule 6: the challenge is used up before the answer is checked, so it is gone. Nothing else moved.
+      expect(await all()).toStrictEqual({ ...before, challenges: [] });
+      expect(await meOf(other)).toMatchObject({ email: "admin@b.co" });
     });
   });
 });

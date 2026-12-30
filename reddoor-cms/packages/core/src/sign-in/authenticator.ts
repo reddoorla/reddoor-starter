@@ -5,7 +5,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } fr
 type Cbor = number | string | Uint8Array | Cbor[] | Map<Cbor, Cbor>;
 
 /** Only what a passkey needs. */
-export function cbor(value: Cbor): Buffer {
+function cbor(value: Cbor): Buffer {
   const head = (kind: number, size: number): Buffer => {
     const bytes = size < 24 ? [size] : size < 256 ? [24, size] : [25, size >> 8, size & 255];
     return Buffer.from([(kind << 5) | (bytes[0] ?? 0), ...bytes.slice(1)]);

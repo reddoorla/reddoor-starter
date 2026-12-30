@@ -6,7 +6,7 @@ import type { Db } from "../db/open.ts";
 import type { Database, Role } from "../db/schema.ts";
 import { arrive } from "./arrive.ts";
 import { takeChallenge } from "./challenges.ts";
-import { checkNewPasskey, newPasskeyOptions, refuseTooMany } from "./passkeys.ts";
+import { checkNewPasskey, newPasskeyOptions, passkeyIds, refuseTooMany } from "./passkeys.ts";
 import type { Answer, Editor, NewPasskeyOptions } from "./passkeys.ts";
 import { addPerson } from "./people.ts";
 import { Refused } from "./refused.ts";
@@ -71,8 +71,26 @@ export async function linkOptions(
     name: isNew ? null : link.name,
   };
   if (!isNew) await refuseTooMany(db.kysely, person.id);
+  // A sign-in link's device may hold one of the person's passkeys already: it is told which, and makes no other.
+  const exclude = isNew ? [] : await passkeyIds(db.kysely, person.id);
   const made = { purpose: "link", subject: link.id, email: null } as const;
-  return newPasskeyOptions(db.kysely, editor, person, made, [], now);
+  return newPasskeyOptions(db.kysely, editor, person, made, exclude, now);
+}
+
+/**
+ * Ends the person's unused sign-in links, but `keep`: a sign-in link is for one arrival, and so is
+ * a passkey's loss (A3, rule 33 of docs/tasks/10-setup-and-passkeys.md). Invites are not theirs.
+ */
+export async function endUnusedLinks(
+  db: Kysely<Database>,
+  personId: string,
+  keep?: string,
+): Promise<void> {
+  const unused = db
+    .deleteFrom("invites")
+    .where("user_id", "=", personId)
+    .where("used_at", "is", null);
+  await (keep === undefined ? unused : unused.where("id", "!=", keep)).execute();
 }
 
 /** The second: the link used up, the person, the passkey, the audit row and the session, or none. */
@@ -101,6 +119,8 @@ export async function finishLink(
       const { email, role, by } = link;
       const added = await addPerson(tx, { id: personId, email, name: null, role, by }, now);
       if (added === undefined) throw over();
+    } else {
+      await endUnusedLinks(tx, link.personId, link.id);
     }
     const action = link.kind === "invite" ? "invite_used" : "link_used";
     return arrive(tx, personId, passkey, passkeyName, action, link.id, cookie, now);

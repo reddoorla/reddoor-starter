@@ -175,7 +175,10 @@ test("B2 an invite, cancelled once, in a browser that is signed in as somebody e
   });
 });
 
-test("B3 a second passkey, on another device, and the first removed", async ({ browser, site }) => {
+test("B3 a second passkey, saved by a link on another device, is removed; the first stays", async ({
+  browser,
+  site,
+}) => {
   const one = await open(browser, site);
   expect(await setUp(one.page, site)).toEqual([200, {}]);
   const admin = await me(one.page);
@@ -221,20 +224,49 @@ test("B5 the public host cannot make or use a passkey of the editor's", async ({
 }) => {
   const { page } = await open(browser, site);
   expect(await setUp(page, site)).toEqual([200, {}]);
-  const [, said] = await ask(page, "POST", "/auth/passkey", {});
-  await page.goto(site.origin.replace("localhost", "127.0.0.1"));
+  const [, signIn] = await ask(page, "POST", "/auth/passkey", {});
+  const [, make] = await ask(page, "POST", "/me/passkeys", {});
+  await page.goto(site.origin.replace("localhost", "www.localhost"));
   const stopped = await page.evaluate(
-    async (options) => {
-      const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(options as never);
-      return navigator.credentials.get({ publicKey }).then(
-        () => "signed",
-        (error: Error) => error.name,
-      );
+    async ([asked, adding]) => {
+      // One after the other: a second request made while the first is pending is not what is tested.
+      const signing = await navigator.credentials
+        .get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(asked as never) })
+        .then(
+          () => "signed",
+          (error: Error) => error.name,
+        );
+      const making = await navigator.credentials
+        .create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(adding as never) })
+        .then(
+          () => "made",
+          (error: Error) => error.name,
+        );
+      return [signing, making];
     },
-    (said as { options: unknown }).options,
+    [(signIn as { options: unknown }).options, (make as { options: unknown }).options] as const,
   );
-  expect(stopped).toBe("SecurityError");
+  expect(stopped).toEqual(["SecurityError", "SecurityError"]);
+  await page.goto(site.origin.replace("localhost", "127.0.0.1"));
   expect((await ask(page, "POST", "/auth/passkey", {}))[0]).toBe(404);
+});
+
+test("B7 a sign-in link followed on the device that has the passkey is refused, and spends nothing", async ({
+  browser,
+  site,
+}) => {
+  const one = await open(browser, site);
+  expect(await setUp(one.page, site)).toEqual([200, {}]);
+  const admin = await me(one.page);
+  await signOut(one.page);
+  const token = await site.link({ email: "admin@example.com", user: admin.id });
+  expect(await follow(one.page, token)).toEqual(["InvalidStateError", null]);
+  // The link is still there for another device, and the passkey on this one still signs in.
+  const two = await open(browser, site);
+  expect(await follow(two.page, token)).toEqual([200, {}]);
+  expect(await me(two.page)).toEqual(admin);
+  expect(await comeBack(one.page)).toEqual([200, {}]);
+  expect(await me(one.page)).toEqual(admin);
 });
 
 test("B6 the built site finds the passkey library, and is closed to setup without a code", async ({
