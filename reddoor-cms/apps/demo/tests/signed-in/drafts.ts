@@ -103,6 +103,9 @@ const LEAVES: Record<string, string> = {
   "reach-refresh-second": `<meta http-equiv="refresh" content="0;url=/preview/reach-second">`,
   "reach-plain": `<p>Plain</p>${box(0, `href="${LEAVE}" target="_top"`)}`,
   "reach-refresh-late": `<meta http-equiv="refresh" content="3;url=/preview/reach-plain">`,
+  // The policy stops a frame with an address, and not one that carries its own page.
+  "reach-frames":
+    `<iframe srcdoc="<meta http-equiv='refresh' content='2;url=about:blank'>"></iframe>`.repeat(3),
   "reach-refresh-hash": `<meta http-equiv="refresh" content="3;url=#x">`,
   // Two pictures with the name of a property that the app reads from the document.
   "reach-names": `<img name="documentElement"><img name="documentElement"><p>Still shown</p>`,

@@ -63,16 +63,27 @@
   function hold(page: Window): void {
     // A move of the frame to a hash, or to another document, is cancelled. Where the browser has
     // no Navigation API, what a page does to its own frame is held at its load alone.
-    const { navigation } = page as Window & { navigation?: NavigationLike };
-    navigation?.addEventListener("navigate", (event) => {
+    const held = (event: NavigateEvent): void => {
       if (event.cancelable && (event.hashChange || !event.destination.sameDocument)) {
         event.preventDefault();
       }
-    });
+    };
+    // A frame in the page (one with an `srcdoc`: the policy stops the others) has the same history.
+    for (const one of [page, ...Array.from({ length: page.length }, (_, at) => page[at])]) {
+      try {
+        (one as { navigation?: NavigationLike }).navigation?.addEventListener("navigate", held);
+      } catch {
+        // It is of another origin.
+      }
+    }
     // Before any listener of the site's. A menu made of links still opens: they only lead nowhere.
-    const stay = (event: Event): void => {
+    const stay = (event: MouseEvent): void => {
+      // With the middle button or a key held the browser itself opens a tab, sandbox or not, also
+      // for a link in a closed shadow root, which the path does not name.
+      const { button, altKey, ctrlKey, metaKey, shiftKey } = event;
+      const aside = button === 1 || altKey || ctrlKey || metaKey || shiftKey;
       const names = event.composedPath().map((one) => (one as Element).localName);
-      if (names.includes("a") || names.includes("area")) event.preventDefault();
+      if (aside || names.includes("a") || names.includes("area")) event.preventDefault();
     };
     page.addEventListener("click", stay, true);
     page.addEventListener("auxclick", stay, true);

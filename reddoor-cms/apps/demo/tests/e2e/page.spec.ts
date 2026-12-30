@@ -611,8 +611,19 @@ test("P12 a link in a closed shadow root leads nowhere, whatever its target or d
   expect(before.frame).toBe(`${DRAFTS}/preview/reach-shadow`);
   const box = await page.locator("iframe").boundingBox();
   // Each link is a box of 180 pixels, 200 apart, from the frame's top left.
-  for (const left of [20, 220, 420]) {
-    await page.mouse.click((box?.x ?? 0) + left, (box?.y ?? 0) + 20);
+  const press = async (button: "left" | "middle" = "left") => {
+    for (const left of [20, 220, 420]) {
+      if (left > (box?.width ?? 0)) continue;
+      await page.mouse.click((box?.x ?? 0) + left, (box?.y ?? 0) + 20, { button });
+    }
+  };
+  await press();
+  // With these the browser itself opens a tab, a window or a download, whatever the sandbox says.
+  await press("middle");
+  for (const key of ["Control", "Shift", "Alt"]) {
+    await page.keyboard.down(key);
+    await press();
+    await page.keyboard.up(key);
   }
   await page.waitForTimeout(900);
   expect(await where(page)).toEqual(before);
@@ -631,10 +642,10 @@ test("P12 a page that refreshes itself to another page at once stays where it is
   expect(await where(page)).toEqual(before);
 });
 
-test("P12 a page that refreshes itself after three seconds, to a page or to #x, stays where it is", async ({
+test("P12 a page, or a frame in it, that refreshes itself after some seconds stays where it is", async ({
   page,
 }) => {
-  for (const id of ["reach-refresh-late", "reach-refresh-hash"]) {
+  for (const id of ["reach-refresh-late", "reach-refresh-hash", "reach-frames"]) {
     await page.goto(`${DRAFTS}/cms/pages/${id}`);
     await framed(page);
     const before = await where(page);
@@ -860,9 +871,43 @@ test("P17 the layout: nothing over another, no sideways scroll, no target too sm
   );
 });
 
+test("P17 the status word is whole in the wide bar, however long the author is", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "On a phone Facts wraps.");
+  for (const release of [null, { id: "a", name: "A" }]) {
+    await page.unroute(ONE);
+    await change(page, (json) => {
+      json.status = "unpublished";
+      json.release = release;
+      json.changed = { ...(json.changed as object), by: `${"a".repeat(80)}@example.org` };
+    });
+    await page.goto(`${SIGNED_IN}/cms/pages/${CONTACT}`);
+    await framed(page);
+    const seen = await page.locator(".facts .status").evaluate((status) => {
+      const word = [...status.childNodes].find(
+        (one) => one.nodeType === 3 && one.nodeValue?.trim(),
+      );
+      const range = document.createRange();
+      range.selectNode(word as Node);
+      return {
+        word: word?.nodeValue?.trim(),
+        whole: range.getBoundingClientRect().right <= status.getBoundingClientRect().right + 0.5,
+        // What is too long is cut, and not drawn over its neighbour.
+        cut: [...(status.parentElement as Element).children].every(
+          (one) =>
+            one.scrollWidth <= one.clientWidth || getComputedStyle(one).overflow === "hidden",
+        ),
+      };
+    });
+    expect(seen).toEqual({ word: "Unpublished", whole: true, cut: true });
+  }
+});
+
 test("P18 a page with names of its own that the app reads is still shown", async ({ page }) => {
   await page.goto(`${DRAFTS}/cms/pages/reach-names`);
-  await expect(page.locator("iframe")).toBeAttached();
+  // The app judges the page at its load: before that nothing has failed yet.
+  await framed(page);
   await expect(page.frameLocator("iframe").getByText("Still shown")).toBeVisible();
   await expect(page.getByText(FAILED)).toHaveCount(0);
 });
