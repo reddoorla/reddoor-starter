@@ -47,10 +47,7 @@
   const load = new EverybodyLoad((lists) => {
     wanted = undefined;
     const now = lists.people.find((one) => one.id === id);
-    if (now === undefined) {
-      asking = undefined;
-      return lost();
-    }
+    if (now === undefined) return known === undefined ? lost() : undefined;
     known = called(now);
     if (!isFirst) return hasFailed(mailed, lists) ? failedWords(mailed) : undefined;
     isFirst = false;
@@ -64,6 +61,14 @@
   const isMine = $derived(person !== undefined && person.id === me?.id);
   const canTouch = $derived(person !== undefined && !isMine && may.includes(person.role));
   const isLost = $derived(after.lost.some((one) => one.id === id));
+
+  $effect(() => {
+    if (all === undefined || person !== undefined || known === undefined) return;
+    asking = undefined;
+    say(lost());
+  });
+  /** The role that is there, as far as this screen knows. */
+  const is = $derived(wanted ?? person?.role);
 
   const act = new Act();
   /** Which part of the screen the last press, and what is said of it, belongs to. */
@@ -92,6 +97,9 @@
       if (answer.kind === "ok") mailUp = answer.value.mail_set_up;
     });
   }
+  $effect(() => {
+    if (asking === "lost" || (isAdmin && isLost)) untrack(asksMail);
+  });
   let opener: HTMLElement | undefined;
   let result = $state<HTMLElement>();
   /** The one link that is shown. Nowhere else: rule 7. */
@@ -106,7 +114,6 @@
   }
   function ask(what: NonNullable<typeof asking>, event: MouseEvent): void {
     if (!start(what === "lost" ? "help" : what)) return;
-    if (what === "lost") asksMail();
     opener = event.currentTarget as HTMLElement;
     asking = what;
   }
@@ -138,38 +145,38 @@
     return true;
   };
 
-  const role = $derived(picked ?? wanted ?? person?.role ?? "viewer");
+  const role = $derived(picked ?? is ?? "viewer");
   function pick(to: Role): void {
-    picked = to === person?.role ? undefined : to;
+    picked = to === is ? undefined : to;
   }
   function askRole(event: MouseEvent): void {
-    if (person === undefined || act.busy) return;
+    if (is === undefined || act.busy) return;
     if (picked === undefined) {
       if (!start("role")) return;
-      note = `${name} is ${aRole(person.role)} already. Choose another role first.`;
+      note = `${name} is ${aRole(is)} already. Choose another role first.`;
       return say(note);
     }
-    from = person.role;
+    from = is;
     doing(
       "Save the role",
       `You're signed in. Nothing is done yet: what you chose is still here, so press "Save the role" again.`,
     );
-    if (isLower(picked, person.role) || picked === "admin") ask("role", event);
+    if (isLower(picked, is) || picked === "admin") ask("role", event);
     else if (start("role")) saveRole();
   }
   function saveRole(): void {
     const [to, whom] = [picked, name];
     if (to === undefined || act.busy) return;
-    const was = from ?? person?.role;
+    const was = from;
     void act.run<unknown>(
       async () => {
         // Somebody may have changed it since it was drawn: then nothing is sent over theirs.
         const now = await readNow();
         if (now.kind !== "ok") return now;
-        const is = now.value.people.find((one) => one.id === id);
+        const there = now.value.people.find((one) => one.id === id);
         // Gone, or another role: somebody else's change, as the same words say.
-        if (is?.role === to) return { kind: "ok", value: undefined };
-        if (is?.role !== was) return { kind: "refused", code: "changed", message: "" };
+        if (there?.role === to) return { kind: "ok", value: undefined };
+        if (there?.role !== was) return { kind: "refused", code: "changed", message: "" };
         return write("PATCH", `users/${id}`, { role: to }, ({ people }) =>
           people.some((one) => one.id === id && one.role === to) ? {} : undefined,
         );
@@ -210,10 +217,9 @@
   }
   function takePasskeys(): void {
     if (act.busy) return;
-    doing(
-      `${name}'s phone or computer was lost or stolen`,
-      `You're signed in. Nothing is taken away yet: press "Take them away" again.`,
-    );
+    // The words name the button that opened the question, not the one inside it.
+    const opener = `${name}'s phone or computer was lost or stolen`;
+    doing(opener, `You're signed in. Nothing is taken away yet: press "${opener}" again.`);
     const [had, whom, list] = [person?.has_passkey, name, after.lost];
     void act.run<unknown>(
       () =>
@@ -232,10 +238,8 @@
   }
   function remove(): void {
     if (act.busy) return;
-    doing(
-      `Remove ${name}`,
-      `You're signed in. ${name} is not removed yet: press "Remove ${name}" again.`,
-    );
+    const label = person?.held && isAdmin ? "Remove" : `Remove ${name}`;
+    doing(label, `You're signed in. ${name} is not removed yet: press "${label}" again.`);
     const [whom, list] = [name, after.removed];
     void act.run<unknown>(
       async () => {
@@ -264,13 +268,17 @@
     );
   }
 
+  // `at` stays where the act was, so the words stand beside the button that opened the question.
   function back(words = "", label = ""): void {
     again = false;
-    at = "top";
     mailed = "";
     note = words;
     if (words !== "") say(words);
-    void redraw().then(() => focusButton(label));
+    void redraw().then(() => {
+      focusButton(label);
+      // Below the screen, or under the button's place: the words are seen too.
+      if (words !== "") document.querySelector("main p.told")?.scrollIntoView({ block: "nearest" });
+    });
   }
   const title = $derived.by(() => {
     if (again) return "Sign in again";
@@ -324,6 +332,7 @@
                 Remove
               </button>
             </p>
+            {@render told("remove")}
           {/if}
         </div>
       </section>
@@ -356,7 +365,7 @@
         <dt>Email</dt>
         <dd>{person.email}</dd>
         <dt>Role</dt>
-        <dd>{roleWord(wanted ?? person.role)}</dd>
+        <dd>{roleWord(is ?? person.role)}</dd>
         <dt>Added</dt>
         <dd>{when(person.created.at)}, by {maker(person.created, me.id, all?.people)}</dd>
         <dt>Last sign-in</dt>
@@ -405,7 +414,7 @@
                 {#if !person.has_passkey}
                   <p>
                     {name} is signed out everywhere, and has no passkey now.
-                    {mailUp
+                    {mailUp !== false
                       ? "Once their email is safe, send them a new sign-in link, so that they can come back in."
                       : "Send them a new sign-in link, so that they can come back in."}
                   </p>
@@ -474,14 +483,14 @@
         <p>An admin can do everything, and can remove anybody, you too.</p>
       {/if}
       <p>They are signed out, and sign in again.</p>
-      {#if isLower(picked, person.role) && person.role !== "editor"}
+      {#if isLower(picked, is ?? person.role) && is !== "editor"}
         <p>
           {#if picked === "viewer" || picked === "editor"}
             Invites they sent that nobody has used stop working.
           {:else}
             Invites they sent for a publisher or an admin, that nobody has used, stop working.
           {/if}
-          {#if person.role === "admin"}So do sign-in links they made for others.{/if}
+          {#if is === "admin"}So do sign-in links they made for others.{/if}
         </p>
       {/if}
       <p>
@@ -497,7 +506,7 @@
       <p>
         The passkeys on it stop working, and {name} is signed out everywhere, on their other devices too.
       </p>
-      {#if mailUp}
+      {#if mailUp !== false}
         <p>
           If their email is open on it, whoever has it can still ask for a sign-in link. {name} should
           change the password of their email first.

@@ -18,7 +18,7 @@ export interface Made {
 
 // The lists as they were seen last, so that Back shows them at once. They are read again all the same.
 let last: Everybody | undefined;
-// Deletes that got no answer: a 404 to the next try is our own first one.
+// The paths of the deletes that got no answer. A 404 to the next try of one may be our own first try.
 let unsure = new Set<string>();
 
 /**
@@ -112,18 +112,14 @@ export async function write<T>(
 }
 
 /**
- * An act on something seen a while ago: it is sent only while what is there is what was on the screen.
- * Found by id, and in the role that was on the screen; gone, or changed, is somebody else's change.
- * Rules 5 and 17. A press may take it over, as `refused` does.
+ * An act on an invite seen a while ago: it is sent only while the invite is still there, found by its
+ * id. An invite made again has a new id, and an invite's role does not change, so no role is asked for:
+ * the id is enough. Gone is somebody else's change. Rules 5 and 17. A press may take it over, as
+ * `refused` does.
  */
-export async function lookFirst(
-  find: (now: Everybody) => { role: string } | undefined,
-  was: string,
-): Promise<Answer<undefined>> {
+export async function lookFirst(find: (now: Everybody) => unknown): Promise<Answer<undefined>> {
   const now = await readNow();
   if (now.kind !== "ok") return now;
-  const one = find(now.value);
-  if (one === undefined) return { kind: "refused", code: "not_found", message: "" };
-  if (one.role !== was) return { kind: "refused", code: "changed", message: "" };
+  if (find(now.value) === undefined) return { kind: "refused", code: "not_found", message: "" };
   return { kind: "ok", value: undefined };
 }

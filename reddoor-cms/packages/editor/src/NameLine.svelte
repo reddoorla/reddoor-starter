@@ -6,8 +6,8 @@
   import Busy from "./Busy.svelte";
 
   // A name with "Change" beside it: one's own, or somebody else's. Rule 15 of
-  // docs/tasks/19-people-screen.md. The same name sent twice is the same name, so a lost answer is
-  // only pressed again.
+  // docs/tasks/19-people-screen.md. The same name sent twice is the same name, so a lost answer may be
+  // pressed again: the words say so (rule 19).
   interface Props {
     name: string | null;
     save: (name: string | null) => Promise<Answer<unknown>>;

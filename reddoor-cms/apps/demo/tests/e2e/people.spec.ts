@@ -2164,6 +2164,8 @@ test("P72 odd addresses", async ({ page, site }) => {
     await expect(heading(page, "Sign in")).toBeVisible();
     await site.signIn(page, ADA);
     await tabSeen(page);
+    // The sign-in has moved the page on before its address is read: only then is the origin looked at.
+    await expect.poll(() => new URL(page.url()).pathname, to).not.toBe("/cms/sign-in");
     // Whatever the target, the page stays at this site: nothing sends it to another.
     await expect.poll(() => new URL(page.url()).origin, to).toBe(site.origin);
     await page.context().clearCookies();
@@ -2303,13 +2305,28 @@ test("P77 a refused address is seen where the person is", async ({ page, site })
   }
 });
 
-test("P78 forced colours, reduced motion", async ({ page, site }) => {
+test("P78 forced colours, reduced motion: the question's first button has a ring that is drawn", async ({
+  page,
+  site,
+}) => {
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
   await atErin(page, site);
   await stolen(page).click();
   // The question has the focus on its way out, as without the colours.
   await expect(dialog(page)).toBeVisible();
-  await expect(button(page, "Leave it")).toBeFocused();
+  const leave = button(page, "Leave it");
+  await expect(leave).toBeFocused();
+  // Under forced colours the colour goes, and a ring must still be there: an outline or a border of
+  // a style and a width that are drawn.
+  const drawn = await leave.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const shown = (style: string, width: string) => style !== "none" && parseFloat(width) > 0;
+    return {
+      outline: shown(s.outlineStyle, s.outlineWidth),
+      border: shown(s.borderTopStyle, s.borderTopWidth),
+    };
+  });
+  expect(drawn.outline || drawn.border, JSON.stringify(drawn)).toBe(true);
 });
 
 test("P79 Enter held on Make them an admin", async ({ page, site }) => {
@@ -2389,18 +2406,22 @@ test("P83 planted: axe and boxes at each question, held keys, live words of a ro
   const hear = await listen(page);
   await radio(page, "Viewer").check();
   await button(page, "Save the role").click();
-  await look(page, "d1");
+  await look(page, "role-question");
   await button(page, "Make them a viewer").click();
   await expect(button(page, "Save the role")).toBeFocused();
   await expect
     .poll(async () => (await hear()).join(" | "))
     .toContain("Erin is a viewer now. They're signed out, and sign in again.");
   await stolen(page).click();
+  await look(page, "lost-question");
   await button(page, "Take them away").click();
   await expect
     .poll(async () => (await hear()).at(-1))
     .toContain("Erin is signed out everywhere, and has no passkey now.");
-  await look(page, "d1");
+  await button(page, "Remove Erin").click();
+  await look(page, "remove-question");
+  await button(page, "Keep them").click();
+  await look(page, "after-the-questions");
 });
 test("P84 two people with one name, by the names of their links", async ({ page, site }) => {
   await site.add(ERIN, "editor", { name: "Erin" });
@@ -2412,4 +2433,620 @@ test("P84 two people with one name, by the names of their links", async ({ page,
   await expect(
     page.getByRole("link", { name: "Erin, erin2@company.example", exact: true }),
   ).toHaveCount(1);
+});
+
+// Round 2, lens B. Paste at the end of people.spec.ts. All are red on 215da32 (at 1280, 900 and 390).
+
+test("P87 whom to look at, and Back: the lost phone's advice is still the one for a site with mail", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site, "admin");
+  await site.add("carl@company.example", "editor", { name: "Carl", by: erin });
+  await stolen(page).click();
+  await expect(dialog(page)).toContainText("whoever has it can still ask for a sign-in link");
+  await button(page, "Take them away").click();
+  await says(page, "Once their email is safe, send them a new sign-in link");
+  await page.locator(".told[tabindex]").getByRole("link", { name: "Carl" }).click();
+  await expect(heading(page, "Carl")).toBeFocused();
+  await page.goBack();
+  await expect(page.locator(".told[tabindex]")).toContainText("Once their email is safe");
+});
+
+test("P88 whether the site has mail cannot be asked: the question still warns of the email", async ({
+  page,
+  site,
+}) => {
+  await atErin(page, site);
+  await page.route(`**${API}/health`, (route) => route.abort());
+  await stolen(page).click();
+  await expect(dialog(page)).toContainText("whoever has it can still ask for a sign-in link");
+});
+
+test("P89 a role just saved, while the list is slow: a second press and a pick back are true", async ({
+  page,
+  site,
+}) => {
+  await atErin(page, site);
+  const free: (() => void)[] = [];
+  await page.route(`**${API}/users/*`, async (route) => {
+    const response = await route.fetch();
+    free.push(await hold(page, "GET", "/users"));
+    await route.fulfill({ response });
+  });
+  await radio(page, "Publisher").check();
+  await button(page, "Save the role").click();
+  await says(page, "Erin is a publisher now.");
+  await button(page, "Save the role").click();
+  await says(page, "Erin is a publisher already. Choose another role first.");
+  await radio(page, "Editor").click();
+  free.forEach((let_go) => let_go());
+  await expect(radio(page, "Editor")).toBeChecked();
+  await button(page, "Save the role").click();
+  await expect(dialog(page)).toContainText("Make Erin an editor?");
+});
+
+test("P90 after signing in again the words are seen beside the button they name", async ({
+  page,
+  site,
+}) => {
+  test.slow();
+  await start(page, site, "/cms/account");
+  await device(page);
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  const again = async (opener: string) => {
+    await button(page, "Use a passkey").click();
+    await expect(button(page, opener)).toBeFocused();
+    const note = page.locator("p.told").filter({ hasText: "You're signed in." });
+    await expect(note).toContainText(`press "${opener}" again`);
+    await expect(note).toBeInViewport({ ratio: 1 });
+  };
+  await page.goto(`${site.origin}/cms/people/${erin}`);
+  await old(site);
+  await send(page).click();
+  await again("Send Erin a new sign-in link");
+  await old(site);
+  await stolen(page).click();
+  await button(page, "Take them away").click();
+  await again("Erin's phone or computer was lost or stolen");
+  await old(site);
+  await button(page, "Remove Erin").click();
+  await button(page, "Remove them").click();
+  await again("Remove Erin");
+});
+
+test("P91 somebody held, not removed yet: the words name the button that is there", async ({
+  page,
+  site,
+}) => {
+  await start(page, site, "/cms/account");
+  await device(page);
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  await site.get("/hold", { email: ERIN });
+  await page.goto(`${site.origin}/cms/people/${erin}`);
+  await old(site);
+  const opener = page.locator("#held + div button", { hasText: "Remove" });
+  await opener.click();
+  await button(page, "Remove them").click();
+  await button(page, "Use a passkey").click();
+  await expect(opener).toBeFocused();
+  await says(page, `press "${(await opener.innerText()).trim()}" again.`);
+});
+
+test.describe("a handed-over link, seen by a publisher", () => {
+  test.use({ hasMail: false });
+  test("P92 whoever cannot make a new link is not told to", async ({ browser, page, site }) => {
+    await start(page, site);
+    await button(page, "Invite somebody").click();
+    await field(page).fill(ERIN);
+    await radio(page, "Admin").check();
+    await button(page, "Invite them").click();
+    await expect(once(page)).toBeFocused();
+    await site.add("pub@company.example", "publisher");
+    const them = await another(browser, page);
+    await site.signIn(them, "pub@company.example");
+    await them.goto(`${site.origin}/cms/people`);
+    await expect(waiting(them)).toContainText("Its link was shown once");
+    await expect(waiting(them)).not.toContainText("make a new one");
+    await expect(waiting(them)).toContainText("Only an admin can send this again or cancel it.");
+  });
+});
+
+test("P93 somebody removed by another admin while a question about them is open: it is said", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  await site.get("/mail", { as: "hold" });
+  await send(page).click();
+  await says(page, `A sign-in link is on its way to ${ERIN}.`);
+  await button(page, "Remove Erin").click();
+  await byPat(page, site, "DELETE", `users/${erin}`);
+  await expect(dialog(page)).toHaveCount(0, { timeout: 15_000 });
+  await expect(said(page)).toHaveText(`${CHANGED} Erin has been removed.`);
+});
+
+// Round 2, lens B, kill rows. Paste after the rows above. Green on 215da32; each is red with its rule broken.
+test("P94 a role saved here, and then changed by another admin: the next look shows theirs", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  await radio(page, "Publisher").check();
+  await button(page, "Save the role").click();
+  await says(page, "Erin is a publisher now.");
+  await byPat(page, site, "PATCH", `users/${erin}`, { role: "viewer" });
+  await send(page).click();
+  await says(page, `A sign-in link is on its way to ${ERIN}.`);
+  await expect(fact(page, "Role")).toHaveText("Viewer");
+  await expect(radio(page, "Viewer")).toBeChecked();
+});
+
+test("P95 the same role given by another admin meanwhile is done, and nothing is sent", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  await radio(page, "Publisher").check();
+  await byPat(page, site, "PATCH", `users/${erin}`, { role: "publisher" });
+  const sent = patches(page);
+  await button(page, "Save the role").click();
+  await says(page, "Erin is a publisher now.");
+  expect(sent).toEqual([]);
+});
+
+test("P96 the lost phone, with mail: the result says to wait until the email is safe", async ({
+  page,
+  site,
+}) => {
+  await atErin(page, site);
+  await stolen(page).click();
+  await expect(dialog(page)).toContainText("Erin should change the password of their email first.");
+  await button(page, "Take them away").click();
+  await says(
+    page,
+    "Once their email is safe, send them a new sign-in link, so that they can come back in.",
+  );
+});
+
+test("P97 an admin made a publisher: only the invites a publisher can't send stop", async ({
+  page,
+  site,
+}) => {
+  await atErin(page, site, "admin");
+  await radio(page, "Publisher").check();
+  await button(page, "Save the role").click();
+  await expect(dialog(page)).toContainText(
+    "Invites they sent for a publisher or an admin, that nobody has used, stop working. So do sign-in links they made for others.",
+  );
+});
+
+test("P98 Enter held until the role is saved, and on: the result stays", async ({ page, site }) => {
+  await atErin(page, site);
+  await radio(page, "Admin").check();
+  await button(page, "Save the role").click();
+  await button(page, "Make them an admin").focus();
+  await page.keyboard.down("Enter");
+  await expect(fact(page, "Role")).toHaveText("Admin");
+  await expect(button(page, "Save the role")).toBeFocused();
+  for (let n = 0; n < 10; n += 1) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await says(page, "Erin is an admin now.");
+});
+
+test("P99 Sign in again: said when done, not said at Not now", async ({ page, site }) => {
+  test.slow();
+  await start(page, site, "/cms/account");
+  await device(page);
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  const erin = await site.add(ERIN, "editor", { name: "Erin" });
+  await page.goto(`${site.origin}/cms/people/${erin}`);
+  await old(site);
+  const press = async () => {
+    await button(page, "Remove Erin").click();
+    await button(page, "Remove them").click();
+    await expect(heading(page, "Sign in again")).toBeFocused();
+  };
+  await press();
+  await button(page, "Not now").click();
+  await expect(heading(page, "Erin")).toBeFocused();
+  await expect(page.locator("main")).not.toContainText("You're signed in.");
+  await press();
+  await button(page, "Use a passkey").click();
+  await expect(said(page)).toHaveText(
+    'You\'re signed in. Erin is not removed yet: press "Remove Erin" again.',
+  );
+});
+
+test("P100 somebody else's name that never arrived is not called saved", async ({ page, site }) => {
+  const { erin } = await atErin(page, site);
+  await button(page, "Change the name").click();
+  await page.locator("input#name").fill("Erin B");
+  await lose(page, "PATCH", `/users/${erin}`, "before");
+  await button(page, "Save the name").click();
+  await says(page, UNSURE);
+  await expect(page.locator("input#name")).toHaveValue("Erin B");
+});
+
+test("P101 Send again beside a mail that was sent: the older link ends, and the words say so", async ({
+  page,
+  site,
+}) => {
+  await start(page, site);
+  await inviteErin(page);
+  await expect(waiting(page)).toContainText("The email was sent.", { timeout: 10_000 });
+  const [first] = await invitesNow(page, site);
+  await button(page, `Send again, for ${ERIN}`).click();
+  await says(
+    page,
+    `The invite is on its way to ${ERIN}. The link they had before doesn't work any more.`,
+  );
+  await site.mails(2);
+  const now = await invitesNow(page, site);
+  expect(now).toHaveLength(1);
+  expect(now[0]?.id).not.toBe(first?.id);
+});
+
+test("P102 Send again, when the lists cannot be read first: nothing is sent", async ({
+  page,
+  site,
+}) => {
+  await start(page, site);
+  await inviteErin(page);
+  await expect(button(page, `Send again, for ${ERIN}`)).toBeVisible({ timeout: 10_000 });
+  await page.route(`**${API}/users`, (route) => route.abort());
+  const asked = watch(page);
+  await button(page, `Send again, for ${ERIN}`).click();
+  await expect(waiting(page).locator("p.wrong")).toBeVisible();
+  expect(asked.filter((path) => path.startsWith("POST"))).toEqual([]);
+});
+
+test("P103 names that are our own words, in any case, on both screens", async ({ page, site }) => {
+  const you = await site.add(PAT, "admin", { name: "You" });
+  const us = await site.add("sam@company.example", "admin", { name: "reddoor" });
+  const erin = await site.add(ERIN, "editor", { name: "Erin", by: you });
+  const carl = await site.add("carl@company.example", "editor", { name: "Carl", by: us });
+  await start(page, site, `/cms/people/${erin}`);
+  await expect(fact(page, "Added")).toContainText(`by ${PAT}`);
+  await page.goto(`${site.origin}/cms/people/${carl}`);
+  await expect(fact(page, "Added")).toContainText("by sam@company.example");
+});
+
+test("P104 the roles are a group called Role, on both screens", async ({ page, site }) => {
+  await atErin(page, site);
+  await expect(page.getByRole("group", { name: "Role", exact: true })).toBeVisible();
+  await page.locator(".back a").click();
+  await button(page, "Invite somebody").click();
+  await expect(page.getByRole("group", { name: "Role", exact: true })).toBeVisible();
+});
+
+test("P105 one's own name: a failure in the server's words; and the session over by then", async ({
+  page,
+  site,
+}) => {
+  await start(page, site, "/cms/account");
+  const words = "Something went wrong here. Try again in a minute.";
+  await refuse(page, "/me", 500, "internal", words);
+  await button(page, "Change the name").click();
+  await page.locator("input#name").fill("Ada B");
+  await button(page, "Save the name").click();
+  await says(page, words);
+  await page.unrouteAll();
+  await page.route(`**${API}/me`, async (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    await page.context().clearCookies();
+    return route.abort();
+  });
+  await button(page, "Save the name").click();
+  await expect(heading(page, "Sign in")).toBeVisible();
+});
+
+test("P106 an ordinary address in an invite's row stands on one line at 900 and 1280", async ({
+  page,
+  site,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 900, "A phone breaks it.");
+  await start(page, site);
+  await inviteErin(page, "alexandra.hill@company.example");
+  await expect(waiting(page)).toHaveCount(1);
+  const lines = await waiting(page)
+    .locator(".name")
+    .evaluate((name) => {
+      const range = document.createRange();
+      range.selectNodeContents(name.firstChild as Node);
+      return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size;
+    });
+  expect(lines).toBe(1);
+});
+
+test("P107 a lost Cancel, the invite made anew by Pat, and Cancel again: not called cancelled, and the new one stays", async ({
+  page,
+  site,
+}) => {
+  await start(page, site);
+  await inviteErin(page);
+  await expect(waiting(page)).toHaveCount(1);
+  const [gone] = await invitesNow(page, site);
+  const back = await lose(page, "DELETE", `/invites/${gone?.id}`, "before", true);
+  await button(page, `Cancel the invite for ${ERIN}`).click();
+  await button(page, "Cancel the invite").click();
+  await expect(dialog(page).getByText(UNSURE).first()).toBeVisible();
+  await back();
+  await byPat(page, site, "POST", "invites", { email: ERIN, role: "admin" });
+  await button(page, "Cancel the invite").click();
+  // The one cancelled is not the one there: the screen says so, and the admin's invite stays.
+  await says(page, `${CHANGED} The list shows how it is now.`);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(waiting(page)).toHaveCount(1);
+  await expect(waiting(page)).toContainText("Admin");
+  await expect(page.locator("main")).not.toContainText("is cancelled");
+});
+
+test("P108 a form's invite that never arrived, and an invite of the address by another admin in the same role: nothing is said as made", async ({
+  page,
+  site,
+}) => {
+  await start(page, site);
+  await byPat(page, site, "POST", "invites", { email: ERIN, role: "viewer" });
+  await lose(page, "POST", "/invites", "before");
+  await button(page, "Invite somebody").click();
+  await field(page).fill(ERIN);
+  await radio(page, "Viewer").check();
+  await button(page, "Invite them").click();
+  // Not found by the lists as Ada's own, though Pat's invite is for the same address and role: rule 19's words.
+  await says(page, UNSURE);
+  await expect(page.locator("main")).not.toContainText("is on its way to");
+  await expect(page.locator("main")).not.toContainText("is made");
+});
+
+test("P109 a second press on the role while the list is slow: a viewer picked, saved, and said once", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  let release: (() => void) | undefined;
+  let armed = false;
+  await page.route(`**${API}/users/${erin}`, async (route) => {
+    const response = await route.fetch();
+    if (!armed) {
+      armed = true;
+      release = await hold(page, "GET", "/users");
+    }
+    await route.fulfill({ response });
+  });
+  await radio(page, "Publisher").check();
+  await button(page, "Save the role").click();
+  await says(page, "Erin is a publisher now.");
+  await radio(page, "Viewer").check();
+  await button(page, "Save the role").click();
+  await expect(dialog(page)).toContainText("Make Erin a viewer?");
+  await button(page, "Make them a viewer").click();
+  release?.();
+  await says(page, "Erin is a viewer now. They're signed out, and sign in again.");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(fact(page, "Role")).toHaveText("Viewer");
+  await expect(radio(page, "Viewer")).toBeChecked();
+  await expect(page.locator("main")).not.toContainText(CHANGED);
+});
+
+test("P110 the lost phone, with mail, and /health failing: the result still says to wait for the email", async ({
+  page,
+  site,
+}) => {
+  await atErin(page, site);
+  await page.route(`**${API}/health`, (route) => route.abort());
+  await stolen(page).click();
+  await expect(dialog(page)).toContainText("whoever has it can still ask for a sign-in link");
+  await button(page, "Take them away").click();
+  await expect(dialog(page)).toHaveCount(0);
+  await says(page, "Once their email is safe, send them a new sign-in link");
+});
+
+test("P111 added by a person called 'you' who was removed since: said as somebody called you, never 'by you'", async ({
+  page,
+  site,
+}) => {
+  const pat = await site.add(PAT, "publisher", { name: "you" });
+  const erin = await site.add(ERIN, "editor", { name: "Erin", by: pat });
+  await start(page, site, `/cms/people/${erin}`);
+  await expect(fact(page, "Added")).toContainText(`by ${PAT}`);
+  await page.context().request.fetch(`${site.origin}${API}/users/${pat}`, {
+    method: "DELETE",
+    data: {},
+    headers: { Origin: site.origin },
+  });
+  await page.reload();
+  await expect(fact(page, "Added")).toContainText('by somebody called "you"');
+  await expect(fact(page, "Added")).not.toContainText(/by you$/);
+});
+
+test.describe("a handed-over link, and the role changed under it", () => {
+  test.use({ hasMail: false });
+  test("P112 a link on the screen, and the same person back with a lower role: the link is gone", async ({
+    page,
+    site,
+  }) => {
+    const ada = await start(page, site);
+    await inviteErin(page);
+    await expect(once(page)).toBeVisible();
+    await byPat(page, site, "PATCH", `users/${ada}`, { role: "viewer" });
+    await site.signIn(page, ADA);
+    await tabSeen(page);
+    await says(page, "You need to be a publisher to see this.");
+    await expect(once(page)).toHaveCount(0);
+  });
+});
+
+test("P113 the role saved while the lists cannot be read: nothing old is claimed, and Try again shows the change", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  await page.route(`**${API}/users/${erin}`, async (route) => {
+    const response = await route.fetch();
+    await page.route(`**${API}/users`, (r) => r.abort());
+    await route.fulfill({ response });
+  });
+  await radio(page, "Publisher").check();
+  await button(page, "Save the role").click();
+  await expect(
+    page.getByText("We couldn't load this. Check your connection.").first(),
+  ).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Erin is an editor");
+  await expect(page.locator("main")).not.toContainText("Erin is a publisher now");
+  await page.unroute(`**${API}/users`);
+  await byPat(page, site, "PATCH", `users/${erin}`, { role: "viewer" });
+  await button(page, "Try again").click();
+  await expect(fact(page, "Role")).toHaveText("Viewer");
+  await expect(radio(page, "Viewer")).toBeChecked();
+});
+
+test("P114 a look that was on its way when the role was saved, and came back after: the saved role stays", async ({
+  page,
+  site,
+}) => {
+  await atErin(page, site);
+  await site.get("/mail", { as: "hold" });
+  await send(page).click();
+  await says(page, `A sign-in link is on its way to ${ERIN}.`);
+  // The next look of the lists is held, with the role it has now.
+  const release = await hold(page, "GET", "/users");
+  await page.waitForRequest((r) => r.method() === "GET" && r.url().endsWith(`${API}/users`));
+  await page.unroute(`**${API}/users`);
+  await radio(page, "Publisher").check();
+  await button(page, "Save the role").click();
+  await says(page, "Erin is a publisher now.");
+  release();
+  await page.evaluate(() => null);
+  expect(await fact(page, "Role").textContent()).toBe("Publisher");
+  expect(await radio(page, "Publisher").isChecked()).toBe(true);
+});
+
+test("P115 an odd name, a publisher's: after signing in again the button named is the one with the focus", async ({
+  page,
+  site,
+}) => {
+  await start(page, site, "/cms/account");
+  await device(page);
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  const erin = await site.add(ERIN, "editor", { name: `abc ${"d ".repeat(30)}e` });
+  await page.goto(`${site.origin}/cms/people/${erin}`);
+  await old(site);
+  const opener = page.getByRole("button", { name: /^Remove / });
+  await opener.click();
+  await button(page, "Remove them").click();
+  await expect(heading(page, "Sign in again")).toBeFocused();
+  await button(page, "Use a passkey").click();
+  await expect(opener).toBeFocused();
+});
+
+test("P116 an odd name, an admin's own sentence: after signing in again the button named is the one with the focus", async ({
+  page,
+  site,
+}) => {
+  await start(page, site, "/cms/account");
+  await device(page);
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  const erin = await site.add(ERIN, "editor", { name: 'A  "b" <i>\u00a0c\u200b' });
+  await page.goto(`${site.origin}/cms/people/${erin}`);
+  await old(site);
+  const opener = page.getByRole("button", { name: /^Remove / });
+  await opener.click();
+  await button(page, "Remove them").click();
+  await expect(heading(page, "Sign in again")).toBeFocused();
+  await button(page, "Use a passkey").click();
+  await expect(opener).toBeFocused();
+});
+
+test("P117 a press on an invite, in a short list: the words and the row's button are both in view, at each width", async ({
+  page,
+  site,
+}) => {
+  await start(page, site);
+  await inviteErin(page);
+  await expect(waiting(page)).toContainText("The email was sent.", { timeout: 10_000 });
+  await byPat(page, site, "POST", "invites", { email: "guest@company.example", role: "viewer" });
+  await page.reload();
+  await expect(waiting(page)).toHaveCount(2);
+  await button(page, `Send again, for ${ERIN}`).click();
+  await says(page, `The invite is on its way to ${ERIN}.`);
+  const its = waiting(page).filter({ hasText: ERIN }).getByRole("button").first();
+  await expect(page.locator("main p.told")).toBeInViewport({ ratio: 1 });
+  await expect(its).toBeInViewport({ ratio: 1 });
+});
+
+test("P118 a role saved while the list is slow, and a lower one picked: asked as lower than the role saved", async ({
+  page,
+  site,
+}) => {
+  const { erin } = await atErin(page, site);
+  let armed = false;
+  await page.route(`**${API}/users/${erin}`, async (route) => {
+    const response = await route.fetch();
+    if (!armed) {
+      armed = true;
+      await hold(page, "GET", "/users");
+    }
+    await route.fulfill({ response });
+  });
+  await radio(page, "Admin").check();
+  await button(page, "Save the role").click();
+  await expect(dialog(page)).toContainText("Make Erin an admin?");
+  await button(page, "Make them an admin").click();
+  await says(page, "Erin is an admin now.");
+  // The list still says editor: the lower role is lower than the one saved, and is asked about.
+  await radio(page, "Publisher").check();
+  await button(page, "Save the role").click();
+  await expect(dialog(page)).toContainText("Make Erin a publisher?");
+});
+
+test.describe("a lost phone taken with no mail, and the person looked at again", () => {
+  test.use({ hasMail: false });
+  test("P119 the result is told again as with no mail, not as one whose email is safe", async ({
+    page,
+    site,
+  }) => {
+    await atErin(page, site);
+    await stolen(page).click();
+    await button(page, "Take them away").click();
+    await says(page, "Send them a new sign-in link, so that they can come back in.");
+    await page.locator(".back a").click();
+    await page.getByRole("link", { name: `Erin, ${ERIN}`, exact: true }).click();
+    await expect(heading(page, "Erin")).toBeVisible();
+    await expect(page.locator("main")).toContainText(
+      "Erin is signed out everywhere, and has no passkey now.",
+    );
+    await expect(page.locator("main")).not.toContainText("Once their email is safe");
+  });
+});
+
+test("P120 a short screen: after signing in again the words are in view, with the button that opened the question", async ({
+  page,
+  site,
+}) => {
+  await start(page, site, "/cms/account");
+  await device(page);
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  const name = "Erin of the long committee, the first";
+  const erin = await site.add(ERIN, "editor", { name });
+  await page.goto(`${site.origin}/cms/people/${erin}`);
+  await old(site);
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 390, height: 300 });
+  const opener = send(page, name);
+  await expect(opener).toBeVisible();
+  await opener.click();
+  await button(page, "Use a passkey").click();
+  await expect(opener).toBeFocused();
+  await expect(page.locator("main p.told")).toContainText(
+    `press "Send ${name} a new sign-in link" again.`,
+  );
+  await expect(page.locator("main p.told")).toBeInViewport({ ratio: 1 });
 });

@@ -45,9 +45,9 @@ Marks: **[M]** measured on 2026-12-30 in this worktree (Node 24, Svelte 5, Playw
    false, one sentence takes the place of all of them.
 5. **While a mail is `sending`** both lists are read again after 2, 4, 8, 16 and 32 seconds, and then no
    more. The rows stay the same elements, so the focus stays. Only a mail that came to its end is said,
-   and, on one person's screen, that the person is gone, also while a question about them is open. "On its
-   way" goes when the mail failed, and nothing that is said after it goes with it.
-   These reads carry `CMS-Quiet: 1`, and the gate does not count them as activity. The header can only
+   and, on one person's screen, that the person is gone: a question about them that is open is closed,
+   and that is said. "On its way" goes when the mail failed, and nothing that is said after it goes with
+   it. These reads carry `CMS-Quiet: 1`, and the gate does not count them as activity. The header can only
    make a session shorter, so nobody gains by sending it.
 6. **Inviting** opens on the list's own screen. The roles are those one may give, Editor first chosen.
    The four sentences are `ROLES`, shared with Account. A refused address gets the focus.
@@ -59,15 +59,17 @@ Marks: **[M]** measured on 2026-12-30 in this worktree (Node 24, Svelte 5, Playw
    The focus goes to the link's field, so an Enter still held down does not press "Close". "We can't show
    it again" stands just above "Close". Its row says that it was shown once, not that it was handed over.
 8. **One person:** who, role, signing in, remove. What one may not do is one sentence, not a dead button.
-9. **A role** asks first when it is lower or makes an admin. The question for a lower role says which of
-   the invites they sent stop working, and, of an admin, that the sign-in links they made do too. Rule 17's
-   look comes before the `PATCH`. If the person has the new role by then, it is done and nothing is sent.
-   At success the new role is in the shown list at once, so the words and the radio agree.
+9. **A role** asks first when it is lower than the one there, or makes an admin. The question for a lower
+   role says which of the invites they sent stop working, and, when they are an admin now, that the
+   sign-in links they made do too; an editor sends no invites, so none is named. Rule 17's look comes
+   before the `PATCH`. If the person has the new role by then, it is done and nothing is sent. At success
+   the new role is shown at once, with the words, so the radio and the words agree.
 10. **"Send Erin a new sign-in link"** says it is on its way, or shows rule 7's dialog.
-11. **The lost phone** is one question. The passkeys go, and then the new link is offered. With mail,
-    whoever has the phone may read the email on it and ask for a sign-in link: the question says so, and
-    that the password of that email comes first. The result says to send the new link once the email is
-    safe. Those words go when the person has a passkey again; rule 12's list stays.
+11. **The lost phone** is one question. The passkeys go, and then the new link is offered. With mail, or
+    when whether there is mail is not known, whoever has the phone may read the email on it and ask for a
+    sign-in link: the question says so, and that the password of that email comes first. The result says
+    to send the new link once the email is safe. Those words go when the person has a passkey again; rule
+    12's list stays.
 12. **Whom to look at.** After that, and after a removal, the screen lists who came by that person's
     invites (`created.by`), each a link. It stays until the person leaves People, not only that screen:
     looking at the first one must not lose the rest. Several removals add up. Oneself is left out.
@@ -80,15 +82,19 @@ Marks: **[M]** measured on 2026-12-30 in this worktree (Node 24, Svelte 5, Playw
 16. **`sign_in_again`** is drawn in place. What was typed or picked is there after, also when the lists
     could not be read again. One person's screen is hidden for it and not taken down; the list's screen is
     taken down, and what was typed there is the component's own. An open question is closed. The words name
-    the act and the button to press again ("Erin is not removed yet: press "Remove Erin" again."), and the
-    focus is on the button that opened it. Nothing is repeated by itself. Whoever comes back as another
-    person, or with another role, starts over instead.
-17. **Somebody else changed this.** "Send again", "Make a new link" and "Save the role" look first, by one
-    helper: the lists are read, and the invite or the person is found by id. If it is gone, or its role is
-    not the one that was on the screen when the button was pressed or the question opened, nothing is sent;
-    nor if the lists cannot be read. After such a look, and after the server's `not_found`, `changed`,
-    `not_allowed`, `held` and, beside an invite, `address_taken`, the screen reads the lists again, drops
-    the picked role, and says so with what is true now.
+    the act and the button that opened it, never one inside the question: "Erin is not removed yet: press
+    "Remove Erin" again.", or "Erin's phone or computer was lost or stolen" for the lost phone. They stand
+    beside that button, the note is scrolled into view, and the focus is on the button. Nothing is repeated
+    by itself. Whoever comes back as another person, or with another role, starts over instead.
+17. **Somebody else changed this.** "Send again" and "Make a new link" look first, by `lookFirst`: the lists
+    are read, and the invite is found by its id. An invite made again has a new id, and an invite's role does
+    not change, so no role is asked for. If it is gone, nothing is sent; nor if the lists cannot be read.
+    "Save the role" looks by its own read, since a role that is already the one wanted is done: the person
+    is found by id, and if their role is the one that was asked for, it is done and nothing is sent; if it is
+    not the one that was on the screen when the question opened, nothing is sent; nor if the lists cannot be
+    read. After such a look, and after the server's `not_found`, `changed`, `not_allowed`, `held` and, beside
+    an invite, `address_taken`, the screen reads the lists again, drops the picked role, and says so with what
+    is true now.
 18. **Refusals** have the server's words. Those with a `field` stand at the address.
 19. **A write whose answer was lost.** The lists are read, and what the write would have made is looked
     for. Found, it is done; an invite's link that never arrived is said to be made, with "Make a new
@@ -160,18 +166,21 @@ Marks: **[M]** measured on 2026-12-30 in this worktree (Node 24, Svelte 5, Playw
 | P24, P26 | By keyboard alone; a row that goes with the focus in it                                       |
 | P27, P28 | 500 people; another person's lists are never drawn                                            |
 
-Added after review round 1:
+Added after review:
 
-| Test                    | Shows                                                                                           |
-| ----------------------- | ----------------------------------------------------------------------------------------------- |
-| P29 to P59              | The tests lens: what 47 surviving mutations changed, each seen on the screen                    |
-| P60, P44, P65, P85, P86 | A lost answer is called done only when the lists, or `/me` for one's own name, say so           |
-| P61, P67 to P69         | An act on something that somebody else changed meanwhile sends nothing                          |
-| P62 to P64, P76, P79    | Words that agree with what is drawn                                                             |
-| P66, P75, P77           | What was typed, a held Enter, and a wrong address in sight                                      |
-| P70, P73                | Another role starts over; nothing of a link or an address is left in memory after the session   |
-| P71, P72, P84           | Somebody called "you"; odd addresses; two people of one name                                    |
-| P74, P78, P80 to P83    | What the lost phone's question promises; forced colours; the usual visits; axe at each question |
+| Test                    | Shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P29 to P59              | The tests lens: what 47 surviving mutations changed, each seen on the screen                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| P60, P44, P65, P85, P86 | A lost answer is called done only when the lists, or `/me` for one's own name, say so                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| P61, P67 to P69         | An act on something that somebody else changed meanwhile sends nothing                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| P62 to P64, P76, P79    | Words that agree with what is drawn                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| P66, P75, P77           | What was typed, a held Enter, and a wrong address in sight                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| P70, P73                | Another role starts over; nothing of a link or an address is left in memory after the session                                                                                                                                                                                                                                                                                                                                                                                                               |
+| P71, P72, P84           | Somebody called "you"; odd addresses; two people of one name                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| P74, P78, P80 to P83    | What the lost phone's question promises; forced colours; the usual visits; axe at each question                                                                                                                                                                                                                                                                                                                                                                                                             |
+| P87 to P93              | Round 2: whom to look at after a lost phone; a role saved while the list is slow; the words after "Sign in again"; held; a handed-over link seen by a publisher; a removal while a question is open                                                                                                                                                                                                                                                                                                         |
+| P94 to P106             | Round 2, kill rows: a role changed or saved again by another admin; the lost phone's result with mail; "Sign in again" said once; a lost name; Send again and a lost list; our own words in any case; the roles' group; one's own name's failure; an address on one line                                                                                                                                                                                                                                    |
+| P107 to P120            | Round 2, from the correctness lens: a lost Cancel and an invite made anew; a form's invite beside another admin's in the same role; the role saved while the lists are lost or slow, and a lower one picked; the lost phone with `/health` failing, and with no mail after a return; "you" removed; a link and a role changed under it; a look in flight when the role is saved; odd names after "Sign in again"; the words in view on a short screen; the words and the row's button in view at each width |
 
 Older rows that follow the new screen: `editor.spec.ts` used `/cms/people` as its mistyped address and has
 `/cms/peoples` now (B2, B7, B29); `sign-in.spec.ts` S1 and Q1 have "People" in an admin's menu, and B20 the
@@ -227,6 +236,20 @@ Fix 1's own, at 1280, one at a time:
 | One's own name with a lost answer is never called done  | P85           |
 | The name's field sends a held Enter                     | P75           |
 | The new role is not shown before the lists have it      | P76           |
+
+Fix 2's own, at 1280 one at a time, each put back after its run (the scroll at 390, where the words are):
+
+| Mutation                                                                        | Red                                                                                                                                        |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `email === one.email` out of cancel's seen                                      | P107                                                                                                                                       |
+| `sent.by` out of the form's seen (the same role, so only that tells them apart) | P108                                                                                                                                       |
+| `is` replaced by `person?.role` in `askRole`                                    | P118                                                                                                                                       |
+| `mailUp !== false` to `mailUp`, both places                                     | P110                                                                                                                                       |
+| The mail's asking at `isLost` out                                               | P119                                                                                                                                       |
+| The held label out ("Remove" in the held section becomes "Remove Erin")         | P91                                                                                                                                        |
+| The `$effect` that says a gone person out                                       | P93                                                                                                                                        |
+| The words' scroll out (at 390)                                                  | none: P87, P88, P90, P91, P93, P96, P115, P116 and P120 stay green. The words sit beside their button, and the focus brings both into view |
+| W2 out: the lost sentence beside a publisher's invite                           | P92                                                                                                                                        |
 
 These 51 are red, on the code before review round 1. Two were green at first. The clipboard's failure held the link and P6 read only how its
 words begin: it looks for the token now. Taking the list's screen down during "Sign in again" lost

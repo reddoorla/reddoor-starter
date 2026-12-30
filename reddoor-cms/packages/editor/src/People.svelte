@@ -97,17 +97,24 @@
     const address = whom.trim().toLowerCase();
     const before = new Set(all?.invites.map(({ id }) => id));
     const older = all?.invites.some((one) => one.email === address);
+    const mine = me?.id;
     let isLost = false;
     void act
       .run<Made | undefined>(
         async () => {
           // An act on a row: the invite is looked for by its id, in the role on the screen.
           if (where !== "form") {
-            const look = await lookFirst((now) => now.invites.find((one) => one.id === where), as);
+            const look = await lookFirst((now) => now.invites.find((one) => one.id === where));
             if (look.kind !== "ok") return look;
           }
           return write("POST", "invites", { email: whom, role: as }, ({ invites }) => {
-            const made = invites.find((one) => one.email === address && !before.has(one.id));
+            const made = invites.find(
+              (one) =>
+                one.email === address &&
+                !before.has(one.id) &&
+                one.role === as &&
+                one.sent.by === mine,
+            );
             isLost = made?.mail === null;
             return made;
           });
@@ -151,7 +158,8 @@
       () =>
         write("DELETE", `invites/${one.id}`, {}, ({ invites, people }) =>
           // Not there any more, and not because it was used.
-          invites.some(({ id }) => id === one.id) || people.some((p) => p.email === one.email)
+          invites.some(({ id, email }) => id === one.id || email === one.email) ||
+          people.some((p) => p.email === one.email)
             ? undefined
             : isGone,
         ),
@@ -183,7 +191,11 @@
     mailed = "";
     note = words;
     if (words !== "") say(words);
-    void redraw().then(() => focusButton(label));
+    void redraw().then(() => {
+      focusButton(label);
+      // The words stand at the top of the screen: they are brought into view as the button is.
+      if (words !== "") document.querySelector("main p.told")?.scrollIntoView({ block: "nearest" });
+    });
   }
   const title = $derived(again ? "Sign in again" : "People");
   const isWrong = $derived(at === "form" && act.words !== "");

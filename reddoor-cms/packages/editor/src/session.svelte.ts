@@ -47,7 +47,7 @@ export function know(me: Me): void {
   // Raises the turn too: an answer to a question from before this one is dropped.
   turn += 1;
   const before = app.me;
-  // Another person, or the same one with another role: the lists are not the same for it (rule 14, F3).
+  // Another person, or the same one with another role: the lists are not the same for it (rule 21).
   const isOther =
     (before !== undefined &&
       (before.person.id !== me.person.id || before.person.role !== me.person.role)) ||

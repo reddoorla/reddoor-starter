@@ -56,15 +56,17 @@ export function maker(
 ): string {
   if (by === me) return "you";
   if (name !== null && /^(you|reddoor)$/i.test(name)) {
-    return people.find((one) => one.id === by)?.email ?? name;
+    return people.find((one) => one.id === by)?.email ?? `somebody called "${name}"`;
   }
   return name ?? (by.startsWith("system:") ? "Reddoor" : by);
 }
 
 /** What became of an invite's mail. */
-export function mailOf({ mail }: ListedInvite): string {
+export function mailOf({ mail, can_cancel }: ListedInvite): string {
   if (mail === null) {
-    return "Its link was shown once, to whoever made it. If it's lost, make a new one: the old one stops working.";
+    // Only where one may cancel is there a new one to make: where not, the sentence would be a lie.
+    const lost = " If it's lost, make a new one: the old one stops working.";
+    return `Its link was shown once, to whoever made it.${can_cancel ? lost : ""}`;
   }
   if (mail === "sending") return "The email is on its way.";
   return mail === "sent" ? "The email was sent." : "The email couldn't be sent.";
