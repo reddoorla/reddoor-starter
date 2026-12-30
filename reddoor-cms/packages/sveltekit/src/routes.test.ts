@@ -24,10 +24,15 @@ const EDITOR = "https://demo.example.app";
 const NAMED: Record<string, string> = {
   "GET /cms/api/v1/health": "open",
   "GET /cms/api/v1/schema": "see",
+  "POST /cms/api/v1/auth/stay": "signedIn",
+  // Open, so that a cookie whose session is over is cleared too.
+  "POST /cms/api/v1/auth/sign-out": "open",
+  "POST /cms/api/v1/auth/sign-out-everywhere": "signedIn",
   "GET /cms/api/v1/documents": "see",
   "GET /cms/api/v1/documents/:id": "see",
   "POST /cms/api/v1/documents": "editPage",
   "PUT /cms/api/v1/documents/:id/draft": "editPage",
+  "GET /cms/api/v1/me": "signedIn",
   "GET /cms": "open",
   "GET /cms/pages/:id": "open",
   "GET /cms/help": "open",
@@ -46,7 +51,8 @@ const filled = (path: string) =>
 
 // Every path the spec gives the CMS, with ids filled in, and a few beside them. A path that is not
 // in NAMED must answer 404 to every method.
-const API = `health schema setup auth auth/sign-in documents documents/a documents/a/duplicate
+const API =
+  `health schema setup auth auth/sign-in auth/stay auth/sign-out auth/sign-out-everywhere documents documents/a documents/a/duplicate
   documents/a/draft documents/a/move documents/a/unpublish documents/a/archive documents/a/unarchive
   documents/a/checks documents/a/revisions documents/a/restore documents/a/lock revisions/1 diff
   releases releases/a releases/a/request-review releases/a/approve releases/a/request-changes

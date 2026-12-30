@@ -22,6 +22,7 @@ const previewPolicy =
 const headersOf = (policy: string) => ({
   "cache-control": "no-store",
   "content-security-policy": policy,
+  "cross-origin-opener-policy": "same-origin",
   "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
   "x-robots-tag": "noindex",
@@ -611,6 +612,30 @@ describe("what throws", () => {
     expect((await ask("GET /cms/open", cookie("admin"))).status).toBe(200);
   });
 
+  // Test G of docs/tasks/09-sessions.md.
+  it("identify is told of a row that is quiet, for every way to ask, and of no other", async () => {
+    const told: [Credential, boolean][] = [];
+    const table = [...TABLE, route("GET", "/cms/me", "signedIn", { quiet: true })];
+    const ask = gateOf(table, {
+      identify: (credential, quiet) => {
+        told.push([credential, quiet]);
+        return identify(credential);
+      },
+    });
+    for (const line of ["GET /cms/me", "HEAD /cms/me", "GET /cms/mine", "GET /preview/a"]) {
+      expect((await ask(line, cookie("viewer"))).status, line).toBe(200);
+    }
+    const by: Credential = { kind: "cookie", cookie: "s=viewer" };
+    expect(told).toStrictEqual([
+      ...[
+        [by, true],
+        [by, true],
+        [by, false],
+        [by, false],
+      ],
+    ]);
+  });
+
   it("a table with a clash throws when the gate is made", () => {
     expect(() => gateOf([...TABLE, route("GET", "/cms/open", "administer")])).toThrow(
       "Two routes answer one request: GET /cms/open and GET /cms/open",
@@ -746,5 +771,147 @@ describe("an address under /cms with no route (rule 12 of docs/tasks/15-editor-a
     expect([response.status, await response.text()]).toStrictEqual(wanted);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("content-security-policy")).toContain("'nonce-");
+  });
+});
+
+// Rule 18 of docs/tasks/09-sessions.md: a write is checked again once its body is here.
+describe("stillAllowed, for a write whose body took its time", () => {
+  const editor = { kind: "person" as const, id: "p1", role: "editor" as const };
+  const summary = async (response: Response | undefined) =>
+    response === undefined ? undefined : [response.status, (await response.json()).error.code];
+
+  // Asks once, the first look giving `first`; then the gate's own asking gives `later`.
+  async function later(first: Identity | null, after: Identity | null, headers: object) {
+    let looks = 0;
+    const told: boolean[] = [];
+    const contexts: GateContext[] = [];
+    const ask = gateOf(
+      [
+        route("PUT", "/cms/pages/:id", "editPage", {
+          handler: (context) => {
+            contexts.push(context);
+            return new Response("done");
+          },
+        }),
+      ],
+      {
+        identify: async (_credential, quiet) => {
+          told.push(quiet);
+          looks += 1;
+          return looks === 1 ? first : after;
+        },
+      },
+    );
+    const { status } = await ask("PUT /cms/pages/one", { ...WRITE, ...headers });
+    expect(status).toBe(200);
+    const again = await contexts[0]?.stillAllowed();
+    return { told, again: await summary(again) };
+  }
+
+  it("is undefined while the person is as they were, and asks identify with quiet set", async () => {
+    const { told, again } = await later({ who: editor }, { who: editor }, cookie("editor"));
+    expect(again).toBeUndefined();
+    expect(told).toStrictEqual([false, true]);
+  });
+
+  it("is 401 when they are removed or held, and 403 when their role is lowered", async () => {
+    const viewer = { kind: "person" as const, id: "p1", role: "viewer" as const };
+    expect((await later({ who: editor }, null, cookie("editor"))).again).toStrictEqual([
+      401,
+      "not_signed_in",
+    ]);
+    expect((await later({ who: editor }, { who: viewer }, cookie("editor"))).again).toStrictEqual([
+      403,
+      "not_allowed",
+    ]);
+  });
+
+  it("is 401 when a token is now a person, or a person is now someone else", async () => {
+    // The same id as the person's, so that only the kind of credential refuses.
+    const token = {
+      kind: "token" as const,
+      id: "p1",
+      role: "editor" as const,
+      scope: "full" as const,
+    };
+    expect((await later({ who: token }, { who: editor }, bearer("editor"))).again).toStrictEqual([
+      401,
+      "not_signed_in",
+    ]);
+    const other = { kind: "person" as const, id: "p2", role: "editor" as const };
+    expect((await later({ who: editor }, { who: other }, cookie("editor"))).again).toStrictEqual([
+      401,
+      "not_signed_in",
+    ]);
+  });
+});
+
+describe("the second look, more", () => {
+  const editor = { kind: "person" as const, id: "p1", role: "editor" as const };
+  it("is undefined on an open route, and asks nobody", async () => {
+    let asked = 0;
+    const again: unknown[] = [];
+    const ask = gateOf(
+      [
+        route("POST", "/cms/open", "open", {
+          handler: async ({ stillAllowed }) => {
+            again.push(await stillAllowed());
+            return new Response("done");
+          },
+        }),
+      ],
+      { identify: async () => ((asked += 1), null) },
+    );
+    expect((await ask("POST /cms/open", WRITE)).status).toBe(200);
+    expect([again, asked]).toStrictEqual([[undefined], 0]);
+  });
+  it("sends the first look's cookies alone", async () => {
+    let looks = 0;
+    const ask = gateOf(
+      [
+        route("PUT", "/cms/pages/:id", "editPage", {
+          handler: async ({ stillAllowed }) => (await stillAllowed()) ?? new Response("done"),
+        }),
+      ],
+      { identify: async () => ({ who: editor, setCookie: [`s=${(looks += 1)}`] }) },
+    );
+    const answer = await ask("PUT /cms/pages/one", { ...WRITE, ...cookie("editor") });
+    expect(looks).toBe(2);
+    expect(answer.response.headers.getSetCookie()).toStrictEqual(["s=1"]);
+  });
+});
+
+// Rule 22 of docs/tasks/09-sessions.md: a request from another site, or a prefetch, is no sign of work.
+describe("quiet, for a request that is no sign that the person is at work", () => {
+  it("is told so for each Sec-Fetch-Site and Sec-Purpose, and for a quiet row, and for no other", async () => {
+    const told: boolean[] = [];
+    const ask = gateOf(
+      [
+        route("GET", "/cms/mine", "signedIn"),
+        route("GET", "/cms/quiet", "signedIn", { quiet: true }),
+      ],
+      {
+        identify: (credential, quiet) => {
+          told.push(quiet);
+          return identify(credential);
+        },
+      },
+    );
+    const cases: [string, Record<string, string>, boolean][] = [
+      ["same-origin", { "Sec-Fetch-Site": "same-origin" }, false],
+      ["none", { "Sec-Fetch-Site": "none" }, false],
+      ["absent", {}, false],
+      ["cross-site", { "Sec-Fetch-Site": "cross-site" }, true],
+      ["same-site", { "Sec-Fetch-Site": "same-site" }, true],
+      ["prefetch", { "Sec-Purpose": "prefetch" }, true],
+      ["prefetch;prerender", { "Sec-Purpose": "prefetch;prerender" }, true],
+    ];
+    for (const [name, headers, quiet] of cases) {
+      told.length = 0;
+      expect((await ask("GET /cms/mine", { ...cookie("viewer"), ...headers })).status, name).toBe(
+        200,
+      );
+      expect(told, name).toStrictEqual([quiet]);
+    }
   });
 });

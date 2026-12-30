@@ -1,5 +1,5 @@
 // Reads what a write sends. Rules 1 to 4 of docs/tasks/14-writing.md.
-import { errorResponse } from "@reddoorla/cms-core";
+import { errorResponse, type GateContext } from "@reddoorla/cms-core";
 
 const BODY_MAX = 1_000_000;
 // Cut off sooner, a browser that is still sending sees its connection end and never the 413.
@@ -51,8 +51,21 @@ function badValue(value: unknown, field: string, depth: number): Response | unde
   return undefined;
 }
 
-/** The body as one JSON object, or the answer that refuses it. A key given twice counts last. */
-export async function readBody(request: Request): Promise<Dict | Response> {
+/**
+ * The body as one JSON object, or the answer that refuses it. A key given twice counts last.
+ *
+ * It is the one reader of a write's body, so no write can forget the second look: once the body is
+ * here, who sent it is asked again, and a person who was removed, held, given a lower role or
+ * turned into somebody else is refused. What is left is the moment between that look and the
+ * write's own transaction (rule 18 of docs/tasks/09-sessions.md).
+ */
+export async function readBody(context: GateContext): Promise<Dict | Response> {
+  const body = await readOwnBody(context.request);
+  if (body instanceof Response) return body;
+  return (await context.stillAllowed()) ?? body;
+}
+
+async function readOwnBody(request: Request): Promise<Dict | Response> {
   let body: unknown;
   try {
     const bytes = await bytesOf(request);

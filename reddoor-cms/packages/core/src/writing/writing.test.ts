@@ -278,7 +278,7 @@ describe.each(["file", "sqld"] as const)("writing over %s", (kind) => {
         on_site: false,
         archived: false,
         release: NEXT,
-        changed: { by: "u-erin", at: NOW },
+        changed: { by: "u-erin", name: null, at: NOW },
         live: null,
         draft: {
           version: 1,
@@ -344,7 +344,7 @@ describe.each(["file", "sqld"] as const)("writing over %s", (kind) => {
         on_site: true,
         archived: false,
         release: FIX,
-        changed: { by: "u-erin", at: NOW },
+        changed: { by: "u-erin", name: null, at: NOW },
         live: {
           revision: live,
           uid: "old",

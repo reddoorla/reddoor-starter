@@ -30,6 +30,7 @@ const RULE_8 = {
   "content-security-policy":
     "default-src 'none'; script-src 'nonce-N'; style-src 'self' 'nonce-N'; img-src 'self' https://www.example.com; font-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   "content-type": "application/json",
+  "cross-origin-opener-policy": "same-origin",
   "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff",
   "x-robots-tag": "noindex",

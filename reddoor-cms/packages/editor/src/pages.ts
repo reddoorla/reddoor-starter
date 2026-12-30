@@ -126,7 +126,7 @@ export function waitingIn({ release }: DocumentSummary): string {
   return release === null || release.id === "next-publish" ? "" : `In '${release.name}'`;
 }
 
-/** Who changed it last. The API gives an id; the CMS's own work is `system:` and what it was. */
+/** Who changed it last. The CMS's own work is `system:` and what it was; an old id is shown as it is. */
 export function changedBy({ changed }: DocumentSummary): string {
-  return changed.by.startsWith("system:") ? "Reddoor" : changed.by;
+  return changed.name ?? (changed.by.startsWith("system:") ? "Reddoor" : changed.by);
 }

@@ -3,6 +3,7 @@
 import type { ClientOptions, GateRoute } from "@reddoorla/cms-core";
 import { previewRoutes } from "./preview.ts";
 import { editorRoutes } from "./editor.ts";
+import { sessionRoutes } from "./sessions.ts";
 import { readingRoutes } from "./reading.ts";
 import { writingRoutes } from "./writing.ts";
 
@@ -30,6 +31,7 @@ export function cmsRoutes({ content, report }: RouteParts): readonly GateRoute[]
         return Response.json({ database }, { status: database ? 200 : 503 });
       },
     },
+    ...sessionRoutes(content.db),
     ...readingRoutes(content),
     ...writingRoutes(content),
     ...previewRoutes(content),

@@ -5,7 +5,7 @@ import type { InValue, Transaction } from "@libsql/client";
 import type { Selectable } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "./migrate.ts";
-import { migrations } from "./migrations.ts";
+import { migrations as every } from "./migrations.ts";
 import { openDb, type Db } from "./open.ts";
 import type {
   Database,
@@ -15,6 +15,9 @@ import type {
   Role,
   TokenScope,
 } from "./schema.ts";
+
+// The two these tests were written for. Each later migration has tests of its own.
+const migrations = every.slice(0, 2);
 
 // The gate for migration 0002_tables. Each test has its own file database in a
 // fresh directory. A refused statement runs in a write transaction that is

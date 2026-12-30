@@ -20,7 +20,8 @@ export interface DocumentSummary {
   on_site: boolean;
   archived: boolean;
   release: { id: string; name: string } | null;
-  changed: { by: string; at: string };
+  /** `name` is the person's, or their email when they have none. Null when `by` is no person. */
+  changed: { by: string; name: string | null; at: string };
 }
 
 export interface DocumentDetail extends DocumentSummary {
@@ -77,6 +78,7 @@ interface Row {
   release_id: string | null;
   release_name: string | null;
   changed_by: string;
+  changed_name: string | null;
   changed_at: string;
 }
 
@@ -90,6 +92,7 @@ interface FullRow extends Row {
   draft_meta: ArrayBuffer | null;
 }
 
+const CHANGED_BY = sql`coalesce(w.updated_by, s.author, d.created_by)`;
 // `s` is the document as last saved: what is live, else its newest revision that is not a refused
 // save. `w` is its draft. JSON goes out as bytes: as text, one byte that is not UTF-8 ends the
 // process on a file: database.
@@ -97,7 +100,8 @@ const FROM = sql`from documents as d
   left join revisions as s on s.document_id = d.id and s.id = coalesce(d.published_revision,
     (select max(id) from revisions where document_id = d.id and reason <> 'conflict'))
   left join drafts as w on w.document_id = d.id
-  left join releases as l on l.id = w.release_id`;
+  left join releases as l on l.id = w.release_id
+  left join people as p on p.id = ${CHANGED_BY}`;
 const SHOWN = sql`cast(coalesce(w.data, s.data) as text)`;
 const CHANGED_AT = sql`coalesce(w.updated_at, s.created_at, d.created_at)`;
 const FULL = sql`, s.id as revision, w.base_revision, w.unpublish,
@@ -166,7 +170,7 @@ export function createReader(options: ClientOptions): Reader {
       d.published_revision is not null as on_site, s.uid as saved_uid, cast(s.tags as blob) as tags,
       cast(${title} as blob) as title, w.version, w.uid as draft_uid,
       l.id as release_id, l.name as release_name,
-      coalesce(w.updated_by, s.author, d.created_by) as changed_by, ${CHANGED_AT} as changed_at
+      ${CHANGED_BY} as changed_by, coalesce(p.name, p.email) as changed_name, ${CHANGED_AT} as changed_at
       ${more} ${FROM} where ${sql.join(conditions, sql` and `)}
       order by ${CHANGED_AT} desc, d.uid, d.id limit ${LIST_MAX + 1}`.execute(db.kysely);
     return result.rows;
@@ -200,7 +204,7 @@ export function createReader(options: ClientOptions): Reader {
       on_site: live,
       archived: row.archived_at !== null,
       release: drafted ? { id: String(row.release_id), name: String(row.release_name) } : null,
-      changed: { by: row.changed_by, at: row.changed_at },
+      changed: { by: row.changed_by, name: row.changed_name, at: row.changed_at },
     };
   }
 

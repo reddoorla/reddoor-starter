@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { InsertType, Selectable } from "kysely";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { migrate } from "./migrate.ts";
-import { migrations } from "./migrations.ts";
+import { migrations as every } from "./migrations.ts";
 import { openDb, type Db } from "./open.ts";
 import type {
   Database,
@@ -17,7 +17,13 @@ import type {
   TokenScope,
 } from "./schema.ts";
 
-type Table = Exclude<keyof Database, "settings" | "cms_migrations" | "cms_migration_claim">;
+// The two these tests were written for. Each later migration has tests of its own.
+const migrations = every.slice(0, 2);
+
+type Table = Exclude<
+  keyof Database,
+  "settings" | "cms_migrations" | "cms_migration_claim" | "people" | "sessions"
+>;
 type Eq<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 type Sel<T extends Table> = Selectable<Database[T]>;
 type NullKeys<T extends Table> = {

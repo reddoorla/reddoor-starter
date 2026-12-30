@@ -5,8 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { migrate } from "./migrate.ts";
-import { migrations } from "./migrations.ts";
+import { migrations as every } from "./migrations.ts";
 import { openDb, type Db } from "./open.ts";
+
+// The two these tests were written for. Each later migration has tests of its own.
+const migrations = every.slice(0, 2);
 
 const T = "2026-12-01T00:00:00.000Z";
 const STAYS = "SQLITE_CONSTRAINT: the standing release stays";
