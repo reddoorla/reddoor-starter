@@ -12,8 +12,13 @@ const isObject = (value: unknown): value is Obj =>
 // Rules 4 and 5: each span less the hidden characters before it in the old text.
 // A span that held only hidden characters goes.
 function spansOf(text: string, spans: unknown[]): unknown[] {
+  // Counted once: a text may be a megabyte long, with more spans than the validator will take.
+  const before = [0];
+  for (const char of text.split("")) {
+    before.push((before.at(-1) ?? 0) + (HIDDEN_CHARACTER.test(char) ? 1 : 0));
+  }
   const moved = (index: number): number =>
-    index - (text.slice(0, Math.max(index, 0)).match(HIDDEN)?.length ?? 0);
+    index - (before[Math.min(Math.max(index, 0), text.length)] ?? 0);
   const out = spans.flatMap((span) => {
     if (!isObject(span) || !Number.isInteger(span.start) || !Number.isInteger(span.end)) {
       return [span];

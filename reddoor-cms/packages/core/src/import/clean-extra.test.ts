@@ -106,3 +106,14 @@ it("H19: an object used many times over meets the validator's limit, and is not 
   expect(prepare({ extra: value }).issues[0]?.code).toBe("too_large");
   expect(performance.now() - from).toBeLessThan(1_000);
 });
+
+it("H20: a long text with very many spans is refused without a long wait", () => {
+  const spans = Array.from({ length: 20_000 }, () => ({ ...strong, start: 500_000, end: 500_001 }));
+  const from = performance.now();
+  expect(codes({ title: [paragraph(ZW + "a".repeat(500_000), spans)] })).toEqual([
+    // The document's own limit, and the block's.
+    ["too_many_spans", "documents/0/data"],
+    ["too_many_spans", "documents/0/title/0/spans"],
+  ]);
+  expect(performance.now() - from).toBeLessThan(2_000);
+});

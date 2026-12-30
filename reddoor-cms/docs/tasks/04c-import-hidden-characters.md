@@ -67,6 +67,7 @@ export function withoutHidden(value: unknown, path: string, cleaned: string[]): 
 | H17 | A refused import has `cleaned` empty, though something was cleaned                                                                                                                                                                                  |
 | H18 | The path names the second document                                                                                                                                                                                                                  |
 | H19 | An object used 2^24 times over: `too_large`, within a second                                                                                                                                                                                        |
+| H20 | 500,000 letters with 20,000 spans: `too_many_spans`, within two seconds                                                                                                                                                                             |
 
 ## Mutations: each alone, each must turn a row red
 
@@ -82,37 +83,38 @@ The rows are green, every mutation is red, the older import tests are unchanged 
 
 ## Mutation results
 
-30 mutants, each alone, against `clean.test.ts` and `clean-extra.test.ts`; the copy without a change was green in the same run. Every one is red.
+31 mutants, each alone, against `clean.test.ts` and `clean-extra.test.ts`; the copy without a change was green in the same run. Every one is red.
 
-| Mutation                                                       | Red rows                                                                        |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| only the first character goes                                  | H1, H2, H3, H11                                                                 |
-| U+200C is not taken                                            | H1, H11                                                                         |
-| U+2064 is not taken                                            | H1, H11                                                                         |
-| the offset counts the character at the position too, for end   | H3, H7, H11                                                                     |
-| an emptied span stays                                          | H4, H11                                                                         |
-| a reversed span that is emptied goes                           | H12                                                                             |
-| id is cleaned                                                  | H6, H17                                                                         |
-| keys are cleaned                                               | H6                                                                              |
-| cleaned without the documents/N start                          | H9, H10, H14, H15, H18                                                          |
-| a new object when nothing is hidden                            | H6, H7                                                                          |
-| run.ts does not pass cleaned on                                | H10                                                                             |
-| an odd span is dropped                                         | H5, H12                                                                         |
-| a block's text is not asked to be a text                       | H13                                                                             |
-| the spans before their own words were cleaned                  | H15                                                                             |
-| an unmoved span is copied                                      | H7                                                                              |
-| U+200B is not taken                                            | H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11, H12, H13, H14, H15, H16, H17, H18 |
-| U+2063 is not taken                                            | H1, H2, H11                                                                     |
-| the offset counts the character at the position too, for start | H4, H11                                                                         |
-| only start moves                                               | H3, H4, H5, H7, H9, H11, H12                                                    |
-| an already empty span goes                                     | H4, H12                                                                         |
-| url is cleaned                                                 | H6                                                                              |
-| uid is cleaned                                                 | H6                                                                              |
-| cleaned misses lists                                           | H1, H9, H10, H14, H15                                                           |
-| the input is changed in place                                  | H7                                                                              |
-| no look at the limits                                          | H8, H19                                                                         |
-| only the first of a list decides whether it changed            | H14                                                                             |
-| end is not asked to be a whole number                          | H12                                                                             |
-| a block's spans are not asked to be a list                     | H2, H7, H13                                                                     |
-| a refused import keeps cleaned                                 | H17                                                                             |
-| the cleaning after step 1                                      | H9, H10, H12, H13, H14, H15, H16, H17, H18                                      |
+| Mutation                                                       | Red rows                                                                             |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| only the first character goes                                  | H1, H2, H3, H11                                                                      |
+| U+200C is not taken                                            | H1, H11                                                                              |
+| U+2064 is not taken                                            | H1, H11                                                                              |
+| the offset counts the character at the position too, for end   | H3, H7, H11                                                                          |
+| an emptied span stays                                          | H4, H11                                                                              |
+| a reversed span that is emptied goes                           | H12                                                                                  |
+| id is cleaned                                                  | H6, H17                                                                              |
+| keys are cleaned                                               | H6                                                                                   |
+| cleaned without the documents/N start                          | H9, H10, H14, H15, H18                                                               |
+| a new object when nothing is hidden                            | H6, H7                                                                               |
+| run.ts does not pass cleaned on                                | H10                                                                                  |
+| an odd span is dropped                                         | H5, H12                                                                              |
+| a block's text is not asked to be a text                       | H13                                                                                  |
+| the spans before their own words were cleaned                  | H15                                                                                  |
+| an unmoved span is copied                                      | H7                                                                                   |
+| the cleaning after step 1                                      | H9, H10, H12, H13, H14, H15, H16, H17, H18, H20                                      |
+| U+200B is not taken                                            | H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11, H12, H13, H14, H15, H16, H17, H18, H20 |
+| U+2063 is not taken                                            | H1, H2, H11                                                                          |
+| the offset counts the character at the position too, for start | H4, H11                                                                              |
+| only start moves                                               | H3, H4, H5, H7, H9, H11, H12                                                         |
+| an already empty span goes                                     | H4, H12                                                                              |
+| url is cleaned                                                 | H6                                                                                   |
+| uid is cleaned                                                 | H6                                                                                   |
+| cleaned misses lists                                           | H1, H9, H10, H14, H15                                                                |
+| the input is changed in place                                  | H7                                                                                   |
+| no look at the limits                                          | H8, H19                                                                              |
+| only the first of a list decides whether it changed            | H14                                                                                  |
+| end is not asked to be a whole number                          | H12                                                                                  |
+| a block's spans are not asked to be a list                     | H2, H7, H13                                                                          |
+| a refused import keeps cleaned                                 | H17                                                                                  |
+| the hidden characters counted anew for each span               | H20                                                                                  |
