@@ -79,19 +79,16 @@ export async function linkOptions(
 }
 
 /**
- * Ends the person's unused sign-in links, but `keep`: a sign-in link is for one arrival, and so is
- * a passkey's loss (A3, rule 33 of docs/tasks/10-setup-and-passkeys.md). Invites are not theirs.
+ * Ends the person's unused sign-in links. A sign-in link is for one arrival, and so is a passkey's
+ * loss (L8, rule 33 of docs/tasks/10-setup-and-passkeys.md). Invites are not theirs. A link's
+ * finish marks its own as used first, so that one is not among them.
  */
-export async function endUnusedLinks(
-  db: Kysely<Database>,
-  personId: string,
-  keep?: string,
-): Promise<void> {
-  const unused = db
+export async function endUnusedLinks(db: Kysely<Database>, personId: string): Promise<void> {
+  await db
     .deleteFrom("invites")
     .where("user_id", "=", personId)
-    .where("used_at", "is", null);
-  await (keep === undefined ? unused : unused.where("id", "!=", keep)).execute();
+    .where("used_at", "is", null)
+    .execute();
 }
 
 /** The second: the link used up, the person, the passkey, the audit row and the session, or none. */
@@ -121,7 +118,7 @@ export async function finishLink(
       const added = await addPerson(tx, { id: personId, email, name: null, role, by }, now);
       if (added === undefined) throw over();
     } else {
-      await endUnusedLinks(tx, link.personId, link.id);
+      await endUnusedLinks(tx, link.personId);
     }
     const action = link.kind === "invite" ? "invite_used" : "link_used";
     return arrive(tx, personId, passkey, passkeyName, action, link.id, cookie, now);

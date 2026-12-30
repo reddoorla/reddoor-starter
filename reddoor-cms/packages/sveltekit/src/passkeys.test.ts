@@ -37,6 +37,9 @@ const T0 = Date.parse("2026-12-01T00:00:00.000Z");
 const iso = (ms: number) => new Date(T0 + ms).toISOString();
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const token = () => randomBytes(32).toString("base64url");
+/** The person a user handle is for: the part before its dot (rule 16). */
+const personOf = (handle: string) =>
+  Buffer.from(handle, "base64url").toString().split(".")[0] ?? "";
 const SET =
   /^__Host-cms-session=([\w-]{43}); Max-Age=2592000; Path=\/; HttpOnly; Secure; SameSite=Lax$/;
 
@@ -210,7 +213,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       const asked = optionsOf(await ask("POST /setup", { code, email }));
       const { passkey, answer } = browser.create(asked);
       const cookie = cookieIn(await ask("POST /setup/finish", { code, answer }));
-      const id = Buffer.from(passkey.userHandle, "base64url").toString();
+      const id = personOf(passkey.userHandle);
       return { id, passkey, cookie };
     }
     /** What task 12 will do. */
@@ -249,7 +252,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
     async function join_(email: string, role: Role = "editor") {
       const { token: given } = await link({ email, role });
       const { passkey, done } = await follow(given);
-      const id = Buffer.from(passkey.userHandle, "base64url").toString();
+      const id = personOf(passkey.userHandle);
       return { id, passkey, cookie: cookieIn(done) };
     }
     async function comeIn(passkey: TestPasskey, bend: Bend = {}, cookie?: string): Promise<Said> {
@@ -282,7 +285,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
     it("E1 setup makes one admin, whole, and then there is no setup", async () => {
       const first = await ask("POST /setup", { code: ` ${code}\n`, email: " Admin@B.co " });
       const asked = optionsOf(first);
-      const id = Buffer.from(asked.user.id, "base64url").toString();
+      const id = personOf(asked.user.id);
       expect(id).toMatch(/^[\da-f-]{36}$/);
       expect(asked.challenge).toMatch(/^[\w-]{43}$/);
       expect(first).toStrictEqual(
@@ -815,7 +818,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       };
       for (const answer of [
         ...cases(good),
-        ...[1, "", "a=", {}, "a".repeat(10_001)].map((userHandle) => ({
+        ...[1, {}, ["a"], "a".repeat(10_001)].map((userHandle) => ({
           ...good,
           response: { ...good.response, userHandle },
         })),
@@ -887,7 +890,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       const cookie = cookieIn(
         await ask("POST /auth/invite/finish", { token: invite.token, answer }),
       );
-      const id = Buffer.from(asked.user.id, "base64url").toString();
+      const id = personOf(asked.user.id);
       expect(await meOf(cookie)).toStrictEqual({
         ...{ id, email: "erin@b.co", name: null, role: "publisher" },
       });
@@ -912,12 +915,14 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect(await ask("POST /auth/invite", { token: renewal.token })).toStrictEqual(
         said(200, { kind: "sign_in", email: "erin@b.co", without_passkey: false }),
       );
-      // The device that has one of them is told which, so it does not make another (A1).
+      // The device that has one of them is told which, so it does not make another (L2).
       const listed = optionsOf(await ask("POST /auth/invite/passkey", { token: renewal.token }));
       expect(listed.excludeCredentials.map(({ id }) => id)).toStrictEqual([erin.passkey.id]);
       await db.kysely.updateTable("people").set({ role: "editor", name: "Erin" }).execute();
       const { passkey, done } = await follow(renewal.token);
-      expect(passkey.userHandle).toBe(erin.passkey.userHandle);
+      // A handle of its own, holding the same person's id (rule 16).
+      expect(passkey.userHandle).not.toBe(erin.passkey.userHandle);
+      expect(personOf(passkey.userHandle)).toBe(erin.id);
       expect(await meOf(cookieIn(done))).toStrictEqual({
         ...{ id: erin.id, email: "erin@b.co", name: "Erin", role: "editor" },
       });
@@ -931,6 +936,72 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect(await ask("POST /auth/invite", { token: renewal.token })).toStrictEqual(
         said(410, LINK_USED),
       );
+    });
+
+    it("H1 each options asks for a handle of its own, holding the person's id before a dot; a sign-in with any other handle is one 401", async () => {
+      // Two options for one person: the handles differ, are at most 64 bytes, and begin with the id.
+      const expectHandles = (asked: Options[], who: string) => {
+        const [first, second] = asked.map((o) => o.user.id);
+        expect(first).not.toBe(second);
+        for (const handle of [first, second]) {
+          expect(Buffer.from(String(handle), "base64url").length).toBeLessThanOrEqual(64);
+          expect(personOf(String(handle))).toBe(who);
+        }
+      };
+      // Setup makes a person for each options it gives, so each handle holds its own person's id.
+      const setups = [
+        optionsOf(await ask("POST /setup", { code, email: "admin@b.co" })),
+        optionsOf(await ask("POST /setup", { code, email: "admin@b.co" })),
+      ];
+      const [first, second] = setups.map((o) => o.user.id);
+      expect(first).not.toBe(second);
+      for (const handle of [first, second]) {
+        expect(Buffer.from(String(handle), "base64url").length).toBeLessThanOrEqual(64);
+        expect(personOf(String(handle))).toMatch(/^[\da-f-]{36}$/);
+      }
+      const admin = cookieIn(
+        await ask("POST /setup/finish", {
+          code,
+          answer: browser.create(setups[1] as Options).answer,
+        }),
+      );
+      expect(await meOf(admin)).toMatchObject({ id: personOf(String(second)) });
+      // An invite makes a person for each options it gives, as setup does: each handle holds its own.
+      const invite = await link({ email: "erin@b.co" });
+      const invited = [
+        optionsOf(await ask("POST /auth/invite/passkey", { token: invite.token })),
+        optionsOf(await ask("POST /auth/invite/passkey", { token: invite.token })),
+      ];
+      const [inviteFirst, inviteSecond] = invited.map((o) => o.user.id);
+      expect(inviteFirst).not.toBe(inviteSecond);
+      const { answer } = browser.create(invited[1] as Options);
+      const erinCookie = cookieIn(
+        await ask("POST /auth/invite/finish", { token: invite.token, answer }),
+      );
+      expect(await meOf(erinCookie)).toMatchObject({ id: personOf(String(inviteSecond)) });
+      const sam = await join_("sam@b.co");
+      const renewal = await signInLink(sam.id, "sam@b.co");
+      const linked = [
+        optionsOf(await ask("POST /auth/invite/passkey", { token: renewal.token })),
+        optionsOf(await ask("POST /auth/invite/passkey", { token: renewal.token })),
+      ];
+      expectHandles(linked, sam.id);
+      // Account: two options, asked by the signed-in person.
+      const own = [
+        optionsOf(await ask("POST /me/passkeys", {}, sam.cookie)),
+        optionsOf(await ask("POST /me/passkeys", {}, sam.cookie)),
+      ];
+      expectHandles(own, sam.id);
+      // Sign-in: a handle with no dot, an empty one, and junk are each one 401, and the passkey's own signs in.
+      for (const [name, userHandle] of [
+        ["no dot, the id alone", Buffer.from(sam.id).toString("base64url")],
+        ["an empty one", ""],
+        ["junk", "a="],
+      ] as const) {
+        expect(await comeIn(sam.passkey, { userHandle }), name).toStrictEqual(said(401, NOT_IN));
+      }
+      cookieIn(await comeIn(sam.passkey));
+      expect(errors).toStrictEqual([]);
     });
 
     it("L3 every other link has one of two answers, the same at each step", async () => {
@@ -1160,6 +1231,46 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       );
     });
 
+    it("Z1 a used link keeps saying it was used when the person's others are ended; a removal refused ends none", async () => {
+      const erin = await join_("erin@b.co");
+      const used = await signInLink(erin.id);
+      const waiting = await signInLink(erin.id);
+      const [only] = await mine(erin.cookie);
+      // Refused, with 409 and with 404: no link ends.
+      expect(await ask(`DELETE /me/passkeys/${only?.id}`, undefined, erin.cookie)).toStrictEqual(
+        said(409, ONLY),
+      );
+      expect(
+        await ask(`DELETE /me/passkeys/${randomUUID()}`, undefined, erin.cookie),
+      ).toStrictEqual(said(404, NO_PASSKEY));
+      const here = said(200, { kind: "sign_in", email: "erin@b.co" });
+      expect(await ask("POST /auth/invite", { token: waiting.token })).toStrictEqual(here);
+      // The used link is used now: it ends the waiting one, and keeps saying it was used.
+      const cookie = cookieIn((await follow(used.token)).done);
+      const last = await signInLink(erin.id);
+      // A removal whose audit row fails ends no link: the deletion is in its transaction.
+      await two.client.execute(
+        "create trigger planted before insert on audit begin select raise(abort, 'planted'); end",
+      );
+      expect((await ask(`DELETE /me/passkeys/${only?.id}`, undefined, cookie)).status).toBe(500);
+      await two.client.execute("drop trigger planted");
+      expect(await ask("POST /auth/invite", { token: last.token })).toStrictEqual(here);
+      // And one whose links cannot be ended keeps the passkey.
+      await two.client.execute(
+        "create trigger planted before delete on invites begin select raise(abort, 'planted'); end",
+      );
+      expect((await ask(`DELETE /me/passkeys/${only?.id}`, undefined, cookie)).status).toBe(500);
+      await two.client.execute("drop trigger planted");
+      expect(await mine(cookie)).toHaveLength(2);
+      expect(await ask(`DELETE /me/passkeys/${only?.id}`, undefined, cookie)).toStrictEqual(
+        said(200, {}),
+      );
+      expect(await ask("POST /auth/invite", { token: used.token })).toStrictEqual(
+        said(410, LINK_USED),
+      );
+      expect(await ask("POST /auth/invite", { token: last.token })).toStrictEqual(said(410, OVER));
+    });
+
     // ---- signing in
 
     it("S1 a passkey signs its person in, names nobody before, and is marked and logged", async () => {
@@ -1244,7 +1355,8 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect(new Set(asked.excludeCredentials)).toStrictEqual(
         new Set([erin.passkey, passkey].map(({ id }) => ({ id, type: "public-key" }))),
       );
-      expect(asked.user.id).toBe(erin.passkey.userHandle);
+      expect(asked.user.id).not.toBe(erin.passkey.userHandle);
+      expect(personOf(asked.user.id)).toBe(erin.id);
 
       const elsewhere = cookieIn(await comeIn(passkey));
       const [theirs] = await mine(sam.cookie);
@@ -1630,7 +1742,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       secrets["erin's address"] = "erin.secret@b.co";
       const first = await start("POST /setup", { code, email: secrets.address });
       const admin = cookieIn(await ask_("POST /setup/finish", { code, answer: first.answer }));
-      const id = Buffer.from(first.passkey.userHandle, "base64url").toString();
+      const id = personOf(first.passkey.userHandle);
       const made = [await link({ email: "erin.secret@b.co", by: id }), await signInLink(id)];
       for (const { token: given } of made) {
         secrets[`token ${given}`] = given;

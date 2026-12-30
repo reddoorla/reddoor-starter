@@ -3,7 +3,7 @@ import { trouble, type Answer } from "./api.ts";
 import { forget } from "./pages.ts";
 import { app, focusHeading, say } from "./app.svelte.ts";
 
-const SLOW = 500;
+export const SLOW = 500;
 
 interface Words<T> {
   loading: string;
@@ -12,12 +12,24 @@ interface Words<T> {
   done: (value: T) => string;
 }
 
-// A new answer takes the focus with what it replaces, and from a row it only moves. The row takes
-// it again, where the person is; for what is gone the heading does.
-function refocus(had: HTMLElement): void {
+/**
+ * Draws a change that was just made. A new answer takes the focus with what it replaces, and from a
+ * row it only moves. The row takes it again, where the person is; for what is gone the heading does.
+ */
+export async function redraw(): Promise<void> {
+  const had = document.activeElement as HTMLElement;
+  await tick();
   if (had === document.body || document.activeElement !== document.body) return;
   if (had.isConnected) had.focus({ preventScroll: true });
   else focusHeading();
+}
+
+/** For a 401, wherever it comes from: the signed-out screen, and nothing kept. */
+export function endSession(): void {
+  forget();
+  app.signedOut = true;
+  say("You're not signed in");
+  void redraw();
 }
 
 /**
@@ -43,14 +55,9 @@ export class Load<T> {
         if (control.signal.aborted) return;
         clearTimeout(timer);
         this.slow = false;
+        if (answer.kind === "signedOut") return endSession();
         void this.show(answer);
-        if (answer.kind === "signedOut") {
-          forget();
-          app.signedOut = true;
-          say("You're not signed in");
-        } else {
-          say(answer.kind === "ok" ? words.done(answer.value) : trouble(answer, words.missing));
-        }
+        say(answer.kind === "ok" ? words.done(answer.value) : trouble(answer, words.missing));
       });
       return () => {
         control.abort();
@@ -61,10 +68,8 @@ export class Load<T> {
 
   /** The one way in for an answer, new or kept: what it replaces may have had the focus. */
   async show(answer: Answer<T>): Promise<void> {
-    const had = document.activeElement as HTMLElement;
     this.answer = answer;
-    await tick();
-    refocus(had);
+    await redraw();
   }
 
   again = (): void => {
