@@ -38,6 +38,10 @@
   const act = new Act();
   const passkey = new Ceremony("create");
   const done = () => land("/cms");
+  // Used, and signed in already: the pages, as the link's own sign-in would have taken them.
+  $effect(() => {
+    if (isUsed && app.me) land("/cms");
+  });
   const refused = (code: string | undefined): boolean => {
     if (code === "has_passkey") hasOne = true;
     // It was used elsewhere, or ended, since it was looked at: the look says which.
@@ -83,7 +87,10 @@
   {:else if found}
     <p>This link is for <strong>{found.email}</strong></p>
     {#if found.kind === "invite"}
-      <p>It lets you work on this site's pages. Save a passkey to sign in with, now and later.</p>
+      <p>
+        It gives you an account for this site's pages. Save a passkey to sign in with, now and
+        later.
+      </p>
     {:else}
       <p>
         It saves a new passkey and signs you in. If you lost a device, then remove its passkey under
@@ -107,6 +114,7 @@
     {/if}
   {:else if answer?.kind === "refused"}
     <p>{answer.message}</p>
+    <p class="link">If you have an account already, <a href="/cms/sign-in">sign in</a>.</p>
     {#if isUsed}<SignInForm to="/cms" {done} {email} />{/if}
   {:else if answer?.kind === "failed"}
     <p>{answer.message ?? "We couldn't look at your link. Check your connection."}</p>

@@ -31,7 +31,6 @@
   const passkey = new Ceremony("create");
 
   async function save(): Promise<void> {
-    if (act.busy) return;
     await act.run(
       async () => signIn(await passkey.run("setup", "setup/finish", { code, email })),
       () => land("/cms"),
@@ -44,14 +43,20 @@
     if (act.field) form?.querySelector<HTMLElement>(`#${CSS.escape(act.field)}`)?.focus();
   }
   const wrong = (field: string) => act.words !== "" && act.field === field;
+  // Invalid only when the server refused what was typed (rule 15 of task 18).
+  const invalid = (field: string) => wrong(field) && act.refused;
 </script>
 
-<svelte:head><title>Set up this site · Reddoor CMS</title></svelte:head>
+<svelte:head>
+  <title>{isOpen === false ? "Setup is closed" : "Set up this site"} · Reddoor CMS</title>
+</svelte:head>
 
 <h1 tabindex="-1">{isOpen === false ? "Setup is closed." : "Set up this site"}</h1>
 
 <div class="door">
-  {#if isOpen}
+  {#if isOpen === undefined && look.slow}
+    <p class="quiet">One moment…</p>
+  {:else if isOpen}
     <p>This makes you the site's first admin. You need the setup code you were given.</p>
     <form
       novalidate
@@ -68,7 +73,7 @@
           autocomplete="off"
           autocapitalize="none"
           spellcheck="false"
-          aria-invalid={wrong("code")}
+          aria-invalid={invalid("code")}
           aria-describedby={wrong("code") ? "wrong" : undefined}
           bind:value={code}
         />
@@ -79,14 +84,14 @@
           id="email"
           type="email"
           autocomplete="email"
-          aria-invalid={wrong("email")}
+          aria-invalid={invalid("email")}
           aria-describedby={wrong("email") ? "wrong" : undefined}
           bind:value={email}
         />
       </div>
       <SavePasskey busy={act.busy} instead="Open this page in an up-to-date Safari or Chrome." />
     </form>
-    <Busy {act} />
+    <Busy {act} id="wrong" />
   {:else if isOpen === false}
     <p>Whoever has an account can sign in.</p>
     <p class="link"><a href="/cms/sign-in">Sign in</a></p>

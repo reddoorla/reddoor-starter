@@ -11,7 +11,7 @@ const LOAD = "We couldn't load this. Check your connection.";
 const SEND = "That didn't go through. Check your connection, then try again.";
 const NO_SENSE = "The site didn't answer as it should. Try again in a minute.";
 // The buttons are off until an answer comes, so on a dead connection one has to come.
-const LONGEST = 30_000;
+export const LONGEST = 30_000;
 
 let ahead = 0;
 /** The time by the server's clock, as its last answer said. The device's own may be wrong. */
@@ -24,21 +24,10 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   return response;
 }
 
-/** Reads one address of the API. It never rejects: an aborted one is `failed`. */
+/** Reads one address of the API. It never rejects: an aborted one is `failed`. Rule 16. */
 export async function ask<T>(path: string, signal: AbortSignal): Promise<Answer<T>> {
-  try {
-    const response = await request(path, { signal });
-    if (response.ok) return { kind: "ok", value: (await response.json()) as T };
-    if (response.status === 401) return { kind: "signedOut" };
-    if (response.status === 404) return { kind: "missing" };
-    if (response.status === 403) {
-      const { error } = (await response.json()) as { error: { message: string } };
-      return { kind: "refused", message: error.message };
-    }
-  } catch {
-    // No connection, an abort, or an answer that is not the API's.
-  }
-  return { kind: "failed" };
+  const answer = await send<T>("GET", path, {}, signal);
+  return answer.kind === "refused" && answer.code === "not_found" ? { kind: "missing" } : answer;
 }
 
 /**

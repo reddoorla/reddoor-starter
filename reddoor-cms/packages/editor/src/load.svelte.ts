@@ -1,4 +1,4 @@
-import { trouble, type Answer } from "./api.ts";
+import { LONGEST, trouble, type Answer } from "./api.ts";
 import { redraw, say } from "./app.svelte.ts";
 import { endSession } from "./session.svelte.ts";
 
@@ -27,13 +27,18 @@ export class Load<T> {
     $effect(() => {
       void this.#tries;
       const control = new AbortController();
+      // Cut at LONGEST, which is a failure: the answer of a question that is still open is shown.
+      const cut = setTimeout(() => control.abort(), LONGEST);
       const timer = setTimeout(() => {
         this.slow = true;
         say(words.loading);
       }, SLOW);
+      // Set in the cleanup: an answer after that is to a question that is over, and is dropped.
+      let over = false;
       void read(control.signal).then((answer) => {
-        if (control.signal.aborted) return;
+        if (over) return;
         clearTimeout(timer);
+        clearTimeout(cut);
         this.slow = false;
         if (answer.kind === "signedOut") return endSession();
         void this.show(answer);
@@ -42,8 +47,10 @@ export class Load<T> {
         if (said !== undefined) say(said);
       });
       return () => {
+        over = true;
         control.abort();
         clearTimeout(timer);
+        clearTimeout(cut);
       };
     });
   }

@@ -18,7 +18,10 @@ export interface Link {
 
 // "/cms/" is what somebody types for /cms. Before the address is read below.
 const path = location.pathname.replace(/\/+$/, "");
-if (path !== location.pathname) history.replaceState(null, "", path + location.search);
+// The fragment stays: it may be a link's token, which is taken out below.
+if (path !== location.pathname) {
+  history.replaceState(null, "", path + location.search + location.hash);
+}
 
 /**
  * Takes a link's token out of the address bar, before anything is asked. The entry of history keeps

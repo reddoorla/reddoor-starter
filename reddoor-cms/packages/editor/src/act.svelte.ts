@@ -1,5 +1,6 @@
 import { refusal, type Answer } from "./api.ts";
 import { redraw, say } from "./app.svelte.ts";
+import { prompting } from "./passkey.ts";
 import { SLOW } from "./load.svelte.ts";
 import { endSession } from "./session.svelte.ts";
 
@@ -15,6 +16,8 @@ export class Act {
   /** Why it came to nothing, until the next press. */
   words = $state("");
   field = $state<string>();
+  /** Whether the server refused what was typed: only then is the field invalid. */
+  refused = $state(false);
   #gone = false;
 
   constructor() {
@@ -33,7 +36,12 @@ export class Act {
     this.busy = true;
     this.words = "";
     this.field = undefined;
-    const timer = setTimeout(() => (this.slow = true), SLOW);
+    this.refused = false;
+    // Said too, unless a passkey's prompt is open: then the person is looking at that.
+    const timer = setTimeout(() => {
+      this.slow = true;
+      if (!prompting.open) say("One moment…");
+    }, SLOW);
     const answer = await work();
     clearTimeout(timer);
     this.busy = this.slow = false;
@@ -42,6 +50,7 @@ export class Act {
     if (answer.kind === "ok") done(answer.value);
     else if (answer.kind === "missing" || !refused?.(answer.code)) {
       this.words = refusal(answer);
+      this.refused = answer.kind === "refused";
       this.field = answer.kind === "refused" ? answer.field : undefined;
       say(this.words);
     }

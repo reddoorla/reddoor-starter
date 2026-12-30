@@ -13,23 +13,25 @@ a virtual authenticator). **[I]** inferred.
 
 ## Files
 
-| File, in `packages/editor/src/` unless it says otherwise | What                                                                   |
-| -------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `addresses.ts`                                           | `landings`, the four new addresses, `needsSignIn`, `landingAt`         |
-| `app.svelte.ts`                                          | Takes the token out of the address; `land()`; who, until when          |
-| `session.svelte.ts`                                      | New. `askWho`, `signIn`, `endSession`, and the timer of the warning    |
-| `act.svelte.ts`                                          | New. `Act`: the one way in for what a press came to                    |
-| `passkey.ts`                                             | New. `Ceremony`: the browser's half of a passkey                       |
-| `api.ts`                                                 | `send`, `refusal`, `serverNow`                                         |
-| `SignIn.svelte`, `SignInForm.svelte`                     | New. The page of an emailed link; the form. `SignedOut.svelte` is gone |
-| `Invite.svelte`, `Setup.svelte`, `SavePasskey.svelte`    | New                                                                    |
-| `Account.svelte`, `Dialog.svelte`, `SignInAgain.svelte`  | New                                                                    |
-| `Ending.svelte`, `Busy.svelte`                           | New. The warning; "One moment…" and the words of a failure             |
-| `App.svelte`, `load.svelte.ts`, `when.ts`, `app.css`     | The menu and the screens; `done` may be left out; `clock`; the looks   |
-| `packages/editor/build.ts`, `index.d.ts`                 | `landings` is exported too                                             |
-| `packages/core/src/sign-in/emailed.ts`                   | `readTo(given, landings)`                                              |
-| `packages/sveltekit/src/mail.ts`                         | Passes the editor's `landings`                                         |
-| `apps/demo/tests/passkeys/server.ts`                     | `/times` moves the stored times, for tests alone                       |
+| File, in `packages/editor/src/` unless it says otherwise | What                                                                          |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `addresses.ts`                                           | `landings`, the four new addresses, `needsSignIn`, `landingAt`                |
+| `app.svelte.ts`                                          | Takes the token out of the address; `land()`; who, until when                 |
+| `session.svelte.ts`                                      | New. `askWho`, `signIn`, `endSession`, and the timer of the warning           |
+| `act.svelte.ts`                                          | New. `Act`: the one way in for what a press came to                           |
+| `passkey.ts`                                             | New. `Ceremony`: the browser's half of a passkey                              |
+| `api.ts`                                                 | `send`, `refusal`, `serverNow`                                                |
+| `SignIn.svelte`, `SignInForm.svelte`                     | New. The page of an emailed link; the form. `SignedOut.svelte` is gone        |
+| `Invite.svelte`, `Setup.svelte`, `SavePasskey.svelte`    | New                                                                           |
+| `Account.svelte`, `Dialog.svelte`, `SignInAgain.svelte`  | New                                                                           |
+| `Ending.svelte`, `Busy.svelte`                           | New. The warning; "One moment…" and the words of a failure                    |
+| `App.svelte`, `load.svelte.ts`, `when.ts`, `app.css`     | The menu and the screens; `done` may be left out; `clock`; the looks          |
+| `Frame.svelte`                                           | A 401 of the preview ends the session through `endSession`                    |
+| `packages/editor/build.ts`, `index.d.ts`                 | `landings` is exported too                                                    |
+| `packages/core/src/sign-in/emailed.ts`                   | `readTo(given, landings)`                                                     |
+| `packages/sveltekit/src/mail.ts`                         | Passes the editor's `landings`                                                |
+| `apps/demo/tests/passkeys/server.ts`                     | `/times` moves the stored times, for tests alone                              |
+| `apps/demo/tests/signed-in/cms-sveltekit.ts`             | Stands in for the CMS package in the tests' build of the demo, and only there |
 
 ## The rules
 
@@ -64,10 +66,15 @@ a virtual authenticator). **[I]** inferred.
     made, and whose saving got no answer, is sent again: another prompt would leave a dead passkey.
     `signalUnknownCredential` is not called.
 12. **Account.** Adding and removing may answer `sign_in_again`: the form comes in place, says why, and
-    returns to Account. The action is not repeated by itself. Removing asks first.
+    returns to Account. The action is not repeated by itself. Removing asks first, and the question
+    says that invites and sign-in links nobody has used yet will stop working. After a removal with
+    others left, the note is "The passkey is removed. You're signed out everywhere else. Look at the
+    ones that are left, and remove any you don't know."; with none left, the old words. A copied
+    passkey may have added one of its own, and that one stays when the copy is removed.
 13. **The session's end.** The page asks `/me` when it starts, when the tab is seen again, each hour,
-    and two minutes ahead; that is no activity. Only the answer to that last question warns. The time
-    is the server's, by the `Date` header. The warning takes no focus and stays. At 30 days it has no
+    and two minutes ahead; that is no activity. Only the answer to that last question warns, and when
+    that question fails the warning comes too; a question that failed is asked again after 30 seconds.
+    The time is the server's, by the `Date` header. The warning takes no focus and stays. At 30 days it has no
     button and says why. After the end comes the form, in place.
 14. **Somebody else.** A `/me` with another person's id, or a 401, forgets every list, and draws every
     screen anew. An answer to a question from before a sign-in is dropped.
@@ -97,6 +104,11 @@ a virtual authenticator). **[I]** inferred.
 - **The warning may stay up after activity** in this tab moved the end, until the next `/me`.
 - **While a dialog is open the warning's button is behind it.** Closing the dialog reaches it.
 - **Back from "Sign in again" leaves Account.** It is one screen at one address; "Not now" goes back.
+- **The form may push "Use a passkey" down** when `/health` answers late: the passkey is drawn at once.
+- **`performance`'s navigation entry keeps the address the page was opened with**, a link's token
+  included, while the page lives [M]. Only scripts of this origin can read it: the editor's, and the
+  site's own code in the preview. A script in content is refused there by the gate's nonce policy;
+  `PREVIEW_CSP` itself only reports.
 
 ## The tests that are the gate
 
@@ -173,7 +185,7 @@ unmutated tests are green. All are red.
 | It warns without asking; goes by itself                  | B23         |
 | A button at 30 days                                      | B24         |
 | `/me` is not asked when the tab is seen                  | B23, B25    |
-| Another person's lists are kept                          | B25         |
+| Another person's lists are kept                          | S8          |
 | "Account" shown to nobody                                | B19         |
 | A late 401 ends the new session                          | B30         |
 | No words where no cookie is kept                         | B27         |

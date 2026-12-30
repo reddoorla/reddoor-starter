@@ -13,13 +13,19 @@
   }
   let { title, close = "Close", onclose, children }: Props = $props();
   let dialog: HTMLDialogElement;
-  onMount(() => dialog.showModal());
+  let closer: HTMLButtonElement;
+  // The focus is on the way out: an Enter held down on what opened it must not press the first
+  // button of the question (a11y 1 of docs/tasks/18-sign-in-screens.md).
+  onMount(() => {
+    dialog.showModal();
+    closer.focus();
+  });
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="asked" {onclose}>
   <h2 id="asked">{title}</h2>
   {@render children()}
-  <button class="plain" onclick={() => dialog.close()}>{close}</button>
+  <button class="plain" bind:this={closer} onclick={() => dialog.close()}>{close}</button>
   <!-- The app's own live region cannot be heard from behind this. -->
   <div class="said" role="status">{app.said}</div>
 </dialog>

@@ -655,6 +655,13 @@ button.plain[aria-disabled="true"] {
   border-color: transparent;
 }
 
+/* With no colours of its own, a disabled button must still look it. */
+@media (forced-colors: active) {
+  button[aria-disabled="true"] {
+    color: GrayText;
+  }
+}
+
 /* In line with the words above it. */
 .door p > .plain,
 dialog > .plain {

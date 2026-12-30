@@ -33,7 +33,7 @@ export function readCode(given: string): string | undefined {
 
 /** `to`, if it is the path of one of `landings`: the editor's screens, as the gate writes a path. */
 export function readTo(given: unknown, landings: readonly string[]): string | undefined {
-  if (typeof given !== "string" || given.length > 300) return undefined;
+  if (typeof given !== "string") return undefined;
   // `matchPath` takes a path from a URL, which has its slash.
   if (!given.startsWith("/")) return undefined;
   return landings.some((path) => matchPath(path, given) !== undefined) ? given : undefined;

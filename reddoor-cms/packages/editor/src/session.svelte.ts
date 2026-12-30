@@ -17,6 +17,9 @@ const NO_COOKIE =
 let timer: ReturnType<typeof setTimeout> | undefined;
 // Only the answer to the last question counts. A sign-in and a session's end are newer than any.
 let turn = 0;
+// A /me failed while nobody was known: the screens drawn then are for nobody, so the next one that
+// answers starts over, even as the same person. Rule 14.
+let missed = false;
 
 /** Asks who is signed in. It does not count as activity, so a tab left open still goes idle. */
 export async function askWho(): Promise<Answer<Me>> {
@@ -27,7 +30,10 @@ export async function askWho(): Promise<Answer<Me>> {
   if (answer.kind === "ok") know(answer.value);
   else if (answer.kind === "signedOut") endSession();
   else {
-    if (app.me !== undefined) watch(app.me);
+    if (app.me === undefined) missed = true;
+    // Past its end by the server's clock, the session is over though the server cannot say so.
+    if (app.me !== undefined && Date.parse(app.me.session.ends_at) <= serverNow()) endSession();
+    else if (app.me !== undefined) watch(app.me);
     clearTimeout(timer);
     timer = setTimeout(askWho, LATER);
   }
@@ -35,7 +41,10 @@ export async function askWho(): Promise<Answer<Me>> {
 }
 
 export function know(me: Me): void {
-  const isOther = app.me !== undefined && app.me.person.id !== me.person.id;
+  // Raises the turn too: an answer to a question from before this one is dropped.
+  turn += 1;
+  const isOther = (app.me !== undefined && app.me.person.id !== me.person.id) || missed;
+  missed = false;
   app.me = me;
   if (isOther) startOver();
   if (app.signedOut) {
@@ -48,6 +57,8 @@ export function know(me: Me): void {
 /** Nothing that the one before was shown is for whoever comes next. */
 function startOver(): void {
   forget();
+  // A link opened by the one before is not for whoever comes next, unless this is its own page.
+  if (app.link?.path !== app.path) app.link = undefined;
   app.people += 1;
   void redraw();
 }
@@ -74,6 +85,8 @@ export function endSession(): void {
   forget();
   // On Help, or at a link's page, it is news only to somebody who was signed in.
   const isNews = app.me !== undefined || needsSignIn(app.path);
+  // A link opened by somebody who was signed in is no sign-in for whoever comes next.
+  if (app.me !== undefined) app.link = undefined;
   app.me = app.ending = undefined;
   if (app.signedOut) return;
   app.signedOut = true;
@@ -81,9 +94,21 @@ export function endSession(): void {
   void redraw();
 }
 
+/**
+ * The codes that a second finish gets, when the first one arrived and its answer was lost: a
+ * passkey's challenge, an invite's or a link's use, a mailed code, and setup once it is closed.
+ */
+const SECOND = ["challenge_over", "link_used", "code_refused", "not_found"];
+
 /** Ends every way of signing in: what the server said, and then who that is. */
 export async function signIn(answer: Answer<unknown>): Promise<Answer<unknown>> {
-  if (answer.kind !== "ok") return answer;
+  if (answer.kind !== "ok") {
+    // Somebody may be signed in already, by the first finish: then the second one is in too.
+    const again = answer.kind === "refused" && SECOND.includes(answer.code ?? "");
+    if (!again || app.me !== undefined) return answer;
+    const who = await askWho();
+    return who.kind === "ok" ? { kind: "ok", value: undefined } : answer;
+  }
   const who = await askWho();
   if (who.kind === "signedOut") return { kind: "refused", message: NO_COOKIE };
   if (who.kind === "ok") know(who.value);

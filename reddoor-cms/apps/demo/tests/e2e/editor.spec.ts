@@ -7,6 +7,9 @@ const CMS = `${SIGNED_IN}/cms`;
 const LIST = /\/cms\/api\/v1\/documents(?:\?|$)/;
 const ONE = "**/cms/api/v1/documents/*";
 const FAILED = "We couldn't load this. Check your connection.";
+// What an answer with no sense says (item 8 of task 18's fix): a 500, a 429 and a bare 502 are answers.
+const NO_SENSE = "The site didn't answer as it should. Try again in a minute.";
+const SAYS_500 = "The page could not be read just now.";
 const HOSTILE = `<img src=x onerror="planted=1"><b>Bold</b> & co`;
 
 type Doc = Record<string, unknown>;
@@ -92,8 +95,11 @@ const STATES: Record<string, State> = {
   },
   "a page failed": {
     at: "/pages/f",
-    prepare: (page) => page.route(ONE, (route) => route.fulfill({ status: 500 })),
-    shows: FAILED,
+    prepare: (page) =>
+      page.route(ONE, (route) =>
+        route.fulfill({ status: 500, json: { error: { code: "server", message: SAYS_500 } } }),
+      ),
+    shows: SAYS_500,
   },
   "a page that is not there": { at: "/pages/nope", shows: "There is no page at this address." },
   "a mistyped address": { at: "/people", shows: "There is no page at this address." },
@@ -604,7 +610,7 @@ test("B16 a list that failed can be tried again, and says so each time", async (
   await again.click();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { spoken: string[] }).spoken.at(-1)))
-    .toBe(FAILED);
+    .toBe(NO_SENSE);
   await again.click();
   await expect(row(page, "Title a")).toBeVisible();
   await expect(heading(page, "Pages")).toBeFocused();
@@ -769,7 +775,12 @@ test("B23 the focus goes to the heading when the row that had it is gone", async
   await signIn(page.context(), "viewer");
   let answer = listOf([doc("a"), doc("b")]);
   await page.route(LIST, (route) => route.fulfill(answer));
-  await page.route(ONE, (route) => route.fulfill({ status: 404 }));
+  await page.route(ONE, (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: "not_found", message: "No such page." } },
+    }),
+  );
   await page.goto(CMS);
   // The page is gone from the list, then the list itself is.
   for (const next of [listOf([doc("a")]), { status: 502 } as ReturnType<typeof listOf>]) {
@@ -970,7 +981,10 @@ test("B34 the end of a session leaves the focus on what is still there", async (
   const wait = new Promise<void>((resolve) => (answered = resolve));
   await page.route(/\/cms\/api\/v1\/(?!health$)/, async (route) => {
     await wait;
-    await route.fulfill({ status: 401 });
+    await route.fulfill({
+      status: 401,
+      json: { error: { code: "not_signed_in", message: "Sign in again." } },
+    });
   });
   await page.goto(CMS);
   await openMenu(page);

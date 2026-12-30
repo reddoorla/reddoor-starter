@@ -1043,7 +1043,12 @@ test("P23 a page the list knows is on its way at once, and one that is gone says
   page,
 }) => {
   await page.goto(`${SIGNED_IN}/cms`);
-  await page.route(ONE, (route) => route.fulfill({ status: 404, json: { error: {} } }));
+  await page.route(ONE, (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: "not_found", message: "No such page." } },
+    }),
+  );
   await page.locator("main li").getByRole("link", { name: "Contact Us" }).click();
   await expect(heading(page, "Page not found")).toBeFocused();
   await expect(page.locator(".work, .switch, .facts")).toHaveCount(0);

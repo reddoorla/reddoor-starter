@@ -34,7 +34,8 @@
   };
 </script>
 
-<svelte:window {onclick} {onpopstate} />
+<!-- Another window may have signed in as somebody else: a focus asks who is signed in too. -->
+<svelte:window {onclick} {onpopstate} onfocus={() => void askWho()} />
 <svelte:document {onvisibilitychange} />
 
 <header>
@@ -57,7 +58,7 @@
   {:else if screen.name === "setup"}
     <Setup />
   {:else if screen.name === "signIn" || (app.signedOut && needsSignIn(app.path))}
-    {#key app.link}<SignIn />{/key}
+    {#key app.path}{#key app.link}<SignIn />{/key}{/key}
   {:else}
     {#key app.people}
       {#if screen.name === "account"}

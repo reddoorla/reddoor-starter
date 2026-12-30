@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { Act } from "./act.svelte.ts";
-  import { ask, send } from "./api.ts";
+  import { ask, LONGEST, send } from "./api.ts";
   import { app, land, redraw, say } from "./app.svelte.ts";
   import Busy from "./Busy.svelte";
   import Dialog from "./Dialog.svelte";
@@ -31,8 +32,8 @@
 
   const load = new Load<Passkey[]>(
     async (signal) => {
-      // Known from the start of the app, unless that question failed.
-      if (app.me === undefined) {
+      // Known from the start of the app, unless that question failed. Not a reason to read again.
+      if (untrack(() => app.me) === undefined) {
         const who = await askWho();
         if (who.kind !== "ok") return who;
       }
@@ -50,7 +51,8 @@
   let removing = $state<Passkey>();
   let again = $state(false);
   const act = new Act();
-  const passkey = new Ceremony("create");
+  // Made anew after a removal: what the last prompt kept names a passkey that is gone now.
+  let passkey = new Ceremony("create");
   /** Which part of the screen the last answer belongs to. */
   let at = $state<"passkeys" | "session">("passkeys");
 
@@ -61,6 +63,11 @@
     return true;
   }
   const refused = (code: string | undefined): boolean => {
+    // Somebody else is signed in here: the options were not for this one, so ask who is.
+    if (code === "someone_else") {
+      void askWho();
+      return false;
+    }
     // Removed in another tab.
     const isGone = code === "not_found";
     if (code !== "sign_in_again" && !isGone) return false;
@@ -79,8 +86,27 @@
 
   function add(): void {
     if (!start("passkeys")) return;
+    const before = passkeys?.length ?? 0;
+    // The options name the address they are for: it must be the one on the screen.
+    const same = (options: { user?: unknown }) =>
+      (options.user as { name?: string } | undefined)?.name === app.me?.person.email;
     void act.run(
-      () => passkey.run("me/passkeys", "me/passkeys/new/finish"),
+      async () => {
+        const answer = await passkey.run("me/passkeys", "me/passkeys/new/finish", {}, same);
+        // Here the device's words are shorter: the sign-in form's are not for this screen.
+        if (answer.kind === "refused" && answer.code === "has_passkey") {
+          return { ...answer, message: "This device has a passkey already." };
+        }
+        if (answer.kind !== "refused" || answer.code !== "challenge_over") return answer;
+        // Answered already: saved, if the list has one that was not there before.
+        const list = await ask<{ passkeys: Passkey[] }>(
+          "me/passkeys",
+          AbortSignal.timeout(LONGEST),
+        );
+        return list.kind === "ok" && list.value.passkeys.length > before
+          ? { kind: "ok", value: undefined }
+          : answer;
+      },
       () => changed("The passkey is saved."),
       refused,
     );
@@ -92,7 +118,14 @@
       () => send("DELETE", `me/passkeys/${id}`),
       () => {
         removing = undefined;
-        changed("The passkey is removed. You're signed out everywhere else.");
+        passkey = new Ceremony("create");
+        // With others left, a copy of one may be among them: the person is asked to look.
+        const left = (passkeys?.length ?? 1) - 1;
+        changed(
+          left > 0
+            ? "The passkey is removed. You're signed out everywhere else. Look at the ones that are left, and remove any you don't know."
+            : "The passkey is removed. You're signed out everywhere else.",
+        );
       },
       refused,
     );
@@ -214,6 +247,7 @@
   <Dialog title="Remove this passkey?" close="Keep it" onclose={() => (removing = undefined)}>
     <p>{removing.name ?? "Passkey"}. {made(removing)}.</p>
     <p>It will not sign you in any more. You will also be signed out everywhere but here.</p>
+    <p>Invites and sign-in links you made that nobody has used yet will stop working.</p>
     <p><button aria-disabled={act.busy} onclick={remove}>Remove it</button></p>
     <Busy {act} />
   </Dialog>

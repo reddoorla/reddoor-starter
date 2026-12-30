@@ -121,7 +121,8 @@
         autocomplete="one-time-code"
         autocapitalize="characters"
         spellcheck="false"
-        aria-invalid={wrong}
+        enterkeyhint="go"
+        aria-invalid={wrong && act.refused}
         aria-describedby={wrong ? "wrong" : "sent"}
         bind:value={code}
         bind:this={field}
@@ -129,7 +130,7 @@
     </div>
     <button aria-disabled={act.busy}>Sign in</button>
   </form>
-  {#if at === "form"}<Busy {act} />{/if}
+  {#if at === "form"}<Busy {act} id="wrong" />{/if}
   <p>
     <button
       class="plain"
@@ -140,6 +141,8 @@
     </button>
     <button class="plain" aria-disabled={act.busy} onclick={another}>Use another address</button>
   </p>
+{:else if health.slow}
+  <p class="quiet">One moment…</p>
 {:else if mail}
   <form
     novalidate
@@ -154,7 +157,8 @@
         id="email"
         type="email"
         autocomplete="email"
-        aria-invalid={wrong}
+        enterkeyhint="send"
+        aria-invalid={wrong && act.refused}
         aria-describedby={wrong ? "wrong" : undefined}
         bind:value={email}
         bind:this={field}
@@ -162,7 +166,7 @@
     </div>
     <button aria-disabled={act.busy}>{label}</button>
   </form>
-  {#if at === "form"}<Busy {act} />{/if}
+  {#if at === "form"}<Busy {act} id="wrong" />{/if}
 {:else if health.answer?.kind === "failed"}
   <Trouble answer={health.answer} missing="" again={health.again} />
 {/if}

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { landingAt } from "./addresses.ts";
   import { send } from "./api.ts";
   import { app, land } from "./app.svelte.ts";
   import { Act } from "./act.svelte.ts";
@@ -13,17 +12,12 @@
   const link = app.link?.path === app.path ? app.link : undefined;
   const isHere = app.path === "/cms/sign-in";
   const wasLink = isHere && (history.state as { link?: true } | null)?.link === true;
-  const to = link?.to ?? (isHere ? app.wanted : landingAt(app.path)) ?? "/cms";
+  const to = link?.to ?? (isHere ? app.wanted : app.path) ?? "/cms";
 
   // In place of a screen there is nothing to do: that screen is drawn again, at its own address.
   const done = () => {
     if (isHere) land(to);
   };
-  // Signed in already, here or in another tab.
-  $effect(() => {
-    if (isHere && link === undefined && app.me) land(to);
-  });
-
   const look =
     link &&
     new Load<{ state: "usable" | "expired"; email: string }>(
@@ -36,6 +30,13 @@
       },
     );
   const found = $derived(look?.answer?.kind === "ok" ? look.answer.value : undefined);
+  // A link that is used, over or expired, and a person signed in already: the pages.
+  const ended = $derived(look?.answer?.kind === "refused" || found?.state === "expired");
+
+  // Signed in already, here or in another tab; and a link that is no sign-in any more (rule 3).
+  $effect(() => {
+    if (isHere && (link === undefined || ended) && app.me) land(to);
+  });
 
   const act = new Act();
   const press = () =>

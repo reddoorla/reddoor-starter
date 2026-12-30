@@ -110,20 +110,42 @@ describe("U3 what the API said", () => {
     );
     return ask("documents", signal());
   };
-  const error = (status: number) => () =>
-    Response.json({ error: { code: "x", message: "Said by the server." } }, { status });
+  const error =
+    (status: number, code = "x") =>
+    () =>
+      Response.json({ error: { code, message: "Said by the server." } }, { status });
+  const NO_SENSE = "The site didn't answer as it should. Try again in a minute.";
+  const said = { message: "Said by the server.", field: undefined };
   it.each<[string, () => Response | Promise<Response>, unknown]>([
     ["200", () => Response.json({ a: 1 }), { kind: "ok", value: { a: 1 } }],
-    ["401", error(401), { kind: "signedOut" }],
-    ["403", error(403), { kind: "refused", message: "Said by the server." }],
-    ["404", error(404), { kind: "missing" }],
-    ["400", error(400), { kind: "failed" }],
-    ["500", error(500), { kind: "failed" }],
-    ["502 with a page", () => new Response("<h1>", { status: 502 }), { kind: "failed" }],
-    ["200 with a page", () => new Response("<h1>"), { kind: "failed" }],
-    ["200 with nothing", () => new Response(""), { kind: "failed" }],
-    ["403 with a page", () => new Response("<h1>", { status: 403 }), { kind: "failed" }],
-    ["403 with no error", () => Response.json({}, { status: 403 }), { kind: "failed" }],
+    ["401", error(401, "not_signed_in"), { kind: "signedOut" }],
+    ["403", error(403, "sign_in_again"), { kind: "refused", ...said, code: "sign_in_again" }],
+    ["404 of nothing", error(404, "not_found"), { kind: "missing" }],
+    ["404 of a code", error(404), { kind: "refused", ...said, code: "x" }],
+    ["400", error(400), { kind: "refused", ...said, code: "x" }],
+    ["500", error(500), { kind: "failed", message: "Said by the server.", code: "x" }],
+    [
+      "429",
+      error(429, "too_many"),
+      { kind: "failed", message: "Said by the server.", code: "too_many" },
+    ],
+    [
+      "502 with a page",
+      () => new Response("<h1>", { status: 502 }),
+      { kind: "failed", message: NO_SENSE },
+    ],
+    ["200 with a page", () => new Response("<h1>"), { kind: "failed", message: NO_SENSE }],
+    ["200 with nothing", () => new Response(""), { kind: "failed", message: NO_SENSE }],
+    [
+      "403 with a page",
+      () => new Response("<h1>", { status: 403 }),
+      { kind: "failed", message: NO_SENSE },
+    ],
+    [
+      "403 with no error",
+      () => Response.json({}, { status: 403 }),
+      { kind: "failed", message: NO_SENSE },
+    ],
     ["no connection", () => Promise.reject(new TypeError("x")), { kind: "failed" }],
   ])("%s", async (_, answer, wanted) => {
     expect(await answered(answer)).toStrictEqual(wanted);
@@ -209,16 +231,19 @@ describe("U4 the list", () => {
     vi.stubGlobal("fetch", async (path: string) => {
       calls.push(path.replace("/cms/api/v1/", ""));
       if (path.endsWith("schema")) {
-        return Response.json(
-          { types: { page: { id: "page", label: "Page" } } },
-          { status: schema },
-        );
+        return schema === 200
+          ? Response.json({ types: { page: { id: "page", label: "Page" } } })
+          : Response.json({ error: { code: "server", message: "Said." } }, { status: schema });
       }
       return Response.json({ documents: [doc(path.includes("q=") ? "found" : "a")], more: false });
     });
     const all = { q: "", archived: false };
     const some = { q: "x", archived: false };
-    expect(await readList(all, signal())).toStrictEqual({ kind: "failed" });
+    expect(await readList(all, signal())).toStrictEqual({
+      kind: "failed",
+      message: "Said.",
+      code: "server",
+    });
     expect(lastSeen(all)).toBeUndefined();
     schema = 200;
     const first = await readList(all, signal());
@@ -251,7 +276,14 @@ describe("U4 the list", () => {
     let schema = 401;
     let count = 0;
     vi.stubGlobal("fetch", async (path: string) => {
-      if (path.endsWith("schema")) return Response.json({ types: {} }, { status: schema });
+      if (path.endsWith("schema")) {
+        return schema === 200
+          ? Response.json({ types: {} })
+          : Response.json(
+              { error: { code: "not_signed_in", message: "Sign in." } },
+              { status: 401 },
+            );
+      }
       count += 1;
       return Response.json({ documents: [doc("a", { title: `${count}` })], more: false });
     });
@@ -368,6 +400,18 @@ describe("U7 what a press came to", () => {
     [
       "200 with a page",
       () => new Response("<h1>"),
+      { kind: "failed", message: NO_SENSE },
+      NO_SENSE,
+    ],
+    [
+      "500 with a page",
+      () => new Response("<h1>", { status: 500 }),
+      { kind: "failed", message: NO_SENSE },
+      NO_SENSE,
+    ],
+    [
+      "429 with a page",
+      () => new Response("<h1>", { status: 429 }),
       { kind: "failed", message: NO_SENSE },
       NO_SENSE,
     ],
