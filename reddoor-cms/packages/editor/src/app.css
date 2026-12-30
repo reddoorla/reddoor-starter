@@ -333,7 +333,8 @@ li:hover a {
   margin: -1rem 0 0.5rem;
 }
 
-.back a {
+.back a,
+.link a {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
@@ -606,6 +607,135 @@ summary:focus-visible {
   display: none;
 }
 
+/* Signing in, and what comes before it: one narrow column. */
+.door {
+  max-width: 28rem;
+}
+
+.door form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.door form p {
+  margin: 0;
+}
+
+.door form > label {
+  margin-bottom: -0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.door form > button {
+  justify-self: start;
+}
+
+.door form + .or,
+.door p + .or,
+.door .note + .or {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.wrong {
+  color: var(--red-dark);
+}
+
+/* Off while an answer is on its way, and still where the focus is. */
+button[aria-disabled="true"] {
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: default;
+}
+
+button.plain[aria-disabled="true"] {
+  border-color: transparent;
+}
+
+/* In line with the words above it. */
+.door p > .plain,
+dialog > .plain {
+  margin-right: 1.25rem;
+  padding-inline: 0;
+}
+
+/* One's own account, beside the names of its parts. */
+section > dl,
+section > div:not(:has(ul)) {
+  padding-top: 1rem;
+}
+
+/* One's own passkeys: rows that lead nowhere. */
+.keys {
+  margin-bottom: 1rem;
+}
+
+.keys li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.keys li:hover {
+  background: none;
+}
+
+.keys .edited {
+  display: block;
+}
+
+dialog {
+  width: min(28rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  border: 1px solid var(--muted);
+  background: #fff;
+  color: #000;
+  scrollbar-color: var(--muted) transparent;
+  scrollbar-width: thin;
+}
+
+dialog h2 {
+  margin-bottom: 1rem;
+}
+
+/* That the session ends soon: below everything, in view, and over nothing that has the focus. */
+.ending {
+  display: flex;
+  position: sticky;
+  bottom: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.75rem 4% max(0.75rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--red);
+  background: #fff;
+}
+
+.ending p {
+  margin: 0;
+}
+
+html:has(.ending) {
+  scroll-padding-bottom: 10rem;
+}
+
+body:has(.ending):not(:has(.work)) {
+  display: grid;
+  grid-template: auto 1fr auto / minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+body:has(.ending) :is(header, main) {
+  width: 100%;
+}
+
+body:has(.work) .ending {
+  grid-row: 4;
+  grid-column: 1 / -1;
+}
+
 .said {
   position: absolute;
   width: 1px;
@@ -672,6 +802,15 @@ summary:focus-visible {
 
   .name {
     flex-basis: 100%;
+  }
+
+  .keys li {
+    display: grid;
+  }
+
+  section > dl,
+  section > div:not(:has(ul)) {
+    padding-top: 0;
   }
 
   dl {

@@ -1,16 +1,42 @@
 // Every address of the app. The hook makes a row of the gate's table from each, and the app shows a
 // screen for each, so the two cannot differ. Rule 4 of docs/tasks/15-editor-app.md.
-export const addresses = ["/cms", "/cms/pages/:id", "/cms/help"] as const;
 
-export type Screen = { name: "pages" } | { name: "page"; id: string } | { name: "help" };
+/** Where somebody who signs in can land. The server and the page both read `to` against this list. */
+export const landings = ["/cms", "/cms/pages/:id", "/cms/help", "/cms/account"] as const;
+export const addresses = [...landings, "/cms/sign-in", "/cms/invite", "/cms/setup"] as const;
+
+export type Screen =
+  | { name: "pages" | "help" | "account" | "signIn" | "invite" | "setup" }
+  | { name: "page"; id: string };
+
+const PLAIN: Record<string, Screen> = {
+  "/cms": { name: "pages" },
+  "/cms/help": { name: "help" },
+  "/cms/account": { name: "account" },
+  "/cms/sign-in": { name: "signIn" },
+  "/cms/invite": { name: "invite" },
+  "/cms/setup": { name: "setup" },
+};
 
 /** The screen at a path, or undefined when the path is not the app's. */
 export function screenAt(path: string): Screen | undefined {
-  if (path === "/cms") return { name: "pages" };
-  if (path === "/cms/help") return { name: "help" };
+  if (Object.hasOwn(PLAIN, path)) return PLAIN[path];
   // An id is what the gate takes for one.
   const id = /^\/cms\/pages\/([\w-]{1,64})$/.exec(path)?.[1];
   return id === undefined ? undefined : { name: "page", id };
+}
+
+/** Whether the screen at `path` shows what only somebody signed in may see. */
+export const needsSignIn = (path: string): boolean =>
+  ["pages", "page", "account"].includes(screenAt(path)?.name ?? "");
+
+/** `path`, if it is one of `landings`. Rule 7 of docs/tasks/18-sign-in-screens.md. */
+export function landingAt(path: string | null | undefined): string | undefined {
+  if (path === null || path === undefined) return undefined;
+  const isOne = landings.some((one) =>
+    one === "/cms/pages/:id" ? screenAt(path)?.name === "page" : one === path,
+  );
+  return isOne ? path : undefined;
 }
 
 /**

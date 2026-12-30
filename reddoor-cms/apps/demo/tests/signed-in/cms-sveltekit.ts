@@ -34,5 +34,19 @@ const identify: Identify = async (credential) => {
 // Takes the place of the one that `export *` gives. The demo opens its database for reading; here it
 // is a folder the tests made, and may be written.
 export function createCms(options: CmsOptions): Cms {
-  return buildCms({ ...options, db: { ...options.db, readOnly: false } }, identify);
+  const cms = buildCms({ ...options, db: { ...options.db, readOnly: false } }, identify);
+  // Nobody here has a session, so the route that reads one would say that nobody is signed in.
+  const me = (role: string) => ({
+    person: { id: `test-${role}`, name: null, email: `${role}@example.com`, role },
+    session: { ends_at: new Date(Date.now() + 86_400_000).toISOString(), can_stay: true },
+  });
+  return {
+    ...cms,
+    handle: (input) => {
+      const { url, request } = input.event;
+      const role = COOKIE.exec(request.headers.get("cookie") ?? "")?.[1];
+      const isMe = url.origin === options.editorOrigin && url.pathname === "/cms/api/v1/me";
+      return isMe && role !== undefined ? Response.json(me(role)) : cms.handle(input);
+    },
+  };
 }

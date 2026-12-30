@@ -9,3 +9,6 @@ export function when(at: string, now = new Date()): string {
   const today = time.toDateString() === now.toDateString();
   return today ? `today, ${TIME.format(time)}` : DATE.format(time);
 }
+
+/** The time alone, as in "3:42 PM". */
+export const clock = (at: Date): string => TIME.format(at);

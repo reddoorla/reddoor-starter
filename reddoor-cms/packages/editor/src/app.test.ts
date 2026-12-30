@@ -1,8 +1,8 @@
 // Tests U of docs/tasks/15-editor-app.md: what the app works out without a browser.
-import type { DocumentSummary } from "@reddoorla/cms-core";
+import { readTo, type DocumentSummary } from "@reddoorla/cms-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addresses, screenAt } from "./addresses.ts";
-import { ask, trouble } from "./api.ts";
+import { addresses, landingAt, landings, needsSignIn, screenAt } from "./addresses.ts";
+import { ask, refusal, send, serverNow, trouble } from "./api.ts";
 import {
   forget,
   changedBy,
@@ -49,7 +49,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe("U1 addresses", () => {
   it("each has a screen of its own", () => {
     const shown = addresses.map((path) => screenAt(path.replace(":id", "aB_-9"))?.name);
-    expect(shown).toStrictEqual(["pages", "page", "help"]);
+    const doors = ["signIn", "invite", "setup"];
+    expect(shown).toStrictEqual(["pages", "page", "help", "account", ...doors]);
     expect(screenAt("/cms/pages/aB_-9")).toStrictEqual({ name: "page", id: "aB_-9" });
     expect(screenAt(`/cms/pages/${"a".repeat(64)}`)).toBeDefined();
   });
@@ -66,6 +67,10 @@ describe("U1 addresses", () => {
     `/cms/pages/${"a".repeat(65)}`,
     "/cms/pages/a\n",
     "/cms/help/x",
+    "/cms/sign-in/",
+    "/cms/Account",
+    "constructor",
+    "__proto__",
     "/x/cms",
     "/cms/api/v1/health",
     "/cms/media/a/b.png",
@@ -277,5 +282,119 @@ describe("U5 a time", () => {
   });
   it.each(["", "yesterday", "2026-13-45", "null"])("%j is none, and does not throw", (at) => {
     expect(when(at, now)).toBe("");
+  });
+});
+
+describe("U6 where a sign-in may land, as the server and the page read it", () => {
+  it("each landing, and no other address of the app", () => {
+    const real = (path: string) => path.replace(":id", "aB_-9");
+    for (const path of addresses.map(real)) {
+      const wanted = landings.map(real).includes(path) ? path : undefined;
+      expect([landingAt(path), readTo(path, landings)], path).toStrictEqual([wanted, wanted]);
+    }
+    expect(addresses.filter((path) => needsSignIn(real(path)))).toStrictEqual([
+      ...["/cms", "/cms/pages/:id", "/cms/account"],
+    ]);
+  });
+  it.each([
+    ...["", "/", "cms", "/CMS", "/cms/", "//cms", "/cms//help", "/cms/help/", "/cms/../cms"],
+    ...["/cms/sign-in", "/cms/invite", "/cms/setup", "/cms/nothing", "/cms/api/v1/me"],
+    ...["https://evil.example/cms", "//evil.example/cms", "\\\\evil.example", "/\\evil.example"],
+    ...["javascript:alert(1)", "data:text/html,x", "/cms\n", " /cms", "/cms ", "/cms\t/help"],
+    ...["/cms?to=//evil.example", "/cms#token=a", "/cms/help?x", "/cms/%68elp", "/cms/pages/a%2Fb"],
+    ...["/cms/pages/", "/cms/pages/a/b", "/cms/pages/a.b", "/cms/pages/..", "/cms/pages/:id"],
+    ...[
+      "/cms/pages/\u0430",
+      "/cms/help\0",
+      "/preview",
+      "/preview/contact",
+      "/cms/call-this-number",
+    ],
+    ...[`/cms/pages/${"a".repeat(65)}`, `/cms/pages/${"a".repeat(100_000)}`, "constructor"],
+  ])("%j is none", (path) => {
+    expect([landingAt(path), readTo(path, landings)]).toStrictEqual([undefined, undefined]);
+  });
+});
+
+describe("U7 what a press came to", () => {
+  const answered = (answer: () => Response | Promise<Response>) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => answer()),
+    );
+    return send("POST", "auth/code", { code: "x" });
+  };
+  const error = (status: number, code: string, field?: string) => () =>
+    Response.json({ error: { code, message: "Said.", field } }, { status });
+  const CONNECTION = "That didn't go through. Check your connection, then try again.";
+  const NO_SENSE = "The site didn't answer as it should. Try again in a minute.";
+  const refused = (code: string, field?: string) => ({
+    ...{ kind: "refused", message: "Said.", code, field },
+  });
+  const cut = () =>
+    new Response(new ReadableStream({ start: (to) => to.error(new TypeError("cut")) }));
+  it.each<[string, () => Response | Promise<Response>, unknown, string]>([
+    ["200", () => Response.json({}), { kind: "ok", value: {} }, ""],
+    [
+      "201",
+      () => Response.json({ id: "a" }, { status: 201 }),
+      { kind: "ok", value: { id: "a" } },
+      "",
+    ],
+    ["400", error(400, "bad_code", "code"), refused("bad_code", "code"), "Said."],
+    ["401 of a code", error(401, "code_refused"), refused("code_refused"), "Said."],
+    ["401 of nobody", error(401, "not_signed_in"), { kind: "signedOut" }, ""],
+    ["403", error(403, "sign_in_again"), refused("sign_in_again"), "Said."],
+    ["404", error(404, "not_found"), refused("not_found"), "Said."],
+    ["410", error(410, "link_used"), refused("link_used"), "Said."],
+    [
+      "429",
+      error(429, "too_many"),
+      { kind: "failed", message: "Said.", code: "too_many" },
+      "Said.",
+    ],
+    [
+      "500",
+      error(500, "server_error"),
+      { kind: "failed", message: "Said.", code: "server_error" },
+      "Said.",
+    ],
+    [
+      "502 with a page",
+      () => new Response("<h1>", { status: 502 }),
+      { kind: "failed", message: NO_SENSE },
+      NO_SENSE,
+    ],
+    [
+      "200 with a page",
+      () => new Response("<h1>"),
+      { kind: "failed", message: NO_SENSE },
+      NO_SENSE,
+    ],
+    [
+      "503 of health",
+      () => Response.json({ database: false }, { status: 503 }),
+      { kind: "failed", message: NO_SENSE },
+      NO_SENSE,
+    ],
+    ["no connection", () => Promise.reject(new TypeError("x")), { kind: "failed" }, CONNECTION],
+    ["cut off on its way", cut, { kind: "failed" }, CONNECTION],
+  ])("%s", async (_, answer, wanted, words) => {
+    const said = await answered(answer);
+    expect(said).toStrictEqual(wanted);
+    if (words !== "") expect(refusal(said)).toBe(words);
+    expect(vi.mocked(fetch).mock.calls[0]).toMatchObject([
+      "/cms/api/v1/auth/code",
+      { method: "POST", body: '{"code":"x"}', headers: { "Content-Type": "application/json" } },
+    ]);
+  });
+  it("tells the time by the server's clock, and keeps it when an answer has none", async () => {
+    const at = "Wed, 01 Jan 2031 00:00:00 GMT";
+    await answered(() => Response.json({}, { headers: { Date: at } }));
+    expect(Math.abs(serverNow() - Date.parse(at))).toBeLessThan(1000);
+    for (const headers of [{}, { Date: "soon" }]) {
+      await answered(() => Response.json({}, { headers }));
+      expect(Math.abs(serverNow() - Date.parse(at))).toBeLessThan(1000);
+    }
   });
 });

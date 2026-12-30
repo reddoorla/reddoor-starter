@@ -1,27 +1,41 @@
 <script lang="ts">
-  import { screenAt } from "./addresses.ts";
+  import Account from "./Account.svelte";
+  import { needsSignIn, screenAt } from "./addresses.ts";
   import { app, onclick, onpopstate } from "./app.svelte.ts";
   import door from "./door.png";
+  import Ending from "./Ending.svelte";
   import Help from "./Help.svelte";
+  import Invite from "./Invite.svelte";
   import NotFound from "./NotFound.svelte";
   import Page from "./Page.svelte";
   import Pages from "./Pages.svelte";
-  import SignedOut from "./SignedOut.svelte";
+  import { askWho } from "./session.svelte.ts";
+  import Setup from "./Setup.svelte";
+  import SignIn from "./SignIn.svelte";
 
   const screen = $derived(screenAt(app.path));
   let menu: HTMLElement;
 
-  // Media, Releases and People go between these two, and Account after Help, as they are built.
-  const items = [
+  // Media, Releases and People go between the first two, as they are built.
+  const items = $derived([
     { href: "/cms", label: "Pages" },
     { href: "/cms/help", label: "Help" },
-  ];
+    ...(app.me ? [{ href: "/cms/account", label: "Account" }] : []),
+    ...(app.signedOut ? [{ href: "/cms/sign-in", label: "Sign in" }] : []),
+  ]);
   // Where the person is, or the list that the open page is in.
   const current = (href: string) =>
     href === app.path ? "page" : href === "/cms" && screen?.name === "page" ? "true" : undefined;
+
+  void askWho();
+  // Another tab may have signed in, out, or in as somebody else.
+  const onvisibilitychange = () => {
+    if (document.visibilityState === "visible") void askWho();
+  };
 </script>
 
 <svelte:window {onclick} {onpopstate} />
+<svelte:document {onvisibilitychange} />
 
 <header>
   <img src={door} alt="Reddoor CMS" width="48" height="30" />
@@ -38,13 +52,25 @@
     <NotFound />
   {:else if screen.name === "help"}
     <Help />
-  {:else if app.signedOut}
-    <SignedOut />
-  {:else if screen.name === "page"}
-    {#key screen.id}<Page id={screen.id} />{/key}
+  {:else if screen.name === "invite"}
+    {#key app.link}<Invite />{/key}
+  {:else if screen.name === "setup"}
+    <Setup />
+  {:else if screen.name === "signIn" || (app.signedOut && needsSignIn(app.path))}
+    {#key app.link}<SignIn />{/key}
   {:else}
-    <Pages />
+    {#key app.people}
+      {#if screen.name === "account"}
+        <Account />
+      {:else if screen.name === "page"}
+        {#key screen.id}<Page id={screen.id} />{/key}
+      {:else}
+        <Pages />
+      {/if}
+    {/key}
   {/if}
 </main>
+
+{#if app.ending}<Ending at={app.ending} />{/if}
 
 <div class="said" role="status">{app.said}</div>

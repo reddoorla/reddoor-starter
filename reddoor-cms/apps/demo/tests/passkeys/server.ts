@@ -5,7 +5,8 @@
 // It takes a free port and prints it. Nobody can be signed in here but by setup, a link or a
 // passkey. /make-link does what task 12 will: it stores a link and shows its token. It is in this
 // file alone, and listens to this machine alone. With "mail" the site has mail, which goes nowhere:
-// /mails shows what was sent.
+// /mails shows what was sent. /times moves the times that are stored, in ms before now: when each
+// session started and was last seen, and when each link and mail ends.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -34,6 +35,18 @@ const mail = process.argv[3] === "mail" ? capturedMail() : undefined;
 
 async function site(url: URL): Promise<Response> {
   if (url.pathname === "/mails") return Response.json(mail?.sent);
+  if (url.pathname === "/times") {
+    const ago = (name: string) => {
+      const ms = url.searchParams.get(name);
+      return ms === null ? undefined : new Date(Date.now() - Number(ms)).toISOString();
+    };
+    const [started_at, seen_at, ends_at] = ["started", "seen", "ended"].map(ago);
+    if (started_at) await db.kysely.updateTable("sessions").set({ started_at }).execute();
+    if (seen_at) await db.kysely.updateTable("sessions").set({ seen_at }).execute();
+    if (ends_at) await db.kysely.updateTable("emailed_links").set({ ends_at }).execute();
+    if (ends_at) await db.kysely.updateTable("invites").set({ expires_at: ends_at }).execute();
+    return new Response("Moved.");
+  }
   if (url.pathname !== "/make-link") return new Response("The site.");
   const token = randomBytes(32).toString("base64url");
   const [role, user, email] = ["role", "user", "email"].map((name) => url.searchParams.get(name));

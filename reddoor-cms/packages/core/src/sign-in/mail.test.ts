@@ -16,6 +16,8 @@ import { keyedHash, readSecret } from "./secret.ts";
 
 const binary = findSqld();
 const NOW = "2026-12-01T00:00:00.000Z";
+// The editor's own list is @reddoorla/cms-editor's `landings`; U6 there reads both the same way.
+const LANDINGS = ["/cms", "/cms/pages/:id", "/cms/help"];
 const SECRET = "0123456789abcdef0123456789abcdef";
 
 describe.each(["file", "sqld"] as const)("the table of 0005, over %s", (engine) => {
@@ -133,14 +135,14 @@ describe("what was typed", () => {
     expect(readCode(given)).toBeUndefined();
   });
 
-  it.each([
-    ...["/cms", "/cms/help", "/cms/pages/aB_-9", "/cms/a.b/~c", "/cms/...", "/cms/..a"],
-    `/cms/${"a".repeat(295)}`,
-  ])("Y3 %s is a page of the editor's", (to) => {
-    expect(readTo(to)).toBe(to);
-    // And it stays there, as a browser reads it.
-    expect(new URL(to, "https://e.co").href).toBe(`https://e.co${to}`);
-  });
+  it.each([...["/cms", "/cms/help", "/cms/pages/aB_-9", `/cms/pages/${"a".repeat(64)}`]])(
+    "Y3 %s is a page of the editor's",
+    (to) => {
+      expect(readTo(to, LANDINGS)).toBe(to);
+      // And it stays there, as a browser reads it.
+      expect(new URL(to, "https://e.co").href).toBe(`https://e.co${to}`);
+    },
+  );
 
   it.each([
     ...["", "/", "cms", "/cmsx", "/CMS", "/cms/", "/cms//a", "/cms/a/", "//evil.co/cms"],
@@ -154,15 +156,24 @@ describe("what was typed", () => {
     ],
     ...["/cms\\evil", "/cms/%2e%2e/x", "/cms/a b", "/cms/a\n", "/cms/a?b=c", "/cms/a#b", "/cms/é"],
     ...["/cms/a&token=b", "/cms/<b>", "/cms/a\0", "/cms/@evil.co", "/cms:80"],
-    `/cms/${"a".repeat(296)}`,
+    // No screen of the app is there, whatever it says.
+    ...[
+      "/cms/call-this-number",
+      "/cms/a.b/~c",
+      "/cms/...",
+      "/cms/pages",
+      "/cms/pages/..",
+      "/cms/help/x",
+    ],
+    ...["/cms/pages/:id", "/cms/sign-in", `/cms/pages/${"a".repeat(65)}`],
     ...[null, undefined, 1, {}, ["/cms"], true],
   ])("Y4 %j is none", (to) => {
-    expect(readTo(to)).toBeUndefined();
+    expect(readTo(to, LANDINGS)).toBeUndefined();
   });
 
   it("Y5 an address no page has is told in no time, however it is made", () => {
     const start = performance.now();
-    for (const piece of ["/", "/a", "/.", "/..", "."]) readTo(`/cms${piece.repeat(90)}!`);
+    for (const piece of ["/", "/a", "/.", "/..", "."]) readTo(`/cms${piece.repeat(90)}!`, LANDINGS);
     readCode(`${" -".repeat(50_000)}!`);
     expect(performance.now() - start).toBeLessThan(200);
   });

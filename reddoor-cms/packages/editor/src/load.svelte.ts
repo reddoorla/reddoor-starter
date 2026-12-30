@@ -1,7 +1,6 @@
-import { tick } from "svelte";
 import { trouble, type Answer } from "./api.ts";
-import { forget } from "./pages.ts";
-import { app, focusHeading, say } from "./app.svelte.ts";
+import { redraw, say } from "./app.svelte.ts";
+import { endSession } from "./session.svelte.ts";
 
 export const SLOW = 500;
 
@@ -9,27 +8,8 @@ interface Words<T> {
   loading: string;
   /** For a 404. */
   missing: string;
-  done: (value: T) => string;
-}
-
-/**
- * Draws a change that was just made. A new answer takes the focus with what it replaces, and from a
- * row it only moves. The row takes it again, where the person is; for what is gone the heading does.
- */
-export async function redraw(): Promise<void> {
-  const had = document.activeElement as HTMLElement;
-  await tick();
-  if (had === document.body || document.activeElement !== document.body) return;
-  if (had.isConnected) had.focus({ preventScroll: true });
-  else focusHeading();
-}
-
-/** For a 401, wherever it comes from: the signed-out screen, and nothing kept. */
-export function endSession(): void {
-  forget();
-  app.signedOut = true;
-  say("You're not signed in");
-  void redraw();
+  /** Left out: its coming is not said. */
+  done?: (value: T) => string;
 }
 
 /**
@@ -57,7 +37,9 @@ export class Load<T> {
         this.slow = false;
         if (answer.kind === "signedOut") return endSession();
         void this.show(answer);
-        say(answer.kind === "ok" ? words.done(answer.value) : trouble(answer, words.missing));
+        const said =
+          answer.kind === "ok" ? words.done?.(answer.value) : trouble(answer, words.missing);
+        if (said !== undefined) say(said);
       });
       return () => {
         control.abort();

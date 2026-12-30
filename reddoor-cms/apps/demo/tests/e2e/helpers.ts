@@ -102,6 +102,10 @@ export async function signIn(
   await context.addCookies([{ name: "cms-test-role", value: role, url: SIGNED_IN }]);
 }
 
+/** As when somebody comes back to the tab: the app then asks who is signed in. */
+export const tabSeen = (page: Page): Promise<unknown> =>
+  page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
 // What axe finds against WCAG 2.2 A and AA, by rule. It then plants two faults and looks again: a
 // run that finds nothing is worth nothing until the same run has found something. It looks at the
 // app alone, or at the page in its frame alone.
@@ -124,7 +128,9 @@ export async function axe(page: Page, where: "app" | "frame" = "app"): Promise<s
     planted.textContent = "Planted";
     planted.style.cssText = "color:#ccc;background:#fff";
     planted.append(document.createElement("img"));
-    (document.querySelector(":popover-open") ?? document.querySelector("main"))?.append(planted);
+    (
+      document.querySelector(":popover-open, dialog[open]") ?? document.querySelector("main")
+    )?.append(planted);
   });
   const again = (await look()).map((line) => line.split(":")[0]);
   for (const rule of ["color-contrast", "image-alt"]) {

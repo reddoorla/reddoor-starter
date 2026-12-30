@@ -1,7 +1,7 @@
 // Tests B of docs/tasks/15-editor-app.md: the editor app in a browser, on the tests' own server.
 // Most answers of the API are made here, so that each state can be had; B1 and B2 use the real one.
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { axe, EDITOR, SIGNED_IN, signIn, watchPolicy, wrongBoxes } from "./helpers.ts";
+import { axe, EDITOR, SIGNED_IN, signIn, tabSeen, watchPolicy, wrongBoxes } from "./helpers.ts";
 
 const CMS = `${SIGNED_IN}/cms`;
 const LIST = /\/cms\/api\/v1\/documents(?:\?|$)/;
@@ -81,7 +81,8 @@ const STATES: Record<string, State> = {
   },
   "signed out": {
     prepare: (page) => page.context().clearCookies(),
-    shows: "You're not signed in",
+    shows:
+      "Sign in to see this site's pages. If you were signed in before, your session has ended.",
   },
   // A page that is shown is a screen of its own: page.spec.ts.
   "a page loading": {
@@ -563,8 +564,8 @@ test("B15 a session that ends in the middle: a plain screen, the same address, a
   await expect(page.locator("main li")).toHaveCount(5);
   await page.context().clearCookies();
   await field(page).fill("grants");
-  await expect(heading(page, "You're not signed in")).toBeFocused();
-  await expect(page).toHaveTitle("Not signed in · Reddoor CMS");
+  await expect(heading(page, "Sign in")).toBeFocused();
+  await expect(page).toHaveTitle("Sign in · Reddoor CMS");
   await expect(page.locator("main li")).toHaveCount(0);
   expect(new URL(page.url()).search).toBe("?q=grants");
   // Help can still be read, and coming back does not pretend to be signed in.
@@ -572,10 +573,9 @@ test("B15 a session that ends in the middle: a plain screen, the same address, a
   await page.getByRole("navigation").getByRole("link", { name: "Help" }).click();
   await expect(heading(page, "Help")).toBeFocused();
   await page.goBack();
-  await page.getByRole("button", { name: "Try again" }).click();
-  await expect(heading(page, "You're not signed in")).toBeFocused();
+  await expect(heading(page, "Sign in")).toBeFocused();
   await signIn(page.context(), "viewer");
-  await page.getByRole("button", { name: "Try again" }).click();
+  await tabSeen(page);
   await expect(row(page, "Grants & Community")).toBeVisible();
   await expect(field(page)).toHaveValue("grants");
   await expect(heading(page, "Pages")).toBeFocused();
@@ -610,7 +610,7 @@ test("B16 a list that failed can be tried again, and says so each time", async (
   await expect(heading(page, "Pages")).toBeFocused();
 });
 
-test("B17 the menu and every screen by keyboard alone, with Help last in one place", async ({
+test("B17 the menu and every screen by keyboard alone, with Help in one place", async ({
   page,
 }) => {
   await open(page, STATES["the list"] as State);
@@ -640,6 +640,9 @@ test("B17 the menu and every screen by keyboard alone, with Help last in one pla
   expect(await focused()).toEqual(["Pages", "ring"]);
   await page.keyboard.press("Tab");
   expect(await focused()).toEqual(["Help", "ring"]);
+  await page.keyboard.press("Tab");
+  expect(await focused()).toEqual(["Account", "ring"]);
+  await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Enter");
   await expect(heading(page, "Help")).toBeFocused();
   if (phone) await expect(menu).toBeHidden();
@@ -660,7 +663,7 @@ test("B17 the menu and every screen by keyboard alone, with Help last in one pla
   await page.keyboard.press("Enter");
   await expect(heading(page, "Title a")).toBeFocused();
 
-  // Help is the last thing in the menu, wherever the person is, and the menu says where that is.
+  // Help is at the same place in the menu, wherever the person is, and the menu says where that is.
   for (const [at, current] of [
     ["", "Pages page"],
     ["/pages/a", "Pages true"],
@@ -668,7 +671,7 @@ test("B17 the menu and every screen by keyboard alone, with Help last in one pla
   ]) {
     await page.goto(CMS + at);
     await openMenu(page);
-    await expect(menu.getByRole("link")).toHaveText(["Pages", "Help"]);
+    await expect(menu.getByRole("link")).toHaveText(["Pages", "Help", "Account"]);
     const marked = menu.locator("[aria-current]");
     expect(`${await marked.textContent()} ${await marked.getAttribute("aria-current")}`).toBe(
       current,
@@ -737,11 +740,11 @@ test("B19 forced colors keep the marks, the borders and the focus; nothing moves
 
 test("B21 through createCms itself, where nobody can sign in, /cms says so", async ({ page }) => {
   await page.goto(`${EDITOR}/cms`);
-  await expect(heading(page, "You're not signed in")).toBeVisible();
+  await expect(heading(page, "Sign in")).toBeVisible();
   await expect(page.locator("main li")).toHaveCount(0);
 });
 
-test("B22 nothing of an ended session comes back with Try again, and its end is said", async ({
+test("B22 nothing of an ended session comes back with a new sign-in, and its end is said", async ({
   page,
 }) => {
   await signIn(page.context(), "viewer");
@@ -749,12 +752,12 @@ test("B22 nothing of an ended session comes back with Try again, and its end is 
   await expect(page.locator("main li")).toHaveCount(5);
   await page.context().clearCookies();
   await row(page, "Contact Us").click();
-  await expect(heading(page, "You're not signed in")).toBeVisible();
+  await expect(heading(page, "Sign in")).toBeVisible();
   await expect(said(page)).toHaveText("You're not signed in");
   // The API answers no more, so whatever shows now was kept.
-  await page.route(/\/cms\/api\//, () => undefined);
-  const again = page.getByRole("button", { name: "Try again" });
-  await again.click();
+  await page.route(/\/cms\/api\/v1\/(?!me$)/, () => undefined);
+  await signIn(page.context(), "viewer");
+  await tabSeen(page);
   await expect(said(page)).toHaveText("Loading the page…");
   await expect(page.locator("main")).not.toContainText("Contact Us");
   await page.goBack();
@@ -965,7 +968,7 @@ test("B34 the end of a session leaves the focus on what is still there", async (
   await signIn(page.context(), "viewer");
   let answered = (): void => undefined;
   const wait = new Promise<void>((resolve) => (answered = resolve));
-  await page.route(/\/cms\/api\//, async (route) => {
+  await page.route(/\/cms\/api\/v1\/(?!health$)/, async (route) => {
     await wait;
     await route.fulfill({ status: 401 });
   });
@@ -974,7 +977,7 @@ test("B34 the end of a session leaves the focus on what is still there", async (
   const help = page.getByRole("link", { name: "Help" });
   await help.focus();
   answered();
-  await expect(heading(page, "You're not signed in")).toBeVisible();
+  await expect(heading(page, "Sign in")).toBeVisible();
   await expect(said(page)).toHaveText("You're not signed in");
   await expect(help).toBeFocused();
 });

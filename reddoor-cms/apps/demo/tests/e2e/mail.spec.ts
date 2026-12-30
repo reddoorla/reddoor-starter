@@ -119,17 +119,15 @@ test("B2 the link, opened in another browser: its token is in no request until t
   // A scanner that opens it, scripts and all, has used nothing up; and no address or header had it.
   expect(seen.length).toBeGreaterThan(2);
   expect(seen.join("\n")).not.toContain(token);
-  const [given, to] = await page.evaluate(() => {
-    const fragment = new URLSearchParams(location.hash.slice(1));
-    return [fragment.get("token"), fragment.get("to")];
-  });
-  expect([given, to]).toEqual([token, "/cms/help"]);
-  expect(await post(page, "/auth/link", { token: given })).toEqual([
+  // The app took it out of the address (task 18).
+  expect(page.url()).toBe(`${site.origin}/cms/sign-in`);
+  expect(mail?.to).toBe("/cms/help");
+  expect(await post(page, "/auth/link", { token })).toEqual([
     200,
     { state: "usable", email: erin.email },
   ]);
   expect(await me(page)).toBe(401);
-  expect(await post(page, "/auth/link/finish", { token: given })).toEqual([200, {}]);
+  expect(await post(page, "/auth/link/finish", { token })).toEqual([200, {}]);
   expect(await me(page)).toMatchObject(erin);
   // The tab that asked is signed in by neither, and the code went with the link.
   expect(await me(asking)).toBe(401);

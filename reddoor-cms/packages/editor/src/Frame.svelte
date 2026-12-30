@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { closeMenu, say } from "./app.svelte.ts";
-  import { endSession, redraw, SLOW } from "./load.svelte.ts";
+  import { closeMenu, redraw, say } from "./app.svelte.ts";
+  import { SLOW } from "./load.svelte.ts";
+  import { endSession } from "./session.svelte.ts";
 
   // The site's own page, as its preview draws it. Rules 4 to 8 of docs/tasks/17-page-in-frame.md.
   // Rule 7 and the sandbox: see `hold`.

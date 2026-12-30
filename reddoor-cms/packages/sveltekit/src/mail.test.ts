@@ -381,7 +381,8 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
 
     it("A5 a page that is not the editor's own is dropped without an error", async () => {
       await person("erin@b.co");
-      for (const to of ["https://evil.co/", "//evil.co", "/cms/../x", "", 1, null, { a: 1 }]) {
+      const away = ["https://evil.co/", "//evil.co", "/cms/../x", "", 1, null, { a: 1 }];
+      for (const to of [...away, "/cms/call-this-number", "/cms/sign-in", "/cms/setup"]) {
         await uncount();
         const { address } = await mailed("erin@b.co", to as string);
         expect(address.hash).toMatch(/^#token=[\w-]{43}$/);
@@ -418,7 +419,12 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
 
     it("A7 nothing that was typed, and no header, is in the mail but the page", async () => {
       await person("erin@b.co");
-      const body = { email: "ERIN@b.co", to: "/cms/planted", subject: "planted", from: "planted" };
+      const body = {
+        email: "ERIN@b.co",
+        to: "/cms/pages/planted",
+        subject: "planted",
+        from: "planted",
+      };
       const hosts = { Host: "evil.co", "X-Forwarded-Host": "evil.co", Referer: "https://evil.co/" };
       await ask("POST /auth/email", body, undefined, hosts);
       await settle();

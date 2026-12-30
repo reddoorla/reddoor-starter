@@ -1,0 +1,220 @@
+<script lang="ts">
+  import { Act } from "./act.svelte.ts";
+  import { ask, send } from "./api.ts";
+  import { app, land, redraw, say } from "./app.svelte.ts";
+  import Busy from "./Busy.svelte";
+  import Dialog from "./Dialog.svelte";
+  import { Load } from "./load.svelte.ts";
+  import { canPasskey, Ceremony } from "./passkey.ts";
+  import { askWho, endSession } from "./session.svelte.ts";
+  import SignInAgain from "./SignInAgain.svelte";
+  import Trouble from "./Trouble.svelte";
+  import { when } from "./when.ts";
+
+  // Rule 12 of docs/tasks/18-sign-in-screens.md.
+  interface Passkey {
+    id: string;
+    name: string | null;
+    created_at: string;
+    last_used_at: string | null;
+  }
+  const ROLES: Record<string, string> = {
+    viewer: "Viewer: you can see every page and its drafts.",
+    editor: "Editor: you can change pages. A publisher puts the changes on the site.",
+    publisher: "Publisher: you can change pages and put the changes on the site.",
+    admin: "Admin: you can do everything, and say who else may sign in.",
+  };
+
+  const person = $derived(app.me?.person);
+  /** What was done, for whoever looks and whoever listens. */
+  let note = $state("");
+
+  const load = new Load<Passkey[]>(
+    async (signal) => {
+      // Known from the start of the app, unless that question failed.
+      if (app.me === undefined) {
+        const who = await askWho();
+        if (who.kind !== "ok") return who;
+      }
+      const answer = await ask<{ passkeys: Passkey[] }>("me/passkeys", signal);
+      return answer.kind === "ok" ? { kind: "ok", value: answer.value.passkeys } : answer;
+    },
+    {
+      loading: "Loading your account…",
+      missing: "",
+      done: ({ length }) => `${note} ${length === 1 ? "1 passkey" : `${length} passkeys`}`.trim(),
+    },
+  );
+  const passkeys = $derived(load.answer?.kind === "ok" ? load.answer.value : undefined);
+
+  let removing = $state<Passkey>();
+  let again = $state(false);
+  const act = new Act();
+  const passkey = new Ceremony("create");
+  /** Which part of the screen the last answer belongs to. */
+  let at = $state<"passkeys" | "session">("passkeys");
+
+  function start(where: typeof at): boolean {
+    if (act.busy) return false;
+    at = where;
+    note = "";
+    return true;
+  }
+  const refused = (code: string | undefined): boolean => {
+    // Removed in another tab.
+    const isGone = code === "not_found";
+    if (code !== "sign_in_again" && !isGone) return false;
+    removing = undefined;
+    if (isGone) load.again();
+    else {
+      again = true;
+      say("Sign in again");
+    }
+    return true;
+  };
+  const changed = (words: string) => {
+    note = words;
+    load.again();
+  };
+
+  function add(): void {
+    if (!start("passkeys")) return;
+    void act.run(
+      () => passkey.run("me/passkeys", "me/passkeys/new/finish"),
+      () => changed("The passkey is saved."),
+      refused,
+    );
+  }
+  function remove(): void {
+    const id = removing?.id;
+    if (!start("passkeys")) return;
+    void act.run(
+      () => send("DELETE", `me/passkeys/${id}`),
+      () => {
+        removing = undefined;
+        changed("The passkey is removed. You're signed out everywhere else.");
+      },
+      refused,
+    );
+  }
+  function signOut(where: "sign-out" | "sign-out-everywhere"): void {
+    if (!start("session")) return;
+    void act.run(
+      async () => {
+        const answer = await send("POST", `auth/${where}`);
+        // It has happened, wherever the person has gone since.
+        if (answer.kind === "ok") {
+          endSession();
+          if (app.path === "/cms/account") land("/cms/sign-in");
+          say("You're signed out.");
+        }
+        return answer;
+      },
+      () => undefined,
+    );
+  }
+  function back(words = ""): void {
+    again = false;
+    note = words;
+    if (words !== "") say(words);
+    void redraw();
+  }
+  const made = (one: Passkey) => `Made ${when(one.created_at)}`;
+</script>
+
+<svelte:head><title>{again ? "Sign in again" : "Account"} · Reddoor CMS</title></svelte:head>
+
+<h1 tabindex="-1">{again ? "Sign in again" : "Account"}</h1>
+
+{#if again}
+  <div class="door">
+    <SignInAgain
+      to="/cms/account"
+      done={() => back("You're signed in. You can change your passkeys now.")}
+      back={() => back()}
+    />
+  </div>
+{:else if passkeys && person}
+  <section>
+    <h2>You</h2>
+    <dl>
+      <!-- "Change" goes beside the name, once `PATCH /me` is there. -->
+      <dt>Name</dt>
+      <dd>{person.name ?? "None yet"}</dd>
+      <dt>Email</dt>
+      <dd>{person.email}</dd>
+      <dt>Role</dt>
+      <dd>{ROLES[person.role] ?? person.role}</dd>
+    </dl>
+  </section>
+  <section>
+    <h2>Passkeys</h2>
+    <div>
+      {#if passkeys.length === 0}
+        <p>You have none. With one, you sign in with your face, your fingerprint or your PIN.</p>
+      {:else}
+        <ul class="keys">
+          {#each passkeys as one (one.id)}
+            <li>
+              <div>
+                {one.name ?? "Passkey"}
+                <span class="edited">
+                  {made(one)}. {one.last_used_at
+                    ? `Last used ${when(one.last_used_at)}.`
+                    : "Not used yet."}
+                </span>
+              </div>
+              <button
+                class="plain"
+                aria-label="Remove the passkey made {when(one.created_at)}"
+                aria-disabled={act.busy}
+                onclick={() => {
+                  if (!start("passkeys")) return;
+                  act.words = "";
+                  removing = one;
+                }}
+              >
+                Remove
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if note}<p>{note}</p>{/if}
+      {#if canPasskey}
+        <p><button aria-disabled={act.busy} onclick={add}>Add a passkey</button></p>
+      {:else}
+        <p>This browser can't save a passkey. An up-to-date Safari or Chrome can.</p>
+      {/if}
+      {#if at === "passkeys" && !removing}<Busy {act} />{/if}
+    </div>
+  </section>
+  <section>
+    <h2>Sign out</h2>
+    <div>
+      <p>
+        <button aria-disabled={act.busy} onclick={() => signOut("sign-out")}>Sign out</button>
+      </p>
+      <p>
+        <button aria-disabled={act.busy} onclick={() => signOut("sign-out-everywhere")}>
+          Sign out everywhere
+        </button>
+      </p>
+      <p class="quiet">Everywhere is every phone and computer you signed in on, this one too.</p>
+      {#if at === "session"}<Busy {act} />{/if}
+    </div>
+  </section>
+{:else if load.answer && load.answer.kind !== "ok"}
+  <Trouble answer={load.answer} missing="" again={load.again} />
+{:else if load.slow}
+  <p class="count">Loading your account…</p>
+{/if}
+
+{#if removing}
+  <Dialog title="Remove this passkey?" close="Keep it" onclose={() => (removing = undefined)}>
+    <p>{removing.name ?? "Passkey"}. {made(removing)}.</p>
+    <p>It will not sign you in any more. You will also be signed out everywhere but here.</p>
+    <p><button aria-disabled={act.busy} onclick={remove}>Remove it</button></p>
+    <Busy {act} />
+  </Dialog>
+{/if}
