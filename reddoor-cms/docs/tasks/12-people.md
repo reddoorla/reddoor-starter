@@ -118,8 +118,8 @@ invite. For a stolen device: `DELETE …/passkeys` first, then `POST …/sign-in
 11. **Taking passkeys away** deletes all of them, with their sessions, their unused links and mails, and the unused
     invites and sign-in links they made for others, and leaves everybody else's (R7, R9). _Attack: keep a session, a
     link, a mail or an invite from before (R7); a sign-in link for another admin, and invites, made with a copy of the
-    passkey (R9)._ Removing one's own passkey under Account ends the same unused links and invites, and nothing else of
-    this rule (P1, P1b). The price of either is that real invites made by that person have to be sent again: gap 2.
+    passkey (R9)._ Removing one's own passkey under Account takes that one alone,
+    keeps this session, and ends all the rest of this (P1, P1b). The price of either is that real invites made by that person have to be sent again: gap 2.
 12. **Confirming lifts a hold.** Somebody who is not held is a 200 that does nothing (R8).
 13. **`GET /users`** is everybody not removed. The last sign-in is the last audit row of theirs that is `setup_used`,
     `invite_used`, `link_used` or `signed_in` (U1).
@@ -173,7 +173,8 @@ invite. For a stolen device: `DELETE …/passkeys` first, then `POST …/sign-in
 
 **What the log can still say of an invite whose row is gone:** who made it, when and for which role, and who cancelled it;
 not for which address. One that was used is found by `invite_used`, which has the invite's id, and the person as its actor.
-One that ended with its maker's role, removal or passkeys has no row of its own: `role_changed`, `removed` or `passkeys_removed` says why.
+One that ended with its maker's role, removal or passkeys has no row of its own: `role_changed`, `removed`, `passkeys_removed`, or
+`passkey_removed` for one's own, says why.
 
 ### Failures
 
@@ -199,6 +200,7 @@ Both lists are one answer, with no pages. 500 people with 400 rows each in the l
 - Cancelling does not call a mail back. Its link is dead (Z6).
 - An address's own existence is no secret from a publisher: they see People.
 - Signing out everywhere ends no invite or link the person made. People press it out of caution, and making a link, or a publisher or an admin, needs a sign-in from the last 15 minutes. A sign-in link that a thief has used for another admin cannot be told from `GET /users`: it is in the log (`link_made`, `link_used`), and task 19 tells an admin who takes passkeys away to look at who the person invited.
+- Removing one passkey leaves the others, also one that a copy of it added: taking the others too would lock people out of real devices. The owner sees it in the list with its date, and the Account screen says to look at the ones that are left. An admin's `DELETE …/passkeys` takes them all.
 
 ## Tests
 

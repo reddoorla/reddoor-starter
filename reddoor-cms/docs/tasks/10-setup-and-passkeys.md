@@ -170,7 +170,7 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
 32. **A sign-in link gives no role and makes no account.** The person comes in as they are now (L2).
 33. **It leaves the older passkeys as they are.** _For task 18's words: whoever lost a device should remove its
     passkey under Account, or whoever finds the device may still come in. Using a sign-in link ends the person's
-    other unused sign-in links, and so does a removal (rule 39). Invites are never touched (L8)._ For task 18: ask for options when the button is pressed, never ahead of it, and run one ceremony at a time. Somebody removed and invited again has two passkeys with one address on that device, and the old one is a 401.
+    other unused sign-in links, and so does a removal (rule 39). Using a link touches no invite (L8, P1c)._ For task 18: ask for options when the button is pressed, never ahead of it, and run one ceremony at a time. Somebody removed and invited again has two passkeys with one address on that device, and the old one is a 401.
 
 ### One's own passkeys
 
