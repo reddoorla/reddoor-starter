@@ -11,6 +11,7 @@ import {
   type Identify,
   type LinkResolver,
   type Locale,
+  type Mail,
   type OriginalsStore,
   type Route,
   type Schema,
@@ -33,6 +34,10 @@ export interface CmsOptions {
    * least 128 random bits, from the environment and never from the code. Unset or empty: closed.
    */
   setupCode?: string | undefined;
+  /** Sends the mails that sign people in: `resend(key, from)`, or your own. Left out: no mail. */
+  mail?: Mail | undefined;
+  /** At least 128 random bits, from the environment. What is stored of emailed codes needs it. */
+  secret?: string | undefined;
   routes?: readonly Route[];
   linkResolver?: LinkResolver;
   locales?: readonly Locale[];
@@ -96,7 +101,7 @@ export function createCms(options: CmsOptions): Cms {
 // The hook, given who a request is from. Never exported from index.ts, and no option of createCms
 // may stand in for it: a site could then switch sign-in off. The tests' server calls it.
 export function buildCms(options: CmsOptions, identify: Identify): Cms {
-  const { db, schema, imageKey, publicOrigin, editorOrigin, setupCode } = options;
+  const { db, schema, imageKey, publicOrigin, editorOrigin, setupCode, mail, secret } = options;
   const report = reporter(options.onError);
   const media = createMediaHandler(options);
   const client = createPreviewClient(options, () => previewOf(undefined));
@@ -113,7 +118,7 @@ export function buildCms(options: CmsOptions, identify: Identify): Cms {
   if (editorHost === publicHost) throw new Error(SAME_HOST);
 
   const gate = createGate({
-    routes: cmsRoutes({ content: options, editorOrigin, setupCode, report }),
+    routes: cmsRoutes({ content: options, editorOrigin, setupCode, mail, secret, report }),
     editorOrigin,
     publicOrigin,
     identify,

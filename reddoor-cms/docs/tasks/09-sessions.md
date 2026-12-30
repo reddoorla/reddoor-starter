@@ -180,7 +180,9 @@ asks again who sent the write once the body is here.
 21. **`endSessionsOf`** ends all of one person's.
 22. **A route may be `quiet`**: a request to it is no sign that somebody is at work. The gate hands that to
     `identify(credential, quiet)`. The four routes below are, but for sign out, which never asks. A request from
-    another site, or a prefetch, is quiet on every route (rule 16, A4).
+    another site, or a prefetch, is quiet on every route (rule 16, A4). So is one the browser makes for a part
+    of a page: `Sec-Fetch-Dest` is there and is neither `empty` nor `document` (task 11, rule 36). A stored page
+    with an animated picture asked 398 times in 6 seconds, with nobody there.
     **Whatever the editor app asks for by itself, on a timer, must be quiet too**, or a tab left open keeps
     an admin in for 30 days.
 23. **Nobody is signed in** by a bearer token (phase 5), over a database opened `readOnly`, and over one

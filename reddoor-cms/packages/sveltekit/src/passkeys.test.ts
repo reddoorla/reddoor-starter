@@ -874,7 +874,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       const { id: by } = await setUp();
       const invite = await link({ email: "erin@b.co", role: "publisher", by });
       expect(await ask("POST /auth/invite", { token: invite.token })).toStrictEqual(
-        said(200, { kind: "invite", email: "erin@b.co" }),
+        said(200, { kind: "invite", email: "erin@b.co", without_passkey: false }),
       );
       const before = await count();
       const asked = optionsOf(await ask("POST /auth/invite/passkey", { token: invite.token }));
@@ -910,7 +910,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       const erin = await join_("erin@b.co", "viewer");
       const renewal = await signInLink(erin.id, "old@b.co");
       expect(await ask("POST /auth/invite", { token: renewal.token })).toStrictEqual(
-        said(200, { kind: "sign_in", email: "erin@b.co" }),
+        said(200, { kind: "sign_in", email: "erin@b.co", without_passkey: false }),
       );
       // The device that has one of them is told which, so it does not make another (A1).
       const listed = optionsOf(await ask("POST /auth/invite/passkey", { token: renewal.token }));
@@ -1131,10 +1131,10 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       cookieIn((await follow(newer.token)).done);
       expect(await ask("POST /auth/invite", { token: older.token })).toStrictEqual(said(410, OVER));
       expect(await ask("POST /auth/invite", { token: samsLink.token })).toStrictEqual(
-        said(200, { kind: "sign_in", email: "sam@b.co" }),
+        said(200, { kind: "sign_in", email: "sam@b.co", without_passkey: false }),
       );
       expect(await ask("POST /auth/invite", { token: invite.token })).toStrictEqual(
-        said(200, { kind: "invite", email: "new@b.co" }),
+        said(200, { kind: "invite", email: "new@b.co", without_passkey: false }),
       );
       // A finish that fails deletes none: the audit row is planted to fail.
       const pending = await signInLink(erin.id);
@@ -1144,7 +1144,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect((await follow(pending.token)).done.status).toBe(500);
       await two.client.execute("drop trigger planted");
       expect(await ask("POST /auth/invite", { token: pending.token })).toStrictEqual(
-        said(200, { kind: "sign_in", email: "erin@b.co" }),
+        said(200, { kind: "sign_in", email: "erin@b.co", without_passkey: false }),
       );
       // A removal of one of her passkeys ends the links she has not used.
       const waiting = await signInLink(erin.id);
@@ -1156,7 +1156,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
         said(410, OVER),
       );
       expect(await ask("POST /auth/invite", { token: samsLink.token })).toStrictEqual(
-        said(200, { kind: "sign_in", email: "sam@b.co" }),
+        said(200, { kind: "sign_in", email: "sam@b.co", without_passkey: false }),
       );
     });
 

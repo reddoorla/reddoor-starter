@@ -3,6 +3,7 @@ import type { Migration } from "./migrate.ts";
 import { tables } from "./0002-tables.ts";
 import { people } from "./0003-people.ts";
 import { passkeys } from "./0004-passkeys.ts";
+import { emailedLinks } from "./0005-emailed-links.ts";
 
 // Ids sort in the order they run. Never edit a migration that has shipped;
 // add a new one after it.
@@ -16,4 +17,5 @@ export const migrations: readonly Migration[] = [
   tables,
   people,
   passkeys,
+  emailedLinks,
 ];

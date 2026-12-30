@@ -196,14 +196,18 @@ export function createGate(options: GateOptions): Gate {
     };
   }
 
-  // A row may be quiet; so may a request that a page elsewhere, or the browser ahead of a click,
-  // makes. What such a request asks for is no sign that the person is at work.
+  // A row may be quiet; so may a request that a page elsewhere, or the browser ahead of a click or
+  // for a part of a page, makes. What such a request asks for is no sign that the person is at work.
   function quietOf(route: GateRoute, headers: Headers): boolean {
     const site = headers.get("sec-fetch-site");
+    // For a script's own request it is "empty". A picture, a style or a font in a stored page can be
+    // asked for again and again with nobody there.
+    const what = headers.get("sec-fetch-dest") ?? "empty";
     return (
       route.quiet === true ||
       site === "cross-site" ||
       site === "same-site" ||
+      (what !== "empty" && what !== "document") ||
       headers.has("sec-purpose")
     );
   }

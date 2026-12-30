@@ -10,7 +10,18 @@ export {
   type SignedIn,
 } from "./sessions.ts";
 export { editorOf, readAnswer, signInByPasskey, signInOptions } from "./passkeys.ts";
-export { findLink, finishLink, linkOptions } from "./links.ts";
+export {
+  findEmailedLink,
+  mailSignIn,
+  readCode,
+  readTo,
+  signInByMail,
+  tryCode,
+  type SignInMailing,
+} from "./emailed.ts";
+export { isSender, MailFailed, resend, type Mail, type MailMessage } from "./mail.ts";
+export { keyedHash, readSecret } from "./secret.ts";
+export { canContinue, continueInvite, findLink, finishLink, linkOptions } from "./links.ts";
 export {
   finishSetup,
   isSetupCode,

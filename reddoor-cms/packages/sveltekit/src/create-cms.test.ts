@@ -281,7 +281,7 @@ describe("createCms: health (K3)", () => {
       robots: response.headers.get("X-Robots-Tag"),
     }).toStrictEqual({
       status: 200,
-      body: '{"database":true}',
+      body: '{"database":true,"mail_set_up":false}',
       cache: NO_STORE,
       nosniff: "nosniff",
       robots: "noindex",
@@ -309,16 +309,19 @@ describe("createCms: health (K3)", () => {
     const cms = createCms(options({ db: empty }));
     const { response } = await ask(cms, `${EDITOR}/cms/api/v1/health`);
     await empty.close();
-    expect([response.status, await response.text()]).toStrictEqual([200, '{"database":true}']);
+    expect([response.status, await response.text()]).toStrictEqual([
+      200,
+      '{"database":true,"mail_set_up":false}',
+    ]);
   });
 
-  it('answers 503 with {"database":false} once the database is closed, and calls onError once', async () => {
+  it('answers 503 with {"database":false,"mail_set_up":false} once the database is closed, and calls onError once', async () => {
     const cms = createCms(options());
     await db.close();
     const { response } = await ask(cms, `${EDITOR}/cms/api/v1/health`);
     expect([response.status, await response.text(), errors.length]).toStrictEqual([
       503,
-      '{"database":false}',
+      '{"database":false,"mail_set_up":false}',
       1,
     ]);
   });

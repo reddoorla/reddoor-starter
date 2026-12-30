@@ -162,7 +162,7 @@ test("B2 an invite, cancelled once, in a browser that is signed in as somebody e
   const token = await site.link({ email: "erin@example.com", role: "editor" });
   expect(await ask(page, "POST", "/auth/invite", { token })).toEqual([
     200,
-    { kind: "invite", email: "erin@example.com" },
+    { kind: "invite", email: "erin@example.com", without_passkey: false },
   ]);
   await verified(false);
   expect(await follow(page, token)).toEqual(["NotAllowedError", null]);

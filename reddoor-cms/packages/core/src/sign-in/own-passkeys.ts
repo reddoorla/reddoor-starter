@@ -80,11 +80,15 @@ export async function finishAddPasskey(
   });
 }
 
-/** Removes one, and ends the person's other sessions. The last one stays: rule 38. */
+/**
+ * Removes one, and ends the person's other sessions. The last one stays where there is no mail to
+ * come back by: rule 38, and rule 35 of docs/tasks/11-mail.md.
+ */
 export async function removePasskey(
   db: Db,
   id: string,
   cookie: string | null,
+  hasMail: boolean,
   now: Date = new Date(),
 ): Promise<void> {
   await db.kysely.transaction().execute(async (tx: Transaction<Database>) => {
@@ -98,7 +102,7 @@ export async function removePasskey(
     if (gone === undefined) {
       throw new Refused(404, "not_found", "You have no such passkey.");
     }
-    if ((await countPasskeys(tx, personId)) === 0) {
+    if (!hasMail && (await countPasskeys(tx, personId)) === 0) {
       throw new Refused(
         409,
         "only_passkey",

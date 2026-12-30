@@ -11,6 +11,7 @@ import {
   type Db,
   type GateRoute,
 } from "@reddoorla/cms-core";
+import { capturedMail } from "@reddoorla/cms-core/testing";
 import { files } from "@reddoorla/cms-editor";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCms, type Cms, type CmsOptions } from "./create-cms.ts";
@@ -29,6 +30,11 @@ const NAMED: Record<string, string> = {
   "POST /cms/api/v1/auth/invite": "open",
   "POST /cms/api/v1/auth/invite/passkey": "open",
   "POST /cms/api/v1/auth/invite/finish": "open",
+  "POST /cms/api/v1/auth/invite/continue": "open",
+  "POST /cms/api/v1/auth/email": "open",
+  "POST /cms/api/v1/auth/link": "open",
+  "POST /cms/api/v1/auth/link/finish": "open",
+  "POST /cms/api/v1/auth/code": "open",
   "POST /cms/api/v1/auth/passkey": "open",
   "POST /cms/api/v1/auth/passkey/finish": "open",
   "GET /cms/api/v1/me/passkeys": "signedIn",
@@ -52,9 +58,11 @@ const NAMED: Record<string, string> = {
   "GET /preview": "see",
   "GET /preview/*": "see",
 };
-// The steps of signing in (docs/tasks/10-setup-and-passkeys.md).
+// The steps of signing in (docs/tasks/10-setup-and-passkeys.md, 11-mail.md).
 const NEEDS_BODY = Object.fromEntries(
-  Object.entries(NAMED).filter(([key]) => /v1\/(?:setup|auth\/(?:invite|passkey))/.test(key)),
+  Object.entries(NAMED).filter(([key]) =>
+    /v1\/(?:setup|auth\/(?:invite|passkey|email|link|code))/.test(key),
+  ),
 );
 const FILES = Object.keys(files).map((name) => `/cms/app/${name}`);
 // A path of NAMED as PATHS writes it, with its ids filled in.
@@ -68,7 +76,8 @@ const filled = (path: string) =>
 // in NAMED must answer 404 to every method.
 const API =
   `health schema setup setup/finish setup/a auth auth/invite auth/invite/a auth/invite/passkey
-  auth/invite/finish auth/passkey auth/passkey/a auth/passkey/finish me/passkeys me/passkeys/finish/a me/passkeys/new/finish
+  auth/invite/finish auth/invite/continue auth/email auth/email/a auth/link auth/link/a auth/link/finish
+  auth/code auth/code/a auth/passkey auth/passkey/a auth/passkey/finish me/passkeys me/passkeys/finish/a me/passkeys/new/finish
   me/passkeys/a me/passkeys/a/b
   auth/sign-in auth/stay auth/sign-out auth/sign-out-everywhere documents documents/a documents/a/duplicate
   documents/a/draft documents/a/move documents/a/unpublish documents/a/archive documents/a/unarchive
@@ -115,6 +124,9 @@ beforeEach(async () => {
     editorOrigin: EDITOR,
     // Setup is a 404 without one, like a path that is not served.
     setupCode: "0123456789abcdef0123456789abcdef",
+    // The four routes of signing in by mail are not there without them.
+    mail: capturedMail(),
+    secret: "0123456789abcdef0123456789abcdef",
   };
   cms = createCms(options);
 });
@@ -149,7 +161,9 @@ async function ask(method: string, path: string, headers: Record<string, string>
 
 describe("the routes the hook serves", () => {
   it("are the ones named, each with what it needs", () => {
-    const routes = cmsRoutes({ content: options, editorOrigin: EDITOR, report: () => undefined });
+    const { mail, secret } = options;
+    const parts = { content: options, editorOrigin: EDITOR, report: () => undefined };
+    const routes = cmsRoutes({ ...parts, mail, secret });
     expect(wrong(routes)).toStrictEqual([]);
     // The check itself, on a table with one row too many, one too few, and one opened up.
     const [health] = routes as [GateRoute];
@@ -159,6 +173,10 @@ describe("the routes the hook serves", () => {
     expect(wrong([...routes.slice(1), { ...health, access: "see" }])).toStrictEqual([
       "GET /cms/api/v1/health",
     ]);
+    // Without mail four are gone, and nothing else.
+    expect(wrong(cmsRoutes(parts)).sort()).toStrictEqual(
+      ["code", "email", "link", "link/finish"].map((name) => `POST /cms/api/v1/auth/${name}`),
+    );
   });
 
   it("are all that answers: any other path of the spec is 404 to every method", async () => {

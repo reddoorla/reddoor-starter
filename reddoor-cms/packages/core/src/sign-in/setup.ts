@@ -15,14 +15,8 @@ import { hashOf } from "./sessions.ts";
 const WEAK =
   "setupCode must be at least 128 random bits in plain characters, such as `openssl rand -hex 32` gives.";
 
-/**
- * The hash of the site's setup code, or undefined when it has none. It throws for a code that
- * cannot hold 128 bits: its length times the bits of the smallest alphabet it could be from.
- * How random it is, nobody can see from one code.
- */
-export function setupCodeHash(given: string | undefined): string | undefined {
-  const code = given?.trim() ?? "";
-  if (code === "") return undefined;
+/** Whether 128 bits fit: its length times the bits of the smallest alphabet it could be from. */
+export function holds128Bits(code: string): boolean {
   const letters = code.replaceAll("-", "");
   const alphabets: [RegExp, number][] = [
     [/^\d*$/, 10],
@@ -32,7 +26,17 @@ export function setupCodeHash(given: string | undefined): string | undefined {
     [/^[!-~]*$/, 94],
   ];
   const size = alphabets.find(([pattern]) => pattern.test(letters))?.[1] ?? 1;
-  if (letters.length * Math.log2(size) < 128) throw new Error(WEAK);
+  return letters.length * Math.log2(size) >= 128;
+}
+
+/**
+ * The hash of the site's setup code, or undefined when it has none. It throws for a code that
+ * cannot hold 128 bits. How random it is, nobody can see from one code.
+ */
+export function setupCodeHash(given: string | undefined): string | undefined {
+  const code = given?.trim() ?? "";
+  if (code === "") return undefined;
+  if (!holds128Bits(code)) throw new Error(WEAK);
   return hashOf(code);
 }
 
