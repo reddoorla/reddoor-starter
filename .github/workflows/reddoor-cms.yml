@@ -44,8 +44,8 @@ jobs:
       - run: pnpm verify
 
   # The browser tests, in parts side by side: whole, they ran past 20 minutes with task 19, and a job
-  # past its limit is cancelled, not failed. Playwright deals the files out, at each width, so no
-  # test is left out when a file or a width is added.
+  # past its limit is cancelled, not failed. Playwright cuts its whole list in three, so no test is
+  # left out when a file or a width is added. Today each part is one width.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20
