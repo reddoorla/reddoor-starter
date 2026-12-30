@@ -52,11 +52,11 @@
     Copy it and send it to them yourself. It works for seven days and for one person: whoever opens
     it first gets in, so give it to nobody else.
   </p>
-  <p><strong>We can't show it again.</strong> Once you close this, you can only make a new one.</p>
   <label for="once">The link</label>
   <div class="field">
     <input id="once" readonly autocomplete="off" value={link} bind:this={field} />
   </div>
   <p><button onclick={copy}>Copy the link</button></p>
   {#if words}<p>{words}</p>{/if}
+  <p><strong>We can't show it again.</strong> Once you close this, you can only make a new one.</p>
 </Dialog>

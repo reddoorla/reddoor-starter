@@ -2,6 +2,7 @@
 // docs/tasks/19-people-screen.md. session.svelte.ts empties it, so nothing here may import that.
 import type { ListedInvite, ListedPerson } from "@reddoorla/cms-core";
 import { ask, send, type Answer } from "./api.ts";
+import { focusHeading } from "./app.svelte.ts";
 import type { Everybody } from "./people.ts";
 
 export interface Known {
@@ -43,6 +44,14 @@ export const lastSeen = (): Everybody | undefined => last;
 export function keep(lists: Everybody): void {
   last = lists;
 }
+/** Moves the focus to the button with these words, else to the heading: what was pressed may be gone. */
+export function focusButton(label: string): void {
+  const one = [...document.querySelectorAll<HTMLElement>("main button")].find(
+    (button) => (button.getAttribute("aria-label") ?? button.textContent?.trim()) === label,
+  );
+  if (one) one.focus();
+  else focusHeading();
+}
 /** By the browser's own address: while a screen is taken down, `app.path` still reads as it was. */
 export const inPeople = (): boolean => /^\/cms\/people(?:$|\/)/.test(location.pathname);
 
@@ -59,11 +68,13 @@ export async function read(signal: AbortSignal, quiet = false): Promise<Answer<E
 /** Everybody as they are now. After a write that got no answer, and before one that must not be blind. */
 export const readNow = (): Promise<Answer<Everybody>> => read(AbortSignal.timeout(10_000));
 
-const UNSURE = "We don't know if that went through. Check your connection, then try again.";
+/** For a write whose answer was lost: said once, here and under Account. Rule 19. */
+export const UNSURE = "We don't know if that went through. Check your connection, then try again.";
 
 /**
- * Sends a write. When no answer came, the lists are asked whether it was done: `seen` finds what it
- * would have made. Rule 19.
+ * Sends a write. When no answer came, or a 404 came to a delete that had none, the lists are asked
+ * whether it was done: `seen` finds what it would have made. A 404 that the lists do not explain is
+ * somebody else's change, and is returned as it is. Rule 19.
  */
 export async function write<T>(
   method: "POST" | "PATCH" | "DELETE",
@@ -79,15 +90,40 @@ export async function write<T>(
     tries.delete(path);
     return answer;
   }
-  if (answer.kind === "refused" && answer.code === "not_found" && tries.delete(path)) {
-    return { kind: "ok", value: undefined };
-  }
+  // A 404 to a path that had no answer before may be our own first try, done.
+  const again = answer.kind === "refused" && answer.code === "not_found" && tries.has(path);
   // The server's own words come with a code, and then it did nothing.
-  if (answer.kind !== "failed" || answer.code !== undefined) return answer;
+  if (answer.kind === "refused" && !again) return answer;
+  if (answer.kind === "failed" && answer.code !== undefined) return answer;
   const now = await readNow();
   if (now.kind === "signedOut") return now;
   const value = now.kind === "ok" ? seen(now.value) : undefined;
-  if (value !== undefined) return { kind: "ok", value };
+  if (value !== undefined) {
+    last = undefined;
+    tries.delete(path);
+    return { kind: "ok", value };
+  }
+  if (again && now.kind === "ok") {
+    tries.delete(path);
+    return answer;
+  }
   if (method === "DELETE") tries.add(path);
   return { kind: "failed", message: UNSURE };
+}
+
+/**
+ * An act on something seen a while ago: it is sent only while what is there is what was on the screen.
+ * Found by id, and in the role that was on the screen; gone, or changed, is somebody else's change.
+ * Rules 5 and 17. A press may take it over, as `refused` does.
+ */
+export async function lookFirst(
+  find: (now: Everybody) => { role: string } | undefined,
+  was: string,
+): Promise<Answer<undefined>> {
+  const now = await readNow();
+  if (now.kind !== "ok") return now;
+  const one = find(now.value);
+  if (one === undefined) return { kind: "refused", code: "not_found", message: "" };
+  if (one.role !== was) return { kind: "refused", code: "changed", message: "" };
+  return { kind: "ok", value: undefined };
 }

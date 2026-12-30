@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { Act } from "./act.svelte.ts";
+  import { Act, noRepeat } from "./act.svelte.ts";
   import type { Answer } from "./api.ts";
   import { say } from "./app.svelte.ts";
   import Busy from "./Busy.svelte";
@@ -61,12 +61,13 @@
       press();
     }}
   >
-    <label for="name">Name, or nothing for none</label>
+    <label for="name">Name (you can leave this empty)</label>
     <div class="field">
       <input
         id="name"
         autocomplete="off"
         enterkeyhint="done"
+        onkeydown={noRepeat}
         aria-invalid={act.words !== "" && act.refused}
         aria-describedby={act.words === "" ? undefined : "name-wrong"}
         bind:value={typed}

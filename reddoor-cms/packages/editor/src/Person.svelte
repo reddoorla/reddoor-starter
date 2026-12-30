@@ -1,7 +1,7 @@
 <script lang="ts">
   import { flushSync, tick, untrack } from "svelte";
   import type { Role } from "@reddoorla/cms-core";
-  import { Act } from "./act.svelte.ts";
+  import { Act, noRepeat } from "./act.svelte.ts";
   import { send } from "./api.ts";
   import { app, focusHeading, land, redraw, say } from "./app.svelte.ts";
   import Busy from "./Busy.svelte";
@@ -21,7 +21,7 @@
     mayGive,
     roleWord,
   } from "./people.ts";
-  import { after, readNow, write, type Made } from "./people.svelte.ts";
+  import { after, focusButton, readNow, write, type Made } from "./people.svelte.ts";
   import Roles from "./Roles.svelte";
   import SignInAgain from "./SignInAgain.svelte";
   import Trouble from "./Trouble.svelte";
@@ -42,9 +42,15 @@
       ? "There is nobody here. They may have been removed."
       : `${CHANGED} ${known} has been removed.`;
   let isFirst = true;
+  // The role saved, shown until the lists say it: then they say it, or they say somebody else's.
+  let wanted = $state<Role>();
   const load = new EverybodyLoad((lists) => {
+    wanted = undefined;
     const now = lists.people.find((one) => one.id === id);
-    if (now === undefined) return lost();
+    if (now === undefined) {
+      asking = undefined;
+      return lost();
+    }
     known = called(now);
     if (!isFirst) return hasFailed(mailed, lists) ? failedWords(mailed) : undefined;
     isFirst = false;
@@ -67,7 +73,25 @@
   let mailed = $state("");
   /** What the person picked, while it is not the role that is there. */
   let picked = $state<Role>();
+  /** The role that was there when the question opened: what a save is checked against. */
+  let from: Role | undefined;
+  /** What the person typed for their name, kept when the screen is drawn anew. */
+  let typed = $state<string>();
   let asking = $state<"role" | "lost" | "remove">();
+  /** What a press that went to "Sign in again" said, and the button to press again. */
+  let resume = { words: "", label: "" };
+  const doing = (
+    label: string,
+    words = `You're signed in. Nothing is done yet: press "${label}" again.`,
+  ) => (resume = { words, label });
+  /** Whether a mail goes out: then a lost phone's owner may still come in by a link, sent to the mail. */
+  let mailUp = $state<boolean>();
+  /** Asked for when the question is, and not before: a viewer is asked nothing of the kind. */
+  function asksMail(): void {
+    void send<{ mail_set_up: boolean }>("GET", "health").then((answer) => {
+      if (answer.kind === "ok") mailUp = answer.value.mail_set_up;
+    });
+  }
   let opener: HTMLElement | undefined;
   let result = $state<HTMLElement>();
   /** The one link that is shown. Nowhere else: rule 7. */
@@ -77,11 +101,12 @@
   function start(where: typeof at): boolean {
     if (act.busy) return false;
     at = where;
-    note = act.words = "";
+    note = act.words = mailed = "";
     return true;
   }
   function ask(what: NonNullable<typeof asking>, event: MouseEvent): void {
     if (!start(what === "lost" ? "help" : what)) return;
+    if (what === "lost") asksMail();
     opener = event.currentTarget as HTMLElement;
     asking = what;
   }
@@ -113,7 +138,7 @@
     return true;
   };
 
-  const role = $derived(picked ?? person?.role ?? "viewer");
+  const role = $derived(picked ?? wanted ?? person?.role ?? "viewer");
   function pick(to: Role): void {
     picked = to === person?.role ? undefined : to;
   }
@@ -124,27 +149,34 @@
       note = `${name} is ${aRole(person.role)} already. Choose another role first.`;
       return say(note);
     }
+    from = person.role;
+    doing(
+      "Save the role",
+      `You're signed in. Nothing is done yet: what you chose is still here, so press "Save the role" again.`,
+    );
     if (isLower(picked, person.role) || picked === "admin") ask("role", event);
     else if (start("role")) saveRole();
   }
   function saveRole(): void {
-    const [from, to, whom] = [person?.role, picked, name];
+    const [to, whom] = [picked, name];
     if (to === undefined || act.busy) return;
+    const was = from ?? person?.role;
     void act.run<unknown>(
       async () => {
         // Somebody may have changed it since it was drawn: then nothing is sent over theirs.
         const now = await readNow();
         if (now.kind !== "ok") return now;
         const is = now.value.people.find((one) => one.id === id);
-        if (is === undefined) return { kind: "refused", code: "not_found", message: "" };
-        if (is.role === to) return { kind: "ok", value: undefined };
-        if (is.role !== from) return { kind: "refused", code: "changed", message: "" };
+        // Gone, or another role: somebody else's change, as the same words say.
+        if (is?.role === to) return { kind: "ok", value: undefined };
+        if (is?.role !== was) return { kind: "refused", code: "changed", message: "" };
         return write("PATCH", `users/${id}`, { role: to }, ({ people }) =>
           people.some((one) => one.id === id && one.role === to) ? {} : undefined,
         );
       },
       () => {
         picked = undefined;
+        wanted = to;
         answered();
         tell(`${whom} is ${aRole(to)} now. They're signed out, and sign in again.`);
       },
@@ -154,6 +186,7 @@
 
   function sendLink(): void {
     if (person === undefined || !start("help")) return;
+    doing(`Send ${name} a new sign-in link`);
     const { email, sign_in_link: before } = person;
     let isUnseen = false;
     void act.run<Made | undefined>(
@@ -177,6 +210,10 @@
   }
   function takePasskeys(): void {
     if (act.busy) return;
+    doing(
+      `${name}'s phone or computer was lost or stolen`,
+      `You're signed in. Nothing is taken away yet: press "Take them away" again.`,
+    );
     const [had, whom, list] = [person?.has_passkey, name, after.lost];
     void act.run<unknown>(
       () =>
@@ -184,7 +221,7 @@
           had && people.some((one) => one.id === id && !one.has_passkey) ? {} : undefined,
         ),
       () => {
-        if (!isLost) list.push({ id, name: whom });
+        list.push({ id, name: whom });
         asking = undefined;
         say(`${whom} is signed out everywhere, and has no passkey now.`);
         load.refresh();
@@ -195,6 +232,10 @@
   }
   function remove(): void {
     if (act.busy) return;
+    doing(
+      `Remove ${name}`,
+      `You're signed in. ${name} is not removed yet: press "Remove ${name}" again.`,
+    );
     const [whom, list] = [name, after.removed];
     void act.run<unknown>(
       async () => {
@@ -211,6 +252,7 @@
   }
   function confirm(): void {
     if (!start("top")) return;
+    doing("Confirm");
     const whom = name;
     void act.run<unknown>(
       () =>
@@ -222,12 +264,13 @@
     );
   }
 
-  function back(words = ""): void {
+  function back(words = "", label = ""): void {
     again = false;
     at = "top";
+    mailed = "";
     note = words;
     if (words !== "") say(words);
-    void redraw();
+    void redraw().then(() => focusButton(label));
   }
   const title = $derived.by(() => {
     if (again) return "Sign in again";
@@ -252,10 +295,7 @@
   <div class="door">
     <SignInAgain
       to="/cms/people/{id}"
-      done={() =>
-        back(
-          "You're signed in. Nothing is done yet: what you chose is still here, so press again.",
-        )}
+      done={() => back(resume.words, resume.label)}
       back={() => back()}
     />
   </div>
@@ -265,7 +305,7 @@
 <div hidden={again}>
   {#if person && me}
     {@render told("top")}
-    {#if person.held && !isMine}
+    {#if person.held}
       <section aria-labelledby="held">
         <h2 id="held">Waiting</h2>
         <div>
@@ -296,18 +336,29 @@
           {#if canTouch}
             <NameLine
               name={person.name}
-              save={(given) => send("PATCH", `users/${id}`, { name: given })}
+              save={(given) => {
+                doing(
+                  "Save the name",
+                  `You're signed in. Nothing is done yet: what you typed is still here, so press "Save the name" again.`,
+                );
+                return write("PATCH", `users/${id}`, { name: given }, ({ people }) =>
+                  people.some((one) => one.id === id && (one.name ?? null) === given)
+                    ? {}
+                    : undefined,
+                );
+              }}
               done={load.refresh}
               {refused}
+              bind:typed
             />
           {:else}{person.name ?? "None yet"}{/if}
         </dd>
         <dt>Email</dt>
         <dd>{person.email}</dd>
         <dt>Role</dt>
-        <dd>{roleWord(person.role)}</dd>
+        <dd>{roleWord(wanted ?? person.role)}</dd>
         <dt>Added</dt>
-        <dd>{when(person.created.at)}, by {maker(person.created, me.id)}</dd>
+        <dd>{when(person.created.at)}, by {maker(person.created, me.id, all?.people)}</dd>
         <dt>Last sign-in</dt>
         <dd>{person.last_sign_in ? when(person.last_sign_in) : "Never"}</dd>
         <dt>Passkey</dt>
@@ -330,7 +381,11 @@
           {#if !isAdmin}
             <p class="quiet">Only an admin can make somebody a publisher or an admin.</p>
           {/if}
-          <p><button aria-disabled={act.busy} onclick={askRole}>Save the role</button></p>
+          <p>
+            <button aria-disabled={act.busy} onkeydown={noRepeat} onclick={askRole}>
+              Save the role
+            </button>
+          </p>
           <p class="quiet">A new role signs them out. They sign in again.</p>
           {@render told("role")}
         </div>
@@ -347,15 +402,19 @@
           {:else}
             {#if isLost}
               <div class="told" tabindex="-1" bind:this={result}>
-                <p>
-                  {name} is signed out everywhere, and has no passkey now. Send them a new sign-in link,
-                  so that they can come back in.
-                </p>
+                {#if !person.has_passkey}
+                  <p>
+                    {name} is signed out everywhere, and has no passkey now.
+                    {mailUp
+                      ? "Once their email is safe, send them a new sign-in link, so that they can come back in."
+                      : "Send them a new sign-in link, so that they can come back in."}
+                  </p>
+                {/if}
                 <Came by={[{ id, name }]} people={all?.people ?? []} me={me.id} />
               </div>
             {:else if !person.held}
               <p>
-                Has {name} lost their way in? A new sign-in link lets them save a new passkey.
+                Can't {name} sign in? A new sign-in link lets them save a new passkey.
               </p>
             {/if}
             {#if person.sign_in_link}
@@ -417,22 +476,36 @@
       <p>They are signed out, and sign in again.</p>
       {#if isLower(picked, person.role) && person.role !== "editor"}
         <p>
-          Invites they sent, that nobody has used and that {aRole(picked)} can't send, stop working.
+          {#if picked === "viewer" || picked === "editor"}
+            Invites they sent that nobody has used stop working.
+          {:else}
+            Invites they sent for a publisher or an admin, that nobody has used, stop working.
+          {/if}
           {#if person.role === "admin"}So do sign-in links they made for others.{/if}
         </p>
       {/if}
-      <p><button aria-disabled={act.busy} onclick={saveRole}>Make them {aRole(picked)}</button></p>
+      <p>
+        <button aria-disabled={act.busy} onkeydown={noRepeat} onclick={saveRole}>
+          Make them {aRole(picked)}
+        </button>
+      </p>
       <Busy {act} />
     </Dialog>
   {:else if asking === "lost"}
-    <Dialog title="Take away every passkey of {name}?" close="Keep them" onclose={close}>
+    <Dialog title="Sign {name} out and take away their passkeys?" close="Leave it" onclose={close}>
       <p class="quiet">{person.email}</p>
       <p>
-        Whoever has the phone or computer can't sign in with it any more. {name} is signed out everywhere.
+        The passkeys on it stop working, and {name} is signed out everywhere, on their other devices too.
       </p>
+      {#if mailUp}
+        <p>
+          If their email is open on it, whoever has it can still ask for a sign-in link. {name} should
+          change the password of their email first.
+        </p>
+      {/if}
       <p>
-        Every invite and sign-in link they made, and that nobody has used, stops working. Real ones
-        have to be sent again.
+        Every invite and sign-in link they made, and that nobody has used, stops working. If
+        somebody is still waiting for one, send it again.
       </p>
       <p>After this you can send them a new sign-in link.</p>
       <p><button aria-disabled={act.busy} onclick={takePasskeys}>Take them away</button></p>

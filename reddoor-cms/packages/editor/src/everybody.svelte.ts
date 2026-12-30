@@ -30,7 +30,7 @@ export class EverybodyLoad extends Load<Everybody> {
         if (lists.kind === "ok" && !signal.aborted) keep(lists.value);
         return lists;
       },
-      { loading: "Loading people…", missing: "", done: (now) => done(now) },
+      { loading: "Loading people…", missing: "", done },
     );
     const seen = lastSeen();
     if (seen !== undefined) this.answer = { kind: "ok", value: seen };

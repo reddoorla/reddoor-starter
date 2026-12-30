@@ -48,15 +48,24 @@ export function called({ name, email }: { name: string | null; email: string }):
   return letters.length > LONG ? `${letters.slice(0, LONG).join("")}…` : letters.join("");
 }
 
-/** Who made something, as the person at the screen reads it. */
-export function maker({ by, name }: { by: string; name: string | null }, me: string): string {
+/** Who made something, as the person at the screen reads it. A name that is one of our words is their address. */
+export function maker(
+  { by, name }: { by: string; name: string | null },
+  me: string,
+  people: ListedPerson[] = [],
+): string {
   if (by === me) return "you";
+  if (name !== null && /^(you|reddoor)$/i.test(name)) {
+    return people.find((one) => one.id === by)?.email ?? name;
+  }
   return name ?? (by.startsWith("system:") ? "Reddoor" : by);
 }
 
 /** What became of an invite's mail. */
 export function mailOf({ mail }: ListedInvite): string {
-  if (mail === null) return "Its link was handed over, not mailed. A new link ends that one.";
+  if (mail === null) {
+    return "Its link was shown once, to whoever made it. If it's lost, make a new one: the old one stops working.";
+  }
   if (mail === "sending") return "The email is on its way.";
   return mail === "sent" ? "The email was sent." : "The email couldn't be sent.";
 }

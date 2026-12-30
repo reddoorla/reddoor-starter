@@ -9,6 +9,7 @@
   import NameLine from "./NameLine.svelte";
   import { canPasskey, Ceremony } from "./passkey.ts";
   import { ROLES } from "./people.ts";
+  import { UNSURE } from "./people.svelte.ts";
   import { askWho, endSession } from "./session.svelte.ts";
   import SignInAgain from "./SignInAgain.svelte";
   import Trouble from "./Trouble.svelte";
@@ -166,11 +167,20 @@
     const mine = app.me?.person.id;
     const who = await askWho();
     if (who.kind !== "ok") return who;
-    if (who.value.person.id === mine) return send("PATCH", "me", { name });
-    return {
-      kind: "refused",
-      message: "Somebody else is signed in here now. Nothing was changed.",
-    };
+    if (who.value.person.id !== mine) {
+      return {
+        kind: "refused",
+        message: "Somebody else is signed in here now. Nothing was changed.",
+      };
+    }
+    const answer = await send("PATCH", "me", { name });
+    if (answer.kind !== "failed" || answer.code !== undefined) return answer;
+    // No answer came: whoever is signed in now says whether the name was saved (a viewer cannot read the list).
+    const now = await askWho();
+    if (now.kind === "signedOut") return now;
+    const saved =
+      now.kind === "ok" && now.value.person.id === mine && now.value.person.name === name;
+    return saved ? { kind: "ok", value: undefined } : { kind: "failed", message: UNSURE };
   }
   /** The name in the app's own memory follows. The question drops the answer to any before it. */
   function named(name: string | null): void {

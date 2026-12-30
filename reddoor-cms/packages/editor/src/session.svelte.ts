@@ -47,7 +47,11 @@ export function know(me: Me): void {
   // Raises the turn too: an answer to a question from before this one is dropped.
   turn += 1;
   const before = app.me;
-  const isOther = (before !== undefined && before.person.id !== me.person.id) || missed;
+  // Another person, or the same one with another role: the lists are not the same for it (rule 14, F3).
+  const isOther =
+    (before !== undefined &&
+      (before.person.id !== me.person.id || before.person.role !== me.person.role)) ||
+    missed;
   missed = false;
   app.me = me;
   // A change of person is said, unless this page's own sign-in made it.

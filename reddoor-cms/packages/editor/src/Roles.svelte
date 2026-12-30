@@ -6,8 +6,8 @@
   let { may, value = $bindable() }: { may: readonly Role[]; value: Role } = $props();
 </script>
 
-<fieldset>
-  <legend>Role</legend>
+<!-- The heading above says Role, so no legend is drawn: the group is named here. -->
+<fieldset aria-label="Role">
   {#each ROLES.filter(({ role }) => may.includes(role)) as { role, label, may: sentence } (role)}
     <label>
       <input type="radio" name="role" value={role} bind:group={value} />

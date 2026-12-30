@@ -19,7 +19,7 @@
     mayGive,
     roleWord,
   } from "./people.ts";
-  import { after, write, type Made } from "./people.svelte.ts";
+  import { after, focusButton, lookFirst, write, type Made } from "./people.svelte.ts";
   import Roles from "./Roles.svelte";
   import SignInAgain from "./SignInAgain.svelte";
   import Trouble from "./Trouble.svelte";
@@ -40,7 +40,9 @@
     return gone ? `${removed(gone.name)} ${howMany(now)}` : howMany(now);
   });
   const all = $derived(load.answer?.kind === "ok" ? load.answer.value : undefined);
-  const removed = (name: string) => `${name} is removed, and can't sign in any more.`;
+  const removed = (name: string) => `${name} was removed.`;
+  /** What the press that went to sign-in again said, and which button it was: the one to press again. */
+  let resume = { words: "", label: "" };
 
   const act = new Act();
   /** What the last answer belongs to: the form, the question, or an invite, by its id. */
@@ -68,6 +70,7 @@
     } else if (
       code === "not_found" ||
       code === "not_allowed" ||
+      code === "changed" ||
       // The form's own field says it. Beside an invite it is news: they have joined since.
       (code === "address_taken" && at !== "form")
     ) {
@@ -79,46 +82,70 @@
     return true;
   };
 
-  function invite(where: string, whom: string, as: Role): void {
+  function invite(where: string, whom: string, as: Role, label: string): void {
     if (act.busy) return;
     at = where;
     note = "";
+    mailed = "";
+    resume = {
+      words:
+        where === "form"
+          ? `You're signed in. Nothing is done yet: what you typed is still here, so press "${label}" again.`
+          : `You're signed in. Nothing is done yet: press "${label}" again.`,
+      label,
+    };
     const address = whom.trim().toLowerCase();
     const before = new Set(all?.invites.map(({ id }) => id));
     const older = all?.invites.some((one) => one.email === address);
     let isLost = false;
-    void act.run<Made | undefined>(
-      () =>
-        write("POST", "invites", { email: whom, role: as }, ({ invites }) => {
-          const made = invites.find((one) => one.email === address && !before.has(one.id));
-          isLost = made?.mail === null;
-          return made;
-        }),
-      (made) => {
-        if (where === "form") {
-          isOpen = false;
-          email = "";
-          role = "editor";
-        }
-        const end = older ? " The link they had before doesn't work any more." : "";
-        if (isLost) {
-          tell(
-            `The invite for ${address} is made, but its link didn't reach this page. Press "Make a new link" beside it.`,
-          );
-        } else if (made?.link === undefined) {
-          tell(`The invite is on its way to ${address}.${end}`, address);
-        } else {
-          once = { link: made.link, email: address };
-          tell(`The invite for ${address} is made. Send them its link yourself.${end}`);
-        }
-      },
-      refused,
-    );
+    void act
+      .run<Made | undefined>(
+        async () => {
+          // An act on a row: the invite is looked for by its id, in the role on the screen.
+          if (where !== "form") {
+            const look = await lookFirst((now) => now.invites.find((one) => one.id === where), as);
+            if (look.kind !== "ok") return look;
+          }
+          return write("POST", "invites", { email: whom, role: as }, ({ invites }) => {
+            const made = invites.find((one) => one.email === address && !before.has(one.id));
+            isLost = made?.mail === null;
+            return made;
+          });
+        },
+        (made) => {
+          if (where === "form") {
+            isOpen = false;
+            email = "";
+            role = "editor";
+          }
+          const end = older ? " The link they had before doesn't work any more." : "";
+          if (isLost) {
+            tell(
+              `The invite for ${address} is made, but its link didn't reach this page. Press "Make a new link" beside it.`,
+            );
+          } else if (made?.link === undefined) {
+            tell(`The invite is on its way to ${address}.${end}`, address);
+          } else {
+            once = { link: made.link, email: address };
+            tell(`The invite for ${address} is made. Send them its link yourself.${end}`);
+          }
+        },
+        refused,
+      )
+      // A mistake in the address is seen where it is typed.
+      .then(() => {
+        if (where === "form" && act.field === "email") void tick().then(() => field?.focus());
+      });
   }
   function cancel(): void {
     const one = cancelling;
     if (one === undefined || act.busy) return;
     at = "question";
+    const label = `Cancel the invite for ${one.email}`;
+    resume = {
+      words: `You're signed in. The invite for ${one.email} is not cancelled yet: press "${label}" again.`,
+      label,
+    };
     const isGone = { done: true };
     void act.run(
       () =>
@@ -138,7 +165,7 @@
 
   async function open(): Promise<void> {
     if (act.busy) return;
-    note = act.words = "";
+    note = act.words = mailed = "";
     at = "form";
     isOpen = true;
     await tick();
@@ -147,15 +174,16 @@
   async function close(): Promise<void> {
     if (act.busy) return;
     isOpen = false;
-    act.words = "";
+    mailed = "";
     await tick();
     opener?.focus();
   }
-  function back(words = ""): void {
+  function back(words = "", label = ""): void {
     again = false;
+    mailed = "";
     note = words;
     if (words !== "") say(words);
-    void redraw();
+    void redraw().then(() => focusButton(label));
   }
   const title = $derived(again ? "Sign in again" : "People");
   const isWrong = $derived(at === "form" && act.words !== "");
@@ -169,10 +197,7 @@
   <div class="door">
     <SignInAgain
       to="/cms/people"
-      done={() =>
-        back(
-          "You're signed in. Nothing is done yet: what you typed is still here, so press again.",
-        )}
+      done={() => back(resume.words, resume.label)}
       back={() => back()}
     />
   </div>
@@ -193,7 +218,7 @@
           novalidate
           onsubmit={(event) => {
             event.preventDefault();
-            invite("form", email, role);
+            invite("form", email, role, "Invite them");
           }}
         >
           <label for="invited">Their email address</label>
@@ -242,18 +267,28 @@
               <div>
                 <span class={{ wrong: one.mail === "failed" }}>{mailOf(one)}</span>
                 <span class="edited">
-                  Invited by {maker(one.sent, me.id)}. Works until {when(one.expires_at)}.
+                  Invited by {maker(one.sent, me.id, all.people)}. Works until {when(
+                    one.expires_at,
+                  )}.
                 </span>
               </div>
               <div class="does">
                 {#if one.can_cancel}
-                  {#if one.mail === "failed" || one.mail === null}
+                  {#if one.mail !== "sending"}
                     <button
                       aria-disabled={act.busy}
                       aria-label="{one.mail === null
                         ? 'Make a new link'
                         : 'Send again'}, for {one.email}"
-                      onclick={() => invite(one.id, one.email, one.role)}
+                      onclick={() =>
+                        invite(
+                          one.id,
+                          one.email,
+                          one.role,
+                          one.mail === null
+                            ? `Make a new link, for ${one.email}`
+                            : `Send again, for ${one.email}`,
+                        )}
                     >
                       {one.mail === null ? "Make a new link" : "Send again"}
                     </button>
@@ -264,7 +299,7 @@
                     aria-label="Cancel the invite for {one.email}"
                     onclick={() => {
                       if (act.busy) return;
-                      note = act.words = "";
+                      note = act.words = mailed = "";
                       cancelling = one;
                     }}
                   >
@@ -287,7 +322,10 @@
         {#each all.people as one (one.id)}
           <li>
             <div class="name">
-              <a href={one.id === me.id ? "/cms/account" : `/cms/people/${one.id}`}>
+              <a
+                href={one.id === me.id ? "/cms/account" : `/cms/people/${one.id}`}
+                aria-label={one.name ? `${one.name}, ${one.email}` : undefined}
+              >
                 {one.name ?? one.email}
               </a>
               {#if one.name}<span class="address">{one.email}</span>{/if}
