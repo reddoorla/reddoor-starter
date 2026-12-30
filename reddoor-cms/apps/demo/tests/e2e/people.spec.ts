@@ -2952,6 +2952,7 @@ test("P116 a name with markup, quotes and a no-break space: after signing in aga
   await expect(heading(page, "Sign in again")).toBeFocused();
   await button(page, "Use a passkey").click();
   await expect(opener).toBeFocused();
+  await expect(page.locator("main p.told")).toContainText('press "Remove ');
 });
 
 test("P118 a role saved while the list is slow, and a lower one picked: asked as lower than the role saved", async ({
@@ -3436,4 +3437,18 @@ test("P140 at the screen of somebody who is gone, what is said after is heard", 
   ).toBeAttached();
   await page.waitForTimeout(500);
   await expect(said(page)).toContainText("You'll be signed out at");
+});
+
+test("P141 Send again that is not allowed any more: the words are at the top, where the focus goes", async ({
+  page,
+  site,
+}) => {
+  await start(page, site);
+  await inviteErin(page);
+  await expect(waiting(page)).toContainText("The email was sent.", { timeout: 10_000 });
+  await refuse(page, "/invites", 403, "not_allowed", "You need to be an admin to do this.");
+  await button(page, `Send again, for ${ERIN}`).click();
+  await says(page, `${CHANGED} The list shows how it is now.`);
+  await expect(heading(page, "People")).toBeFocused();
+  await expect(waiting(page).locator("p.told")).toHaveCount(0);
 });

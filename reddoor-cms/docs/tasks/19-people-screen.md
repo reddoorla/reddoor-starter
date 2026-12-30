@@ -44,8 +44,8 @@ Marks: **[M]** measured on 2026-12-30 in this worktree (Node 24, Svelte 5, Playw
    the row says so. While the mail is sending there is only "Cancel", which asks. Where `can_cancel` is
    false, one sentence takes the place of all of them.
 5. **While a mail is `sending`** both lists are read again after 2, 4, 8, 16 and 32 seconds, and then no
-   more. The rows stay the same elements, so the focus stays. Only a mail that came to its end is said,
-   On one person's screen, a person who is gone is left for People, which says it once (rule 12); a
+   more. The rows stay the same elements, so the focus stays. Only a mail that came to its end is
+   said. On one person's screen, a person who is gone is left for People, which says it once (rule 12); a
    question about them that is open goes with it. "On its way" goes when the mail failed, and nothing that is said after it goes with
    it. These reads carry `CMS-Quiet: 1`, and the gate does not count them as activity. The header can only
    make a session shorter, so nobody gains by sending it.
@@ -194,6 +194,7 @@ Added after review:
 | P94 to P106                          | Round 2, kill rows: a role changed or saved again by another admin; the lost phone's result with mail; "Sign in again" said once; a lost name; Send again and a lost list; our own words in any case; the roles' group; one's own name's failure; an address on one line                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | P107 to P113, P115, P116, P118, P119 | Round 2, from the correctness lens: a lost Cancel and an invite made anew; a form's invite beside another admin's in the same role; the role saved while the lists are lost or slow, and a lower one picked; the lost phone with `/health` failing, and with no mail after a return; "you" removed; a link and a role changed under it; a look in flight when the role is saved; odd names after "Sign in again" (P115 and P116 say what they test: long, and markup); the words in view on a short screen                                                                                                                                                                                                                                                             |
 | P122 to P140                         | Round 3, the fix brief's rows: the lower edge of the screen (P122, which replaces P120); somebody gone, with the landing on People, said once, no page error, nothing "Somebody else changed this", the list of whom to look at, and what is heard last (P123, P124, P133 to P137, P139, P140); a look asked before a role is saved (P126, replacing P114); eight invites, the words and their row's button in view (P127, replacing P117; P138, which also checks the note is in its row); somebody gone while a question is open (P128); the held button named after "Sign in again" (P129); a role after a slow list (P130); the lost phone with no mail (P131); a link made and not arrived (P132); "Sign in again" finished after the removal says nothing (P136) |
+| P141                                 | Round 4: "Send again" that is not allowed any more is told at the top, where the focus goes, not in the row                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Older rows that follow the new screen: `editor.spec.ts` used `/cms/people` as its mistyped address and has
 `/cms/peoples` now (B2, B7, B29); `sign-in.spec.ts` S1 and Q1 have "People" in an admin's menu, and B20 the
@@ -260,7 +261,6 @@ Fix 2's own, at 1280 one at a time, each put back after its run (the scroll row 
 | `mailUp !== false` to `mailUp`, both places                                                   | P110                                                                                                            |
 | The mail's asking at `isLost` out                                                             | P119                                                                                                            |
 | The held label out ("Remove" in the held section becomes "Remove Erin")                       | P91                                                                                                             |
-| The `$effect` that says a gone person out                                                     | P93                                                                                                             |
 | The words' scroll out, at 1280 (P90 at 1280 and 900 without it; the table had it at 390 only) | P90 and P122 on Person; on People P127 and P138 (fix 3). The scroll is needed at 1280 and 900, not at 390 alone |
 | W2 out: the lost sentence beside a publisher's invite                                         | P92                                                                                                             |
 
@@ -268,23 +268,23 @@ The rows of the three tables above are red on the code before review round 1 (th
 
 Fix 3's own, at 1280, one at a time on a frozen copy, each run beside the unmutated copy, which was green (the rows named are the ones that were red, and the run's list is the whole of what it was given):
 
-| Mutation                                                                 | Red                                                                                                         |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| The effect without `untrack`                                             | none: it survived; the component is gone before the effect runs a second time                               |
-| No landing                                                               | P93, P123, P128, P134, P136, P139, P140                                                                     |
-| The landing for an address never seen                                    | P14                                                                                                         |
-| A person twice in `after.removed` (the press and the look both add them) | P135                                                                                                        |
-| The name not kept (the name last seen is left out)                       | P93, P123, P134, P136, P139, P140                                                                           |
-| The note only at the top                                                 | P138                                                                                                        |
-| The note in the row and at the top                                       | P127, P138                                                                                                  |
-| `at` not set in `back()`                                                 | none: it survived; the press has set `at` to the row, and nothing can change it while "Sign in again" is up |
-| The scroll line out, on People, at 1280                                  | P127, P138                                                                                                  |
-| The scroll line out, on one person, at 1280                              | P90, P122                                                                                                   |
-| The form's `role === as` out                                             | P125                                                                                                        |
-| The dialog's `is` as `person.role`                                       | P130                                                                                                        |
-| `/health` not asked when the question opens                              | P119                                                                                                        |
+| Mutation                                                                 | Red                                                                           |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| The effect without `untrack`                                             | none: it survived; the component is gone before the effect runs a second time |
+| No landing                                                               | P93, P123, P128, P134, P136, P139, P140                                       |
+| The landing for an address never seen                                    | P14                                                                           |
+| A person twice in `after.removed` (the press and the look both add them) | P135                                                                          |
+| The name not kept (the name last seen is left out)                       | P93, P123, P134, P136, P139, P140                                             |
+| The note only at the top                                                 | P138                                                                          |
+| The note in the row and at the top                                       | P127, P138                                                                    |
+| `at` not set in `tell()`                                                 | P141 (round 4)                                                                |
+| The scroll line out, on People, at 1280                                  | P127, P138                                                                    |
+| The scroll line out, on one person, at 1280                              | P90, P122                                                                     |
+| The form's `role === as` out                                             | P125                                                                          |
+| The dialog's `is` as `person.role`                                       | P130                                                                          |
+| `/health` not asked when the question opens                              | P119                                                                          |
 
-Two mutations survived, and the brief does not call them red: the effect without `untrack` runs no second time before the screen is gone, and `at` in `back()` changes nothing in the flows the app has. The first is a claim about Svelte's teardown that the rows do not measure.
+One mutation survived: the effect without `untrack`. `land()` draws at once and takes the component away before the effect could run again (round 4 read and tried it). It stays as a guard, because the effect reads and writes `after.removed`.
 
 ## Measured
 
@@ -333,7 +333,7 @@ worth its place from about 50.
 
 - A search in the list; tokens, settings and activity; a name for a passkey.
 
-A row for a link shown once when its person is removed by another admin. No read of the lists runs while a link is up: a link is shown only where there is no mail, so nothing is sending and no look is due. The removal is then seen only at the next read, which is after the link has gone (P4 and P5).
+A row for a link shown once when its person is removed by another admin. One read of the lists follows right after the link is shown; if the person was removed in between, the screen is left for People and the link's dialog goes with it. A removed person's link is dead, so nothing is lost (round 4 tried it).
 
 **Not verified:** Safari, Firefox and a real phone; a screen reader; a real mail; a deployed site.
 

@@ -42,7 +42,7 @@
   const all = $derived(load.answer?.kind === "ok" ? load.answer.value : undefined);
   const removed = (name: string) => `${name} was removed.`;
   /** What the press that went to sign-in again said, and which button it was: the one to press again. */
-  let resume = { words: "", label: "", where: "form" };
+  let resume = { words: "", label: "" };
 
   const act = new Act();
   /** What the last answer belongs to: the form, the question, or an invite, by its id. */
@@ -95,7 +95,6 @@
           ? `You're signed in. Nothing is done yet: what you typed is still here, so press "${label}" again.`
           : `You're signed in. Nothing is done yet: press "${label}" again.`,
       label,
-      where,
     };
     const address = whom.trim().toLowerCase();
     const before = new Set(all?.invites.map(({ id }) => id));
@@ -184,12 +183,10 @@
     await tick();
     opener?.focus();
   }
-  function back(words = "", label = "", where = "form"): void {
+  function back(words = "", label = ""): void {
     again = false;
     mailed = "";
     note = words;
-    // Beside the button to press again, in its row, if the invite is still there; else at the top.
-    if (words !== "") at = where;
     if (words !== "") say(words);
     void redraw().then(() => {
       focusButton(label);
@@ -211,7 +208,7 @@
   <div class="door">
     <SignInAgain
       to="/cms/people"
-      done={() => back(resume.words, resume.label, resume.where)}
+      done={() => back(resume.words, resume.label)}
       back={() => back()}
     />
   </div>
@@ -324,7 +321,7 @@
                 {/if}
               </div>
               {#if at === one.id}
-                {#if note && !(all && hasFailed(mailed, all))}
+                {#if note}
                   <p class="told">{note}</p>
                 {/if}
                 <Busy {act} />

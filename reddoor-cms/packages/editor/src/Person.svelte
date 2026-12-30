@@ -67,7 +67,6 @@
   $effect(() => {
     if (!isGone) return;
     untrack(() => {
-      asking = undefined;
       leftOut(after.removed, { id, name: known ?? "" });
       land("/cms/people");
     });
@@ -286,7 +285,7 @@
   const title = $derived.by(() => {
     if (again) return "Sign in again";
     if (person) return name;
-    return all ? (known ?? "Nobody here") : (untrack(() => known) ?? "People");
+    return all ? "Nobody here" : (untrack(() => known) ?? "People");
   });
 </script>
 
