@@ -9,9 +9,6 @@ const NOT_IN = "You're not signed in yet. Try again when you're ready.";
 const CANT = "This browser couldn't use a passkey. Try another one, such as Safari or Chrome.";
 const NOT_THIS_ONE =
   "That passkey can't sign you in. If your device shows two, try the other one, or ask your site's admin for a new link.";
-/** For a prompt whose options name another address than the one signed in here. Rule 10. */
-export const SOMEBODY =
-  "Somebody else is signed in here now. Look whose account this is, then try again.";
 
 /** Whether a device's prompt is open. The live region says nothing about the wait while it is. */
 export const prompting = { open: false };
@@ -91,8 +88,9 @@ export class Ceremony {
   }
 
   /**
-   * `same` says whether the options are for the address that is signed in now; when they are not,
-   * nothing is prompted, and the options go.
+   * `same` says whether the options are for the address that was signed in when the press came; when
+   * they are not, nothing is prompted, and the options go. Rule 17 of docs/tasks/18-sign-in-screens.md:
+   * two people at one page, and the words of that are the sentence of the change, not this.
    */
   async run(
     first: string,
@@ -115,7 +113,7 @@ export class Ceremony {
       // Fetched or kept, the options are checked before any prompt.
       if (same !== undefined && !same(this.#options?.value ?? {})) {
         this.#options = undefined;
-        return { kind: "refused", code: "someone_else", message: SOMEBODY };
+        return { kind: "refused", code: "someone_else", message: "" };
       }
       try {
         // With options that were kept nothing is waited for, so the press still counts for Safari.

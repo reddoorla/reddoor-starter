@@ -64,9 +64,10 @@
   }
   const refused = (code: string | undefined): boolean => {
     // Somebody else is signed in here: the options were not for this one, so ask who is.
+    // Rule 17: asking who is signed in is all; the change is said where it is made.
     if (code === "someone_else") {
       void askWho();
-      return false;
+      return true;
     }
     // Removed in another tab.
     const isGone = code === "not_found";
@@ -87,9 +88,10 @@
   function add(): void {
     if (!start("passkeys")) return;
     const before = passkeys?.length ?? 0;
-    // The options name the address they are for: it must be the one on the screen.
+    // Rule 17: whose it is, is settled at the press. The options must be for that address.
+    const mine = app.me?.person.email;
     const same = (options: { user?: unknown }) =>
-      (options.user as { name?: string } | undefined)?.name === app.me?.person.email;
+      (options.user as { name?: string } | undefined)?.name === mine;
     void act.run(
       async () => {
         const answer = await passkey.run("me/passkeys", "me/passkeys/new/finish", {}, same);
@@ -98,7 +100,10 @@
           return { ...answer, message: "This device has a passkey already." };
         }
         if (answer.kind !== "refused" || answer.code !== "challenge_over") return answer;
-        // Answered already: saved, if the list has one that was not there before.
+        // Answered already. Whose list it is comes first: for another person the answer stands.
+        const who = await askWho();
+        if (who.kind !== "ok" || who.value.person.email !== mine) return answer;
+        // Saved, if the same person's list has one that was not there before.
         const list = await ask<{ passkeys: Passkey[] }>(
           "me/passkeys",
           AbortSignal.timeout(LONGEST),

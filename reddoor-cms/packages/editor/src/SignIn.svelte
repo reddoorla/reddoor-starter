@@ -1,5 +1,6 @@
 <script lang="ts">
   import { send } from "./api.ts";
+  import { untrack } from "svelte";
   import { app, land } from "./app.svelte.ts";
   import { Act } from "./act.svelte.ts";
   import Busy from "./Busy.svelte";
@@ -30,18 +31,23 @@
       },
     );
   const found = $derived(look?.answer?.kind === "ok" ? look.answer.value : undefined);
-  // A link that is used, over or expired, and a person signed in already: the pages.
+  // Over when it was first looked at. A press that finds it over later keeps the page (rule 6).
+  let overAtLook = $state<boolean>();
   const ended = $derived(look?.answer?.kind === "refused" || found?.state === "expired");
-
-  // Signed in already, here or in another tab; and a link that is no sign-in any more (rule 3).
   $effect(() => {
-    if (isHere && (link === undefined || ended) && app.me) land(to);
+    if (look?.answer !== undefined && untrack(() => overAtLook) === undefined) overAtLook = ended;
+  });
+
+  // Signed in already, here or in another tab; and a link that was over when it was looked at.
+  $effect(() => {
+    if (isHere && (link === undefined || overAtLook) && app.me) land(to);
   });
 
   const act = new Act();
   const press = () =>
     act.run(
-      async () => signIn(await send("POST", "auth/link/finish", { token: link?.token })),
+      async () =>
+        signIn(await send("POST", "auth/link/finish", { token: link?.token }), found?.email),
       done,
       // It ended since it was looked at, or was used elsewhere: the look says which.
       (code) => {

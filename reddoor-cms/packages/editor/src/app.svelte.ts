@@ -46,6 +46,8 @@ export const app = $state({
   /** Goes up when somebody else is signed in, so that no screen of the one before stays. */
   people: 0,
   signedOut: false,
+  /** Said at the top of the screen when somebody else is signed in here: until the address changes. */
+  changed: undefined as string | undefined,
   /** When the session ends, by the device's own clock, once that is two minutes away. */
   ending: undefined as Date | undefined,
   /** Where they were when they pressed "Sign in" in the menu. */
@@ -76,6 +78,9 @@ export async function redraw(): Promise<void> {
 }
 
 function show(): void {
+  // A change of person is said at the top of the screen until the address changes: going to another
+  // screen takes the sentence away.
+  app.changed = undefined;
   app.path = location.pathname;
   app.search = location.search;
   // Drawn at once, so that the browser can scroll back to where the person was.

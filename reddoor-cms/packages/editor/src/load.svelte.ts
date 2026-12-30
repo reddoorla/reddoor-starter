@@ -27,7 +27,8 @@ export class Load<T> {
     $effect(() => {
       void this.#tries;
       const control = new AbortController();
-      // Cut at LONGEST, which is a failure: the answer of a question that is still open is shown.
+      // Cut at LONGEST, which is a failure: the answer of a question that is still open is shown. Rule 19
+      // of docs/tasks/18-sign-in-screens.md: the time limit is the same for every load.
       const cut = setTimeout(() => control.abort(), LONGEST);
       const timer = setTimeout(() => {
         this.slow = true;

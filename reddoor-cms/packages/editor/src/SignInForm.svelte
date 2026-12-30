@@ -78,7 +78,10 @@
   function tryCode(): void {
     if (act.busy) return;
     at = "form";
-    void act.run(async () => signIn(await send("POST", "auth/code", { email: asked, code })), done);
+    void act.run(
+      async () => signIn(await send("POST", "auth/code", { email: asked, code }), asked),
+      done,
+    );
   }
 
   function usePasskey(): void {

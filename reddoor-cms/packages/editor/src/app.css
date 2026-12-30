@@ -669,6 +669,14 @@ dialog > .plain {
   padding-inline: 0;
 }
 
+/* In forced colours the border shows, so it must not touch the words. */
+@media (forced-colors: active) {
+  .door p > .plain,
+  dialog > .plain {
+    padding-inline: 0.25em;
+  }
+}
+
 /* One's own account, beside the names of its parts. */
 section > dl,
 section > div:not(:has(ul)) {

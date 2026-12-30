@@ -3,7 +3,8 @@
   import { app } from "./app.svelte.ts";
 
   // A question that has to be answered first. Draw it when it is asked, and stop at `onclose`: Escape
-  // and its own Close go there, and the browser gives the focus back to what opened it.
+  // and its own Close go there, and the browser gives the focus back to what opened it. Rule 20 of
+  // docs/tasks/18-sign-in-screens.md.
   interface Props {
     title: string;
     /** What Close is called here, such as "Keep it". */
