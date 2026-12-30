@@ -2485,10 +2485,11 @@ test("N1b pressed, nothing seen: the sentence stays until Pages in the menu take
     0,
   );
   await says(page, `You're signed in here as ${BOB} now, not ${ERIN}.`);
-  // Pressed again: the sentence stays, and still no passkey was made for Bob.
-  await button(page, "Add a passkey").click();
-  await says(page, `You're signed in here as ${BOB} now, not ${ERIN}.`);
   expect(await passkeysHere(page, site)).toBe(1);
+  // Pressed again, on Bob's own Account and under the sentence: that is Bob's to do.
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  await says(page, `You're signed in here as ${BOB} now, not ${ERIN}.`);
   await follow(page, "Pages");
   await expect(heading(page, "Pages")).toBeFocused();
   await expect(page.locator("main")).not.toContainText("now, not");
@@ -2681,6 +2682,25 @@ test("N9 Bob signed in opens Erin's unused invite; it is used elsewhere before t
   // A used invite says it is used, not that an account can sign in: that line is for the others.
   await expect(page.locator("main")).not.toContainText("If you have an account already");
   expect(await me(page.context(), site)).toBe(BOB);
+});
+
+test("N9b Bob signed in, Erin's invite used elsewhere, then Continue without a passkey: the sentence and the form stay", async ({
+  browser,
+  page,
+  site,
+}) => {
+  await setUp(page, site, BOB);
+  const address = await site.invite({ email: ERIN, role: "editor", emailed: "1" });
+  await page.goto(address);
+  await expect(button(page, "Continue without a passkey")).toBeVisible();
+  const phone = await another(browser, page);
+  await device(phone);
+  await phone.goto(address);
+  await button(phone, "Save a passkey").click();
+  await expect(heading(phone, "Pages")).toBeFocused();
+  await button(page, "Continue without a passkey").click();
+  await says(page, "This invite has been used. Sign in.");
+  await expect(emailField(page)).toBeVisible();
 });
 
 test("N5 signed in as admin, Erin's code after her invite, its answer lost, pressed again", async ({
