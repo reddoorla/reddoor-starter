@@ -30,18 +30,21 @@
       },
     );
   const found = $derived(look?.answer?.kind === "ok" ? look.answer.value : undefined);
-  // A link that is used, over or expired, and a person signed in already: the pages.
   const ended = $derived(look?.answer?.kind === "refused" || found?.state === "expired");
+  // Pressed: a link that is over, and was not over when the press came, keeps the page (rule 6).
+  let pressed = $state(false);
 
-  // Signed in already, here or in another tab; and a link that is no sign-in any more (rule 3).
+  // Signed in already, here or in another tab; and a link that is over, unless it was pressed.
   $effect(() => {
-    if (isHere && (link === undefined || ended) && app.me) land(to);
+    if (isHere && (link === undefined || (ended && !pressed)) && app.me) land(to);
   });
 
   const act = new Act();
-  const press = () =>
-    act.run(
-      async () => signIn(await send("POST", "auth/link/finish", { token: link?.token })),
+  const press = () => {
+    pressed = true;
+    return act.run(
+      async () =>
+        signIn(await send("POST", "auth/link/finish", { token: link?.token }), found?.email),
       done,
       // It ended since it was looked at, or was used elsewhere: the look says which.
       (code) => {
@@ -50,6 +53,7 @@
         return true;
       },
     );
+  };
 </script>
 
 <svelte:head><title>Sign in · Reddoor CMS</title></svelte:head>

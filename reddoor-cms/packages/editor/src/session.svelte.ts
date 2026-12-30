@@ -1,7 +1,7 @@
 // Who is signed in, until when, and what happens when that changes. Rules 13 and 14 of
 // docs/tasks/18-sign-in-screens.md.
 import { needsSignIn } from "./addresses.ts";
-import { ask, serverNow, type Answer } from "./api.ts";
+import { ask, LONGEST, serverNow, type Answer } from "./api.ts";
 import { app, redraw, say, type Me } from "./app.svelte.ts";
 import { forget } from "./pages.ts";
 import { forgetPeople } from "./people.svelte.ts";
@@ -21,6 +21,8 @@ let turn = 0;
 // A /me failed while nobody was known: the screens drawn then are for nobody, so the next one that
 // answers starts over, even as the same person. Rule 14.
 let missed = false;
+// Sign-ins on this page in progress: what they learn is not a change that someone else made.
+let signing = 0;
 
 /** Asks who is signed in. It does not count as activity, so a tab left open still goes idle. */
 export async function askWho(): Promise<Answer<Me>> {
@@ -44,15 +46,23 @@ export async function askWho(): Promise<Answer<Me>> {
 export function know(me: Me): void {
   // Raises the turn too: an answer to a question from before this one is dropped.
   turn += 1;
-  const isOther = (app.me !== undefined && app.me.person.id !== me.person.id) || missed;
+  const before = app.me;
+  const isOther = (before !== undefined && before.person.id !== me.person.id) || missed;
   missed = false;
   app.me = me;
+  // A change of person is said, unless this page's own sign-in made it.
+  const changed =
+    before !== undefined && before.person.id !== me.person.id && signing === 0
+      ? `You're signed in here as ${me.person.email} now, not ${before.person.email}.`
+      : undefined;
+  if (changed !== undefined) app.changed = changed;
   if (isOther) startOver();
   if (app.signedOut) {
     app.signedOut = false;
     void redraw();
   }
   watch(me);
+  if (changed !== undefined) say(changed);
 }
 
 /** Nothing that the one before was shown is for whoever comes next. */
@@ -90,7 +100,7 @@ export function endSession(): void {
   const isNews = app.me !== undefined || needsSignIn(app.path);
   // A link opened by somebody who was signed in is no sign-in for whoever comes next.
   if (app.me !== undefined) app.link = undefined;
-  app.me = app.ending = undefined;
+  app.me = app.ending = app.changed = undefined;
   if (app.signedOut) return;
   app.signedOut = true;
   if (isNews) say("You're not signed in");
@@ -98,19 +108,48 @@ export function endSession(): void {
 }
 
 /**
- * The codes that a second finish gets, when the first one arrived and its answer was lost: a
- * passkey's challenge, an invite's or a link's use, a mailed code, and setup once it is closed.
+ * The codes that a second finish gets, when the first one arrived and its answer was lost: an
+ * invite's or a link's use, a mailed code, and setup once it is closed. Rule 18 of
+ * docs/tasks/18-sign-in-screens.md.
  */
-const SECOND = ["challenge_over", "link_used", "code_refused", "not_found"];
+const SECOND = ["link_used", "code_refused", "not_found"];
 
-/** Ends every way of signing in: what the server said, and then who that is. */
-export async function signIn(answer: Answer<unknown>): Promise<Answer<unknown>> {
+/**
+ * Ends every way of signing in: what the server said, and then who that is. `email` is the address
+ * the sign-in is for; a passkey's sign-in gives none. Rule 18 of docs/tasks/18-sign-in-screens.md.
+ */
+export async function signIn(answer: Answer<unknown>, email?: string): Promise<Answer<unknown>> {
+  signing += 1;
+  try {
+    const done = await settle(answer, email);
+    // What is said of a change before this sign-in is not true of it: the page shows the one who came in.
+    if (done.kind === "ok") app.changed = undefined;
+    return done;
+  } finally {
+    signing -= 1;
+  }
+}
+
+async function settle(
+  answer: Answer<unknown>,
+  email: string | undefined,
+): Promise<Answer<unknown>> {
   if (answer.kind !== "ok") {
-    // Somebody may be signed in already, by the first finish: then the second one is in too.
+    // The first finish may have signed the address in, and its answer was lost: then it is in.
     const again = answer.kind === "refused" && SECOND.includes(answer.code ?? "");
-    if (!again || app.me !== undefined) return answer;
-    const who = await askWho();
-    return who.kind === "ok" ? { kind: "ok", value: undefined } : answer;
+    if (!again || email === undefined) return answer;
+    const same = (given: string) => given.trim().toLowerCase() === email.trim().toLowerCase();
+    // A code refused, already as that address before the press: this session is the one before, and
+    // no answer was lost, so a wrong code stays a refusal (rule 18, and X11). A used link or a code
+    // that is gone goes on to ask who is there (R1, R1b).
+    if (answer.code === "code_refused" && app.me !== undefined && same(app.me.person.email)) {
+      return answer;
+    }
+    // Asked without learning it: a refused code does not move the page to whoever is there.
+    const who = await ask<Me>("me", AbortSignal.timeout(LONGEST));
+    if (who.kind !== "ok" || !same(who.value.person.email)) return answer;
+    know(who.value);
+    return { kind: "ok", value: undefined };
   }
   const who = await askWho();
   if (who.kind === "signedOut") return { kind: "refused", message: NO_COOKIE };

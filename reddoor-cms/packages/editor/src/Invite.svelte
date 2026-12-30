@@ -27,6 +27,8 @@
   const answer = $derived(look?.answer);
   const found = $derived(answer?.kind === "ok" ? answer.value : undefined);
   const isUsed = $derived(answer?.kind === "refused" && answer.code === "link_used");
+  // Pressed: a used link that the press finds used keeps the page (rule 8 of docs/tasks/18-sign-in-screens.md).
+  let pressed = $state(false);
 
   /** "Continue without a passkey" made the account. The mail is asked for by the form. */
   let mailed = $state(false);
@@ -38,9 +40,9 @@
   const act = new Act();
   const passkey = new Ceremony("create");
   const done = () => land("/cms");
-  // Used, and signed in already: the pages, as the link's own sign-in would have taken them.
+  // A link gone, or used and not pressed yet, and signed in already: the pages (rule 8 of docs/tasks/18-sign-in-screens.md).
   $effect(() => {
-    if (isUsed && app.me) land("/cms");
+    if (app.me && (link === undefined || (isUsed && !pressed))) land("/cms");
   });
   const refused = (code: string | undefined): boolean => {
     if (code === "has_passkey") hasOne = true;
@@ -52,11 +54,13 @@
   const body = { token: link?.token };
 
   function save(): void {
+    pressed = true;
     email = found?.email ?? "";
     const ceremony = () => passkey.run("auth/invite/passkey", "auth/invite/finish", body);
-    void act.run(async () => signIn(await ceremony()), done, refused);
+    void act.run(async () => signIn(await ceremony(), email), done, refused);
   }
   function goWithout(): void {
+    pressed = true;
     email = found?.email ?? "";
     void act.run(
       () => send("POST", "auth/invite/continue", body),
@@ -114,7 +118,9 @@
     {/if}
   {:else if answer?.kind === "refused"}
     <p>{answer.message}</p>
-    <p class="link">If you have an account already, <a href="/cms/sign-in">sign in</a>.</p>
+    {#if !isUsed}
+      <p class="link">If you have an account already, <a href="/cms/sign-in">sign in</a>.</p>
+    {/if}
     {#if isUsed}<SignInForm to="/cms" {done} {email} />{/if}
   {:else if answer?.kind === "failed"}
     <p>{answer.message ?? "We couldn't look at your link. Check your connection."}</p>

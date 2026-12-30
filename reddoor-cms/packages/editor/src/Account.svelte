@@ -61,11 +61,8 @@
     return true;
   }
   const refused = (code: string | undefined): boolean => {
-    // Somebody else is signed in here: the options were not for this one, so ask who is.
-    if (code === "someone_else") {
-      void askWho();
-      return false;
-    }
+    // Somebody else is signed in here: said where it is made, by the sentence of the change (rule 17).
+    if (code === "someone_else") return true;
     // Removed in another tab.
     const isGone = code === "not_found";
     if (code !== "sign_in_again" && !isGone) return false;
@@ -85,9 +82,10 @@
   function add(): void {
     if (!start("passkeys")) return;
     const before = passkeys?.length ?? 0;
-    // The options name the address they are for: it must be the one on the screen.
+    // Rule 17: whose it is, is settled at the press. The options must be for that address.
+    const mine = app.me?.person.email;
     const same = (options: { user?: unknown }) =>
-      (options.user as { name?: string } | undefined)?.name === app.me?.person.email;
+      (options.user as { name?: string } | undefined)?.name === mine;
     void act.run(
       async () => {
         const answer = await passkey.run("me/passkeys", "me/passkeys/new/finish", {}, same);
@@ -95,8 +93,21 @@
         if (answer.kind === "refused" && answer.code === "has_passkey") {
           return { ...answer, message: "This device has a passkey already." };
         }
-        if (answer.kind !== "refused" || answer.code !== "challenge_over") return answer;
-        // Answered already: saved, if the list has one that was not there before.
+        if (
+          answer.kind !== "refused" ||
+          (answer.code !== "challenge_over" && answer.code !== "someone_else")
+        ) {
+          return answer;
+        }
+        // Whose it is comes first (rule 17). For another person the act ends with no words of its own:
+        // the sentence of the change on the screen says it.
+        const who = await askWho();
+        if (who.kind !== "ok") return { kind: "failed" };
+        if (who.value.person.email !== mine)
+          return { kind: "refused", code: "someone_else", message: "" };
+        // The same person, but the options were not theirs: nothing is known of what was saved.
+        if (answer.code === "someone_else") return { kind: "failed" };
+        // Saved, if the same person's list has one that was not there before.
         const list = await ask<{ passkeys: Passkey[] }>(
           "me/passkeys",
           AbortSignal.timeout(LONGEST),

@@ -32,7 +32,7 @@
 
   async function save(): Promise<void> {
     await act.run(
-      async () => signIn(await passkey.run("setup", "setup/finish", { code, email })),
+      async () => signIn(await passkey.run("setup", "setup/finish", { code, email }), email),
       () => land("/cms"),
       (code) => {
         if (code !== "not_found") return false;
@@ -43,7 +43,7 @@
     if (act.field) form?.querySelector<HTMLElement>(`#${CSS.escape(act.field)}`)?.focus();
   }
   const wrong = (field: string) => act.words !== "" && act.field === field;
-  // Invalid only when the server refused what was typed (rule 15 of task 18).
+  // Invalid only when the server refused what was typed (rule 16 of docs/tasks/18-sign-in-screens.md).
   const invalid = (field: string) => wrong(field) && act.refused;
 </script>
 

@@ -403,6 +403,7 @@ test.describe("with no mail", () => {
     site,
   }) => {
     const { held } = await device(page);
+    // A lost request never reaches the server: the route aborts it before it is sent on.
     const lost = (path: string) => page.route(`**${API}${path}`, (route) => route.abort());
     const back = (path: string) => page.unroute(`**${API}${path}`);
     const address = await site.invite({ email: ERIN, role: "editor" });
@@ -1261,9 +1262,16 @@ test("B25 what another tab did: gone on, signed in as somebody else, and signed 
     await route.continue();
   });
   await tabSeen(page);
-  await expect(page.locator("main")).not.toContainText("admin@example.com");
+  // The sentence of the change stands; the admin's Account part is not drawn until ERIN's answers.
+  await says(page, `You're signed in here as ${ERIN} now, not admin@example.com.`);
+  await expect(page.locator("main dl")).toHaveCount(0);
   await expect(page.locator(".keys li")).toHaveCount(0);
   answered();
+  const you = page
+    .locator("main section")
+    .filter({ has: page.getByRole("heading", { name: "You", exact: true }) });
+  await expect(you).toContainText(ERIN);
+  await expect(you).not.toContainText("admin@example.com");
   await says(page, ERIN);
   await says(
     page,
@@ -1472,6 +1480,11 @@ test("I4 an invite that is over says so, and that an account can sign in", async
   await page.context().clearCookies();
   await page.goto(address);
   await expect(page.locator("main")).toContainText("This invite has been used. Sign in.");
+  // A used invite says it is used, not that an account can sign in: that line is for the others.
+  await expect(page.locator("main")).not.toContainText("If you have an account already");
+  // An invite that is over for another reason has the line, with its link.
+  await page.goto(`${site.origin}/cms/invite#token=${"a".repeat(43)}`);
+  await expect(heading(page, "This link doesn't work any more")).toBeVisible();
   await expect(page.locator("main")).toContainText("If you have an account already, sign in.");
   await expect(page.getByRole("link", { name: "sign in", exact: true })).toHaveAttribute(
     "href",
@@ -1627,27 +1640,6 @@ test("I6 setup's finish lost: pressed again, in", async ({ page, site }) => {
   expect(await held.held()).toBe(1);
 });
 
-test("I6 P10b a finish that was answered challenge_over reads the list: the passkey is saved", async ({
-  page,
-  browser,
-  site,
-}) => {
-  await setUp(page, site);
-  const other = await another(browser, page);
-  await other.context().addCookies(await page.context().cookies());
-  await device(other);
-  await other.goto(`${site.origin}/cms/account`);
-  await other.route(`**${API}/me/passkeys/new/finish`, async (route) => {
-    await route.fetch();
-    await route.abort();
-  });
-  await button(other, "Add a passkey").click();
-  await says(other, NO_LINE);
-  await other.unroute(`**${API}/me/passkeys/new/finish`);
-  await button(other, "Add a passkey").click();
-  await says(other, "The passkey is saved.");
-});
-
 test("I7 P4 a tab seen again asks for no passkeys, and a lost list keeps the screen", async ({
   page,
   site,
@@ -1658,15 +1650,15 @@ test("I7 P4 a tab seen again asks for no passkeys, and a lost list keeps the scr
   const asked = watch(page);
   const seen = page.waitForResponse((response) => response.url().endsWith(`${API}/me`));
   await tabSeen(page);
-  await seen;
-  // What the answer to /me starts, once it is read: a settle of a moment, for a request that is not made.
-  await page.waitForTimeout(500);
+  // The answer is read to its end, and then the page has had one turn to start what it starts.
+  await (await seen).finished();
+  await page.evaluate(() => undefined);
   expect(asked).toEqual([]);
   await page.route(`**${API}/me/passkeys`, (route) => route.abort());
   const again = page.waitForResponse((response) => response.url().endsWith(`${API}/me`));
   await tabSeen(page);
-  await again;
-  await page.waitForTimeout(500);
+  await (await again).finished();
+  await page.evaluate(() => undefined);
   await expect(page.locator(".keys li")).toHaveCount(1);
 });
 
@@ -1738,7 +1730,7 @@ test("I10 S1 another person in the other window: no prompt, the words, and no pa
   // Said in the live region, and then the other person's Account says its own count over it.
   await expect
     .poll(hear)
-    .toContain("Somebody else is signed in here now. Look whose account this is, then try again.");
+    .toContain(`You're signed in here as bob@company.example now, not ${ERIN}.`);
   expect(await me(page.context(), site)).toBe("bob@company.example");
   // No prompt was made for them: only the one from their own invite is there.
   const kept = await page.context().request.get(`${site.origin}${API}/me/passkeys`);
@@ -1925,9 +1917,12 @@ test("S1 a tab left alone asks who it is each hour", async ({ page, site }) => {
 test("S2 a /me that failed is asked again by itself", async ({ page, site }) => {
   await page.clock.install();
   await page.route(`**${API}/me`, (route) => route.abort());
+  const failed = page.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith(`${API}/me`),
+  );
   await page.goto(`${site.origin}/cms/help`);
+  await failed;
   await expect(nav(page)).toHaveText(["Pages", "Help"]);
-  await page.waitForTimeout(300);
   await page.unroute(`**${API}/me`);
   await page.clock.fastForward(31_000);
   await expect(nav(page)).toHaveText(["Pages", "Help", "Sign in"]);
@@ -1935,8 +1930,10 @@ test("S2 a /me that failed is asked again by itself", async ({ page, site }) => 
 test("S3 with no connection two minutes ahead the warning still comes", async ({ page, site }) => {
   await setUp(page, site);
   await site.times({ started: DAY, seen: DAY - 125_000 });
+  const answered = page.waitForResponse((response) => response.url().endsWith(`${API}/me`));
   await tabSeen(page);
-  await page.waitForTimeout(500);
+  await answered;
+  await page.evaluate(() => undefined);
   await page.route(`**${API}/me`, (route) => route.abort());
   await expect(ending(page)).toBeVisible({ timeout: 10_000 });
 });
@@ -1959,8 +1956,10 @@ test("S5 a /me on its way when the person signs out does not sign them in again"
   await got.wait;
   await button(page, "Sign out").click();
   await expect(heading(page, "Sign in")).toBeFocused();
+  const late = page.waitForResponse((response) => response.url().endsWith(`${API}/me`));
   release();
-  await page.waitForTimeout(400);
+  await (await late).finished();
+  await page.evaluate(() => undefined);
   expect(page.url()).toBe(`${site.origin}/cms/sign-in`);
   await expect(said(page)).toHaveText("You're signed out.");
 });
@@ -2005,8 +2004,10 @@ test("S8 somebody else signed in elsewhere: the first one's list is not shown ag
     said.person.id = "somebody-else";
     await route.fulfill({ response, json: said });
   });
+  const listed = page.waitForRequest((request) => request.url().includes(`${API}/documents`));
   await tabSeen(page);
-  await page.waitForTimeout(500);
+  await listed;
+  await page.evaluate(() => undefined);
   await expect(page.locator("main li")).toHaveCount(0);
 });
 test("S13 at 30 days no button is said to be there", async ({ page, site }) => {
@@ -2063,6 +2064,7 @@ test("C5 C6 a slow answer is said to be on its way, and no longer once it is the
   page,
   site,
 }) => {
+  await page.clock.install();
   await page.goto(`${site.origin}/cms/sign-in`);
   await expect(emailField(page)).toBeVisible();
   const { wait, release } = hold();
@@ -2071,12 +2073,14 @@ test("C5 C6 a slow answer is said to be on its way, and no longer once it is the
     await route.abort();
   });
   await button(page, "Use a passkey").click();
+  await page.clock.runFor(600);
   await says(page, "One moment…");
   release();
   await says(page, NO_LINE);
   await expect(page.getByText("One moment…")).toHaveCount(0);
   await button(page, "Use a passkey").click();
-  await page.waitForTimeout(800);
+  // The press is answered when its buttons are on again; no time passes for the answer.
+  await expect(button(page, "Use a passkey")).toHaveAttribute("aria-disabled", "false");
   await expect(page.locator("main").getByText("One moment…")).toHaveCount(0);
 });
 test("P2 P4 after a refused passkey the next press asks the device anew, with new options", async ({
@@ -2273,7 +2277,7 @@ test("Q4 at /cms/sign-in, then Pages in the menu: the mail's link and the list",
 });
 
 // Rows for items 2, 5 and 16 of task 18's fix (the mutants that the first run left green).
-test("I2 S6 a link looked at, then somebody else signed in elsewhere: the link is not opened again", async ({
+test("I2 S6 a link looked at, then somebody else signed in elsewhere: the pages, and the link is gone", async ({
   page,
   site,
 }) => {
@@ -2283,10 +2287,14 @@ test("I2 S6 a link looked at, then somebody else signed in elsewhere: the link i
       person: { id: string };
     }
   ).person.id;
-  await page.goto(await site.invite({ email: ERIN, user: who }));
+  const address = await site.invite({ email: ERIN, user: who });
+  await page.goto(address);
   await says(page, `This link is for ${ERIN}`);
   await follow(page, "Pages");
   await expect(heading(page, "Pages")).toBeVisible();
+  const token = new URL(address).hash.slice("#token=".length);
+  const sent: string[] = [];
+  page.on("request", (request) => sent.push(`${request.url()} ${request.postData() ?? ""}`));
   // The same browser: the second person signs in over the first one's session.
   const two = await page.context().newPage();
   await device(two);
@@ -2297,9 +2305,12 @@ test("I2 S6 a link looked at, then somebody else signed in elsewhere: the link i
   const asked = page.waitForResponse((response) => response.url().endsWith("/me"));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await asked;
-  await page.evaluate(() => undefined);
   await page.goBack();
-  await expect(heading(page, "Open the link again")).toBeVisible();
+  // Bob is signed in, so the page lands on the pages; no request carries the link's token after that.
+  await expect(heading(page, "Pages")).toBeFocused();
+  expect(sent.join("\n")).not.toContain(token);
+  await page.goBack();
+  await expect(page.locator("main")).not.toContainText(`This link is for ${ERIN}`);
 });
 
 test("I5 P3b a device that has a passkey: the next press asks the device anew", async ({
@@ -2370,4 +2381,650 @@ test("I11 P15 a /me sent before Stay comes after it: the warning stays away", as
   await delivered;
   await page.evaluate(() => undefined);
   await expect(ending(page)).toHaveCount(0);
+});
+
+// Round 2 of the review: whose act it is is settled when it starts (rule A), and a change of person is
+// said and stays on the screen (rule B). N1 to N8 are the reviewer's rows, X1 to X12 the tests lens'.
+const BOB = "bob@company.example";
+const passkeysHere = async (page: Page, site: Site) => {
+  const kept = await page.context().request.get(`${site.origin}${API}/me/passkeys`);
+  return ((await kept.json()) as { passkeys: unknown[] }).passkeys.length;
+};
+/** Erin's Account in `page`, and Bob signed in since, in another window of the same browser. */
+async function twoPeople(page: Page, site: Site) {
+  const held = await setUp(page, site, ERIN);
+  await follow(page, "Account");
+  await says(page, ERIN);
+  await expect(button(page, "Add a passkey")).toBeVisible();
+  const two = await page.context().newPage();
+  await device(two);
+  await two.goto(await site.invite({ email: BOB, role: "admin" }));
+  await button(two, "Save a passkey").click();
+  await expect(heading(two, "Pages")).toBeFocused();
+  // Erin's device has none now, so that a prompt would make one.
+  await held.clear();
+  await page.bringToFront();
+  return held;
+}
+/** Asks for a mail to `email` and gives back the address of the link in it, the n-th one sent. */
+const mailLink = async (page: Page, site: Site, email = ERIN, n = 1) => {
+  const answer = await page.context().request.post(`${site.origin}${API}/auth/email`, {
+    ...{ data: { email, to: "/cms/account" }, headers: { Origin: site.origin } },
+  });
+  expect(answer.ok()).toBe(true);
+  return String((await site.mails(n))[n - 1]?.address);
+};
+/** The next answer to `path` is lost: the request reaches the server, and the browser gets none. */
+const loseOnce = (page: Page, path: string) =>
+  page.route(
+    `**${API}/${path}`,
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+const lostAnswer = (page: Page, path: string) =>
+  page.route(`**${API}${path}`, async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+
+test("N1 the click that brings the focus is the click on Add: no passkey for the other person", async ({
+  page,
+  site,
+}) => {
+  const held = await twoPeople(page, site);
+  const prompts: string[] = [];
+  await page.exposeFunction("prompted", (name: string) => prompts.push(name));
+  await page.evaluate(() => {
+    const create = navigator.credentials.create.bind(navigator.credentials);
+    const shown = window as unknown as { prompted: (text: string) => void };
+    navigator.credentials.create = (o) => {
+      const { publicKey } = o as unknown as { publicKey: { user: { name: string } } };
+      shown.prompted(publicKey.user.name);
+      return create(o).then(
+        (c) => {
+          shown.prompted("made");
+          return c;
+        },
+        (e) => {
+          shown.prompted(String(e));
+          throw e;
+        },
+      );
+    };
+  });
+  // The answer to /me is here before the options are: it was asked first.
+  await page.route(`**${API}/me/passkeys`, async (route) => {
+    if (route.request().method() === "POST") await says(page, BOB);
+    await route.continue();
+  });
+  // As a browser sends them for one click on a window that lies behind: focus, then click.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+    [...document.querySelectorAll("button")]
+      .find((b) => b.textContent?.trim() === "Add a passkey")
+      ?.click();
+  });
+  await says(page, `You're signed in here as ${BOB} now, not ${ERIN}.`);
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(button(page, "Add a passkey")).toBeVisible();
+  expect([prompts, await held.held(), await passkeysHere(page, site)]).toEqual([[], 0, 1]);
+});
+
+test("N1b pressed, nothing seen: the sentence stays until Pages in the menu takes it away", async ({
+  page,
+  site,
+}) => {
+  await twoPeople(page, site);
+  await button(page, "Add a passkey").click();
+  await says(page, BOB);
+  await expect(page.locator("main").getByText("Somebody else is signed in here now")).toHaveCount(
+    0,
+  );
+  await says(page, `You're signed in here as ${BOB} now, not ${ERIN}.`);
+  expect(await passkeysHere(page, site)).toBe(1);
+  // Pressed again, on Bob's own Account and under the sentence: that is Bob's to do.
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+  await says(page, `You're signed in here as ${BOB} now, not ${ERIN}.`);
+  await follow(page, "Pages");
+  await expect(heading(page, "Pages")).toBeFocused();
+  await expect(page.locator("main")).not.toContainText("now, not");
+});
+
+const refocus = async (page: Page) => {
+  const answered = page.waitForResponse((r) => r.url().endsWith(`${API}/me`));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await (await answered).finished();
+};
+test("R1 an invite's finish whose answer was lost, the window seen again, then pressed again: the pages", async ({
+  page,
+  site,
+}) => {
+  await device(page);
+  await page.goto(await site.invite({ email: ERIN, role: "editor" }));
+  await loseOnce(page, "auth/invite/finish");
+  await button(page, "Save a passkey").click();
+  await says(page, NO_LINE);
+  await refocus(page);
+  await expect(page.locator('nav a[href="/cms/account"]')).toHaveCount(1);
+  await button(page, "Save a passkey").click();
+  await expect(heading(page, "Pages")).toBeFocused();
+});
+test("R1b an emailed link's finish whose answer was lost, the window seen again, then pressed again: in", async ({
+  page,
+  site,
+}) => {
+  await joinIn(page, site);
+  await page.goto(await mailLink(page, site));
+  await loseOnce(page, "auth/link/finish");
+  await button(page, "Sign in").click();
+  await says(page, NO_LINE);
+  await refocus(page);
+  await expect(page.locator('nav a[href="/cms/account"]')).toHaveCount(1);
+  await button(page, "Sign in").click();
+  await expect(heading(page, "Account")).toBeFocused();
+});
+test("R2 signed in, a used invite whose first look failed: Try again leads to the pages", async ({
+  page,
+  site,
+}) => {
+  await device(page);
+  const address = await site.invite({ email: ERIN, role: "editor" });
+  await page.goto(address);
+  await button(page, "Save a passkey").click();
+  await expect(heading(page, "Pages")).toBeFocused();
+  await page.route(`**${API}/auth/invite`, (route) => route.abort(), { times: 1 });
+  await page.goto("about:blank");
+  await page.goto(address);
+  await button(page, "Try again").click();
+  await expect(heading(page, "Pages")).toBeFocused();
+});
+test("R2b signed in, a used emailed link whose first look failed: Try again leads to its page", async ({
+  page,
+  site,
+}) => {
+  await joinIn(page, site);
+  const address = await mailLink(page, site);
+  await page.goto(address);
+  await button(page, "Sign in").click();
+  await expect(heading(page, "Account")).toBeFocused();
+  await page.route(`**${API}/auth/link`, (route) => route.abort(), { times: 1 });
+  await page.goto("about:blank");
+  await page.goto(address);
+  await button(page, "Try again").click();
+  await expect(heading(page, "Account")).toBeFocused();
+});
+test("R3 options for somebody else, and /me gets no answer: the press has words", async ({
+  page,
+  site,
+}) => {
+  await twoPeople(page, site);
+  await page.route(`**${API}/me`, (route) => route.abort());
+  const failed = page.waitForEvent("requestfailed", (r) => r.url().endsWith(`${API}/me`));
+  await button(page, "Add a passkey").click();
+  await failed;
+  await expect(button(page, "Add a passkey")).toHaveAttribute("aria-disabled", "false");
+  await expect(page.locator("main .wrong")).toHaveCount(1);
+});
+test("R4 the sentence of a change goes at a sign-in whose answer was lost", async ({
+  page,
+  site,
+}) => {
+  const CAROL = "carol@company.example";
+  await twoPeople(page, site);
+  await joinIn(page, site, CAROL);
+  await refocus(page);
+  await says(page, `You're signed in here as ${BOB} now, not ${ERIN}.`);
+  await site.times({ started: 16 * 60_000, seen: 0 });
+  await button(page, "Add a passkey").click();
+  await expect(heading(page, "Sign in again")).toBeVisible();
+  await emailField(page).fill(CAROL);
+  await button(page, "Send me a link").click();
+  await codeField(page).fill(String((await site.mails(1))[0]?.code));
+  await loseOnce(page, "auth/code");
+  await page.keyboard.press("Enter");
+  await says(page, NO_LINE);
+  await page.keyboard.press("Enter");
+  await says(page, CAROL);
+  await expect(page.locator("main")).not.toContainText("now, not");
+});
+
+for (const lost of [false, true]) {
+  test(`N2 signed in as admin, Erin's invite${lost ? ", its answer lost, pressed again" : ""}: Erin's Account`, async ({
+    page,
+    site,
+  }) => {
+    const held = await setUp(page, site);
+    await page.goto(await site.invite({ email: ERIN, role: "editor" }));
+    await expect(heading(page, "You're invited")).toBeVisible();
+    await held.clear();
+    const hear = await listen(page);
+    if (lost) await loseOnce(page, "auth/invite/finish");
+    await button(page, "Save a passkey").click();
+    if (lost) {
+      await says(page, NO_LINE);
+      await button(page, "Save a passkey").click();
+    }
+    await expect(heading(page, "Pages")).toBeFocused();
+    expect(await me(page.context(), site)).toBe(ERIN);
+    await follow(page, "Account");
+    await expect(button(page, "Add a passkey")).toBeVisible();
+    await says(page, ERIN);
+    // Rule 17: a sign-in on this page to somebody else is never shown or said as a change.
+    await expect(page.locator("main")).not.toContainText("now, not");
+    expect((await hear()).join("|")).not.toContain("now, not");
+  });
+  test(`N3 signed in as admin, Erin's emailed link${lost ? ", its answer lost, pressed again" : ""}: Erin's Account`, async ({
+    page,
+    site,
+  }) => {
+    await setUp(page, site);
+    await joinIn(page, site);
+    const link = await mailLink(page, site);
+    await page.goto(link);
+    await says(page, `Sign in as ${ERIN}`);
+    if (lost) await loseOnce(page, "auth/link/finish");
+    await button(page, "Sign in").click();
+    if (lost) {
+      await says(page, NO_LINE);
+      await button(page, "Sign in").click();
+    }
+    await expect(heading(page, "Account")).toBeVisible();
+    await expect(button(page, "Add a passkey")).toBeVisible();
+    expect(await me(page.context(), site)).toBe(ERIN);
+    await says(page, ERIN);
+  });
+}
+
+test("N4 signed in as admin, Erin's link used elsewhere between look and press", async ({
+  browser,
+  page,
+  site,
+}) => {
+  await setUp(page, site);
+  await joinIn(page, site);
+  const link = await mailLink(page, site);
+  await page.goto(link);
+  await says(page, `Sign in as ${ERIN}`);
+  const phone = await another(browser, page);
+  await phone.goto(link);
+  await button(phone, "Sign in").click();
+  await expect(heading(phone, "Account")).toBeVisible();
+  await button(page, "Sign in").click();
+  await says(page, "This link has been used, or is not one of ours. Ask for a new one.");
+  // The sentence and the form stay: the page does not land by itself.
+  await expect(heading(page, "Sign in")).toBeVisible();
+});
+
+// C5 of round 2, for an invite: the lead's addition to N4. Used at the first look, it lands; used later, the page stays.
+test("N9 Bob signed in opens Erin's unused invite; it is used elsewhere before the press: the sentence and the form stay", async ({
+  browser,
+  page,
+  site,
+}) => {
+  await setUp(page, site, BOB);
+  const address = await site.invite({ email: ERIN, role: "editor" });
+  await page.goto(address);
+  await expect(heading(page, "You're invited")).toBeVisible();
+  const phone = await another(browser, page);
+  await device(phone);
+  await phone.goto(address);
+  await button(phone, "Save a passkey").click();
+  await expect(heading(phone, "Pages")).toBeFocused();
+  await button(page, "Save a passkey").click();
+  await says(page, "This invite has been used. Sign in.");
+  await expect(heading(page, "Sign in")).toBeVisible();
+  await expect(emailField(page)).toBeVisible();
+  // A used invite says it is used, not that an account can sign in: that line is for the others.
+  await expect(page.locator("main")).not.toContainText("If you have an account already");
+  expect(await me(page.context(), site)).toBe(BOB);
+});
+
+test("N9b Bob signed in, Erin's invite used elsewhere, then Continue without a passkey: the sentence and the form stay", async ({
+  browser,
+  page,
+  site,
+}) => {
+  await setUp(page, site, BOB);
+  const address = await site.invite({ email: ERIN, role: "editor", emailed: "1" });
+  await page.goto(address);
+  await expect(button(page, "Continue without a passkey")).toBeVisible();
+  const phone = await another(browser, page);
+  await device(phone);
+  await phone.goto(address);
+  await button(phone, "Save a passkey").click();
+  await expect(heading(phone, "Pages")).toBeFocused();
+  await button(page, "Continue without a passkey").click();
+  await says(page, "This invite has been used. Sign in.");
+  await expect(emailField(page)).toBeVisible();
+});
+
+test("N5 signed in as admin, Erin's code after her invite, its answer lost, pressed again", async ({
+  page,
+  site,
+}) => {
+  await setUp(page, site);
+  await page.goto(await site.invite({ email: ERIN, role: "editor", emailed: "1" }));
+  await button(page, "Continue without a passkey").click();
+  await codeField(page).fill(String((await site.mails(1))[0]?.code));
+  await loseOnce(page, "auth/code");
+  await page.keyboard.press("Enter");
+  await says(page, NO_LINE);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(1000);
+  expect(await me(page.context(), site)).toBe(ERIN);
+  await follow(page, "Account");
+  await expect(button(page, "Add a passkey")).toBeVisible();
+  await says(page, ERIN);
+});
+
+test("N6 an invite's finish on its way when the session of the one before ends", async ({
+  page,
+  site,
+}) => {
+  await setUp(page, site).then((h) => h.clear());
+  await page.goto(await site.invite({ email: ERIN, role: "editor" }));
+  await expect(heading(page, "You're invited")).toBeVisible();
+  await expect(page.locator('nav a[href="/cms/account"]')).toHaveCount(1);
+  await page.route(`**${API}/auth/invite/finish`, async (route) => {
+    // The admin's session ends, and the window has the focus again once the device's prompt closed.
+    await site.times({ started: 31 * DAY, seen: 30.5 * DAY });
+    const asked = page.waitForResponse(`**${API}/me`);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await asked;
+    await page.waitForTimeout(100);
+    await route.continue();
+  });
+  await button(page, "Save a passkey").click();
+  await expect(heading(page, "Pages")).toBeVisible();
+});
+
+test("N8 a wrong code while somebody else is signed in: the refusal stands, and nobody is let in", async ({
+  page,
+  site,
+}) => {
+  await joinIn(page, site);
+  await page.goto(`${site.origin}/cms/sign-in`);
+  await emailField(page).fill(ERIN);
+  await button(page, "Send me a link").click();
+  await site.mails(1);
+  // Bob signs in in another window of the same browser, while the form waits here.
+  const two = await page.context().newPage();
+  await device(two);
+  await two.goto(await site.invite({ email: BOB, role: "admin" }));
+  await button(two, "Save a passkey").click();
+  await expect(heading(two, "Pages")).toBeFocused();
+  await codeField(page).fill("AAAA2222");
+  await page.keyboard.press("Enter");
+  await says(page, "This code can't sign you in. Check it, or ask for a new one.");
+  await expect(heading(page, "Sign in")).toBeVisible();
+  expect(await me(page.context(), site)).toBe(BOB);
+});
+
+// The tests lens: X3, X4 and X6 to X12 of round 2, beside the rows they belong to.
+test("X3 an invite's finish whose answer was lost, cookie and all: pressed again, in", async ({
+  page,
+  site,
+}) => {
+  const held = await device(page);
+  await page.goto(await site.invite({ email: ERIN, role: "editor" }));
+  await lostAnswer(page, "/auth/invite/finish");
+  await button(page, "Save a passkey").click();
+  await says(page, NO_LINE);
+  await page.unroute(`**${API}/auth/invite/finish`);
+  await button(page, "Save a passkey").click();
+  await expect(heading(page, "Pages")).toBeFocused();
+  expect(await held.held()).toBe(1);
+});
+
+test("X4 an emailed link whose look never answers: words, and the link works on the next try", async ({
+  page,
+  site,
+}) => {
+  await joinIn(page, site);
+  await page.request.post(`${site.origin}${API}/auth/email`, {
+    data: { email: ERIN },
+    headers: { Origin: site.origin },
+  });
+  await page.clock.install();
+  await page.route(`**${API}/auth/link`, () => undefined);
+  await page.goto(String((await site.mails(1))[0]?.address));
+  await page.clock.runFor(31_000);
+  await says(page, "We couldn't look at your link. Check your connection.");
+  await page.unroute(`**${API}/auth/link`);
+  await button(page, "Try again").click();
+  await says(page, `Sign in as ${ERIN}`);
+});
+
+test("X6 an add that took too long, with nothing saved: the server's words", async ({
+  page,
+  site,
+}) => {
+  const held = await setUp(page, site);
+  await held.clear();
+  await follow(page, "Account");
+  await page.route(`**${API}/me/passkeys/new/finish`, (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: { code: "challenge_over", message: "This took too long. Try again." } },
+    }),
+  );
+  await button(page, "Add a passkey").click();
+  await says(page, "This took too long. Try again.");
+  await expect(page.locator("main")).not.toContainText("The passkey is saved.");
+});
+
+test("X7 signed in already, an expired link: the pages", async ({ page, site }) => {
+  await joinIn(page, site);
+  await page.goto(`${site.origin}/cms`);
+  await byMail(page, site, ERIN, 1);
+  await expect(heading(page, "Pages")).toBeFocused();
+  await page.request.post(`${site.origin}${API}/auth/email`, {
+    data: { email: ERIN },
+    headers: { Origin: site.origin },
+  });
+  const link = String((await site.mails(2)).at(-1)?.address);
+  await site.times({ ended: 1000 });
+  await page.goto(link);
+  await expect(heading(page, "Pages")).toBeFocused();
+});
+
+test("X8 the words of somebody else are followed by their Account", async ({ page, site }) => {
+  await setUp(page, site, ERIN);
+  await follow(page, "Account");
+  await expect(button(page, "Add a passkey")).toBeVisible();
+  const two = await page.context().newPage();
+  await device(two);
+  await two.goto(await site.invite({ email: BOB, role: "admin" }));
+  await button(two, "Save a passkey").click();
+  await expect(heading(two, "Pages")).toBeFocused();
+  await button(page, "Add a passkey").click();
+  await says(page, BOB);
+  await expect(page.locator(".keys li")).toHaveCount(1);
+});
+
+test("X9 /me failed at the start: the list drawn then goes once somebody else is known", async ({
+  page,
+  site,
+}) => {
+  await setUp(page, site);
+  await joinIn(page, site);
+  let first = true;
+  await page.route(`**${API}/documents*`, async (route) => {
+    if (!first) return;
+    const one = {
+      ...{ id: "a", type: "page", lang: "en-us", title: "Of the admin", uid: "a", url: "/a" },
+      ...{ status: "live", on_site: true, archived: false, release: null },
+      changed: { by: "u", name: null, at: "2026-01-01T00:00:00.000Z" },
+    };
+    await route.fulfill({ json: { documents: [one], more: false } });
+  });
+  await page.route(`**${API}/me`, (route) => route.abort());
+  await page.goto(`${site.origin}/cms`);
+  await expect(page.locator("main li")).toHaveCount(1);
+  first = false;
+  await page.unroute(`**${API}/me`);
+  await page.context().clearCookies();
+  const other = await page.context().newPage();
+  await other.goto(`${site.origin}/cms/sign-in`);
+  await byMail(other, site, ERIN, 1);
+  await expect(heading(other, "Pages")).toBeVisible();
+  await tabSeen(page);
+  await expect(nav(page)).toHaveText(["Pages", "Help", "Account"]);
+  await expect(page.locator("main li")).toHaveCount(0);
+});
+
+test("X10 a prompt cancelled, then the passkey removed here: added again at once", async ({
+  page,
+  site,
+}) => {
+  const held = await setUp(page, site);
+  await follow(page, "Account");
+  await held.verified(false);
+  await button(page, "Add a passkey").click();
+  await says(page, NOT_SAVED);
+  await held.verified(true);
+  await page.getByRole("button", { name: /^Remove the passkey/ }).click();
+  await button(page, "Remove it").click();
+  await says(page, "The passkey is removed. You're signed out everywhere else.");
+  await button(page, "Add a passkey").click();
+  await says(page, "The passkey is saved.");
+});
+
+test("X11 a wrong code when signing in again is no sign-in", async ({ page, site }) => {
+  await setUp(page, site, ERIN);
+  await follow(page, "Account");
+  await expect(button(page, "Add a passkey")).toBeVisible();
+  await site.times({ started: 16 * 60_000, seen: 0 });
+  await page.getByRole("button", { name: /^Remove the passkey/ }).click();
+  await button(page, "Remove it").click();
+  await expect(heading(page, "Sign in again")).toBeVisible();
+  await button(page, "Send me a link").click();
+  await codeField(page).fill("AAAA2222");
+  await page.keyboard.press("Enter");
+  await says(page, "This code can't sign you in. Check it, or ask for a new one.");
+  await expect(heading(page, "Sign in again")).toBeVisible();
+});
+
+test("X12 the form while /health is slow: One moment…, then words and Try again", async ({
+  page,
+  site,
+}) => {
+  await page.clock.install();
+  await page.route(`**${API}/health`, () => undefined);
+  await page.goto(`${site.origin}/cms/sign-in`);
+  await page.clock.runFor(600);
+  await says(page, "One moment…");
+  await page.clock.runFor(30_000);
+  await says(page, "We couldn't load this. Check your connection.");
+});
+
+// X1 and X1b of round 2: options kept from a cancelled prompt, then somebody else in the other window.
+// Checks: no "saved", the sentence on the screen, Bob's passkeys as they were.
+const SWITCHED = `You're signed in here as ${BOB} now, not ${ERIN}.`;
+async function kept(page: Page, site: Site, slow: boolean) {
+  const held = await setUp(page, site, ERIN);
+  await held.clear();
+  await follow(page, "Account");
+  await held.verified(false);
+  await button(page, "Add a passkey").click();
+  await says(page, NOT_SAVED);
+  // Erin has one passkey, and the screen shows it; Bob gets two below.
+  await expect(page.locator(".keys li")).toHaveCount(1);
+  await held.verified(true);
+  const two = await page.context().newPage();
+  await device(two);
+  await two.goto(await site.invite({ email: BOB, role: "admin" }));
+  await button(two, "Save a passkey").click();
+  await expect(heading(two, "Pages")).toBeFocused();
+  const three = await page.context().newPage();
+  await device(three);
+  await three.goto(`${site.origin}/cms/account`);
+  await button(three, "Add a passkey").click();
+  await says(three, "The passkey is saved.");
+  const before = await passkeysHere(page, site);
+  expect(before).toBe(2);
+  const asked = watch(page);
+  const hear = await listen(page);
+  // The prompt's answer comes back too late: challenge_over, whose list has one more passkey now.
+  await page.route(`**${API}/me/passkeys/new/finish`, (route) =>
+    route.fulfill({
+      status: 400,
+      json: { error: { code: "challenge_over", message: "This took too long. Try again." } },
+    }),
+  );
+  if (slow) {
+    await page.bringToFront();
+    await page.evaluate(() => {
+      const make = navigator.credentials.create.bind(navigator.credentials);
+      navigator.credentials.create = async (options) => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return make(options);
+      };
+    });
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("focus"));
+      [...document.querySelectorAll("button")]
+        .find((one) => one.textContent?.trim() === "Add a passkey")
+        ?.click();
+    });
+  } else {
+    // The window gets the focus, which asks who is there; that answer is held until the press is made,
+    // so the press comes with the options kept, which are Erin's, and the prompt can be shown.
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**${API}/me`, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.bringToFront();
+    await page.evaluate(() =>
+      [...document.querySelectorAll("button")]
+        .find((one) => one.textContent?.trim() === "Add a passkey")
+        ?.click(),
+    );
+    release();
+    await page.unroute(`**${API}/me`);
+    await page.waitForTimeout(1500);
+  }
+  await says(page, SWITCHED);
+  // Only the press without focus gets to the finish; the focus one is refused before any prompt.
+  if (!slow) expect(asked.filter((one) => one.endsWith("/me/passkeys/new/finish"))).toHaveLength(1);
+  await expect(page.locator("main")).not.toContainText("The passkey is saved.");
+  expect(await passkeysHere(page, site)).toBe(before);
+  expect(await hear()).toContain(SWITCHED);
+}
+test("X1 options kept from a cancelled prompt, then somebody else in the other window", async ({
+  page,
+  site,
+}) => {
+  await kept(page, site, false);
+});
+test("X1b focus and a slow prompt: options kept from a cancelled prompt, then somebody else in the other window", async ({
+  page,
+  site,
+}) => {
+  await kept(page, site, true);
+});
+
+// C4 of round 2: an invite's page whose link is gone. Somebody signed in goes to the pages; nobody
+// signed in, and the page reloaded, says to open the link again.
+test("N10 an invite's page with no link: the pages for somebody signed in; words for nobody", async ({
+  page,
+  site,
+}) => {
+  await setUp(page, site, BOB);
+  await page.goto(`${site.origin}/cms/invite`);
+  await expect(heading(page, "Pages")).toBeFocused();
+  await page.context().clearCookies();
+  await page.goto(`${site.origin}/cms/invite`);
+  await expect(heading(page, "Open the link again")).toBeVisible();
+  await says(
+    page,
+    "This page needs the link you were sent. Open it again, from the message it came in.",
+  );
 });

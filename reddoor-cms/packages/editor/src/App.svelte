@@ -56,6 +56,7 @@
 </header>
 
 <main>
+  {#if app.changed}<p>{app.changed}</p>{/if}
   {#if screen === undefined}
     <NotFound />
   {:else if screen.name === "help"}
