@@ -1,7 +1,6 @@
 <script lang="ts">
   import { Act } from "./act.svelte.ts";
   import { send } from "./api.ts";
-  import { untrack } from "svelte";
   import { app, land } from "./app.svelte.ts";
   import Busy from "./Busy.svelte";
   import { Load } from "./load.svelte.ts";
@@ -28,11 +27,8 @@
   const answer = $derived(look?.answer);
   const found = $derived(answer?.kind === "ok" ? answer.value : undefined);
   const isUsed = $derived(answer?.kind === "refused" && answer.code === "link_used");
-  // Used when it was first looked at. A press that finds it used later keeps the page (rule 8 of docs/tasks/18-sign-in-screens.md).
-  let usedAtLook = $state<boolean>();
-  $effect(() => {
-    if (answer !== undefined && untrack(() => usedAtLook) === undefined) usedAtLook = isUsed;
-  });
+  // Pressed: a used link that the press finds used keeps the page (rule 8 of docs/tasks/18-sign-in-screens.md).
+  let pressed = $state(false);
 
   /** "Continue without a passkey" made the account. The mail is asked for by the form. */
   let mailed = $state(false);
@@ -44,9 +40,9 @@
   const act = new Act();
   const passkey = new Ceremony("create");
   const done = () => land("/cms");
-  // A link gone, or used when it was first looked at, and signed in already: the pages (rule 8 of docs/tasks/18-sign-in-screens.md).
+  // A link gone, or used and not pressed yet, and signed in already: the pages (rule 8 of docs/tasks/18-sign-in-screens.md).
   $effect(() => {
-    if (app.me && (link === undefined || usedAtLook)) land("/cms");
+    if (app.me && (link === undefined || (isUsed && !pressed))) land("/cms");
   });
   const refused = (code: string | undefined): boolean => {
     if (code === "has_passkey") hasOne = true;
@@ -58,11 +54,13 @@
   const body = { token: link?.token };
 
   function save(): void {
+    pressed = true;
     email = found?.email ?? "";
     const ceremony = () => passkey.run("auth/invite/passkey", "auth/invite/finish", body);
     void act.run(async () => signIn(await ceremony(), email), done, refused);
   }
   function goWithout(): void {
+    pressed = true;
     email = found?.email ?? "";
     void act.run(
       () => send("POST", "auth/invite/continue", body),

@@ -118,7 +118,10 @@ const SECOND = ["link_used", "code_refused", "not_found"];
 export async function signIn(answer: Answer<unknown>, email?: string): Promise<Answer<unknown>> {
   signing += 1;
   try {
-    return await settle(answer, email);
+    const done = await settle(answer, email);
+    // What is said of a change before this sign-in is not true of it: the page shows the one who came in.
+    if (done.kind === "ok") app.changed = undefined;
+    return done;
   } finally {
     signing -= 1;
   }
@@ -133,9 +136,12 @@ async function settle(
     const again = answer.kind === "refused" && SECOND.includes(answer.code ?? "");
     if (!again || email === undefined) return answer;
     const same = (given: string) => given.trim().toLowerCase() === email.trim().toLowerCase();
-    // Already as that address before the press: this session is the one before, and no answer was
-    // lost, so a wrong code stays a refusal (rule 18, and X11).
-    if (app.me !== undefined && same(app.me.person.email)) return answer;
+    // A code refused, already as that address before the press: this session is the one before, and
+    // no answer was lost, so a wrong code stays a refusal (rule 18, and X11). A used link or a code
+    // that is gone goes on to ask who is there (R1, R1b).
+    if (answer.code === "code_refused" && app.me !== undefined && same(app.me.person.email)) {
+      return answer;
+    }
     // Asked without learning it: a refused code does not move the page to whoever is there.
     const who = await ask<Me>("me", AbortSignal.timeout(LONGEST));
     if (who.kind !== "ok" || !same(who.value.person.email)) return answer;
@@ -144,8 +150,6 @@ async function settle(
   }
   const who = await askWho();
   if (who.kind === "signedOut") return { kind: "refused", message: NO_COOKIE };
-  // A sign-in on this page is no change that somebody else made: nothing is said of it.
-  app.changed = undefined;
   if (who.kind === "ok") know(who.value);
   else {
     // They are in, and we could not learn as whom: maybe as somebody else.

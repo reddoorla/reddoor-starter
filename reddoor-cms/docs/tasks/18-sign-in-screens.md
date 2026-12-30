@@ -58,8 +58,8 @@ a virtual authenticator). **[I]** inferred.
    mails … use the last one you got" shows the code's field too, or there would be no place for it.
 6. **An emailed link** says "Sign in as erin@…", and "If that isn't your address, close this page",
    before its button. Only the button signs in. When it ended or was used between the look and the
-   press, the page looks again and says which. A link that was used, unknown or expired **at the first
-   look**, opened by somebody signed in, takes them where it led. After a press that was refused, the
+   press, the page looks again and says which. A link that is used, unknown or expired **before it
+   was pressed**, opened by somebody signed in, takes them where it led. After a press that was refused, the
    sentence and the form stay, whoever is signed in, unless rule 18 finds that the press had signed in
    the link's person.
 7. **`to` is one of `landings`,** on the server and in the page, from one list. Anything else is left
@@ -68,7 +68,7 @@ a virtual authenticator). **[I]** inferred.
    `without_passkey`; it makes the account, and the form then asks for the mail by itself. A used link has
    its sentence and the form; one that is over for another reason has its sentence and "If you have an
    account already, sign in.", with a link to `/cms/sign-in`, for everybody, so it tells nothing. Somebody
-   signed in goes to `/cms` when the link was used at the first look, and when the page has none; after
+   signed in goes to `/cms` when the link was used before they pressed anything, and when the page has none; after
    a press, rule 6's last sentence holds here too.
 9. **Setup** asks first whether it is open, by a `POST /setup` with a list for a body: 404 when closed,
    400 when open, and no try is counted (task 10). Closed, the heading and the tab say so.
@@ -101,8 +101,8 @@ a virtual authenticator). **[I]** inferred.
     screen anew. So does the first `/me` that answers after one that failed while nobody was known: what
     was drawn then was for nobody in particular. An answer to a question from before a sign-in, or from
     before "Stay signed in", is dropped. **A change of person is said, and stays:** "You're signed in here
-    as bob@example.com now, not erin@example.com.", at the top of `main`, above the screen, and last in
-    the live region. It goes when the address changes, at a sign-in and at the session's end. It does not
+    as bob@example.com now, not erin@example.com.", at the top of `main`, above the screen, and in
+    the live region. It goes when another screen is opened, at a sign-in and at the session's end. It does not
     come for a sign-in on this page: the person knows.
 15. **The menu** has "Account" once somebody is known, "Sign in" once nobody is, and neither before.
 16. **Words.** The server's `message`, when it is there; for an answer with no sense, "The site didn't
@@ -113,15 +113,16 @@ a virtual authenticator). **[I]** inferred.
 17. **Whose act it is, is settled at the press.** Two windows may have two people, and the click that
     brings the focus may be the click on the button. "Add a passkey" takes the address on the screen as it
     is pressed, whatever `/me` answers meanwhile. Options that were fetched for another address open no
-    prompt and are dropped; `/me` is asked, and rule 14's sentence says the rest. Options kept from a
+    prompt and are dropped; `/me` is asked, and rule 14's sentence says the rest, or, if `/me` got no answer,
+    that it didn't go through. Options kept from a
     refused prompt are the earlier person's: the prompt opens at once, and the server refuses the finish
     with `challenge_over`. On `challenge_over` `/me` is asked first. Another person than the one at the
     press: the refusal stands, never "saved". The same person: the list is read, and "The passkey is
     saved." is said only if it has one more.
 18. **A finish that arrived, whose answer was lost.** Pressed again, it gets `link_used` (an invite, an
     emailed link), `code_refused` (a mailed code) or `not_found` (setup, closed by the first). For these
-    `/me` is asked, unless the person known is already the one the sign-in was for: then nothing tells a
-    wrong code from a lost answer, and the refusal stands. It counts as a sign-in only when `/me` names
+    `/me` is asked. (Not for a code, when the person known is already the one it was mailed to: nothing
+    tells a wrong code from a lost answer, and the refusal stands.) It counts as a sign-in only when `/me` names
     that address: the link's or invite's, the one the code was mailed to, the one typed at setup, compared trimmed
     and in small letters. Else the server's refusal stands. A passkey sign-in names no address, so its
     refusals stand, and another prompt gets in.
@@ -220,6 +221,7 @@ The rows that hold one rule or one mutation each, in the same file:
 | V2          | An invite used between look and press: the form has its address                                                                                                                                                                                                                                        |
 | T2          | Somebody else finished the setup first                                                                                                                                                                                                                                                                 |
 | N1 to N10   | Two people: the click that brings the focus; an invite, a link and a code of Erin's while another is signed in, their answers lost too; her link used elsewhere; an invite's page whose link is gone; a wrong code; the sentence of rule 14, where it stays and when it goes                           |
+| R1 to R4    | A used link pressed again once its person is known; a look that failed first; no answer to `/me` at the press; the sentence after a lost answer                                                                                                                                                        |
 | X1, X1b     | Options kept from a refused prompt, then another person: never "saved", and their passkeys as they were                                                                                                                                                                                                |
 | X3 to X12   | An invite's finish lost; a link's look that never answers; an add that took too long; an expired link while signed in; Account after another person's options; a list drawn while `/me` failed; a passkey removed and added at once; a wrong code at "Sign in again"; the form while `/health` is slow |
 
@@ -308,6 +310,9 @@ unmutated tests are green. All are red.
 | "Saved" by another person's longer list                                | X1                         |
 | An invite's page with no link keeps somebody signed in                 | N10                        |
 | Another screen keeps the sentence of a change                          | N1b                        |
+| The refusal stands for a link too, its person being known already      | R1                         |
+| The sentence of a change stays after a sign-in                         | R4                         |
+| Nothing is said when the options are another's and `/me` got no answer | R3                         |
 
 Five first survived, or were red for the wrong reason: the token in `history.state` and in what is
 said (B13 looked only after signing in), the form after an invite's reload (B4 read the heading alone),

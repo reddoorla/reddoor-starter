@@ -1,6 +1,5 @@
 <script lang="ts">
   import { send } from "./api.ts";
-  import { untrack } from "svelte";
   import { app, land } from "./app.svelte.ts";
   import { Act } from "./act.svelte.ts";
   import Busy from "./Busy.svelte";
@@ -31,21 +30,19 @@
       },
     );
   const found = $derived(look?.answer?.kind === "ok" ? look.answer.value : undefined);
-  // Over when it was first looked at. A press that finds it over later keeps the page (rule 6).
-  let overAtLook = $state<boolean>();
   const ended = $derived(look?.answer?.kind === "refused" || found?.state === "expired");
-  $effect(() => {
-    if (look?.answer !== undefined && untrack(() => overAtLook) === undefined) overAtLook = ended;
-  });
+  // Pressed: a link that is over, and was not over when the press came, keeps the page (rule 6).
+  let pressed = $state(false);
 
-  // Signed in already, here or in another tab; and a link that was over when it was looked at.
+  // Signed in already, here or in another tab; and a link that is over, unless it was pressed.
   $effect(() => {
-    if (isHere && (link === undefined || overAtLook) && app.me) land(to);
+    if (isHere && (link === undefined || (ended && !pressed)) && app.me) land(to);
   });
 
   const act = new Act();
-  const press = () =>
-    act.run(
+  const press = () => {
+    pressed = true;
+    return act.run(
       async () =>
         signIn(await send("POST", "auth/link/finish", { token: link?.token }), found?.email),
       done,
@@ -56,6 +53,7 @@
         return true;
       },
     );
+  };
 </script>
 
 <svelte:head><title>Sign in · Reddoor CMS</title></svelte:head>
