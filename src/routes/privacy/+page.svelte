@@ -140,11 +140,12 @@
       {/if}
       {#if s.ga4}
         <li data-testid="service-ga4">
-          Google Analytics measures how visitors use the site. Google sets cookies to tell one visit
-          from the next and receives your IP address, device and browser details, and the pages you
-          view. Google may collect information about your online activities over time and across
-          different websites. The analytics account is managed by Reddoor, which uses it to prepare
-          reports for us. You can opt out with Google's
+          Google Analytics measures how visitors use the site. {#if s.forms}It also counts when a
+            contact form is sent, but not what you write in it.{/if} Google sets cookies to tell one visit
+          from the next and receives your IP address, device and browser details, and the pages you view.
+          Google may collect information about your online activities over time and across different websites.
+          The analytics account is managed by Reddoor, which uses it to prepare reports for us. You can
+          opt out with Google's
           <a href="https://tools.google.com/dlpage/gaoptout" class="underline">browser add-on</a>.
         </li>
       {/if}

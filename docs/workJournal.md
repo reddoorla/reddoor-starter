@@ -944,3 +944,7 @@ Two fixes from roalson-interests#438, for every new site.
 Existing sites each need their own PR. Roalson has both.
 
 Usage: recorded in the home base entry for this session (`journal/`, 2026-12-29), because one session did two repos.
+
+## 2026-12-30 — The privacy page says Google Analytics counts sent forms
+
+From `@reddoorla/maintenance` 0.127.0 a site with a form and our analytics sends Google Analytics one `generate_lead` event for each stored form. The shared policy now says so: "It also counts when a contact form is sent, but not what you write in it." It shows only on a site with a form. The operator approved the sentence for every site that sends the event (reddoorla/reddoor-workspace `decisions/2026-12-29-2145-julia-privacy-lead-event.md`). The starter itself is still on 0.122, so the sentence arrives before the event does. A site whose form is not a contact form needs its own wording.
