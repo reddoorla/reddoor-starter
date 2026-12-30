@@ -141,6 +141,16 @@ export async function tryCode(
   return right.id;
 }
 
+/** Ends every unused mail of a person, its link and its code. */
+export async function useUpMails(db: Kysely<Database>, personId: string, now: Date): Promise<void> {
+  await db
+    .updateTable("emailed_links")
+    .set({ used_at: now.toISOString() })
+    .where("person_id", "=", personId)
+    .where("used_at", "is", null)
+    .execute();
+}
+
 /**
  * Uses a mail up and signs its person in, and gives the Set-Cookie: all of it or none. Refused when
  * it was used or ended since it was looked at, or its person is held or removed.
@@ -165,12 +175,7 @@ export async function signInByMail(
       .executeTakeFirst();
     if (row === undefined) throw refused;
     // The person's other mails end with this one: a sign-in by mail is for one arrival.
-    await tx
-      .updateTable("emailed_links")
-      .set({ used_at: at })
-      .where("person_id", "=", row.person_id)
-      .where("used_at", "is", null)
-      .execute();
+    await useUpMails(tx, row.person_id, now);
     // It looks at `held` and `removed_at` on this transaction.
     const set = await startSession(tx, row.person_id, cookie, now);
     if (set === undefined) throw refused;

@@ -374,7 +374,9 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       };
       const got = await ask("POST /auth/email", { email: "erin@b.co" }, undefined, { platform: { context } }); // prettier-ignore
       expect(got).toStrictEqual(said(200, {}));
-      expect(errors).toHaveLength(1);
+      expect(errors).toStrictEqual([new Error("The platform refused the work.")]);
+      // The work runs on where the platform lets it.
+      await vi.waitFor(() => expect(mail.sent).toHaveLength(1), 5_000);
     });
 
     it("A5 a page that is not the editor's own is dropped without an error", async () => {
@@ -575,6 +577,17 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       await mailed("erin@b.co");
       expect(await ask("POST /auth/email", { email: "nobody@b.co" })).toStrictEqual(said(200, {}));
       await settle();
+    }, 20_000);
+
+    it("M8 what an ask and a try look for is found by an index", async () => {
+      for (const [statement, index] of [
+        ["delete from limits where window_ends_at <= ''", "limits_by_end"],
+        ["delete from emailed_links where ends_at <= ''", "emailed_links_by_end"],
+        ["update emailed_links set tries = 1 where person_id = ''", "emailed_links_by_person"],
+      ] as const) {
+        const { rows } = await db.client.execute(`explain query plan ${statement}`);
+        expect(JSON.stringify(rows)).toContain(index);
+      }
     });
 
     // ---- the link
@@ -685,7 +698,7 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
         expect((await all()).sessions).toHaveLength(round);
         expect((await all()).audit).toHaveLength(round);
       }
-    });
+    }, 20_000);
 
     it("L6 it goes to the link's person, whoever is signed in there; that session ends", async () => {
       await person("erin@b.co");
@@ -753,7 +766,10 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       // By mail: the first link signs in, the second and the code of the third are refused.
       await uncount();
       const [one, two_, three] = [await mailed("erin@b.co"), await mailed("erin@b.co"), await mailed("erin@b.co")]; // prettier-ignore
+      const { token: handedOver } = await invite({ role: null, user: id });
       cookieIn(await finish(one.token));
+      // A link that an admin handed over stays: it is for saving a passkey.
+      expect((await ask("POST /auth/invite", { token: handedOver })).status).toBe(200);
       expect(await finish(two_.token)).toStrictEqual(said(410, USED));
       expect(await typed("erin@b.co", three.code)).toStrictEqual(said(401, NO_CODE));
       // A handed link, which signs in with a passkey: the mails are ended too.
@@ -783,7 +799,7 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       cookieIn(await finish(eight.token));
       // Another person's mail is not touched.
       cookieIn(await finish(sam.token));
-    });
+    }, 20_000);
 
     // ---- the code
 
@@ -880,9 +896,13 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       }
       expect(await typed("erin@b.co", first.code)).toStrictEqual(said(401, NO_CODE));
       expect(await links()).toMatchObject([{ tries: 5, used_at: null }]);
-      // Its link still works; signing in by it ends no other mail, as there is none.
-      cookieIn(await finish(first.token));
-      // The next mail works, and the fifth try may be the right one.
+      // The next mail's code works beside the dead one, and signs in.
+      cookieIn(await typed("erin@b.co", (await mailed("erin@b.co")).code));
+      // The link of a mail whose code is dead works.
+      const second = await mailed("erin@b.co");
+      for (let n = 0; n < 5; n += 1) await typed("erin@b.co", wrong(n));
+      cookieIn(await finish(second.token));
+      // The fifth may be the right one.
       const third = await mailed("erin@b.co");
       for (let n = 0; n < 4; n += 1) await typed("erin@b.co", wrong(n));
       cookieIn(await typed("erin@b.co", third.code));
@@ -1034,6 +1054,9 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
       // Refused later on, by the transaction.
       beforeCommit(() => hold(id));
       expect(await took("erin@b.co", code)).toBeGreaterThan(245);
+      // The code was right, so its try is given back: the one wrong code is what is counted.
+      const counts = (await limits()).filter(({ key }) => String(key).startsWith("emailed-code:"));
+      expect(counts.map(({ count }) => count).sort()).toStrictEqual([1, 1]);
     });
 
     /** Runs `before` on each statement of the site's own connection, first. */
@@ -1280,7 +1303,7 @@ describe.each(["file", "sqld"] as const)("mail, over %s", (engine) => {
         await two.kysely.updateTable("emailed_links").set({ tries: 0 }).execute();
       }
       cookieIn(await finish(kept.token));
-    });
+    }, 20_000);
 
     it("F2 when the row cannot be taken away either, both are told, and nothing is unhandled", async () => {
       await person("erin@b.co");

@@ -27,7 +27,7 @@ read on the service's own page.
 
 **Task 10's code that changed, each for a ruling:** `links.ts` (an invite says whether it was mailed;
 `continueInvite`), `own-passkeys.ts` (the only passkey), `audit.ts` (`invite_continued`; `how`), `setup.ts`
-(`holds128Bits` is a function of its own), and in `packages/sveltekit/src/passkeys.ts` `without_passkey`, the
+(`holds128Bits` is now in `secret.ts`), and in `packages/sveltekit/src/passkeys.ts` `without_passkey`, the
 route `invite/continue`, and `openRoutes`, lifted out so that both files count and refuse alike. **Task 08's
 gate:** rule 36.
 
@@ -54,7 +54,7 @@ All under `/cms/api/v1`, on the editor's host, `POST` with `Content-Type: applic
 | 409    | `needs_passkey`          | `invite/continue` for a link that was handed over, an admin's sign-in link, or with no mail |
 | 410    | `link_expired`           | `link/finish` for one that is over: "Send a new one"                                        |
 | 410    | `link_used`, `link_over` | An emailed link that is used or unknown is `link_used`. An invite's are task 10's           |
-| 429    | `too_many`               | `Retry-After: 600`; for an address's twenty codes a day, `86400`                            |
+| 429    | `too_many`               | `Retry-After: 600`; for an address's 20 codes or 30 mails a day, `86400`                    |
 | 503    | `read_only`              | The database is a copy to read                                                              |
 
 **The page of the link is `/cms/sign-in`,** with the token and `to` in its fragment:
@@ -78,12 +78,16 @@ The code is typed with its address, so the tab that asked keeps the address in m
 - The link's origin is `editorOrigin`, its token in the fragment, as here.
 - "Last sign-in" stays the last of the four actions task 10 names. `invite_continued` is none of them.
 - Removing or holding somebody ends their emailed links by itself: each use reads the person again. A new role
-  is what they come in with. Nothing here has to be called. On removal, task 12 also deletes the person's emailed
-  links by id, though each is refused anyway.
+  is what they come in with. On removal, task 12 also deletes the person's emailed links by id, though each is
+  refused anyway.
+- **Taking somebody's passkeys away must call `endUnusedLinks(tx, personId, now)`** (`sign-in/links.ts`; export it from
+  `sign-in/index.ts`): that person is neither held nor removed, so their live mails and links work until it does. A new
+  sign-in link that ends the older ones with it also ends their unused mails.
 - A hold makes a link answer 410 and does not end it: one released within ten minutes works again. Only the restore
   holds anybody, and it empties the table.
-- Mail that goes after the answer is given to `waitUntilOf(request)`, as the routes here do, and a `waitUntil` that
-  throws is reported and the answer is still 200. Without it Netlify stops the function and the mail is lost.
+- Mail that goes after the answer is given to `waitUntilOf(request)`, as the routes here do. A `waitUntil`
+  may throw at once: catch that and report it, as `/auth/email` does, and answer 200. Without
+  `waitUntilOf` Netlify stops the function and the mail is lost.
 
 ## The rules, how each is attacked, and the row that shows it fails
 
@@ -133,7 +137,7 @@ The code is typed with its address, so the tab that asked keeps the address in m
 15. **Nothing about the account is asked before the answer.** Before it, three statements on `limits`, the same
     three for everybody (rule 17). After it, the work: the old rows go and the mail is made (A3). The work starts
     250 ms after the answer is made and is given to `waitUntil`, which the Netlify adapter hands over as
-    `platform.context`; where there is none it runs on (A4), and one that throws is reported (A8 to A10).
+    `platform.context`; where there is none it runs on (A4), and one that throws is reported (A8).
     _Attack: time the answers (Measured, below)._
 16. **`to` is a path at or under `/cms`,** of letters, digits, `.`, `_`, `~`, `-` and `/`, no segment `.` or
     `..`, at most 300; anything else is dropped without an error (Y3 to Y5, A5). _Attack: an address that leads
@@ -162,9 +166,9 @@ The code is typed with its address, so the tab that asked keeps the address in m
 
 ### The code
 
-23. **8 characters of 32:** the digits and the letters but I, L, O and U (Y1, W1). Capitals, spaces and dashes
-    are forgiven; O is read as 0, I and L as 1, U as V (Y1, C1). What can be no code is a 400 for every address
-    and no try (Y2, C2).
+23. **8 characters of 32:** the digits and the letters but I, L, O and U (Y1, W1). Capitals, spaces, dashes and
+    invisible characters are forgiven; O is read as 0, I and L as 1, U as V (Y1, C1). What can be
+    no code is a 400 for every address and no try (Y2, C2).
 24. **A try is counted, then compared,** on every live mail of the person, in one statement. _Attack: thirty at
     once on two servers: five are compared (C6, C7); twenty at once with the right one last is refused (C13).
     Three mails, and so three times the tries: one try counts on each (C5)._
@@ -183,9 +187,9 @@ for one account in one year.** Whoever does it sends that person mails all year.
 
 28. **One transaction:** the mail is used up, the person's other unused mails are used up too, the person read
     again, the session, the audit row (`signed_in`, the object the mail's id, `how` `link` or `code`). The cookie
-    is sent after it. A handed link's finish and a passkey's removal use up the person's unused mails the same way
-    (`endUnusedLinks`); a link an admin handed over stays, as it is for saving a passkey. _Attack: three mails, and
-    the first signs in: the second and third are refused (L9); the person held or removed,
+    is sent after it. A sign-in by mail leaves a link an admin handed over, as that is for saving a passkey. A handed
+    link's finish and a passkey's removal end both, the unused mails and the unused links (`endUnusedLinks`).
+    _Attack: three mails, and the first signs in: the second and third are refused (L9); the person held or removed,
     the mail used, ended or deleted after the look (L7); a removal beside the asking (F5); the session's or the
     audit's insert failing: nothing is spent (F4)._
 29. **It goes to the mail's person, whoever is signed in there,** and that session ends (L6). They come in as they
@@ -248,7 +252,7 @@ Without rule 27's 250 ms a wrong code was 2.79 against 1.93 ms over a file (0.81
 
 - A code is not bound to the browser that asked: it is what lets a phone's mail be typed on a desk. So somebody can be
   talked out of a code. The words, 10 minutes, and one use are what there is.
-- Anybody can have 5 mails in 10 minutes sent to an address with an account, and use up its 20 codes a day. Links and
+- Anybody can have 5 mails in 10 minutes, 30 a day, sent to an address with an account, and use up its 20 codes a day. Links and
   passkeys work on.
 - A right code also counts one try on the person's other live mails.
 - A mail that Resend took after our 10 seconds were over arrives with a link that does not work. They ask again.
@@ -259,7 +263,7 @@ Without rule 27's 250 ms a wrong code was 2.79 against 1.93 ms over a file (0.81
 
 | File                                                                          | Rows                                                                                                                                                                                                                                                                                   |
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/sveltekit/src/mail.test.ts`                                         | Through `createCms`, over a file and over sqld: A1 to A10 asking; M1 to M7 limits and what is left; L1 to L9 the link; C1 to C15 the code; I1 to I5 an invite without a passkey; P1 the only passkey; F1 to F5 failures; D1 to D5 the start, the doors, a copy to read, planted values |
+| `packages/sveltekit/src/mail.test.ts`                                         | Through `createCms`, over a file and over sqld: A1 to A10 asking; M1 to M8 limits and what is left; L1 to L9 the link; C1 to C15 the code; I1 to I5 an invite without a passkey; P1 the only passkey; F1 to F5 failures; D1 to D5 the start, the doors, a copy to read, planted values |
 | `packages/core/src/sign-in/mail.test.ts`                                      | T1 the table; W1 800 codes; Y1 to Y5 what can be a code and a page; K1, K2 the secret; V1 to V3 the sender and the words; N1 to N7 Resend, with a `fetch` that goes nowhere                                                                                                            |
 | `packages/core/src/gate/gate.test.ts`, `routes.test.ts`, `create-cms.test.ts` | Rule 36; the five new routes, and that four are gone without mail; `/health`                                                                                                                                                                                                           |
 | `apps/demo/tests/e2e/mail.spec.ts`                                            | In Chromium: B1 an emailed invite continued without a passkey, then a code typed in the same tab; B2 the link in another browser, its token in no request before the button; B3 a page of the public host can use neither. At 1280 only, as there is no screen                         |
@@ -273,22 +277,24 @@ switched off, and review found nine more that stayed green. Each has a row now. 
 made in place, over a file, one at a time beside a green run of the unchanged tree: **47 are red [M]**.
 
 Seven stayed green. Two change nothing: an empty text added to an error, and ending the person's other mails twice.
-One has a row now (D2: `/health` says `mail_set_up` with the database down too). **Four are held by no row:** an
-`editorOrigin` given with a path is not cut to its origin; the body of Resend's refusal is not cancelled; the tables'
-indexes are gone; a right code is given back to the count only after the sign-in.
+Three have a row now: `/health` says `mail_set_up` with the database down too (D2); the tables' indexes (M8); a right
+code given back to the count before the sign-in (C12). One was a second cut of `editorOrigin` to its origin, which
+`createCms` has already refused any other form of: the cut is gone. **One is held by no row,** as nobody can observe
+it: the body of Resend's refusal is not cancelled. Round 2 made 51 more and found two gaps, closed in L9 (a handed
+link outlives a sign-in by mail) and C4 (the next mail's code works beside a dead one).
 
 ## Gaps in the spec, and what this does
 
-| #   | The gap                                                | Here, and the pick                                                                                                                                                                                                                          |
-| --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Where signed-out screens learn whether there is mail   | `/health` says `mail_set_up`. It is no secret: the sign-in screen shows it                                                                                                                                                                  |
-| 2   | "None of which looks like another", from 32 letters    | Letters and digits are 36, so four can go: I, L, O, U (Crockford's set). 2 and Z, 5 and S, 8 and B stay. Forgiving those too would halve a code's worth for each pair                                                                       |
-| 3   | A wrong code's time says who has an account            | No refusal before 250 ms (rule 27). A database slower than that shows it again: the figure should be looked at on hosted Turso                                                                                                              |
-| 4   | Work for an account may slow another request down      | Seen over a file, on one process, and not over sqld (Measured). Each look costs the person a mail, 5 in 10 minutes. On Netlify it could show whether a function is busy [I]. Pick: leave it; hiding it means mailing somebody for every ask |
-| 5   | `limits` was to be cleared by phase 4's function (D36) | Each ask does it, as strangers add rows here. The function may still do it, for a site where nobody asks                                                                                                                                    |
-| 6   | A stranger's words in `to`                             | `/cms/call-this-number` can be put in the link of somebody's mail. Pick: leave it for now, and let 18 narrow `to` to the app's own addresses, once they are all there                                                                       |
-| 7   | Mail is taken away from a site later                   | Whoever has no passkey cannot come in. An admin's sign-in link or a new setup code brings them back. The runbook should say so                                                                                                              |
-| 8   | What a variable that is half set does                  | It stops the start, and a build runs the start: `RESEND_API_KEY` alone fails the deploy. Set all three together, in the same contexts                                                                                                       |
+| #   | The gap                                                | Here, and the pick                                                                                                                                                                                                                                       |
+| --- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Where signed-out screens learn whether there is mail   | `/health` says `mail_set_up`. It is no secret: the sign-in screen shows it                                                                                                                                                                               |
+| 2   | "None of which looks like another", from 32 letters    | Letters and digits are 36, so four can go: I, L, O, U (Crockford's set). 2 and Z, 5 and S, 8 and B stay. Forgiving those too would halve a code's worth for each pair                                                                                    |
+| 3   | A wrong code's time says who has an account            | No refusal before 250 ms (rule 27). A database slower than that shows it again: the figure should be looked at on hosted Turso                                                                                                                           |
+| 4   | Work for an account may slow another request down      | Seen over a file, on one process, and not over sqld (Measured). Each look costs the person a mail, 5 in 10 minutes and 30 a day. On Netlify it could show whether a function is busy [I]. Pick: leave it; hiding it means mailing somebody for every ask |
+| 5   | `limits` was to be cleared by phase 4's function (D36) | Each ask does it, as strangers add rows here. The function may still do it, for a site where nobody asks                                                                                                                                                 |
+| 6   | A stranger's words in `to`                             | `/cms/call-this-number` can be put in the link of somebody's mail. Pick: leave it for now, and let 18 narrow `to` to the app's own addresses, once they are all there                                                                                    |
+| 7   | Mail is taken away from a site later                   | Whoever has no passkey cannot come in. An admin's sign-in link or a new setup code brings them back. The runbook should say so                                                                                                                           |
+| 8   | What a variable that is half set does                  | It stops the start, and a build runs the start: `RESEND_API_KEY` alone fails the deploy. Set all three together, in the same contexts                                                                                                                    |
 
 **Lines of `spec.md` to change:**
 
@@ -297,7 +303,8 @@ indexes are gone; a right code is given back to the count only after the sign-in
 - Section 2.1: "Use a passkey … The only one can be removed only where there is mail". First run: setup needs its
   passkey with mail or without, so "With no mail set up," goes from that sentence. "Continue without a passkey" signs
   nobody in: the person then asks for a code.
-- Section 2.10: rows for a wrong code, too many codes, and a used or unknown emailed link.
+- Section 2.10: rows for a wrong code, too many codes, too many mails for one address in a day, and a used or unknown
+  emailed link.
 - Section 3: a row `emailed_links` (rule 1), without a rowid; `limits` also counts mails and codes, addresses hashed.
 - Section 5.1, "Sign-in": the five routes above. `/health`: it says whether there is mail.
 - Section 7, "Sign-in links": 20 wrong codes a day, no refusal before 250 ms, the year's number, plain text only,

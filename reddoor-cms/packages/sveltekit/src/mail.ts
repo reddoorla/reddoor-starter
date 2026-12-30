@@ -59,7 +59,7 @@ export interface MailRoutesOptions {
 
 /** None without mail, so that each is a 404 like any address that has no route. */
 export function mailRoutes(options: MailRoutesOptions): readonly GateRoute[] {
-  const { mail, report } = options;
+  const { editorOrigin, mail, report } = options;
   const { db, publicOrigin } = options.content;
   const secret = readSecret("secret", options.secret);
   if (mail === undefined) return [];
@@ -69,7 +69,6 @@ export function mailRoutes(options: MailRoutesOptions): readonly GateRoute[] {
   const codeHash = keyedHash(secret, "emailed code");
   // Whoever reads the table could else try addresses against a plain hash.
   const addressHash = keyedHash(secret, "address in a limit");
-  const editorOrigin = new URL(options.editorOrigin).origin;
   const mailing = { db, mail, codeHash, editorOrigin, site: new URL(publicOrigin).host, report };
 
   return [

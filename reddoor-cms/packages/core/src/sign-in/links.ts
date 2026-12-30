@@ -7,6 +7,7 @@ import type { Database, Role } from "../db/schema.ts";
 import { arrive } from "./arrive.ts";
 import { writeSignInAudit } from "./audit.ts";
 import { takeChallenge } from "./challenges.ts";
+import { useUpMails } from "./emailed.ts";
 import { checkNewPasskey, newPasskeyOptions, passkeyIds, refuseTooMany } from "./passkeys.ts";
 import type { Answer, Editor, NewPasskeyOptions } from "./passkeys.ts";
 import { addPerson } from "./people.ts";
@@ -91,12 +92,7 @@ export async function endUnusedLinks(
     .where("user_id", "=", personId)
     .where("used_at", "is", null)
     .execute();
-  await db
-    .updateTable("emailed_links")
-    .set({ used_at: now.toISOString() })
-    .where("person_id", "=", personId)
-    .where("used_at", "is", null)
-    .execute();
+  await useUpMails(db, personId, now);
 }
 
 /** The second: the link used up, the person, the passkey, the audit row and the session, or none. */
