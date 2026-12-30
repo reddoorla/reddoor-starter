@@ -83,8 +83,11 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
   bytes); `email` as `normalEmail` gives it; `expires_at` as `toISOString()` gives it; `role`, and `user_id`
   null. A sign-in link has `role` null and `user_id`. Cancelling deletes the row. "Last sign-in" is the last
   audit row of that `actor` whose action is `setup_used`, `invite_used`, `link_used` or `signed_in`.
-- **Using a sign-in link, or removing a passkey, ends the person's other unused sign-in links** in the same
-  transaction (`endUnusedLinks`, L8). Task 12 does not need to end them again.
+- **Using a sign-in link ends the person's other unused sign-in links** in the same transaction (`endUnusedLinks`,
+  L8). Task 12 does not need to end them again.
+- **Removing a passkey, under Account or by an admin, also ends the unused invites and sign-in links that person made
+  for others** (`endUnusedWaysOf`, `sign-in/links.ts`, rule 11 of `12-people.md`). Real invites have to be sent again.
+  Using a handed link does not: it ends only what is for its person.
 - **Removing a person must also delete the unused invites for their address** (`email`, `user_id` null), with
   their unused sign-in links. `findLink` refuses such an invite only while the account stands: after the removal
   it would work again.
@@ -167,7 +170,7 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
 32. **A sign-in link gives no role and makes no account.** The person comes in as they are now (L2).
 33. **It leaves the older passkeys as they are.** _For task 18's words: whoever lost a device should remove its
     passkey under Account, or whoever finds the device may still come in. Using a sign-in link ends the person's
-    other unused sign-in links, and so does a removal (rule 39). Invites are never touched (L8)._ For task 18: ask for options when the button is pressed, never ahead of it, and run one ceremony at a time. Somebody removed and invited again has two passkeys with one address on that device, and the old one is a 401.
+    other unused sign-in links, and so does a removal (rule 39). Using a link touches no invite (L8, P1c)._ For task 18: ask for options when the button is pressed, never ahead of it, and run one ceremony at a time. Somebody removed and invited again has two passkeys with one address on that device, and the old one is a 401.
 
 ### One's own passkeys
 
@@ -178,7 +181,8 @@ that holds a passkey for the account already gives `InvalidStateError` under Acc
 37. **Adding leaves the session as it is.**
 38. **The only passkey stays, where there is no mail** (task 11, rule 35). _Attack: all three removed at once on two servers, five times over (O2)._
 39. **A removal ends the person's other sessions** in the same transaction, and keeps this one. It ends their unused
-    sign-in links too (L8).
+    sign-in links too (L8), and the unused invites and sign-in links they made for others (P1, P1b). Real invites made
+    by them have to be sent again.
 
 ### The log
 

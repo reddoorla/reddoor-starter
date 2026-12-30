@@ -8,7 +8,7 @@ import { arrive } from "./arrive.ts";
 import { takeChallenge } from "./challenges.ts";
 import { checkNewPasskey, newPasskeyOptions } from "./passkeys.ts";
 import type { Answer, Editor, NewPasskeyOptions } from "./passkeys.ts";
-import { addPerson, readEmail } from "./people.ts";
+import { addPerson, addressTaken, hasAccount, readEmail } from "./people.ts";
 import { Refused } from "./refused.ts";
 import { readSecret } from "./secret.ts";
 import { hashOf, sameHash } from "./sessions.ts";
@@ -24,8 +24,6 @@ export const isSetupCode = (hash: string, given: string): boolean =>
   sameHash(hash, hashOf(given.trim()));
 
 const closed = () => new Refused(404, "not_found", "There is nothing at this address.");
-const taken = () =>
-  new Refused(409, "address_taken", "Somebody has an account with this address.", "email");
 
 /** Refuses, as if there were no such route, unless there is a code and it was never used. */
 export async function refuseClosedSetup(
@@ -50,13 +48,7 @@ export async function setupOptions(
   now: Date = new Date(),
 ): Promise<NewPasskeyOptions> {
   const email = readEmail(given);
-  const somebody = await db.kysely
-    .selectFrom("people")
-    .select("id")
-    .where("email", "=", email)
-    .where("removed_at", "is", null)
-    .executeTakeFirst();
-  if (somebody !== undefined) throw taken();
+  if (await hasAccount(db.kysely, email)) throw addressTaken();
   const person = { id: randomUUID(), email, name: null };
   const made = { purpose: "setup", subject: hash, email } as const;
   return newPasskeyOptions(db.kysely, editor, person, made, [], now);
@@ -84,7 +76,7 @@ export async function finishSetup(
       returning hash`.execute(tx);
     if (rows.length === 0) throw closed();
     const admin = { id: personId, email, name: null, role: "admin", by: "system:setup" } as const;
-    if ((await addPerson(tx, admin, now)) === undefined) throw taken();
+    if ((await addPerson(tx, admin, now)) === undefined) throw addressTaken();
     return arrive(tx, personId, passkey, passkeyName, "setup_used", null, cookie, now);
   });
 }

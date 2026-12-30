@@ -1186,6 +1186,8 @@ describe("the tables migration, 0002_tables", () => {
 
   it("10. the rows the Kysely types describe insert and read back, column for column", async () => {
     const db = await migrated();
+    // All of them: a later one adds a column.
+    await migrate(db, every);
     await seed(db);
     const documents: Selectable<Database["documents"]> = {
       id: "t-doc",
@@ -1333,6 +1335,7 @@ describe("the tables migration, 0002_tables", () => {
       expires_at: LATER,
       used_at: null,
       created_by: "user:u1",
+      mail: "sent",
     };
     const setupCodes: Selectable<Database["setup_codes"]> = {
       hash: "t-sc",
