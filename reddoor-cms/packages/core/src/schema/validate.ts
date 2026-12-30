@@ -36,7 +36,7 @@ interface Ctx {
 
 // The limits checkLimits enforces before any other pass reads data. After it, every walk reads
 // a tree of at most MAX_VALUES values, MAX_DEPTH deep, with keys of at most MAX_KEY_LENGTH.
-const MAX_DEPTH = 64;
+export const MAX_DEPTH = 64;
 export const MAX_VALUES = 200_000;
 const MAX_KEY_LENGTH = 256;
 const MAX_ERRORS = 100;
@@ -73,7 +73,7 @@ const SLICE_KEYS = new Set([
 // An image's own keys. Every other key of an Image value is a responsive view.
 const IMAGE_KEYS = new Set(["id", "url", "alt", "copyright", "dimensions", "edit"]);
 const SAFE_SCHEMES = new Set(["http", "https", "mailto", "tel"]);
-const HIDDEN_CHARACTER = /[\u200B\u200C\u2063\u2064]/;
+export const HIDDEN_CHARACTER = /[\u200B\u200C\u2063\u2064]/;
 
 function at(prefix: string, key: string | number): string {
   return prefix === "" ? String(key) : `${prefix}/${String(key)}`;

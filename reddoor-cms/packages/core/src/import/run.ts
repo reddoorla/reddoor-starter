@@ -39,6 +39,7 @@ export interface ImportResult {
   assets: { imported: string[]; present: string[] };
   unknown: string[];
   leftovers: string[];
+  cleaned: string[];
 }
 
 // Rows per statement. Hosted Turso ends a transaction after 5 seconds, so the
@@ -302,6 +303,7 @@ export async function importDocuments(options: ImportOptions): Promise<ImportRes
     assets: { imported: rows.map((row) => row.id), present },
     unknown: prepared.unknown,
     leftovers: prepared.leftovers,
+    cleaned: prepared.cleaned,
   };
   if (toImport.length === 0) return result;
 
