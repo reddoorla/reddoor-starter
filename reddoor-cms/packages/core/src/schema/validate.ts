@@ -73,7 +73,7 @@ const SLICE_KEYS = new Set([
 // An image's own keys. Every other key of an Image value is a responsive view.
 const IMAGE_KEYS = new Set(["id", "url", "alt", "copyright", "dimensions", "edit"]);
 const SAFE_SCHEMES = new Set(["http", "https", "mailto", "tel"]);
-const HIDDEN_CHARACTER = /[\u200B\u200C\u2063\u2064]/;
+export const HIDDEN_CHARACTER = /[\u200B\u200C\u2063\u2064]/;
 
 function at(prefix: string, key: string | number): string {
   return prefix === "" ? String(key) : `${prefix}/${String(key)}`;
@@ -114,7 +114,7 @@ function isInteger(value: unknown): value is number {
 // Rule 0: one walk of data, before any other pass. It stops at the first limit broken and reports
 // only that, so nothing after it runs on a tree that is too deep, too large or has a long key.
 // A cycle meets the depth limit; an object referenced many times over meets the size limit.
-function checkLimits(data: unknown, root: string): Issue | undefined {
+export function checkLimits(data: unknown, root: string): Issue | undefined {
   let count = 0;
   const walk = (value: unknown, path: string, depth: number): Issue | undefined => {
     if (depth > MAX_DEPTH) {
