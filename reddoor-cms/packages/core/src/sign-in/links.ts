@@ -79,8 +79,8 @@ export async function linkOptions(
 
 /**
  * Ends the person's unused sign-in links. A sign-in link is for one arrival, and so is a passkey's
- * loss (L8, rule 33 of docs/tasks/10-setup-and-passkeys.md). Invites are not theirs. Called after
- * a link is marked used, so a used one is never among them.
+ * loss (L8, rule 33 of docs/tasks/10-setup-and-passkeys.md). Invites are not theirs. A link's
+ * finish marks its own as used first, so that one is not among them.
  */
 export async function endUnusedLinks(db: Kysely<Database>, personId: string): Promise<void> {
   await db

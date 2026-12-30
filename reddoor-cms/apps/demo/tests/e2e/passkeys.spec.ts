@@ -343,7 +343,7 @@ test("B9 two links, both prompts open on one new device: the older finish is ref
   expect(await me(o.page)).toEqual(await me(a.page));
 });
 
-test("B10 one tab: the finish reaches the server, its answer is late, the person reloads and presses again", async ({
+test("B10 one tab: the finish is slow, the person reloads and presses again; the first passkey still signs in", async ({
   browser,
   site,
 }) => {
@@ -351,22 +351,51 @@ test("B10 one tab: the finish reaches the server, its answer is late, the person
   expect(await setUp(a.page, site)).toEqual([200, {}]);
   const token = await site.link({ email: "x@b.co", user: (await me(a.page)).id });
   const o = await open(browser, site);
-  // The server has the finish at once; the page gets its answer three seconds later.
-  await o.page.route(`**${API}/auth/invite/finish`, async (route) => {
-    const response = await route.fetch();
-    await new Promise((done) => setTimeout(done, 3000));
-    await route.fulfill({ response }).catch(() => undefined);
-  });
+  // The first finish reaches the server only once the reloaded page has asked for its options.
+  const [asked, finished] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  await o.page.route(
+    `**${API}/auth/invite/finish`,
+    async (route) => {
+      await asked.promise;
+      const response = await route.fetch();
+      await route.fulfill({ response }).catch(() => undefined);
+      finished.resolve();
+    },
+    { times: 1 },
+  );
   void follow(o.page, token).catch(() => undefined);
   await expect.poll(async () => (await o.held()).length).toBe(1);
+  const good = Buffer.from(String((await o.held())[0]?.credentialId), "base64");
   await o.page.waitForTimeout(300);
   await o.page.reload();
-  await o.page.unroute(`**${API}/auth/invite/finish`);
-  // The first finish went through and used the link, so the second press is refused where it is asked for.
-  expect((await ask(o.page, "POST", "/auth/invite/passkey", { token }))[0]).toBe(410);
-  expect(await o.held()).toHaveLength(1);
-  await signOut(o.page);
-  expect(await comeBack(o.page)).toEqual([200, {}]);
+  const [, again] = await ask(o.page, "POST", "/auth/invite/passkey", { token });
+  asked.resolve();
+  await finished.promise;
+  const answer = await o.page.evaluate(
+    async (options) => {
+      const credential = await navigator.credentials.create({
+        publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options as never),
+      });
+      return (credential as PublicKeyCredential).toJSON() as unknown;
+    },
+    (again as { options: unknown }).options,
+  );
+  expect((await ask(o.page, "POST", "/auth/invite/finish", { token, answer }))[0]).toBe(410);
+  // Both are in the device's chooser; the person picks the one that was saved.
+  expect(await o.held()).toHaveLength(2);
+  const [, signIn] = await ask(o.page, "POST", "/auth/passkey", {});
+  const signed = await o.page.evaluate(
+    async ([options, id]) => {
+      const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON({
+        ...(options as object),
+        allowCredentials: [{ id, type: "public-key" }],
+      } as never);
+      const credential = await navigator.credentials.get({ publicKey });
+      return (credential as PublicKeyCredential).toJSON() as unknown;
+    },
+    [(signIn as { options: unknown }).options, good.toString("base64url")] as const,
+  );
+  expect(await ask(o.page, "POST", "/auth/passkey/finish", { answer: signed })).toEqual([200, {}]);
   expect(await me(o.page)).toEqual(await me(a.page));
 });
 

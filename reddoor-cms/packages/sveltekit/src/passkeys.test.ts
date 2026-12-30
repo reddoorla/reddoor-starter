@@ -37,7 +37,7 @@ const T0 = Date.parse("2026-12-01T00:00:00.000Z");
 const iso = (ms: number) => new Date(T0 + ms).toISOString();
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 const token = () => randomBytes(32).toString("base64url");
-/** The person a user handle is for: the part before its dot (rule 6 as amended, task 10). */
+/** The person a user handle is for: the part before its dot (rule 16). */
 const personOf = (handle: string) =>
   Buffer.from(handle, "base64url").toString().split(".")[0] ?? "";
 const SET =
@@ -920,7 +920,7 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect(listed.excludeCredentials.map(({ id }) => id)).toStrictEqual([erin.passkey.id]);
       await db.kysely.updateTable("people").set({ role: "editor", name: "Erin" }).execute();
       const { passkey, done } = await follow(renewal.token);
-      // A handle of its own, holding the same person's id (rule 6 as amended).
+      // A handle of its own, holding the same person's id (rule 16).
       expect(passkey.userHandle).not.toBe(erin.passkey.userHandle);
       expect(personOf(passkey.userHandle)).toBe(erin.id);
       expect(await meOf(cookieIn(done))).toStrictEqual({
@@ -1255,6 +1255,13 @@ describe.each(["file", "sqld"] as const)("passkeys, over %s", (engine) => {
       expect((await ask(`DELETE /me/passkeys/${only?.id}`, undefined, cookie)).status).toBe(500);
       await two.client.execute("drop trigger planted");
       expect(await ask("POST /auth/invite", { token: last.token })).toStrictEqual(here);
+      // And one whose links cannot be ended keeps the passkey.
+      await two.client.execute(
+        "create trigger planted before delete on invites begin select raise(abort, 'planted'); end",
+      );
+      expect((await ask(`DELETE /me/passkeys/${only?.id}`, undefined, cookie)).status).toBe(500);
+      await two.client.execute("drop trigger planted");
+      expect(await mine(cookie)).toHaveLength(2);
       expect(await ask(`DELETE /me/passkeys/${only?.id}`, undefined, cookie)).toStrictEqual(
         said(200, {}),
       );

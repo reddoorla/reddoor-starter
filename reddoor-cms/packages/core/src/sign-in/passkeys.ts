@@ -115,8 +115,8 @@ export interface NewPasskey {
 
 /**
  * The user handle is the person's id, a dot, and 12 random bytes in base64url: 53 bytes, at most 64.
- * It differs for each options. A browser keeps one passkey per handle, so a handle that were the id
- * alone would let options made before, and listed for the old passkey, replace it (rule 6 as amended).
+ * It differs for each options. A device keeps one passkey per handle: with the id alone, options asked
+ * for before a passkey was saved, which so do not list it, would replace it there (rule 16).
  * Sign-in reads the part before the dot, so the random part is free to change.
  */
 function handleOf(personId: string) {
