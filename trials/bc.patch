@@ -1,9 +1,9 @@
 diff --git a/reddoor-cms/apps/demo/pw-trial.config.ts b/reddoor-cms/apps/demo/pw-trial.config.ts
 new file mode 100644
-index 0000000..6c2ee04
+index 0000000..f7e36e5
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/pw-trial.config.ts
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,45 @@
 +// Trials B and C of task 21. One server: the tests' own production build of the demo.
 +// TRIAL_BUILT=1 uses the build that is there. TRIAL_DEV=1 runs Vite's dev server instead.
 +import { defineConfig, devices } from "@playwright/test";
@@ -21,6 +21,8 @@ index 0000000..6c2ee04
 +const chromium = process.env.TRIAL_CHROMIUM;
 +export default defineConfig({
 +  testDir: "tests/trial",
++  // B2 passed in all three browsers on 2027-01-01 with the first tag; TRIAL_B2=1 runs it again.
++  testIgnore: process.env.TRIAL_B2 ? [] : ["**/b2-*"],
 +  timeout: 120_000,
 +  workers: Number(process.env.TRIAL_WORKERS ?? 2),
 +  fullyParallel: true,
@@ -57,19 +59,20 @@ index 0000000..9e1e121
 +import { invalidateAll } from "$app/navigation";
 +Object.assign(window, { trialRedraw: invalidateAll });
 diff --git a/reddoor-cms/apps/demo/tests/signed-in/cms-sveltekit.ts b/reddoor-cms/apps/demo/tests/signed-in/cms-sveltekit.ts
-index 9b618b8..bc58e52 100644
+index 9b618b8..80ba53d 100644
 --- a/reddoor-cms/apps/demo/tests/signed-in/cms-sveltekit.ts
 +++ b/reddoor-cms/apps/demo/tests/signed-in/cms-sveltekit.ts
-@@ -8,6 +8,8 @@ import {
+@@ -8,6 +8,9 @@ import {
    type CmsOptions,
  } from "../../../../packages/sveltekit/src/create-cms.ts";
  
-+import { encode, setAt, tagDocument } from "../trial/stega.ts";
++import { NAMES, SIGNS, type Name } from "../trial/signs.ts";
++import { setAt, tagDocument } from "../trial/stega.ts";
 +
  export * from "../../../../packages/sveltekit/src/index.ts";
  
  const COOKIE = /(?:^|; )cms-test-role=([a-z]+)(?:;|$)/;
-@@ -42,6 +44,36 @@ export function createCms(options: CmsOptions): Cms {
+@@ -42,6 +45,36 @@ export function createCms(options: CmsOptions): Cms {
    });
    return {
      ...cms,
@@ -81,20 +84,20 @@ index 9b618b8..bc58e52 100644
 +      const cookies = event.request.headers.get("cookie") ?? "";
 +      const said = (name: string) => new RegExp(`(?:^|; )${name}=([^;]*)`).exec(cookies)?.[1] ?? "";
 +      const set = JSON.parse(decodeURIComponent(said("trial-set")) || "{}") as Record<string, string>;
++      const name = NAMES.find((one) => one === said("trial-tags")) as Name | undefined;
 +      type Doc = Awaited<ReturnType<typeof client.getSingle>>;
 +      const change = (doc: Doc): Doc => {
 +        let data = structuredClone(doc.data);
 +        if (said("trial-keyed") === "1" && Array.isArray(data.slices)) {
 +          const label = (n: number) =>
-+            (set[`keyed/${n}`] ?? `Row ${n}`) + (said("trial-tags") === "1" ? encode(`keyed/${n}`) : "");
++            (set[`keyed/${n}`] ?? `Row ${n}`) + (name ? SIGNS[name].encode(`keyed/${n}`) : "");
 +          data.slices.push({
 +            ...{ id: "keyed$1", slice_type: "keyed", variation: "default", items: [] },
 +            primary: { rows: [0, 1].map((n) => ({ label: label(n) })) },
 +          });
 +        }
 +        setAt(doc.id, data, set);
-+        if (["1", "2"].includes(said("trial-tags")))
-+          data = tagDocument(doc.id, doc.type, data, options.schema, said("trial-tags") === "2");
++        if (name) data = tagDocument(doc.id, doc.type, data, options.schema, name);
 +        return { ...doc, data };
 +      };
 +      return {
@@ -147,7 +150,7 @@ index 0000000..adbb811
 +</section>
 diff --git a/reddoor-cms/apps/demo/tests/trial/b1-hydration.spec.ts b/reddoor-cms/apps/demo/tests/trial/b1-hydration.spec.ts
 new file mode 100644
-index 0000000..a800974
+index 0000000..7c98bca
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/b1-hydration.spec.ts
 @@ -0,0 +1,143 @@
@@ -157,15 +160,15 @@ index 0000000..a800974
 +//  2. every text and attribute the server sent, against the live page after hydration;
 +//  3. every change of the DOM while it is hydrated: the scripts are held until an observer is there.
 +import { expect, test, type Page } from "@playwright/test";
-+import { alive, open, ORIGIN, PAGES, save, WIDTHS } from "./lib.ts";
-+import { TAG_ALL } from "./stega.ts";
++import { alive, isNoise, open, ORIGIN, PAGES, save, WIDTHS } from "./lib.ts";
++import { ANY } from "./signs.ts";
++
++const TAG_ALL = new RegExp(ANY, "gu");
 +
 +type Plant = "none" | "text" | "alt" | "structure" | "mark" | "tags-after-load";
 +async function look(page: Page, path: string, plant: Plant) {
 +  const said: string[] = [];
-+  // Vite's own socket cannot open in this test's network, which is no fault of the page.
-+  const isVites = (text: string) => /WebSocket|\[vite\]|Vite server/.test(text);
-+  page.on("console", (m) => /warning|error/.test(m.type()) && !isVites(m.text()) && said.push(`${m.type()}: ${m.text()}`));
++  page.on("console", (m) => /warning|error/.test(m.type()) && !isNoise(m.text()) && said.push(`${m.type()}: ${m.text()}`));
 +  page.on("pageerror", (e) => said.push(`pageerror: ${e.message}`));
 +  let release = (): void => undefined;
 +  const held = new Promise<void>((done) => (release = done));
@@ -197,7 +200,7 @@ index 0000000..a800974
 +    return route.continue();
 +  });
 +  await page.goto(`${ORIGIN}/preview${path}`, { waitUntil: "commit" });
-+  await page.waitForFunction(() => document.readyState !== "loading");
++  await page.waitForFunction(() => document.readyState !== "loading", undefined, { polling: 50 });
 +  await page.evaluate(() => {
 +    const seen: string[] = [];
 +    Object.assign(window, { seen });
@@ -296,19 +299,21 @@ index 0000000..a800974
 +});
 diff --git a/reddoor-cms/apps/demo/tests/trial/b1-pixels.spec.ts b/reddoor-cms/apps/demo/tests/trial/b1-pixels.spec.ts
 new file mode 100644
-index 0000000..565c7a6
+index 0000000..804b9cf
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/b1-pixels.spec.ts
-@@ -0,0 +1,80 @@
-+// Trial B1. Pixels, and the boxes of every element and every line of text, with tags and without.
-+// Off against off shows the noise (none is right); off against a planted half pixel shows the eye.
-+import { expect, test, type Page } from "@playwright/test";
+@@ -0,0 +1,61 @@
++// Trial B1. Pixels with tags of every kind and without, on the five pages and with the menu open.
++// `control` is the page without tags once more (0 is right), `plant` a full stop (0 is wrong).
++import { expect, test } from "@playwright/test";
 +import sharp from "sharp";
 +import { alive, open, ORIGIN, PAGES, save, still, WIDTHS } from "./lib.ts";
++import { CANDIDATES, gather, KINDS, swap, type Kind } from "./swap.ts";
 +
 +const raw = async (png: Buffer) =>
 +  sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 +async function pixels(one: Buffer, two: Buffer): Promise<number> {
++  if (one.equals(two)) return 0;
 +  const [a, b] = await Promise.all([raw(one), raw(two)]);
 +  if (a.info.width !== b.info.width || a.info.height !== b.info.height) return -1;
 +  let n = 0;
@@ -316,137 +321,140 @@ index 0000000..565c7a6
 +    if (a.data.readUInt32LE(i) !== b.data.readUInt32LE(i)) n += 1;
 +  return n;
 +}
-+const boxes = (page: Page) =>
-+  page.evaluate(() => {
-+    const out: string[] = [];
-+    const say = ({ x, y, width, height }: DOMRect) => [x, y, width, height].join(" ");
-+    for (const one of document.querySelectorAll("body, body *")) out.push(say(one.getBoundingClientRect()));
-+    const walk = document.createTreeWalker(document.body, 4);
-+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-+      const range = document.createRange();
-+      // The shown characters alone: a tag may have boxes of no width of its own.
-+      const shown = (n.nodeValue ?? "").replace(/\u2063[\u200b-\u200d]+\u2064/, "").trimEnd().length;
-+      range.setStart(n, 0);
-+      range.setEnd(n, shown);
-+      for (const box of range.getClientRects()) if (box.width > 0) out.push(say(box));
-+    }
-+    return out;
-+  });
-+async function shoot(page: Page, path: string, state: string, plant = false) {
-+  await page.goto(`${ORIGIN}/preview${path}`);
-+  await alive(page);
-+  if (state === "menu") {
-+    await page.getByRole("button", { name: "toggle nav" }).click();
-+    await page.locator("a h1").first().waitFor();
-+    await page.locator("footer").waitFor({ state: "detached" });
-+  }
-+  if (plant) await page.evaluate(() => (document.querySelectorAll("h1, h3")[0] as HTMLElement).style.setProperty("letter-spacing", "0.5px"));
-+  await still(page);
-+  return {
-+    png: await page.screenshot({ fullPage: true, animations: "disabled", caret: "hide" }),
-+    boxes: await boxes(page),
-+  };
-+}
 +for (const width of WIDTHS)
 +  for (const state of ["page", "menu"])
-+    test(`pixels ${width} ${state}`, async ({ browser }) => {
++    test(`pixels ${width} ${state}`, async ({ browser, browserName }) => {
++      test.setTimeout(240_000);
 +      const rows = [];
-+      const off = await open(browser, width, false);
-+      const on = await open(browser, width, true);
-+      const on2 = await open(browser, width, 2);
++      const page = await open(browser, width, "second");
 +      for (const path of state === "menu" ? ["/contact"] : PAGES) {
-+        const first = await shoot(off, path, state);
-+        const again = await shoot(off, path, state);
-+        const tagged = await shoot(on, path, state);
-+        const second = await shoot(on2, path, state);
-+        const planted = await shoot(off, path, state, true);
-+        const row = {
-+          ...{ path: path || "/", state, width },
-+          noise: await pixels(first.png, again.png),
-+          onOff: await pixels(first.png, tagged.png),
-+          // The trial's second encoding: U+200D for U+200B, and the tag before the last white space.
-+          onOffSecond: await pixels(first.png, second.png),
-+          planted: await pixels(first.png, planted.png),
-+          boxes: first.boxes.length,
-+          boxesMoved: tagged.boxes.filter((one, n) => one !== first.boxes[n]).length,
-+          boxesMovedSecond: second.boxes.filter((one, n) => one !== first.boxes[n]).length,
-+          sameNumber: tagged.boxes.length === first.boxes.length,
-+          boxesMovedByPlant: planted.boxes.filter((one, n) => one !== first.boxes[n]).length,
++        await page.goto(`${ORIGIN}/preview${path}`);
++        await alive(page);
++        if (state === "menu") {
++          await page.getByRole("button", { name: "toggle nav" }).click();
++          await page.locator("a h1").first().waitFor();
++          await page.locator("footer").waitFor({ state: "detached" });
++        }
++        await still(page);
++        await page.addStyleTag({ content: "*{transition:none!important;animation:none!important}" });
++        const tags = await gather(page);
++        const shoot = async (kind: Kind) => {
++          await swap(page, kind);
++          return page.screenshot({ fullPage: true, animations: "disabled", caret: "hide" });
 +        };
-+        rows.push(row);
-+        if (row.onOff !== 0) save(`diff-${width}-${state}${path.replace("/", "-")}.txt`, JSON.stringify(row));
-+        expect.soft(row, path).toMatchObject({ noise: 0, onOff: 0, onOffSecond: 0, boxesMovedSecond: 0, sameNumber: true });
-+        expect.soft(row.planted, `${path} planted`).not.toBe(0);
++        // The first picture of a page may differ by a pixel or two from every later one: it is not used.
++        await shoot("plant");
++        const off = await shoot("off");
++        const differ: Partial<Record<Kind, number>> = {};
++        const once: Partial<Record<Kind, number[]>> = {};
++        for (const kind of KINDS) {
++          differ[kind] = await pixels(off, await shoot(kind));
++          // A pixel may differ from one picture to the next with nothing changed. A move does so each time.
++          if (differ[kind] !== 0) {
++            const again = await pixels(await shoot("off"), await shoot(kind));
++            if (again === 0) (once[kind] ??= []).push(differ[kind] as number);
++            if (again === 0) differ[kind] = 0;
++          }
++        }
++        rows.push({ path: path || "/", state, width, tags, ...differ, once });
++        save(`b1-pixels-${browserName}-${width}-${state}.json`, rows);
++        expect.soft(tags, `${path} tags`).toBeGreaterThan(0);
++        expect.soft(differ.control, `${path} control`).toBe(0);
++        expect.soft(differ.plant, `${path} plant`).not.toBe(0);
++        for (const kind of CANDIDATES) expect.soft(differ[kind], `${path} ${kind}`).toBe(0);
 +      }
-+      save(`b1-pixels-${test.info().project.name}-${width}-${state}.json`, rows);
 +    });
 diff --git a/reddoor-cms/apps/demo/tests/trial/b1-sweep.spec.ts b/reddoor-cms/apps/demo/tests/trial/b1-sweep.spec.ts
 new file mode 100644
-index 0000000..e8827fd
+index 0000000..b4e3f51
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/b1-sweep.spec.ts
-@@ -0,0 +1,49 @@
-+// Trial B1. The real pages at every 4 pixels from 320 to 1440: does a tag move any element?
-+// `first` is the proof of concept's tag, `second` is U+200D for U+200B, before the last white space.
-+// `control` is a second page with no tags: what it says is the instrument's own noise.
-+import { expect, test, type Page } from "@playwright/test";
+@@ -0,0 +1,73 @@
++// Trial B1. The real pages, and the open menu, at every 4 pixels from 320 to 1440: does a tag of
++// any kind move an element? The layout is asked for at once after each swap, in one document.
++import { expect, test } from "@playwright/test";
 +import { alive, open, ORIGIN, PAGES, save, still } from "./lib.ts";
++import { CANDIDATES, gather, KINDS } from "./swap.ts";
 +
-+const boxes = (page: Page) =>
-+  page.evaluate(() =>
-+    [...document.querySelectorAll("main, main *")].map((e) => {
-+      const { x, y, width, height } = e.getBoundingClientRect();
-+      return { name: `${e.localName}`, at: [x, y + scrollY, width, height].map((n) => n.toFixed(2)).join(" "), height };
-+    }),
-+  );
-+for (const path of PAGES)
++/** Less than this is the rounding of a width and no move: WebKit counts in 64ths of a pixel. */
++const ROUNDING = 0.05;
++for (const path of [...PAGES, "menu"])
 +  test(`sweep ${path || "/"}`, async ({ browser, browserName }) => {
-+    const views = [await open(browser, 1280, false), await open(browser, 1280, true), await open(browser, 1280, 2), await open(browser, 1280, false)];
-+    for (const page of views) {
-+      await page.goto(`${ORIGIN}/preview${path}`);
-+      await alive(page);
-+      await still(page);
-+      // The site's body moves over half a second at each new width; here it is to stand at once.
-+      await page.addStyleTag({ content: "*{transition:none!important;animation:none!important}" });
++    test.setTimeout(240_000);
++    const page = await open(browser, 1280, "second");
++    await page.goto(`${ORIGIN}/preview${path === "menu" ? "/contact" : path}`);
++    await alive(page);
++    if (path === "menu") {
++      await page.getByRole("button", { name: "toggle nav" }).click();
++      await page.locator("a h1").first().waitFor();
++      await page.locator("footer").waitFor({ state: "detached" });
 +    }
-+    // The first change of width takes the longest: it is made, and waited for, before anything is read.
-+    for (const page of views) await page.setViewportSize({ width: 316, height: 900 });
-+    await (views[0] as Page).waitForTimeout(500);
-+    const moved: Record<"first" | "second" | "control", string[]> = { first: [], second: [], control: [] };
++    await still(page);
++    // The site's body moves over half a second at each new width; here it is to stand at once.
++    await page.addStyleTag({ content: "*{transition:none!important;animation:none!important}" });
++    // A full stop moves no box where a block holds one line, so the plant here is some words.
++    const tags = await gather(page, " and some more words of ours");
++    const sum = Object.fromEntries(KINDS.map((kind) => [kind, { widths: 0, most: 0, finest: 0, at: [] as string[] }]));
 +    let tried = 0;
 +    for (let width = 320; width <= 1440; width += 4) {
-+      const all = [];
-+      for (const page of views) {
-+        await page.setViewportSize({ width, height: 900 });
-+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-+        all.push(await boxes(page));
-+      }
-+      tried += 1;
-+      for (const [n, name] of [[1, "first"], [2, "second"], [3, "control"]] as const) {
-+        const taller = (all[n] ?? []).flatMap((b, i) => {
-+          const was = all[0]?.[i];
-+          return was !== undefined && b.height !== was.height && /^(p|h\d)$/.test(b.name) ? [`${b.name} ${b.height - was.height}`] : [];
++      await page.setViewportSize({ width, height: 900 });
++      const found = await page.evaluate(async (kinds) => {
++        await Promise.race([
++          new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
++          new Promise((done) => setTimeout(done, 500)),
++        ]);
++        const all = [...document.querySelectorAll("body, body *:not(script, style)")];
++        const read = (kind: string) => {
++          window.trialSwap(kind);
++          return all.map((e) => {
++            const { x, y, width, height } = e.getBoundingClientRect();
++            return [x, y + scrollY, width, height];
++          });
++        };
++        const off = read("off");
++        return kinds.map((kind) => {
++          let most = 0;
++          const taller: string[] = [];
++          read(kind).forEach((box, n) => {
++            const was = off[n] as number[];
++            most = Math.max(most, ...box.map((value, i) => Math.abs(value - (was[i] as number))));
++            const more = (box[3] as number) - (was[3] as number);
++            const name = (all[n] as Element).localName;
++            if (Math.abs(more) > 1 && /^(p|h\d)$/.test(name)) taller.push(`${name} ${more.toFixed(1)}`);
++          });
++          return { kind, most, taller };
 +        });
-+        const any = (all[n] ?? []).some((b, i) => b.at !== all[0]?.[i]?.at);
-+        if (any) moved[name].push(`${width}: ${taller.join(", ")}`);
++      }, KINDS);
++      tried += 1;
++      for (const { kind, most, taller } of found) {
++        const one = sum[kind] as NonNullable<(typeof sum)[string]>;
++        one.most = Math.max(one.most, most);
++        if (most < ROUNDING) one.finest = Math.max(one.finest, most);
++        else {
++          one.widths += 1;
++          one.at.push(`${width}: ${most.toFixed(2)}px ${taller.join(", ")}`);
++        }
 +      }
++      if (width % 160 === 0 || width === 1440)
++        save(`b1-sweep-${browserName}-${path.replace("/", "") || "home"}.json`, { path: path || "/", tags, tried, kinds: sum });
 +    }
-+    save(`b1-sweep-${browserName}${path.replace("/", "-")}.json`, { path: path || "/", tried, first: moved.first, second: moved.second, control: moved.control });
-+    expect(moved.control).toEqual([]);
-+    expect(moved.second).toEqual([]);
++    expect.soft(tags).toBeGreaterThan(0);
++    expect.soft(sum.control?.widths, "control").toBe(0);
++    expect.soft(sum.plant?.widths, "plant").toBeGreaterThan(0);
++    for (const kind of CANDIDATES) expect.soft(sum[kind]?.widths, kind).toBe(0);
 +  });
 diff --git a/reddoor-cms/apps/demo/tests/trial/b2-typing.spec.ts b/reddoor-cms/apps/demo/tests/trial/b2-typing.spec.ts
 new file mode 100644
-index 0000000..54ee749
+index 0000000..5c9e5d3
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/b2-typing.spec.ts
-@@ -0,0 +1,279 @@
+@@ -0,0 +1,274 @@
 +// Trial B2. Somebody types in a text of the page, leaves it, and then Svelte draws the next text.
 +// Does that text show? Svelte writes a text node only when the new text is another than the last
 +// one it wrote (`set_text`), whatever the node holds.
 +import { expect, test, type Page } from "@playwright/test";
 +import { alive, cookie, doc, open, ORIGIN, save } from "./lib.ts";
-+import { decodeAll, strip } from "./stega.ts";
++import { ANY, decodeAll, strip } from "./signs.ts";
 +
 +// How the element is given back when the typing ends.
 +const WAYS = {
@@ -472,8 +480,8 @@ index 0000000..54ee749
 +}
 +/** What a bridge would do, in the page. */
 +async function bridge(page: Page): Promise<void> {
-+  await page.addInitScript(() => {
-+    const TAG = /\u2063[\u200b-\u200d]+\u2064/g;
++  await page.addInitScript((any) => {
++    const TAG = new RegExp(any, "gu");
 +    let el: HTMLElement;
 +    let way: string;
 +    let nodes: ChildNode[];
@@ -550,7 +558,7 @@ index 0000000..54ee749
 +        },
 +      },
 +    });
-+  });
++  }, ANY);
 +}
 +
 +// One field for each way that Svelte and the renderers draw a text.
@@ -588,15 +596,10 @@ index 0000000..54ee749
 +    await page.getByRole("button", { name: "toggle nav" }).click();
 +    await page.locator("footer").waitFor({ state: "detached" });
 +  }
-+  const signs = await page.evaluate((wanted) => {
-+    const TAG = /\u2063([\u200b-\u200d]+)\u2064/g;
-+    for (const [all, bits = ""] of document.body.innerHTML.matchAll(TAG)) {
-+      const ones = bits.replace(/[\u200b\u200d]/g, "0").replaceAll("\u200c", "1");
-+      const text = new TextDecoder().decode(Uint8Array.from(ones.match(/.{8}/g) ?? [], (b) => parseInt(b, 2)));
-+      if (text === wanted) return all;
-+    }
-+    throw new Error(`no tag of ${wanted}`);
-+  }, field);
++  // The tag of this field in the signs that the server used.
++  const body = await page.evaluate(() => document.body.innerHTML);
++  const signs = [...body.matchAll(new RegExp(ANY, "gu"))].map(([tag]) => tag).find((tag) => decodeAll(tag)[0] === field);
++  if (signs === undefined) throw new Error(`no tag of ${field}`);
 +  const old = await page.evaluate(([s, w]) => window.trial.begin(s as string, w as string), [signs, way]);
 +  if (typing === "append") await page.keyboard.type(" and more");
 +  if (typing === "end-key") {
@@ -659,23 +662,23 @@ index 0000000..54ee749
 +    await cookie(page.context(), "trial-keyed", "0");
 +    await page.goto(`${ORIGIN}/preview${path}`);
 +    await alive(page);
-+    await page.evaluate(([css, w]) => {
++    await page.evaluate(([css, w, any]) => {
 +      const el = document.querySelector(css as string) as HTMLElement;
-+      const signs = /\u2063[\u200b-\u200d]+\u2064/.exec(el.textContent ?? "")?.[0] as string;
++      const signs = new RegExp(any as string, "u").exec(el.textContent ?? "")?.[0] as string;
 +      window.trial.begin(signs, w as string);
-+    }, [text, way]);
++    }, [text, way, ANY]);
 +  };
-+  const hidden = () => page.evaluate(() => (document.activeElement?.textContent?.match(/[\u200b-\u200d\u2063\u2064]/g) ?? []).length);
++  const hidden = () => page.evaluate(() => (document.activeElement?.textContent?.match(/[\u034f\u200b-\u200d\u2063\u2064\ufe00-\ufe0f\u{e0000}-\u{e01ef}]/gu) ?? []).length);
 +  for (const way of ["none", "stand-in"] as const) {
 +    await start("/contact", "main h1", way);
 +    await page.keyboard.press("ControlOrMeta+End");
-+    const length = await page.evaluate(() => (document.activeElement?.textContent ?? "").replace(/[\u200b-\u200d\u2063\u2064]/g, "").length);
++    const length = await page.evaluate(() => (document.activeElement?.textContent ?? "").replace(/[\u034f\u200b-\u200d\u2063\u2064\ufe00-\ufe0f\u{e0000}-\u{e01ef}]/gu, "").length);
 +    // How often the left arrow is pressed until the last letter goes.
 +    let presses = 0;
 +    for (; presses < 1000; presses += 1) {
 +      const before = await page.evaluate(() => {
 +        const at = getSelection()?.getRangeAt(0);
-+        return at === undefined ? 0 : String(at.startContainer.nodeValue).slice(0, at.startOffset).replace(/[\u200b-\u200d\u2063\u2064]/g, "").trim().length;
++        return at === undefined ? 0 : String(at.startContainer.nodeValue).slice(0, at.startOffset).replace(/[\u034f\u200b-\u200d\u2063\u2064\ufe00-\ufe0f\u{e0000}-\u{e01ef}]/gu, "").trim().length;
 +      });
 +      if (before < length) break;
 +      await page.keyboard.press("ArrowLeft");
@@ -690,7 +693,7 @@ index 0000000..54ee749
 +    const codes = await page.evaluate(() => [...(document.activeElement?.textContent ?? "")].filter((c) => c === "\u00a0").length);
 +    out.push({
 +      ...{ way, leftPressesToPassTheLastLetter: presses, signsInTheElement: signs },
-+      hiddenLeftInTheValueAfterEndBackspace: (typed.match(/[\u200b-\u200d\u2063\u2064]/g) ?? []).length,
++      hiddenLeftInTheValueAfterEndBackspace: (typed.match(/[\u034f\u200b-\u200d\u2063\u2064\ufe00-\ufe0f\u{e0000}-\u{e01ef}]/gu) ?? []).length,
 +      noBreakSpacesTyped: codes,
 +    });
 +  }
@@ -707,14 +710,14 @@ index 0000000..54ee749
 +      await page.keyboard.type(" words");
 +      out.push({
 +        ...{ what, way },
-+        ...(await page.evaluate(() => {
++        ...(await page.evaluate((any) => {
 +          const was = (window as unknown as { was: HTMLElement }).was;
 +          return {
 +            stillThere: was.isConnected,
 +            stillFocused: document.activeElement === was,
-+            typedAllThere: (was.textContent ?? "").replace(/\u2063[\u200b-\u200d]+\u2064/g, "").includes(" and more words"),
++            typedAllThere: (was.textContent ?? "").replace(new RegExp(any, "gu"), "").includes(" and more words"),
 +          };
-+        })),
++        }, ANY)),
 +      });
 +    }
 +  save(`b2-caret-${browserName}.json`, out);
@@ -722,22 +725,24 @@ index 0000000..54ee749
 +});
 diff --git a/reddoor-cms/apps/demo/tests/trial/b3-places.spec.ts b/reddoor-cms/apps/demo/tests/trial/b3-places.spec.ts
 new file mode 100644
-index 0000000..677a22a
+index 0000000..d59ac5c
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/b3-places.spec.ts
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,126 @@
 +// Trial B3. Every place the five pages' tags land, by field: in what the server sends, and in the
 +// live page with the menu shut and open. Field names and counts alone are written, never a text.
 +import { expect, test, type Page } from "@playwright/test";
 +import { alive, open, ORIGIN, PAGES, save, still } from "./lib.ts";
-+import { decodeAll, strip, TAG_ALL } from "./stega.ts";
++import { ANY, decodeAll, strip } from "./signs.ts";
++
++const TAG_ALL = new RegExp(ANY, "gu");
 +
 +interface Found { where: string; text: string; seen?: boolean }
 +const list = (page: Page, html?: string): Promise<Found[]> =>
-+  page.evaluate((sent) => {
++  page.evaluate(({ sent, any }) => {
 +    const root = sent === undefined ? document : new DOMParser().parseFromString(sent, "text/html");
 +    const out: { where: string; text: string; seen?: boolean }[] = [];
-+    const has = (text: string) => text.includes("\u2063");
++    const has = (text: string) => new RegExp(any, "u").test(text);
 +    const walk = root.createTreeWalker(root, 1 | 4 | 128);
 +    const isHead = (e: Element | null) => (e?.closest("head") ? "head " : "body ");
 +    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -762,7 +767,7 @@ index 0000000..677a22a
 +      }
 +    }
 +    return out;
-+  }, html);
++  }, { sent: html, any: ANY });
 +
 +test("B3 the places", async ({ browser, browserName }) => {
 +  const rows: { page: string; state: string; field: string; where: string; seen: string }[] = [];
@@ -821,7 +826,7 @@ index 0000000..677a22a
 +        path: path || "/",
 +        nodes: [off.length, on.length],
 +        sameRoles: off.map((n) => n.role).join() === on.map((n) => n.role).join(),
-+        namesWithTags: on.filter((n) => /[\u2063\u2064\u200b\u200c]/.test(n.name)).map((n) => n.role),
++        namesWithTags: on.filter((n) => strip(n.name) !== n.name).map((n) => n.role),
 +        differWhenTheTagIsOut: on.filter((n, i) => strip(n.name) !== off[i]?.name).length,
 +        // White space at the end of a name, which the tag keeps the browser from taking off.
 +        differAlsoTrimmed: on.filter((n, i) => strip(n.name).trim() !== off[i]?.name.trim()).length,
@@ -852,19 +857,23 @@ index 0000000..677a22a
 +});
 diff --git a/reddoor-cms/apps/demo/tests/trial/b4-widths.spec.ts b/reddoor-cms/apps/demo/tests/trial/b4-widths.spec.ts
 new file mode 100644
-index 0000000..5340b2b
+index 0000000..fef038a
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/b4-widths.spec.ts
-@@ -0,0 +1,119 @@
-+// Trial B4. Do the characters of a tag change how a text is laid out? One text in each of the ways
-+// that the demo's pages and the starter's slices set their text, at every width from 60 to 420, and
-+// at the very width of its longest line. The words are ours, not a client's.
-+import { expect, test } from "@playwright/test";
+@@ -0,0 +1,226 @@
++// Trial B4. Do the characters of a tag change how a text is laid out or drawn? One text in each of
++// the ways that the demo's pages and the starter's slices set theirs, with every kind of tag, at
++// every width from 60 to 420, and at the very width of its longest line; then the ends of a text
++// that could break the rule of the grapheme cluster. The words are ours, not a client's.
++import { expect, test, type Page } from "@playwright/test";
++import { HIDDEN_CHARACTER } from "../../../../packages/core/src/schema/validate.ts";
 +import { save } from "./lib.ts";
-+import { encode } from "./stega.ts";
++import { ANY, CANDIDATES, decodeAll, mark, NAMES, strip, type Name } from "./signs.ts";
 +
-+const TAG = encode("Z38tWpbqstJ99MvJ/slices/0/primary/cards/3/label");
++const PATH = "Z38tWpbqstJ99MvJ/slices/0/primary/cards/3/label";
 +const WORDS = "Every quick brown fox, jumping well over eleven lazy dogs";
++/** Less than this is the rounding of a width and no move: WebKit counts in 64ths of a pixel. */
++const ROUNDING = 0.05;
 +const WAYS: Record<string, string> = {
 +  plain: "font:16px/1.5 Helvetica,sans-serif",
 +  "line-height normal": "font:16px Helvetica,sans-serif",
@@ -892,100 +901,204 @@ index 0000000..5340b2b
 +  "::first-letter": "font:16px/1.5 Helvetica",
 +  "::after quote": "font:16px/1.5 Helvetica",
 +};
-+// What is set after the words: the tag as the encoder puts it, and two ways round a space at the end.
-+// The same tag in signs that no line may break at: U+200B is a place to break, and the others are not.
-+const other = (zero: string, one: string) => TAG.replaceAll("\u200b", zero).replaceAll("\u200c", one);
-+const NO_BREAK = other("\u200d", "\u200c");
-+const ENDS: Record<string, [off: string, on: string]> = {
-+  "the tag last": ["", TAG],
-+  "signs 200D and 200C, last": ["", NO_BREAK],
-+  "signs 2060 and 200C, last": ["", other("\u2060", "\u200c")],
-+  "signs 2061 and 2062, last": ["", other("\u2061", "\u2062")],
-+  "signs 200D and 200C, then a space": [" ", `${NO_BREAK} `],
-+  "a space, then signs 200D and 200C": [" ", ` ${NO_BREAK}`],
-+  "a space, then the tag": [" ", ` ${TAG}`],
-+  "the tag, then the space": [" ", `${TAG} `],
-+  "PLANT: one visible full stop": ["", "."],
-+  "PLANT: a word joiner's place taken by a thin space": ["", "\u200a."],
++/** What a text may end with. The hypothesis says: nothing of a tag makes a cluster after any of these. */
++const LAST: Record<string, string> = {
++  "a letter": "Open day",
++  "a full stop": "Open day.",
++  "a digit": "Open at 9",
++  "a closing quote": "Open \u201cday\u201d",
++  "a bracket": "Open (day)",
++  "one letter alone": "I",
++  "an accent of its own": "Open cafe\u0301",
++  "a no-break space": "Open day\u00a0",
++  "emoji, plain": "Open \u{1f600}",
++  "emoji with FE0F": "Call \u260e\ufe0f",
++  "a sign that FE0F makes an emoji": "Call \u260e",
++  "emoji joined by 200D": "Open \u{1f469}\u200d\u{1f680}",
++  "a flag": "Open \u{1f1fa}\u{1f1f8}",
++  "a flag of tag characters": "Open \u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
++  Arabic: "\u0645\u0631\u062d\u0628\u0627 \u0628\u0643\u0628",
++  "Persian with 200C": "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647",
++  Japanese: "\u6771\u4eac\u90fd\u845b",
++  Hindi: "\u0928\u092e\u0938\u094d\u0924\u0947 \u0915\u094d",
 +};
-+const ONLY: Record<string, [off: string, on: string]> = {
-+  "a space alone, then the tag": [" ", ` ${TAG}`],
-+  "nothing, then the tag": ["", TAG],
-+};
++const SPACED = "font:16px Helvetica,sans-serif;letter-spacing:3px";
++type Kind = Name | "control" | "plant";
++const KINDS: Kind[] = ["control", ...NAMES, "plant"];
++const tagged = (text: string, kind: Kind) =>
++  kind === "control" ? text : kind === "plant" ? `${text}.` : mark(text, PATH, kind);
 +
-+test("B4 the widths", async ({ page, browserName }) => {
-+  const errors: string[] = [];
-+  const rows = [];
-+  await page.setContent("<!doctype html><style>*{margin:0;padding:0}.f::first-letter{font-size:3em;color:red}.q::after{content:'\\201D'}</style><body></body>");
-+  for (const [way, css] of Object.entries(WAYS))
-+    for (const [end, [off, on]] of [...Object.entries(ENDS), ...Object.entries(ONLY)]) {
-+      const words = end in ONLY ? "" : WORDS;
-+      const row = await page.evaluate(
-+        ({ css, way, off, on, words }) => {
-+          const make = (text: string) => {
-+            const box = document.createElement("div");
-+            box.style.cssText = "position:absolute;top:0;left:0;width:200px";
-+            const el = document.createElement("p");
-+            el.style.cssText = css;
-+            el.className = way.includes("first-letter") ? "f" : way.includes("::after") ? "q" : "";
-+            const node = new Text(text);
-+            el.append(node);
-+            box.append(el);
-+            document.body.append(box);
-+            return { box, el, node };
-+          };
-+          const a = make(words + off);
-+          const b = make(words + on);
-+          const at = ({ box, el, node }: ReturnType<typeof make>, width: number | string) => {
-+            box.style.width = typeof width === "number" ? `${width}px` : width;
-+            const range = document.createRange();
-+            range.setStart(node, 0);
-+            range.setEnd(node, words.length);
-+            const lines = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => [r.x, r.y, r.width, r.height].join());
-+            const r = el.getBoundingClientRect();
-+            return { box: [r.x, r.width, r.height].join(), lines: lines.join(";"), cut: el.scrollWidth > el.clientWidth };
-+          };
-+          const own = at(a, "max-content").box.split(",").map(Number)[1] ?? 0;
-+          const ownTagged = at(b, "max-content").box.split(",").map(Number)[1] ?? 0;
-+          const wide: (number | string)[] = [own, own - 0.02, own + 0.02, "min-content"];
-+          for (let w = 60; w <= 420; w += 1) wide.push(w);
-+          const out = { tried: wide.length, boxes: 0, lines: 0, cut: 0, widthAlone: ownTagged - own };
-+          for (const w of wide) {
-+            const [x, y] = [at(a, w), at(b, w)];
-+            if (x.box !== y.box) out.boxes += 1;
-+            if (x.lines !== y.lines) out.lines += 1;
-+            if (x.cut !== y.cut) out.cut += 1;
-+          }
-+          a.box.remove();
-+          b.box.remove();
-+          return out;
-+        },
-+        { css, way, off, on, words },
-+      );
-+      rows.push({ way, end, ...row });
-+      if (end.startsWith("PLANT") && row.boxes + row.lines + row.cut === 0 && row.widthAlone === 0) errors.push(`not seen: ${way}, ${end}`);
-+      // The proof of concept's own signs are told of in the file; these are the ones we would ship.
-+      if (end === "signs 200D and 200C, last" && (row.boxes || row.lines || row.cut || row.widthAlone)) errors.push(`moved: ${way}`);
-+    }
-+  save(`b4-widths-${browserName}.json`, rows);
-+  save(
-+    `b4-widths-${browserName}.txt`,
-+    ["way | what comes after the words | widths tried | boxes that differ | lines that differ | overflow that differs | wider by, on one line"]
-+      .concat(rows.map((r) => [r.way, r.end, r.tried, r.boxes, r.lines, r.cut, r.widthAlone].join(" | "))).join("\n") + "\n",
++const blank = (page: Page) =>
++  page.setContent("<!doctype html><style>*{margin:0;padding:0}.f::first-letter{font-size:3em;color:red}.q::after{content:'\\201D'}</style><body></body>");
++interface Ask { way: string; css: string; off: string; on: string; shown: number; widths: boolean }
++const measure = (page: Page, ask: Ask) =>
++  page.evaluate(
++    ({ way, css, off, on, shown, widths, ROUNDING }) => {
++      const make = (text: string) => {
++        const box = document.createElement("div");
++        box.style.cssText = "position:absolute;top:0;left:0;width:200px";
++        const el = document.createElement("p");
++        el.style.cssText = css;
++        el.className = way.includes("first-letter") ? "f" : way.includes("::after") ? "q" : "";
++        const node = new Text(text);
++        el.append(node);
++        box.append(el);
++        document.body.append(box);
++        return { box, el, node };
++      };
++      const [a, b] = [make(off), make(on)];
++      const at = ({ box, el, node }: ReturnType<typeof make>, width: number | string) => {
++        box.style.width = typeof width === "number" ? `${width}px` : width;
++        const range = document.createRange();
++        range.setStart(node, 0);
++        range.setEnd(node, shown);
++        // The boxes of a range may come in more parts than there are lines, so each line is joined.
++        const lines = new Map<number, [number, number]>();
++        for (const r of range.getClientRects()) {
++          if (r.width === 0) continue;
++          const key = [...lines.keys()].find((y) => Math.abs(y - r.y) < 3) ?? r.y;
++          const was = lines.get(key) ?? [r.x, r.right];
++          lines.set(key, [Math.min(was[0], r.x), Math.max(was[1], r.right)]);
++        }
++        const r = el.getBoundingClientRect();
++        return { box: [r.x, r.width, r.height], lines: [...lines].flatMap(([y, x]) => [y, ...x]), cut: el.scrollWidth > el.clientWidth };
++      };
++      const far = (x: number[], y: number[]) =>
++        x.length !== y.length ? 9999 : Math.max(0, ...x.map((value, n) => Math.abs(value - (y[n] as number))));
++      const own = at(a, "max-content").box[1] as number;
++      const ownTagged = at(b, "max-content").box[1] as number;
++      const tall = (at(b, "max-content").box[2] as number) - (at(a, "max-content").box[2] as number);
++      const wide: (number | string)[] = [own, own - 0.02, own + 0.02, "min-content"];
++      if (widths) for (let w = 60; w <= 420; w += 1) wide.push(w);
++      const out = { tried: wide.length, boxes: 0, lines: 0, cut: 0, mostBox: 0, mostLine: 0, wider: ownTagged - own, taller: tall };
++      for (const w of wide) {
++        const [x, y] = [at(a, w), at(b, w)];
++        const [box, line] = [far(x.box, y.box), far(x.lines, y.lines)];
++        out.mostBox = Math.max(out.mostBox, box);
++        out.mostLine = Math.max(out.mostLine, line);
++        if (box > ROUNDING) out.boxes += 1;
++        if (line > ROUNDING) out.lines += 1;
++        if (x.cut !== y.cut) out.cut += 1;
++      }
++      a.box.remove();
++      b.box.remove();
++      const count = (text: string) => [...new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text)].length;
++      return { ...out, clusters: count(on) - count(off) };
++    },
++    { ...ask, ROUNDING },
 +  );
-+  expect(errors).toEqual([]);
++type Row = { part: string; way: string; kind: Kind } & Awaited<ReturnType<typeof measure>>;
++const moves = (r: Row) => r.boxes + r.lines + r.cut > 0 || Math.abs(r.wider) > ROUNDING || Math.abs(r.taller) > ROUNDING;
++function judge(rows: Row[]): void {
++  const said = (kind: Kind) => rows.filter((r) => r.kind === kind && moves(r)).map((r) => `${r.part}: ${r.way}`);
++  expect.soft(said("control"), "control").toEqual([]);
++  expect.soft(rows.filter((r) => r.kind === "plant" && !moves(r)).map((r) => r.way), "plants not seen").toEqual([]);
++  for (const kind of CANDIDATES) expect.soft(said(kind), kind).toEqual([]);
++}
++
++for (const part of ["last", "before a space"])
++  test(`B4 the widths, ${part}`, async ({ page, browserName }) => {
++    test.setTimeout(240_000);
++    const rows: Row[] = [];
++    await blank(page);
++    const off = part === "last" ? WORDS : `${WORDS} `;
++    for (const [way, css] of Object.entries(WAYS)) {
++      for (const kind of KINDS)
++        rows.push({ part, way, kind, ...(await measure(page, { way, css, off, on: tagged(off, kind), shown: WORDS.length, widths: true })) });
++      save(`b4-widths-${browserName}-${part.replaceAll(" ", "-")}.json`, rows);
++    }
++    judge(rows);
++  });
++
++test("B4 what a text may end with, 3px between letters", async ({ page, browserName }) => {
++  const rows: Row[] = [];
++  await blank(page);
++  for (const [way, text] of Object.entries(LAST)) {
++    for (const kind of KINDS)
++      rows.push({ part: "ends", way, kind, ...(await measure(page, { way, css: SPACED, off: text, on: tagged(text, kind), shown: text.trimEnd().length, widths: false })) });
++    save(`b4-ends-${browserName}.json`, rows);
++  }
++  judge(rows);
++});
++
++test("B4 what is drawn", async ({ page, browserName }) => {
++  const rows = [];
++  await blank(page);
++  const all = [
++    ...Object.entries(WAYS).map(([way, css]) => ({ way, css, text: "Every dog" })),
++    ...Object.entries(LAST).map(([way, text]) => ({ way, css: SPACED, text })),
++  ];
++  for (const { way, css, text } of all) {
++    const shoot = async (kind: Kind | "off") => {
++      await page.evaluate(({ css, way, text }) => {
++        const el = document.createElement("p");
++        el.style.cssText = `${css};width:500px`;
++        el.className = way.includes("first-letter") ? "f" : way.includes("::after") ? "q" : "";
++        el.textContent = text;
++        document.body.replaceChildren(el);
++      }, { css, way, text: kind === "off" ? text : tagged(text, kind) });
++      return page.screenshot({ clip: { x: 0, y: 0, width: 520, height: 90 } });
++    };
++    const off = await shoot("off");
++    const same: Record<string, boolean> = {};
++    for (const kind of KINDS) same[kind] = off.equals(await shoot(kind));
++    // Only Chromium tells which fonts drew a text: the signs must not call for one more.
++    const fonts: Record<string, string> = {};
++    if (browserName === "chromium") {
++      const cdp = await page.context().newCDPSession(page);
++      await cdp.send("DOM.enable");
++      await cdp.send("CSS.enable");
++      for (const kind of ["control", ...NAMES] as Kind[]) {
++        await shoot(kind);
++        const { root } = await cdp.send("DOM.getDocument");
++        const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "p" });
++        fonts[kind] = (await cdp.send("CSS.getPlatformFontsForNode", { nodeId })).fonts.map((f) => `${f.familyName} ${f.glyphCount}`).sort().join(", ");
++      }
++      await cdp.detach();
++    }
++    rows.push({ way, same, fonts });
++    save(`b4-drawn-${browserName}.json`, rows);
++    expect.soft(same.control, `${way}: control`).toBe(true);
++    expect.soft(same.plant, `${way}: plant`).toBe(false);
++    for (const kind of CANDIDATES) expect.soft(same[kind], `${way}: ${kind}`).toBe(true);
++  }
++});
++
++test("B4 the signs themselves", ({ browserName }) => {
++  // Paths and texts of every kind, two thousand of them: is a whole tag always found, and only it?
++  const ends = Object.values(LAST);
++  const odd = ["\u200c", "\u200c\u200c\u200c", "\u200d", "\u034f", "\ufe0f", "\u{e0100}", "\u{e007f}", "\u034f\u034f", ""];
++  const rows = NAMES.map((kind) => {
++    const wrong: Record<string, number> = { stripped: 0, decoded: 0, twoInOne: 0, foundInPlainText: 0 };
++    for (let n = 0; n < 2000; n += 1) {
++      const path = `Z${(n * 7919).toString(36)}~|-_/slices/${n}/primary/${"abcxyzABCXYZ09"[n % 14]}/3/x`;
++      const text = `${ends[n % ends.length]}${odd[n % odd.length]}`;
++      const one = mark(text, path, kind);
++      if (strip(one) !== text) wrong.stripped = (wrong.stripped ?? 0) + 1;
++      if (decodeAll(one).join() !== path) wrong.decoded = (wrong.decoded ?? 0) + 1;
++      const two = one + mark(text, `${path}y`, kind);
++      if (strip(two) !== text + text || decodeAll(two).join() !== `${path},${path}y`) wrong.twoInOne = (wrong.twoInOne ?? 0) + 1;
++      if (new RegExp(ANY, "u").test(text)) wrong.foundInPlainText = (wrong.foundInPlainText ?? 0) + 1;
++    }
++    const tag = mark("x", PATH, kind).slice(1);
++    const html = new TextEncoder().encode(tag).length;
++    return { kind, wrong, path: PATH.length, signs: [...tag].length, utf16: tag.length, utf8: html, refusedToday: HIDDEN_CHARACTER.test(tag) };
++  });
++  save(`b4-signs-${browserName}.json`, rows);
++  for (const row of rows) expect.soft(row.wrong, row.kind).toEqual({ stripped: 0, decoded: 0, twoInOne: 0, foundInPlainText: 0 });
 +});
 diff --git a/reddoor-cms/apps/demo/tests/trial/c-keyboard.spec.ts b/reddoor-cms/apps/demo/tests/trial/c-keyboard.spec.ts
 new file mode 100644
-index 0000000..2716a40
+index 0000000..023fd54
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/c-keyboard.spec.ts
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,291 @@
 +// Trial C. The phone's keyboard, at 390 by 844, in the editor's own document, with a stand-in for
 +// `visualViewport` that shrinks and fires its events. It shows that our sums are right, and not that
 +// a phone behaves so: no keyboard is up, and no browser here moves the page for one.
 +import { expect, test, type Browser, type Page } from "@playwright/test";
-+import { alive, cookie, doc, ORIGIN, save } from "./lib.ts";
++import { alive, cookie, doc, ORIGIN, pictures, save } from "./lib.ts";
++import { ANY, USED } from "./signs.ts";
 +
 +const KEYBOARD = 336;
 +type Plan = "ours" | "no sums" | "no room" | "shell follows";
@@ -1019,7 +1132,7 @@ index 0000000..2716a40
 +    ...(test.info().project.name === "firefox" ? {} : { isMobile: true }),
 +  });
 +  await cookie(context, "cms-test-role", "editor");
-+  await cookie(context, "trial-tags", "1");
++  await cookie(context, "trial-tags", USED);
 +  const page = await context.newPage();
 +  await page.addInitScript(() => {
 +    if (top !== window) return;
@@ -1041,8 +1154,8 @@ index 0000000..2716a40
 +  const frame = page.frames()[1];
 +  if (frame === undefined) throw new Error("no frame");
 +  await alive(frame as unknown as Page);
-+  await frame.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => undefined))));
-+  await page.evaluate((plan) => {
++  await pictures(frame);
++  await page.evaluate(({ plan, any }) => {
 +    // What task 44 would do. Everything is in the top document's own pixels.
 +    const GAP = 8;
 +    const viewport = window.visualViewport as VisualViewport;
@@ -1107,7 +1220,7 @@ index 0000000..2716a40
 +        const nodes: Text[] = [];
 +        for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeValue?.trim()) nodes.push(n as Text);
 +        const node = (end === "start" ? nodes[0] : nodes.at(-1)) as Text;
-+        const tag = node.data.indexOf("\u2063");
++        const tag = node.data.search(new RegExp(any, "u"));
 +        range.setStart(node, end === "start" ? 0 : tag >= 0 ? tag : node.data.length);
 +        const selection = inside.getSelection() as Selection;
 +        selection.removeAllRanges();
@@ -1155,7 +1268,7 @@ index 0000000..2716a40
 +        };
 +      },
 +    };
-+  }, plan);
++  }, { plan, any: ANY });
 +  return page;
 +}
 +
@@ -1273,13 +1386,15 @@ index 0000000..2716a40
 +});
 diff --git a/reddoor-cms/apps/demo/tests/trial/lib.ts b/reddoor-cms/apps/demo/tests/trial/lib.ts
 new file mode 100644
-index 0000000..2bf0b1c
+index 0000000..b91e93a
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/lib.ts
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,65 @@
 +import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 +import { join } from "node:path";
-+import type { Browser, BrowserContext, Page } from "@playwright/test";
++import type { Browser, BrowserContext, Frame, Page } from "@playwright/test";
++
++import { USED, type Name } from "./signs.ts";
 +
 +export const ORIGIN = "http://127.0.0.1:4174";
 +export const PAGES = ["", "/aed-programs", "/our-story", "/community", "/contact"];
@@ -1294,26 +1409,41 @@ index 0000000..2bf0b1c
 +  await context.addCookies([{ name, value, url: ORIGIN }]);
 +}
 +/** A page of somebody signed in, with the tags on or off. */
-+export async function open(browser: Browser, width: number, tags: boolean | 2): Promise<Page> {
++export async function open(browser: Browser, width: number, tags: boolean | Name): Promise<Page> {
 +  const context = await browser.newContext({
 +    viewport: { width, height: 900 },
 +    reducedMotion: "reduce",
 +  });
 +  await cookie(context, "cms-test-role", "editor");
-+  await cookie(context, "trial-tags", String(Number(tags)));
++  await cookie(context, "trial-tags", tags === true ? USED : tags || "0");
 +  return context.newPage();
 +}
 +/** RequestInfoModal's effect writes this style: the page is hydrated and its effects have run. */
 +export const alive = (page: Page) =>
-+  page.waitForFunction(() => document.body?.style.overflow === "auto" && "trialRedraw" in window);
-+/** Every picture loaded, the lazy ones too, the fonts, and no transition still running. */
-+export async function still(page: Page): Promise<void> {
-+  await page.evaluate(async () => {
++  page.waitForFunction(() => document.body?.style.overflow === "auto" && "trialRedraw" in window, undefined, { polling: 50 });
++/** What a browser says of itself, and not of the page, with tags and without. */
++export const isNoise = (text: string): boolean =>
++  /cross-origin isolated|downloadable font: download failed/.test(text) ||
++  // Vite's own socket cannot open in the network these tests have here.
++  /WebSocket|\[vite\]|Vite server/.test(text);
++/** Every picture loaded, the lazy ones too: for five seconds at most. Gives how many were not. */
++export const pictures = (page: Page | Frame): Promise<number> =>
++  page.evaluate(async () => {
++    const left = () => [...document.images].filter((img) => !img.complete).length;
 +    for (const img of document.images) img.loading = "eager";
-+    await Promise.all([...document.images].map((img) => img.decode().catch(() => undefined)));
-+    await document.fonts.ready;
-+    await Promise.all(document.getAnimations().map((one) => one.finished.catch(() => undefined)));
-+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
++    // Not `decode()`: in WebKit it may never answer for a picture that is not in view.
++    for (let tries = 0; tries < 100 && left() > 0; tries += 1) await new Promise((done) => setTimeout(done, 50));
++    return left();
++  });
++/** The pictures, the fonts, and no transition still running; nothing is waited for without an end. */
++export async function still(page: Page): Promise<void> {
++  const left = await pictures(page);
++  if (left > 0) console.log(`${left} pictures had not come`);
++  await page.evaluate(async () => {
++    const atMost = (ms: number, work: Promise<unknown>) => Promise.race([work, new Promise((done) => setTimeout(done, ms))]);
++    await atMost(5000, document.fonts.ready);
++    await atMost(5000, Promise.all(document.getAnimations().map((one) => one.finished.catch(() => undefined))));
++    await atMost(500, new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 +  });
 +}
 +
@@ -1325,53 +1455,155 @@ index 0000000..2bf0b1c
 +  if (found === undefined) throw new Error(`No fixture ${name}`);
 +  return found.id;
 +}
+diff --git a/reddoor-cms/apps/demo/tests/trial/read.mjs b/reddoor-cms/apps/demo/tests/trial/read.mjs
+new file mode 100644
+index 0000000..3c93310
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/read.mjs
+@@ -0,0 +1,46 @@
++// node tests/trial/read.mjs <folder>: every result under the folder, in one table for each browser.
++// A cell is how many cases moved, of how many; "-" is no row. control must be 0, plant must be all.
++import { readdirSync, readFileSync } from "node:fs";
++const root = process.argv[2] ?? "trial-results";
++const files = readdirSync(root, { recursive: true }).map(String);
++const KINDS = ["control", "poc", "second", "joiners", "selectors", "supplement", "tagchars", "plant"];
++const json = (f) => JSON.parse(readFileSync(`${root}/${f}`, "utf8"));
++const pad = (cells) => cells.map((c, n) => String(c).padEnd(n ? 11 : 26)).join("");
++for (const browser of ["chromium", "firefox", "webkit"]) {
++  const of = (start) => files.filter((f) => f.split("/").at(-1).startsWith(start) && f.includes(browser) && f.endsWith(".json")).flatMap((f) => [json(f)].flat());
++  const table = [];
++  const notes = [];
++  const line = (name, rows, moved) => {
++    table.push([name, ...KINDS.map((k) => {
++      const mine = rows.filter((r) => r.kind === undefined || r.kind === k);
++      return mine.length ? `${mine.filter((r) => moved(r, k)).length}/${mine.length}` : "-";
++    })]);
++  };
++  const real = (r) => r.boxes + r.lines + r.cut > 0 || Math.abs(r.wider) > 0.05 || Math.abs(r.taller) > 0.05;
++  const px = of("b1-pixels-");
++  line("pixels, pages", px.filter((r) => r.state === "page"), (r, k) => r[k] !== 0);
++  line("pixels, menu", px.filter((r) => r.state === "menu"), (r, k) => r[k] !== 0);
++  const sweep = of("b1-sweep-");
++  table.push(["sweep, widths", ...KINDS.map((k) => (sweep.length ? `${sweep.reduce((n, r) => n + r.kinds[k].widths, 0)}/${sweep.reduce((n, r) => n + r.tried, 0)}` : "-"))]);
++  const b4 = [...of("b4-widths-"), ...of("b4-ends-")];
++  for (const part of ["last", "before a space", "ends"]) line(`B4 ${part}`, b4.filter((r) => r.part === part), real);
++  line("B4 drawn otherwise", of("b4-drawn-"), (r, k) => !r.same[k]);
++  if (table.every((r) => r.slice(1).every((c) => c === "-"))) continue;
++  console.log(`\n${browser.toUpperCase()}: moved / tried`);
++  for (const r of [["", ...KINDS], ...table]) console.log(pad(r));
++  console.log(`runs: pixels ${px.length}/18, sweeps ${sweep.length}/6 (${sweep.map((r) => `${r.path} ${r.tried}/281`).join(", ")}), B4 ${b4.length}/496, drawn ${of("b4-drawn-").length}/40`);
++  for (const k of KINDS.slice(0, -1)) {
++    const mine = b4.filter((r) => r.kind === k);
++    const fine = mine.filter((r) => !real(r));
++    const rounding = Math.max(0, ...fine.map((r) => Math.max(r.mostBox, r.mostLine)), ...sweep.map((r) => r.kinds[k].finest));
++    notes.push(`${k}: largest difference taken for rounding ${rounding.toFixed(4)}px; adds clusters ${[...new Set(mine.map((r) => r.clusters))].join("/")}; moved: ${[...new Set(mine.filter(real).map((r) => `${r.way} (${r.wider.toFixed(2)}px)`))].slice(0, 8).join("; ") || "none"}`);
++  }
++  console.log(notes.join("\n"));
++  const hydration = of("b1-production-");
++  console.log(`hydration: ${hydration.length} rows, with a message ${hydration.filter((r) => r.said?.length).length}, with another text ${hydration.filter((r) => r.texts).length}`);
++}
++for (const f of files.filter((f) => f.endsWith("run.log"))) {
++  const text = readFileSync(`${root}/${f}`, "utf8").replace(/\x1b\[[0-9;]*m/g, "");
++  console.log(`\n${f}: ${[...text.matchAll(/^ +\d+ (?:passed|failed|flaky|did not run).*$/gm)].map((m) => m[0].trim()).join(", ")}`);
++  for (const red of new Set([...text.matchAll(/^ +\d+\) \[.*?› (.*?) ─/gm)].map((m) => m[1]))) console.log(`  red: ${red}`);
++}
+diff --git a/reddoor-cms/apps/demo/tests/trial/signs.ts b/reddoor-cms/apps/demo/tests/trial/signs.ts
+new file mode 100644
+index 0000000..0c47fa8
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/signs.ts
+@@ -0,0 +1,72 @@
++// Trial B, second run. What a tag is written in. Each candidate has its signs and its frame here,
++// and nothing else of the trial knows them. The hypothesis under test: letter-spacing is added once
++// for each grapheme cluster, so a tag made only of characters that extend the one before adds none.
++export interface Signs {
++  encode: (path: string) => string;
++  /** A whole tag, and nothing else. Written for the `u` flag. */
++  whole: string;
++  decode: (tag: string) => string;
++}
++const bitsOf = (path: string) =>
++  [...new TextEncoder().encode(path)].map((byte) => byte.toString(2).padStart(8, "0")).join("");
++const fromBits = (bits: string) =>
++  new TextDecoder().decode(Uint8Array.from(bits.match(/.{8}/g) ?? [], (byte) => parseInt(byte, 2)));
++const two = (zero: string, one: string, start: string, end: string): Omit<Signs, "whole"> => ({
++  encode: (path) => start + bitsOf(path).replaceAll("0", zero).replaceAll("1", one) + end,
++  decode: (tag) => fromBits(tag.slice(start.length, -end.length).replaceAll(zero, "0").replaceAll(one, "1")),
++});
++/** One sign for each letter of a path, which is ASCII: ids and field names hold nothing else. */
++const letters = (first: number, end: string): Omit<Signs, "whole"> => ({
++  encode: (path) => JOIN + String.fromCodePoint(...[...path].map((c) => first + c.charCodeAt(0))) + end,
++  decode: (tag) =>
++    [...tag.slice(JOIN.length, -end.length)].map((c) => String.fromCharCode((c.codePointAt(0) as number) - first)).join(""),
++});
++const JOIN = "\u034f";
++const EIGHT = "\u200c".repeat(8);
++
++export const SIGNS = {
++  // The two of the first run, known to fail in Firefox: the instrument must go red on them.
++  poc: { ...two("\u200b", "\u200c", "\u2063", "\u2064"), whole: "\\u2063[\\u200b\\u200c]+\\u2064" },
++  second: { ...two("\u200d", "\u200c", "\u2063", "\u2064"), whole: "\\u2063[\\u200c\\u200d]+\\u2064" },
++  // The same two signs, framed by a byte of eight ones, which no letter of a path is.
++  joiners: {
++    ...two("\u200d", "\u200c", EIGHT, EIGHT),
++    whole: "\\u200c{8}(?:\\u200d[\\u200c\\u200d]{7})+\\u200c{8}"
++  },
++  // Sixteen variation selectors, two for each letter, between two combining grapheme joiners.
++  selectors: {
++    encode: (path) =>
++      JOIN +
++      [...new TextEncoder().encode(path)].map((b) => String.fromCharCode(0xfe00 + (b >> 4), 0xfe00 + (b & 15))).join("") +
++      JOIN,
++    decode: (tag) =>
++      String.fromCharCode(...(tag.slice(1, -1).match(/../gs) ?? []).map((p) => ((p.charCodeAt(0) - 0xfe00) << 4) | (p.charCodeAt(1) - 0xfe00))),
++    whole: "\\u034f(?:[\\ufe00-\\ufe0f]{2})+\\u034f"
++  },
++  // One supplementary variation selector for each letter.
++  supplement: { ...letters(0xe0100, JOIN), whole: "\\u034f[\\u{e0120}-\\u{e017e}]+\\u034f" },
++  // The tag characters of Unicode, which are ASCII again, with their own end.
++  tagchars: { ...letters(0xe0000, "\u{e007f}"), whole: "\\u034f[\\u{e0020}-\\u{e007e}]+\\u{e007f}" },
++} satisfies Record<string, Signs>;
++export type Name = keyof typeof SIGNS;
++export const NAMES = Object.keys(SIGNS) as Name[];
++/** The ones that a brief could take. */
++export const CANDIDATES: Name[] = ["joiners", "selectors", "supplement", "tagchars"];
++/** The one that hydration, the places and the keyboard are tried with. */
++export const USED = (process.env.TRIAL_TAG ?? "joiners") as Name;
++
++/** A whole tag of any kind: for a script in the page, `new RegExp(ANY, "gu")`. */
++export const ANY = NAMES.map((name) => SIGNS[name].whole).join("|");
++export const strip = (text: string): string => text.replace(new RegExp(ANY, "gu"), "");
++/** Every path hidden in a text, in order. */
++export const decodeAll = (text: string): string[] =>
++  [...text.matchAll(new RegExp(ANY, "gu"))].map(([tag]) => {
++    const name = NAMES.find((one) => new RegExp(`^(?:${SIGNS[one].whole})$`, "u").test(tag)) as Name;
++    return SIGNS[name].decode(tag);
++  });
++/** A text with its tag: before the white space it ends with, or last, as the proof of concept has it. */
++export function mark(text: string, path: string, name: Name): string {
++  if (name === "poc") return text === "" ? text : text + SIGNS.poc.encode(path);
++  const words = text.trimEnd();
++  return words === "" ? text : words + SIGNS[name].encode(path) + text.slice(words.length);
++}
 diff --git a/reddoor-cms/apps/demo/tests/trial/stega.ts b/reddoor-cms/apps/demo/tests/trial/stega.ts
 new file mode 100644
-index 0000000..c71db4b
+index 0000000..2032425
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/stega.ts
-@@ -0,0 +1,92 @@
-+// Trial B of task 21. The proof of concept's encoder (src/lib/cms-poc/stega.ts on
-+// claude/cms-own-poc), character for character, with the path `document id / field path`, and a
-+// tagger that goes by the model over a whole document: what task 22 would do, for a trial only.
+@@ -0,0 +1,64 @@
++// Trial B of task 21. A tagger that goes by the model over a whole document, with the path
++// `document id / field path`: what task 22 would do, for a trial only. The signs are in signs.ts.
 +import type { FieldDef, Schema } from "@reddoorla/cms-core";
 +
-+const START = "\u2063";
-+const END = "\u2064";
-+const ZERO = "\u200B";
-+const ONE = "\u200C";
-+// The trial's own second encoding: no line may break at U+200D, as it may at U+200B (see B4).
-+const JOINER = "\u200D";
-+export const TAG_ALL = new RegExp(`${START}([${ZERO}${ONE}${JOINER}]+)${END}`, "g");
++import { mark, type Name } from "./signs.ts";
 +
-+export function encode(path: string): string {
-+  let bits = "";
-+  for (const byte of new TextEncoder().encode(path)) bits += byte.toString(2).padStart(8, "0");
-+  return START + bits.replaceAll("0", ZERO).replaceAll("1", ONE) + END;
-+}
-+/** A text with its tag: last, as the proof of concept has it; or before the white space it ends with. */
-+let second = false;
-+function mark(text: string, path: string): string {
-+  if (!second) return text + encode(path);
-+  const words = text.trimEnd();
-+  return words === "" ? text : words + encode(path).replaceAll(ZERO, JOINER) + text.slice(words.length);
-+}
-+export const strip = (text: string): string => text.replace(TAG_ALL, "");
-+/** Every path hidden in a text, in order. */
-+export function decodeAll(text: string): string[] {
-+  return [...text.matchAll(TAG_ALL)].map(([, signs = ""]) => {
-+    const bits = signs.replaceAll(ZERO, "0").replaceAll(JOINER, "0").replaceAll(ONE, "1");
-+    const bytes = new Uint8Array(bits.length / 8);
-+    for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
-+    return new TextDecoder().decode(bytes);
-+  });
-+}
++let signs: Name = "poc";
 +
 +type Data = Record<string, unknown>;
 +type Slice = { slice_type: string; variation: string; primary: Data; items?: Data[] };
 +
-+export function tagDocument(id: string, type: string, data: Data, schema: Schema, isSecond = false): Data {
-+  second = isSecond;
++export function tagDocument(id: string, type: string, data: Data, schema: Schema, name: Name): Data {
++  signs = name;
 +  const copy = structuredClone(data);
 +  tagRecord(copy, schema.types[type]?.fields ?? {}, id, schema);
 +  return copy;
@@ -1387,15 +1619,15 @@ index 0000000..c71db4b
 +    const value = record[key];
 +    const path = `${base}/${key}`;
 +    if (field.type === "Text" && typeof value === "string" && value !== "") {
-+      record[key] = mark(value, path);
++      record[key] = mark(value, path, signs);
 +    } else if (field.type === "StructuredText" && Array.isArray(value)) {
 +      value.forEach((block: { text?: string }, n) => {
-+        if (block.text) block.text = mark(block.text, `${path}/${n}`);
++        if (block.text) block.text = mark(block.text, `${path}/${n}`, signs);
 +      });
 +    } else if (field.type === "Image" && value !== null && typeof value === "object") {
 +      const image = value as { alt?: string | null };
 +      // Filled alt texts alone (the brief of 22), not the proof of concept's empty ones.
-+      if (image.alt) image.alt = mark(image.alt, `${path}/alt`);
++      if (image.alt) image.alt = mark(image.alt, `${path}/alt`, signs);
 +    } else if (field.type === "Group" && Array.isArray(value)) {
 +      value.forEach((row: Data, n) => tagRecord(row, field.config.fields, `${path}/${n}`, schema));
 +    } else if (field.type === "Slices" && Array.isArray(value)) {
@@ -1423,3 +1655,59 @@ index 0000000..c71db4b
 +    else parent[last] = value;
 +  }
 +}
+diff --git a/reddoor-cms/apps/demo/tests/trial/swap.ts b/reddoor-cms/apps/demo/tests/trial/swap.ts
+new file mode 100644
+index 0000000..15fb25e
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/swap.ts
+@@ -0,0 +1,50 @@
++// One page, and in it the tags of any kind, one after the other. The server tags the page with
++// `second`; here each tag's text node is written again in other signs, or in none. So all kinds are
++// read in the same document at the same width, and what differs is the signs alone.
++import type { Page } from "@playwright/test";
++import { ANY, CANDIDATES, decodeAll, NAMES, SIGNS, type Name } from "./signs.ts";
++
++export type Kind = Name | "off" | "control" | "plant";
++/** `control` is no tag once more; `plant` is a mark that is seen. */
++export const KINDS: Kind[] = ["control", ...NAMES, "plant"];
++export { CANDIDATES };
++const inSigns = (kind: Kind, path: string, plant: string): string =>
++  kind === "off" || kind === "control" ? "" : kind === "plant" ? plant : SIGNS[kind].encode(path);
++
++/** Finds the tagged texts of the page as it is now. Gives how many. */
++export async function gather(page: Page, plant = "."): Promise<number> {
++  const tags = await page.evaluate((any) => {
++    const walk = document.createTreeWalker(document.body, 4);
++    const found: { node: Text; parts: string[] }[] = [];
++    const tags: string[] = [];
++    for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
++      const tag = new RegExp(any, "u").exec(n.data)?.[0];
++      if (tag === undefined || n.parentElement?.localName === "script") continue;
++      found.push({ node: n, parts: n.data.split(tag) });
++      tags.push(tag);
++    }
++    Object.assign(window, {
++      // The proof of concept set its tag after all the text, and so behind a white space at the end.
++      trialSwap: (name: string) =>
++        found.forEach(({ node, parts }, n) => {
++          const sign = window.trialKinds[name]?.[n] ?? "";
++          node.data = name === "poc" ? parts.join("") + sign : parts.join(sign);
++        }),
++    });
++    return tags;
++  }, ANY);
++  const paths = tags.map((tag) => decodeAll(tag)[0] as string);
++  await page.evaluate(
++    (kinds) => Object.assign(window, { trialKinds: kinds }),
++    Object.fromEntries((["off", ...KINDS] as Kind[]).map((kind) => [kind, paths.map((path) => inSigns(kind, path, plant))])),
++  );
++  return tags.length;
++}
++declare global {
++  interface Window {
++    trialSwap: (kind: string) => void;
++    trialKinds: Record<string, string[]>;
++  }
++}
++export const swap = (page: Page, kind: Kind) =>
++  page.evaluate((name) => window.trialSwap(name), kind);

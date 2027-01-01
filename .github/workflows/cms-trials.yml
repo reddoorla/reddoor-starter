@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [webkit, firefox]
-        part: [a-1280, a-900, a-390]
+        part: [bc-1, bc-2]
     defaults:
       run:
         working-directory: reddoor-cms
