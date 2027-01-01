@@ -40,6 +40,7 @@ export const QUIET = 2_000;
 
 const NEXT_PUBLISH = "next-publish";
 const PUBLISHED = "This page was just published. You are now editing the next version.";
+const FAILED = "Not saved yet. Trying again.";
 const SIGNED_OUT = "What you typed isn't saved yet. Sign in again, and it will be.";
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -52,6 +53,8 @@ type Step =
   | { at: "lost"; sent: Content; tries: number; timer: Timer | undefined };
 
 const shownOf = ({ draft, live }: DocumentDetail) => draft ?? live;
+// The server's word on the content alone: 400 (the body, or a text that is not allowed) and 413 (too large).
+const refusesContent = (status: number | undefined): boolean => status === 400 || status === 413;
 
 export class Copy {
   readonly id: string;
@@ -153,6 +156,11 @@ export class Copy {
     }
   }
 
+  /** The session ended. Typing of nobody known is then not the next one's to sign in. Rule 8. */
+  signedOut(): void {
+    if (this.unsaved && this.#who === undefined) this.#who = null;
+  }
+
   /** Somebody is signed in. Says whether this was somebody else's, and is given up. Rule 8. */
   signedIn(person: string): boolean {
     // A 401 came before whose it was known: the next one to sign in does not get it.
@@ -216,13 +224,13 @@ export class Copy {
     const answer = await this.#wire.who();
     if (this.#step !== step) return;
     if (answer.kind === "ok") {
-      this.#who ??= answer.value.person.id;
+      if (this.#who === undefined) this.#who = answer.value.person.id;
       if (typeof this.#who === "string") return this.#send(sent, tries);
     }
     if (answer.kind === "signedOut") {
-      this.#who = null;
+      this.signedOut();
       this.#notice = { kind: "signedOut", words: SIGNED_OUT };
-    }
+    } else this.#notice = { kind: "failed", words: FAILED };
     this.#lose(sent, tries);
     this.#changed();
   }
@@ -243,7 +251,7 @@ export class Copy {
     const { sent, tries } = step;
     if (answer.kind === "ok") return this.#land(step, answer.value, sent);
     if (answer.kind === "failed") {
-      this.#notice = { kind: "failed", words: "Not saved yet. Trying again." };
+      this.#notice = { kind: "failed", words: FAILED };
       return this.#lose(sent, tries + 1, WAITS[Math.min(tries, WAITS.length - 1)]);
     }
     // Signed out, or somebody else is: the sign-in, or who is asked, decides. Rule 8.
@@ -256,13 +264,14 @@ export class Copy {
       void this.#wire.who();
       return;
     }
-    const { message, code, document } = answer;
+    const { message, code, document, status } = answer;
     this.#step = { at: "still" };
     if (code !== "stale" && code !== "published" && code !== "discarded") {
       this.#notice = { kind: "refused", words: `${message} What you typed isn't saved yet.` };
       // An earlier try of this text may have landed with its answer lost: then it is still maybe there,
-      // and the next try sends that first. Rule 5.
-      if (tries > 0) return this.#lose(sent, tries);
+      // and the next try sends that first. Rule 5. Not when the server refuses the content itself: the
+      // same text would have been refused the first time too, so it is not there.
+      if (tries > 0 && !refusesContent(status)) return this.#lose(sent, tries);
       return this.#next(step, sent);
     }
     // Rule 6. What is there is this very save, whose answer was lost, or what was there before it: then

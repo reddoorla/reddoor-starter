@@ -13,22 +13,28 @@ async function make(): Promise<string> {
   // As packages/editor/build.ts does.
   process.env.NODE_ENV = "production";
   let swapped = 0;
-  const output = (await build({
-    root: at("../../../../packages/editor"),
-    logLevel: "warn",
-    plugins: [
-      {
-        name: "hands",
-        enforce: "pre",
-        resolveId(source, importer) {
-          if (source !== "./copies.svelte.ts" || !importer?.includes("/Page.svelte")) return;
-          swapped += 1;
-          return at("./copies.ts");
+  let output: Rolldown.RolldownOutput;
+  try {
+    output = (await build({
+      root: at("../../../../packages/editor"),
+      logLevel: "warn",
+      plugins: [
+        {
+          name: "hands",
+          enforce: "pre",
+          resolveId(source, importer) {
+            if (source !== "./copies.svelte.ts" || !importer?.includes("/Page.svelte")) return;
+            swapped += 1;
+            return at("./copies.ts");
+          },
         },
-      },
-    ],
-  })) as Rolldown.RolldownOutput;
-  process.env.NODE_ENV = before;
+      ],
+    })) as Rolldown.RolldownOutput;
+  } finally {
+    // As it was, absent included: assigning undefined would leave the text "undefined".
+    if (before === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = before;
+  }
   const [script, ...more] = output.output.filter((file) => file.type === "chunk");
   if (script === undefined || more.length > 0 || swapped === 0) throw new Error("Not the app.");
   return script.code;

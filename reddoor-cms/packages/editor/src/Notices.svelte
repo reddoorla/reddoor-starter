@@ -22,11 +22,9 @@
       return [{ copy, title, kind: notice.kind, words }];
     }),
   );
+  const GONE = "Somebody else was signed in here before. What they typed last on";
   const up = $derived(given.up.map((title) => `'${title}'`).join(" and "));
-  const before = $derived(
-    up &&
-      `Somebody else was signed in here before. What they typed last on ${up} may not be saved.`,
-  );
+  const before = $derived(up && `${GONE} ${up} may not be saved.`);
 
   // It is said by who finds it. Rule 14 of docs/tasks/18-sign-in-screens.md.
   const changed = $derived(open === undefined ? undefined : app.changed);
@@ -55,11 +53,15 @@
   <div class="notices">
     {#if changed}<p>{changed}</p>{/if}
     {#if before}
-      <p>{before} <button class="plain" onclick={close}>Close</button></p>
+      <p>
+        {GONE}
+        {#each given.up as title, n}{n > 0 ? " and " : ""}'<bdi>{title}</bdi>'{/each} may not be saved.
+        <button class="plain" onclick={close}>Close</button>
+      </p>
     {/if}
     {#each lines as { copy, title, kind, words } (copy.id)}
       <p>
-        {#if title}<a href="/cms/pages/{copy.id}">{title}</a>:{/if}
+        {#if title}<a href="/cms/pages/{copy.id}"><bdi>{title}</bdi></a>:{/if}
         {words}
         {#if kind === "failed" || kind === "refused"}
           <button class="plain" onclick={() => copy.now()}>Try now</button>

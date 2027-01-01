@@ -90,6 +90,11 @@ export function saveAll(): void {
   for (const copy of copies.values()) copy.now();
 }
 
+/** The session ended, whoever found it out. */
+export function signedOut(): void {
+  for (const copy of copies.values()) copy.signedOut();
+}
+
 export function signedIn(person: string): void {
   for (const copy of [...copies.values()]) {
     // A copy that was saved, and only showed a notice, is dropped in silence. Rule 8.

@@ -15,7 +15,6 @@ import {
   type Who,
 } from "@reddoorla/cms-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Answer } from "./api.ts";
 import {
   Copy,
   DELAY,
@@ -40,10 +39,11 @@ type Body = {
   data: unknown;
   meta?: unknown;
 };
-const code = (name: string, document?: DocumentDetail): Saving => ({
+const code = (name: string, document?: DocumentDetail, status?: number): Saving => ({
   kind: "refused",
   message: `Said: ${name}.`,
   code: name,
+  ...(status !== undefined && { status }),
   ...(document && { document }),
 });
 const LOST: Saving = { kind: "failed" };
@@ -57,6 +57,8 @@ class Server {
   bodies: Body[] = [];
   /** Everything that was saved, in the order it was. */
   saves: unknown[] = [];
+  /** The same saves, whole: the address and the notes as well. */
+  stored: Content[] = [];
   /** How many there were at the last discard. */
   discarded = 0;
   gone: "published" | "discarded" = "discarded";
@@ -69,14 +71,16 @@ class Server {
   put(body: Body): Saving {
     this.bodies.push(body);
     const { version, base_revision: base } = body;
-    if ((version === undefined) === (base === undefined)) return code("bad_body");
+    if ((version === undefined) === (base === undefined)) return code("bad_body", undefined, 400);
     if (this.draft !== null) {
       if (version !== this.draft.version) return code("stale", this.document);
     } else if (version !== undefined || base !== this.live.revision) {
       return code(version === undefined ? "published" : this.gone, this.document);
     }
-    if (this.draft === null && body.release !== "next-publish") return code("bad_body");
-    if (this.refuses(body.data)) return code("bad_shape");
+    if (this.draft === null && body.release !== "next-publish") {
+      return code("bad_body", undefined, 400);
+    }
+    if (this.refuses(body.data)) return code("bad_shape", undefined, 400);
     const from = this.draft ?? this.live;
     const { data, uid = from.uid, meta = from.meta } = structuredClone(body);
     this.#store({ uid, data, meta });
@@ -86,6 +90,7 @@ class Server {
     this.last += 1;
     this.draft = { ...content, version: this.last };
     this.saves.push(content.data);
+    this.stored.push(content);
   }
   rival(data: unknown): void {
     this.#store({ ...(this.draft ?? this.live), data });
@@ -595,6 +600,64 @@ describe("C4 a save that is refused", () => {
     expect([asked(), persons]).toStrictEqual([0, [ERIN, ERIN]]);
   });
 
+  it.each([400, 413])(
+    "lost, then refused %i for the content at the next try, then typed: the newest goes and lands",
+    async (status) => {
+      let turn = 0;
+      const sent: number[] = [];
+      const { server, copy } = rig((body, one) => {
+        turn += 1;
+        sent.push(nOf(body.data));
+        if (turn === 1) return LOST;
+        if (turn === 2) return code("too_big", undefined, status);
+        return one.put(body);
+      });
+      type(copy, 1);
+      await after(DELAY + WAITS[0]);
+      // Refused for what it says, so it is not there: the line says so, and nothing sends it by itself.
+      expect([copy.notice?.kind, sent]).toStrictEqual(["refused", [1, 1]]);
+      await after(600_000);
+      expect([sent, vi.getTimerCount()]).toStrictEqual([[1, 1], 0]);
+      type(copy, 2);
+      await after(DELAY);
+      expect([copy.word, copy.notice, server.saves]).toStrictEqual([
+        "Saved",
+        undefined,
+        [{ n: 2 }],
+      ]);
+      expect(sent).toStrictEqual([1, 1, 2]);
+    },
+  );
+
+  it("lost, then refused for something else at the next try, then typed: the first text goes first", async () => {
+    let turn = 0;
+    const sent: number[] = [];
+    const { server, copy, asked } = rig((body, one) => {
+      turn += 1;
+      sent.push(nOf(body.data));
+      if (turn === 1) return LOST;
+      if (turn === 2) return code("not_allowed", undefined, 403);
+      return one.put(body);
+    });
+    type(copy, 1);
+    await after(DELAY + WAITS[0]);
+    expect([copy.notice?.kind, sent]).toStrictEqual(["refused", [1, 1]]);
+    type(copy, 2);
+    await after(600_000);
+    // Maybe there: the first text waits for the next try, and the newest is not passed over for it.
+    expect(sent).toStrictEqual([1, 1]);
+    copy.now();
+    copy.signedIn(ERIN);
+    await after(WAITS[0] + DELAY);
+    expect(asked()).toBe(1);
+    expect(sent).toStrictEqual([1, 1, 1, 2]);
+    expect([copy.word, copy.notice, server.saves]).toStrictEqual([
+      "Saved",
+      undefined,
+      [{ n: 1 }, { n: 2 }],
+    ]);
+  });
+
   it("taken back after a refusal: it is told nothing", async () => {
     const { copy, told } = rig(() => code("bad_shape"));
     const before = copy.page;
@@ -734,6 +797,37 @@ describe("C5 who is signed in", () => {
     expect([bodies, copy.word]).toStrictEqual([[{ person: ERIN }], "Saved"]);
   });
 
+  it("is not known, and who is there cannot be asked: the line says it is not saved", async () => {
+    const wire: Wire = {
+      put: async () => LOST,
+      me: () => undefined,
+      who: async () => ({ kind: "failed" }),
+    };
+    const copy = Copy.of(new Server().document, wire, () => undefined) as Copy;
+    type(copy, 1);
+    await after(DELAY);
+    expect([copy.word, copy.notice]).toStrictEqual([
+      "",
+      { kind: "failed", words: "Not saved yet. Trying again." },
+    ]);
+  });
+
+  it("the session ended before it was known, and the copy did not ask: the next one does not get it", async () => {
+    const persons: string[] = [];
+    const wire: Wire = {
+      put: async (_, _body, person) => (persons.push(person), LOST),
+      me: () => undefined,
+      who: async () => ({ kind: "failed" }),
+    };
+    const copy = Copy.of(new Server().document, wire, () => undefined) as Copy;
+    type(copy, 1);
+    await after(DELAY);
+    copy.signedOut();
+    expect(copy.signedIn(BOB)).toBe(true);
+    await after(600_000);
+    expect([persons, copy.page.data, copy.unsaved]).toStrictEqual([[], { n: 0 }, false]);
+  });
+
   it("a 401 before it was known: the next one to sign in does not get it, and it is given up", async () => {
     const wire: Wire = {
       put: async () => OUT,
@@ -755,6 +849,92 @@ describe("C5 who is signed in", () => {
     await after(DELAY);
     copy.signedIn(BOB);
     expect([told.at(-1), copy.notice]).toStrictEqual(["", undefined]);
+  });
+
+  it("whose it is stays settled while it is unsaved, also when nobody is known", () => {
+    let known: string | undefined = ERIN;
+    const wire: Wire = {
+      put: async () => LOST,
+      me: () => known,
+      who: async () => ({ kind: "failed" }),
+    };
+    const copy = Copy.of(new Server().document, wire, () => undefined) as Copy;
+    type(copy, 1);
+    known = undefined;
+    type(copy, 2);
+    expect(copy.signedIn(BOB)).toBe(true);
+  });
+
+  it("a who that was overtaken, then the same person back: the save goes once", async () => {
+    const server = new Server();
+    const persons: string[] = [];
+    const fates: Saving[] = [OUT];
+    let asked = 0;
+    const wire: Wire = {
+      put: async (_, body, person) => {
+        persons.push(person);
+        return fates.shift() ?? server.put(body as Body);
+      },
+      me: () => ERIN,
+      // The app tells the copy who is there by `signedIn`, when the answer comes; this one never comes.
+      who: () => {
+        asked += 1;
+        return new Promise(() => undefined);
+      },
+    };
+    const copy = Copy.of(server.document, wire, () => undefined) as Copy;
+    type(copy, 1);
+    await after(DELAY);
+    expect([asked, persons]).toStrictEqual([1, [ERIN]]);
+    copy.now();
+    expect(asked).toBe(2);
+    // The second question is answered: the one who typed is back, and the save is set going.
+    copy.signedIn(ERIN);
+    // The first question is overtaken, and its answer comes late, for the same person.
+    copy.signedIn(ERIN);
+    await after(WAITS[0] + DELAY);
+    await after(600_000);
+    expect([persons, server.saves]).toStrictEqual([[ERIN, ERIN], [{ n: 1 }]]);
+  });
+
+  it("after a sign-in by the same person, the save that goes carries the owner, not only the right body", async () => {
+    const server = new Server();
+    let known: string | undefined = ERIN;
+    const persons: string[] = [];
+    const fates: Saving[] = [OUT];
+    const wire: Wire = {
+      put: async (_, body, person) => {
+        persons.push(person);
+        return fates.shift() ?? server.put(body as Body);
+      },
+      me: () => known,
+      who: async () => ({ kind: "signedOut" }),
+    };
+    const copy = Copy.of(server.document, wire, () => undefined) as Copy;
+    type(copy, 1);
+    await after(DELAY);
+    // Signed out: the app knows nobody, so what it knows cannot be the owner.
+    known = undefined;
+    expect(copy.notice?.kind).toBe("signedOut");
+    known = ERIN;
+    copy.signedIn(ERIN);
+    await after(WAITS[0]);
+    expect([persons, server.saves]).toStrictEqual([[ERIN, ERIN], [{ n: 1 }]]);
+  });
+
+  it("another is known to the app before the copy is told: the save still carries who typed it", async () => {
+    let known = ERIN;
+    const persons: string[] = [];
+    const wire: Wire = {
+      put: async (_, _body, person) => (persons.push(person), LOST),
+      me: () => known,
+      who: async () => ({ kind: "failed" }),
+    };
+    const copy = Copy.of(new Server().document, wire, () => undefined) as Copy;
+    type(copy, 1);
+    known = BOB;
+    await after(DELAY + WAITS[0]);
+    expect(persons).toStrictEqual([ERIN, ERIN]);
   });
 });
 
@@ -861,6 +1041,8 @@ function random(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+/** What a page is: its address, its data and its notes. What the server keeps of a save. */
+const contentOf = ({ uid, data, meta }: Content): Content => ({ uid, data, meta });
 
 interface Run {
   copy: Copy;
@@ -871,80 +1053,189 @@ interface Run {
 }
 /**
  * One evening of one person, by its seed. A save may reach the server late, twice or never; its answer
- * may come late or be lost, and then the save may still arrive, after the ones that came later. With
- * `rivals` somebody else saves, publishes and discards. Everything that must always hold is looked at
- * after every step.
+ * may come late or be lost, and then the save may still arrive, after the ones that came later. The
+ * server refuses a text for what it says (400), or a request for whose it is (403). The clock moves
+ * both ways; the session may end, and the app is asked who is there and hears that nobody is. With
+ * `rivals` somebody else saves, publishes and discards, and signs in here: a save is never stored under
+ * a name that did not type its text, and the copy gives up what was typed by one who is no longer here.
+ * Everything that must always hold is looked at after every step.
  */
 async function evening(seed: number, rivals: boolean): Promise<Run> {
   const next = random(seed);
   const pick = (max: number) => Math.floor(next() * max);
   const server = new Server();
   const run = { typed: 0, puts: 0, kinds: new Set<string>() };
-  // Some texts are ones that the server refuses, whenever it is asked.
+  // Some texts are ones that the server refuses for what they say, whenever it is asked.
   server.refuses = (data) => nOf(data) % 7 === 6;
-  // Every page there was, in order: a change taken back is the same page once more.
+  const initial = contentOf(server.live);
+  // Who is signed in on the server, and who the app knows. It learns of a sign-in at once, and of a
+  // sign-out only when it is asked or a save is refused. Rule 8.
+  let session: string | undefined = ERIN;
+  let known: string | undefined = ERIN;
+  // Who typed each text, by its number, as it was last typed or taken back; who each save carried.
+  const typist = new Map<number, string>();
+  const storedBy: string[] = [];
   const pages: Content[] = [];
   const shaky = next();
   let isCalm = false;
-  let open = 0;
+  // While the copy is being told of a sign-in, what it says is not yet the model's to check.
+  let quiet = false;
+  // The save the copy is waiting for, if one is out. A save that a sign-in gives up is not waited for.
+  let out: { open: boolean } | undefined;
   let theirs = false;
-  const arrive = (body: Body): Saving => {
+  // The first thing that was wrong. A check that fails in a timer is kept, and thrown by the loop.
+  let failed: unknown;
+  const must = (ok: boolean, what: string) => {
+    if (!ok) failed ??= new Error(`${what}, seed ${seed}`);
+  };
+  const later = (ms: number, act: () => void) =>
+    void setTimeout(() => {
+      try {
+        act();
+      } catch (error) {
+        failed ??= error;
+      }
+    }, ms);
+  const endSession = () => {
+    session = known = undefined;
+  };
+  const recordBy = (by: string) => {
+    while (storedBy.length < server.saves.length) storedBy.push(by);
+  };
+  // The server's answer to a save that arrives. It looks at whose the save is before it reads the body.
+  const arrive = (
+    body: Body,
+    person: string,
+    typed: string | undefined,
+    forbidden: boolean,
+  ): Saving => {
+    if (session === undefined) {
+      known = undefined;
+      return { kind: "signedOut" };
+    }
+    if (person !== session) {
+      return {
+        kind: "refused",
+        message: "Somebody else is signed in here now.",
+        code: "someone_else",
+      };
+    }
+    // A request refused for whose it is, or who may write, is so for each of its deliveries (below).
+    if (forbidden) return code("not_allowed", undefined, 403);
     const before = server.saves.length;
     const answer = server.put(body);
     if (server.saves.length > before) {
       // Never over the text of somebody else. A draft that is started where it was discarded, from
       // the revision that is still live, is allowed: the server cannot tell it from a first one.
-      expect(theirs && body.version !== undefined, "over somebody's text").toBe(false);
+      must(!(theirs && body.version !== undefined), "over somebody's text");
+      // Never under another's name: the one who typed the text is the one who saves it.
+      must(
+        typed === undefined || typed === person,
+        "a text stored under a name that did not type it",
+      );
       theirs = false;
+      recordBy(person);
     }
     return answer;
   };
-  const later = (ms: number, act: () => void) => void setTimeout(act, ms);
   const wire: Wire = {
-    put: (_, body) =>
+    put: (_, body, person) =>
       new Promise((resolve) => {
         run.puts += 1;
-        open += 1;
-        expect(open, "one at a time").toBe(1);
+        must(out === undefined, "one at a time");
+        const request = { open: true };
+        out = request;
         const give = (answer: Saving) => {
-          open -= 1;
+          if (request.open) {
+            request.open = false;
+            if (out === request) out = undefined;
+          }
           run.kinds.add(answer.kind === "refused" ? `${answer.code}` : answer.kind);
           resolve(answer);
         };
         const sent = structuredClone(body) as Body;
+        const typed = typist.get(nOf(sent.data));
         const fate = isCalm || next() > shaky ? 0 : pick(6);
         const there = pick(isCalm ? 200 : 3_000);
         const back = there + pick(isCalm ? 200 : 3_000);
+        // The same request, delivered twice, gets the same answer: the refusal is decided once, for it.
+        const forbidden = !isCalm && next() < 0.05;
+        const arriving = () => arrive(sent, person, typed, forbidden);
         if (fate === 0 || fate === 1) {
           later(there, () => {
-            const answer = arrive(sent);
+            const answer = arriving();
             later(back - there, () => give(answer));
           });
           // Twice: the second one's answer goes nowhere.
-          if (fate === 1) later(there + pick(9_000), () => void arrive(sent));
+          if (fate === 1) later(there + pick(9_000), () => void arriving());
         } else if (fate === 2) later(back, () => give(LOST));
-        else if (fate === 3) later(back, () => give(OUT));
-        else {
+        else if (fate === 3) {
+          // Signed out as it is answered: the session has ended, and the save did not arrive.
+          later(back, () => {
+            endSession();
+            give(OUT);
+          });
+        } else {
           // It is made, or will be: and the answer is that it failed, before it or after it.
-          later(pick(9_000), () => void arrive(sent));
+          later(pick(9_000), () => void arriving());
           later(back, () => give(LOST));
         }
       }),
-    me: () => ERIN,
+    me: () => known,
     who: async () => {
-      if (!isCalm && next() < shaky / 4) return LOST as Answer<never>;
-      later(pick(2_000), () => void copy.signedIn(ERIN));
-      return { kind: "ok", value: { person: { id: ERIN } } };
+      if (session === undefined) {
+        known = undefined;
+        return { kind: "signedOut" };
+      }
+      // The session may end as it is asked.
+      if (!isCalm && next() < shaky / 8) {
+        endSession();
+        return { kind: "signedOut" };
+      }
+      if (!isCalm && next() < shaky / 4) return { kind: "failed" };
+      const answered = session;
+      known = answered;
+      // The copy hears of it a little later; not at all if another is signed in by then.
+      later(pick(2_000), () => {
+        if (session === answered && known === answered) tellCopy(answered);
+      });
+      return { kind: "ok", value: { person: { id: answered } } };
     },
   };
   const copy = Copy.of(server.document, wire, () => look()) as Copy;
+  // The copy is told of who is signed in, as the app tells it: at once, and what was typed by
+  // somebody else is given up.
+  function tellCopy(person: string): void {
+    quiet = true;
+    const gave = copy.signedIn(person);
+    quiet = false;
+    if (gave) {
+      if (out !== undefined) out.open = false;
+      out = undefined;
+      pages.push(copy.page);
+    }
+    look();
+  }
+  function signIn(person: string): void {
+    session = known = person;
+    tellCopy(person);
+  }
   function look(): void {
-    const page = pages.at(-1) as Content;
-    expect(copy.page === page, "older text over newer").toBe(true);
+    if (quiet) return;
+    const page = pages.at(-1);
+    must(page !== undefined && copy.page === page, "older text over newer");
+    if (page === undefined) return;
     if (!copy.unsaved) {
-      const there = (server.draft ?? server.live).data;
-      const was = [{ n: 0 }, ...server.saves];
-      expect(rivals ? was : [there], "saved, and it is not").toContainEqual(page.data);
+      // Saved: the server has exactly this page, whole, in its current draft or in what is live, or
+      // (with others) in what was ever saved.
+      const seen = rivals
+        ? [initial, ...server.stored.map(contentOf)]
+        : [contentOf(server.draft ?? server.live)];
+      const wanted = JSON.stringify(contentOf(page));
+      must(
+        seen.some((one) => JSON.stringify(one) === wanted),
+        "saved, and it is not",
+      );
     }
     // In the order they were typed. A duplicate that came late was refused; but for one that starts a
     // draft where there is none any more, which the server cannot tell from a first one (gap 5).
@@ -952,41 +1243,56 @@ async function evening(seed: number, rivals: boolean): Promise<Run> {
     for (const data of server.saves.slice(server.discarded)) {
       if (typeof nOf(data) !== "number") continue;
       while (at < pages.length && nOf(pages[at]?.data) !== nOf(data)) at += 1;
-      expect(at, "older over newer on the server").toBeLessThan(pages.length);
+      must(at < pages.length, "older over newer on the server");
     }
   }
   const to = (page: Content) => {
+    // Nobody is signed in, so nobody types.
+    if (session === undefined) return;
     pages.push(page);
+    typist.set(nOf(page.data), session);
     copy.change(() => page);
   };
   pages.push(copy.page);
   for (let step = 0; step < 25; step += 1) {
-    const act = pick(rivals ? 12 : 9);
+    const act = pick(rivals ? 15 : 12);
     if (act < 6) {
       run.typed += 1;
-      to({ uid: "a", data: { n: run.typed }, meta: {} });
+      to({
+        uid: pick(3) === 0 ? "b" : "a",
+        data: { n: run.typed },
+        meta: pick(4) === 0 ? { x: { decorative: true } } : {},
+      });
     } else if (act < 8) {
       // Taken back, by one or by more.
       to(pages[pick(pages.length)] as Content);
     } else if (act === 8) copy.now();
     else if (act === 9) {
+      // The clock moves both ways: neither a timer nor a save may be put off by it.
+      vi.setSystemTime(Date.now() + (next() < 0.5 ? -1 : 1) * pick(3 * 3_600_000));
+    } else if (act === 10) endSession();
+    else if (rivals && act === 11) {
       server.rival({ n: `theirs ${step}` });
+      recordBy(BOB);
       theirs = true;
-    } else if (act === 10) server.publish();
-    else {
+    } else if (rivals && act === 12) server.publish();
+    else if (rivals && act === 13) {
       theirs ||= server.draft !== null;
       server.discard();
-    }
+    } else signIn(rivals && session !== BOB ? BOB : ERIN);
     look();
     await after(pick(next() < 0.2 ? 20_000 : 900));
+    if (failed !== undefined) throw failed;
     look();
+    if (failed !== undefined) throw failed;
   }
   isCalm = true;
   // Signed out in the bad hour, they come back.
   await after(60_000);
-  copy.signedIn(ERIN);
+  signIn(ERIN);
   await after(60_000);
   look();
+  if (failed !== undefined) throw failed;
   // The last text may be one that is refused. Then that is said, until there is another.
   if (copy.notice?.kind === "refused") {
     run.kinds.add("ends refused");
@@ -995,8 +1301,23 @@ async function evening(seed: number, rivals: boolean): Promise<Run> {
     to({ uid: "a", data: { n: 1_001 }, meta: {} });
     await after(60_000);
     look();
+    if (failed !== undefined) throw failed;
   }
   return { copy, server, ...run };
+}
+
+/** One evening alone, by its seed: the last text is on the server, or the line says why not. */
+async function alone(seed: number): Promise<Set<string>> {
+  const { copy, server, kinds } = await evening(seed, false).catch((cause: unknown) => {
+    throw new Error(`Seed ${seed}`, { cause });
+  });
+  if (copy.unsaved) expect(copy.notice, `seed ${seed}`).toBeDefined();
+  else
+    expect(contentOf(server.draft ?? server.live), `seed ${seed}`).toStrictEqual(
+      contentOf(copy.page),
+    );
+  expect(vi.getTimerCount(), `seed ${seed}`).toBe(0);
+  return kinds;
 }
 
 describe("C8 any order of things", () => {
@@ -1004,21 +1325,17 @@ describe("C8 any order of things", () => {
   it(`alone: ${SEEDS} evenings end with the last text on the server, and say so`, async () => {
     const kinds = new Set<string>();
     for (let seed = 1; seed <= SEEDS; seed += 1) {
-      const run = await evening(seed, false).catch((cause: unknown) => {
-        throw new Error(`Seed ${seed}`, { cause });
-      });
-      const { copy, server } = run;
-      // The last text is on the server, or the line says why not (the brief's C8).
-      if (copy.unsaved) expect(copy.notice, `seed ${seed}`).toBeDefined();
-      else expect((server.draft ?? server.live).data, `seed ${seed}`).toStrictEqual(copy.page.data);
-      expect(vi.getTimerCount(), `seed ${seed}`).toBe(0);
-      for (const kind of run.kinds) kinds.add(kind);
+      for (const kind of await alone(seed)) kinds.add(kind);
     }
     // The generator did reach what it is here for.
     expect([...kinds].sort()).toStrictEqual([
-      ...["bad_shape", "ends refused", "failed", "ok", "signedOut", "stale"],
+      ...["bad_shape", "ends refused", "failed", "not_allowed", "ok", "signedOut", "stale"],
     ]);
   }, 120_000);
+
+  it("seed 1 alone, as a row of its own: the same checks, named", async () => {
+    await alone(1);
+  });
 
   it(`with others: ${SEEDS} evenings end saved, or say that they are not`, async () => {
     const ends = { saved: 0, moved: 0, refused: 0 };
@@ -1038,6 +1355,7 @@ describe("C8 any order of things", () => {
     expect(Math.min(ends.saved, ends.moved)).toBeGreaterThan(SEEDS / 20);
     expect(kinds).toContain("published");
     expect(kinds).toContain("discarded");
+    expect(kinds).toContain("someone_else");
   }, 120_000);
 });
 

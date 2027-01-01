@@ -3,7 +3,7 @@
 import { needsSignIn } from "./addresses.ts";
 import { ask, LONGEST, serverNow, type Answer } from "./api.ts";
 import { app, redraw, say, type Me } from "./app.svelte.ts";
-import { given, signedIn } from "./copies.svelte.ts";
+import { given, signedIn, signedOut } from "./copies.svelte.ts";
 import { forget } from "./pages.ts";
 import { forgetPeople } from "./people.svelte.ts";
 import { clock } from "./when.ts";
@@ -109,6 +109,7 @@ export function endSession(): void {
   app.me = app.ending = app.changed = undefined;
   // What was given up is for the one who was signed in: the next one is not told of it. Rule 5.
   given.up = [];
+  signedOut();
   if (app.signedOut) return;
   app.signedOut = true;
   if (isNews) say("You're not signed in");

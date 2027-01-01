@@ -9,6 +9,8 @@ export type Answer<T> =
       message: string;
       code?: string;
       field?: string | undefined;
+      /** The HTTP status, where a request gave one. A 400 or 413 refuses the content itself (rule 5). */
+      status?: number;
       /** With some 409s: the page as it is now, or the one that is in the way. */
       document?: DocumentDetail | { id: string; title: string };
     }
@@ -83,7 +85,14 @@ export async function send<T>(
   const { code, message, field } = error;
   if (code === "not_signed_in") return { kind: "signedOut" };
   if (response.status >= 500 || response.status === 429) return { kind: "failed", message, code };
-  return { kind: "refused", message, code, field, ...(document && { document }) };
+  return {
+    kind: "refused",
+    message,
+    code,
+    field,
+    status: response.status,
+    ...(document && { document }),
+  };
 }
 
 /** What is said of a press that came to nothing. */
