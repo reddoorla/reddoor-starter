@@ -229,14 +229,14 @@ In the app, against `saving.spec.ts` at 1280 (15, all red):
 
 | Mutation                                         | Red            |
 | ------------------------------------------------ | -------------- |
-| A page that is left sends nothing                | S6           |
+| A page that is left sends nothing                | S6             |
 | What was typed is not found again at its page    | S6, S10        |
 | A notice of a left page stays for ever           | S7             |
-| A page closed with a notice keeps it             | S7           |
+| A page closed with a notice keeps it             | S7             |
 | The tab closes without a word                    | S6             |
-| The browser asks with all saved                  | S6           |
+| The browser asks with all saved                  | S6             |
 | The one who signed in is told to no copy         | S10, S11       |
-| A hidden tab waits                               | S12           |
+| A hidden tab waits                               | S12            |
 | The focus is lost with "Try now"                 | S3             |
 | The focus is lost with "Close"                   | S11            |
 | The title of a page is shown to nobody signed in | S10            |
