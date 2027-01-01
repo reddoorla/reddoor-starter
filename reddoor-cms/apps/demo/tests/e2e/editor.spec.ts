@@ -25,6 +25,9 @@ const doc = (id: string, more: Doc = {}): Doc => ({
   archived: false,
   release: null,
   changed: { by: "Erik", at: "2026-01-02T12:00:00.000Z" },
+  // A page on its own always comes with these two.
+  live: null,
+  draft: null,
   ...more,
 });
 const MIXED = [
