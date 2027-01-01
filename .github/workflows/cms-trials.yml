@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit]
-        part: [bc-1, bc-2]
+        browser: [webkit, firefox]
+        part: [a-1280, a-900, a-390]
     defaults:
       run:
         working-directory: reddoor-cms

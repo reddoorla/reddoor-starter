@@ -90,10 +90,10 @@ index 0000000..45e2497
 +}
 diff --git a/reddoor-cms/apps/demo/src/trial/tiptap.ts b/reddoor-cms/apps/demo/src/trial/tiptap.ts
 new file mode 100644
-index 0000000..7bf3adf
+index 0000000..1f5d95b
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/src/trial/tiptap.ts
-@@ -0,0 +1,216 @@
+@@ -0,0 +1,221 @@
 +// TRIAL A of task 21: Tiptap on the page's own element, inside the frame.
 +import { Editor, Extension, type JSONContent } from "@tiptap/core";
 +import StarterKit from "@tiptap/starter-kit";
@@ -284,6 +284,11 @@ index 0000000..7bf3adf
 +  }
 +  if (mode === "space" || fit)
 +    el.style.whiteSpace = options.whiteSpace ?? (fit ? "pre-wrap" : "break-spaces");
++    // WebKit's own style for what can be edited: line-break: after-white-space.
++    if (fit) {
++      el.style.setProperty("line-break", "auto");
++      el.style.setProperty("-webkit-nbsp-mode", "normal");
++    }
 +  const editor = new Editor({
 +    element: { mount: el },
 +    extensions,
@@ -360,7 +365,7 @@ index 0000000..99f63e2
 +<div id="html-only" class="rich-text">{@html slice.primary.html}</div>
 diff --git a/reddoor-cms/apps/demo/tests/trial/help.ts b/reddoor-cms/apps/demo/tests/trial/help.ts
 new file mode 100644
-index 0000000..efdf720
+index 0000000..3303cdd
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/help.ts
 @@ -0,0 +1,384 @@
@@ -497,7 +502,7 @@ index 0000000..efdf720
 +    if (m.type() !== "error" && m.type() !== "warning") return;
 +    // Two things the demo says with no editor in it: its fonts are not in its repository, and the
 +    // browser does not like the frame's sandbox. Counted apart in test 0.
-+    if (/^\/fonts\//.test(pathname) || /sandbox/.test(m.text())) return;
++    if (/^\/fonts\//.test(pathname) || /sandbox|downloadable font|cross-origin isolated/.test(m.text())) return;
 +    noise.push(`${m.type()} ${m.text()} ${pathname}`);
 +  });
 +  await page.addInitScript(() => {
@@ -808,10 +813,10 @@ index 0000000..3f717ff
 +await close();
 diff --git a/reddoor-cms/apps/demo/tests/trial/tiptap.spec.ts b/reddoor-cms/apps/demo/tests/trial/tiptap.spec.ts
 new file mode 100644
-index 0000000..f281337
+index 0000000..bbb69da
 --- /dev/null
 +++ b/reddoor-cms/apps/demo/tests/trial/tiptap.spec.ts
-@@ -0,0 +1,616 @@
+@@ -0,0 +1,620 @@
 +// TRIAL A of task 21: may Tiptap edit a rich text on the page's own element, in the editor's frame?
 +import { expect, test } from "@playwright/test";
 +import type { Block, Mode, Options } from "../../src/trial/tiptap.ts";
@@ -1224,6 +1229,10 @@ index 0000000..f281337
 +    for (const whiteSpace of ["break-spaces", "pre-wrap"]) {
 +      await t.mount(frame, at.selector, at.own, { mode: "fit", whiteSpace });
 +      const mounted = await sweep();
++      row[`style ${whiteSpace}`] = await frame.locator(at.selector).evaluate((n) => {
++        const s = getComputedStyle(n);
++        return [s.lineBreak, s.overflowWrap, s.getPropertyValue("-webkit-nbsp-mode")].join();
++      });
 +      await t.leave(frame);
 +      row[whiteSpace] =
 +        `${mounted.filter((one, i) => one !== before[i]).length} widths with another break`;
