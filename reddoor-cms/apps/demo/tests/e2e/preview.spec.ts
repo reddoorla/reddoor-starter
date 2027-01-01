@@ -12,6 +12,7 @@ import {
   DRAFTS,
   DRAFTS_PUBLIC,
   EDITOR,
+  expectWords,
   KEY,
   PUBLIC,
   SEEDED,
@@ -108,8 +109,7 @@ for (const [path, status, heading] of PAGES) {
       "content-type": "text/html",
     });
     // With its tag (docs/tasks/22-tags.md).
-    if (heading !== "")
-      await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
+    if (heading !== "") await expectWords(page.getByRole("heading", { level: 1 }), heading);
     await page.getByRole("button", { name: "Request Info", exact: true }).first().click();
     await expect(page.getByRole("heading", { level: 3, name: /^Contact / })).toBeVisible();
     await page.getByRole("button", { name: "close" }).last().click();
@@ -252,8 +252,8 @@ test("V6 a page is shown with the drafts of its own release, and no others", asy
     const links = await menu.evaluateAll((all) =>
       all.map((link) => [link.textContent?.trim(), link.getAttribute("href")]),
     );
-    // Their tags aside (docs/tasks/22-tags.md).
-    return JSON.parse(strip(JSON.stringify([status, heading, links]))) as unknown[];
+    // The tags of the words aside (docs/tasks/22-tags.md).
+    return [status, strip(heading ?? ""), links.map(([text, href]) => [strip(text ?? ""), href])];
   };
   const fair = [
     [`${SECRET}: new`, "/fair"],
@@ -339,7 +339,7 @@ test("V9 a preview's own load can run again, and gives the draft", async ({ brow
   );
   await page.locator("#reload").click();
   expect((await again).status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Plant script");
+  await expectWords(page.getByRole("heading", { level: 1 }), "Plant script");
 
   const data = await request.get(`${PREVIEW}/fair/__data.json`, { headers: VIEWER });
   expect(await data.text()).toContain(`${SECRET}: the fair`);

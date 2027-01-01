@@ -898,6 +898,8 @@ describe("writing", () => {
         "data/title",
       ]),
       [{ data: {}, meta: { title: { sample: `Big Words${tag}` } } }, "meta/title"],
+      [{ data: {}, meta: { title: { sample: "a\u200bb" } } }, "meta/title"],
+      [{ data: {}, meta: { text: { sample: "a" }, title: { sample: `a${tag}` } } }, "meta/title"],
       [{ data: {}, meta: { [`title${tag}`]: { decorative: true } } }, `meta/title${tag}`],
     ];
     for (const [body, field] of sent) {

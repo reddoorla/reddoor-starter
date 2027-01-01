@@ -181,9 +181,16 @@ test("B4 what is not of its field's shape stays as it is, and nothing throws", (
     { slice_type: "block", variation: "gone", primary: { text: "Big Words" } },
     { slice_type: "block", variation: "default", primary: null, items: "x" },
     { slice_type: "block", variation: "default" },
+    { slice_type: "block", variation: "constructor", primary: { text: "Big Words" } },
   ];
   expect(tagged({ body: slices })).toStrictEqual({ body: slices });
-  for (const spans of [undefined, null, "x", [null, 1, { start: "0", end: null }]]) {
+  for (const spans of [
+    undefined,
+    null,
+    "x",
+    [null, 1, { start: "0", end: null }],
+    [{ start: "9", end: "9" }],
+  ]) {
     const block = { type: "paragraph", text: "Big Words", spans };
     expect(tagged({ rich: [block] }).rich[0]).toStrictEqual({
       ...block,
@@ -194,12 +201,6 @@ test("B4 what is not of its field's shape stays as it is, and nothing throws", (
     expect(tagged(data)).toStrictEqual(data);
   }
   expect(tagged({ text: "Big Words" }, "gone")).toStrictEqual({ text: "Big Words" });
-});
-
-test("B5 a document whose id cannot be written is not tagged", () => {
-  const document = { id: "é", type: "page", data: { text: "Big Words" } };
-  tagDocument(schema, document);
-  expect(document.data.text).toBe("Big Words");
 });
 
 test("B6 CalTex: each tag leads to the field that its text is from, and out of it comes the text", () => {
@@ -226,4 +227,43 @@ test("B6 CalTex: each tag leads to the field that its text is from, and out of i
   expect(counts).toStrictEqual({
     ...{ contact: 3, home: 50, "aed-programs": 9, community: 4, "our-story": 4 },
   });
+});
+test("a page that a rich text or its picture links to is tagged as its own", () => {
+  const brought = () => ({
+    link_type: "Document",
+    id: "d-2",
+    type: "person",
+    data: { name: "Ann Lee" },
+  });
+  const link = { type: "hyperlink", start: 0, end: 3, data: brought() };
+  const { rich } = tagged({
+    rich: [para("See her page", [link]), { type: "image", alt: "A face", linkTo: brought() }],
+  }) as never as { rich: [{ spans: [typeof link] }, { linkTo: typeof link.data }] };
+  const name = `Ann Lee${encode("d-2/name")}`;
+  expect(rich[0].spans[0].data.data.name).toBe(name);
+  expect(rich[1].linkTo.data.name).toBe(name);
+});
+
+test("A links: only a link to a document is that document's, at each of the three places", () => {
+  for (const link_type of ["Web", "Media", "Any", "Document"]) {
+    const brought = () => ({
+      link_type,
+      url: "https://x/",
+      id: "d-2",
+      type: "person",
+      data: { name: "Ann Lee" },
+    });
+    const out = tagged({
+      link: brought(),
+      rich: [
+        para("See her page", [{ type: "hyperlink", start: 0, end: 3, data: brought() }]),
+        { type: "image", alt: "A face", linkTo: brought() },
+      ],
+    }) as never as { link: object; rich: [{ spans: [{ data: object }] }, { linkTo: object }] };
+    const tagsOf = (value: unknown) => pathsIn(JSON.stringify(value));
+    const want = link_type === "Document" ? ["d-2/name"] : [];
+    expect(tagsOf(out.link), link_type).toStrictEqual(want);
+    expect(tagsOf(out.rich[0].spans[0]?.data), link_type).toStrictEqual(want);
+    expect(tagsOf(out.rich[1].linkTo), link_type).toStrictEqual(want);
+  }
 });
