@@ -3,7 +3,7 @@
 import { needsSignIn } from "./addresses.ts";
 import { ask, LONGEST, serverNow, type Answer } from "./api.ts";
 import { app, redraw, say, type Me } from "./app.svelte.ts";
-import { given, signedIn, signedOut } from "./copies.svelte.ts";
+import { given, signedIn } from "./copies.svelte.ts";
 import { forget } from "./pages.ts";
 import { forgetPeople } from "./people.svelte.ts";
 import { clock } from "./when.ts";
@@ -54,6 +54,8 @@ export function know(me: Me): void {
       (before.person.id !== me.person.id || before.person.role !== me.person.role)) ||
     missed;
   missed = false;
+  // What was given up is told to the one who came in after it, and to nobody later. Rule 5.
+  if (before?.person.id !== me.person.id) given.up = [];
   app.me = me;
   // A change of person is said, unless this page's own sign-in made it.
   const changed =
@@ -109,7 +111,6 @@ export function endSession(): void {
   app.me = app.ending = app.changed = undefined;
   // What was given up is for the one who was signed in: the next one is not told of it. Rule 5.
   given.up = [];
-  signedOut();
   if (app.signedOut) return;
   app.signedOut = true;
   if (isNews) say("You're not signed in");
@@ -166,6 +167,7 @@ async function settle(
   else {
     // They are in, and we could not learn as whom: maybe as somebody else.
     app.me = undefined;
+    given.up = [];
     app.signedOut = false;
     startOver();
   }

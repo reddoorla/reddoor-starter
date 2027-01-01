@@ -32,7 +32,6 @@ const wire = (who: Wire["who"]): Wire => ({
       false,
       person,
     ) as Promise<Saving>,
-  me: () => app.me?.person.id,
   who,
 });
 
@@ -49,26 +48,31 @@ export async function openPage(
   signal: AbortSignal,
   who: () => Promise<Answer<Me>>,
 ): Promise<Answer<Editing>> {
+  // Nobody known: who is there is asked before the page is read, and its trouble is the page's. Rule 8.
+  if (untrack(() => app.me) === undefined) {
+    const answer = await who();
+    if (answer.kind !== "ok") return answer;
+    // Read again: an answer that was overtaken settles nothing.
+    if (untrack(() => app.me) === undefined) return { kind: "failed" };
+  }
   const copy = untrack(() => copies.get(id));
   if (copy !== undefined && untrack(() => copy.unsaved)) {
-    // Only whoever it is typed by may have it. Nobody known: asked first, and its answer settles it.
-    if (untrack(() => app.me?.person.id !== copy.owner)) {
-      const answer = await who();
-      if (answer.kind !== "ok") return answer;
-    }
-    // Asked, it may have been given up: then what the server says is read.
+    const models = await readSchema(signal);
+    if (models.kind !== "ok") return models;
+    // Handed out only to its owner, read after the answer. One that is still unsaved is not opened twice.
     if (untrack(() => copy.unsaved)) {
-      const models = await readSchema(signal);
-      if (models.kind !== "ok") return models;
+      if (untrack(() => app.me?.person.id) !== copy.owner) return { kind: "failed" };
       return { kind: "ok", value: { document: copy.document, schema: models.value, copy } };
     }
   }
   const answer = await readPage(id, signal);
   if (answer.kind !== "ok") return answer;
-  const { document } = answer.value;
+  // Read after the page: the copy is the one of whoever is signed in as it is made.
+  const owner = untrack(() => app.me?.person.id);
+  if (owner === undefined) return { kind: "failed" };
   return {
     kind: "ok",
-    value: { ...answer.value, copy: Copy.of(document, wire(who), tell) },
+    value: { ...answer.value, copy: Copy.of(answer.value.document, owner, wire(who), tell) },
   };
 }
 
@@ -88,11 +92,6 @@ export function hold(copy: Copy): () => void {
 /** For a tab that is hidden, which a phone may end without a word. */
 export function saveAll(): void {
   for (const copy of copies.values()) copy.now();
-}
-
-/** The session ended, whoever found it out. */
-export function signedOut(): void {
-  for (const copy of copies.values()) copy.signedOut();
 }
 
 export function signedIn(person: string): void {

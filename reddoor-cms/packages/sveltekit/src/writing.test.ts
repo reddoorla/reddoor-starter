@@ -194,6 +194,65 @@ describe("the writing routes", () => {
     ).toBe(200);
   });
 
+  it("B6b the header against every kind of caller", async () => {
+    const [, made] = await post(JSON.stringify(page("contact", { title: "Contact" })));
+    const path = `${DOCUMENTS}/${(made as { id: string }).id}/draft`;
+    const save = (version: number) =>
+      JSON.stringify({ version, data: { title: `V${version}` }, release: "next-publish" });
+    for (const claimed of [
+      "u-editor, u-editor",
+      "u-editor,u-bob",
+      "U-EDITOR",
+      "x".repeat(100_000),
+      "undefined",
+      "null",
+      "u-editor\u00e9",
+    ]) {
+      expect(
+        (await ask("PUT", path, save(1), { ...AS, "CMS-Person": claimed }))[0],
+        claimed.slice(0, 30),
+      ).toBe(409);
+    }
+    // Nobody, a viewer and another origin are refused as before, whatever the header says.
+    for (const claimed of ["u-editor", "u-viewer", "u-bob"]) {
+      expect(
+        (
+          await ask("PUT", path, save(1), {
+            Origin: EDITOR,
+            "Content-Type": "application/json",
+            "CMS-Person": claimed,
+          })
+        )[0],
+      ).toBe(401);
+      expect(
+        (await ask("PUT", path, save(1), { ...AS, Cookie: "s=viewer", "CMS-Person": claimed }))[0],
+      ).toBe(403);
+      expect(
+        (
+          await ask("PUT", path, save(1), {
+            ...AS,
+            Origin: "https://evil.example",
+            "CMS-Person": claimed,
+          })
+        )[0],
+      ).toBe(403);
+    }
+    const token = { Authorization: "Bearer full.editor", "Content-Type": "application/json" };
+    expect((await ask("PUT", path, save(1), { ...token, "CMS-Person": "u-editor" }))[0]).toBe(409);
+    // A token beside a cookie is the token.
+    expect(
+      (await ask("PUT", path, save(1), { ...AS, ...token, "CMS-Person": "u-editor" }))[0],
+    ).toBe(409);
+    expect((await ask("PUT", path, save(1), { ...token, "CMS-Person": "t-editor" }))[0]).toBe(200);
+    expect((await ask("PUT", path, save(2), { ...AS, "CMS-Person": " u-editor " }))[0]).toBe(200);
+    expect(
+      (await ask("PUT", `${DOCUMENTS}/nope/draft`, save(1), { ...AS, "CMS-Person": "u-bob" }))[0],
+    ).toBe(409);
+    expect((await ask("GET", path.replace("/draft", ""), null))[1]).toMatchObject({
+      changed: { by: "u-editor" },
+    });
+  });
+
   it("B3 count the bytes of a body, whatever its Content-Length says, and stop at the limit", async () => {
     const tooLarge = [
       413,

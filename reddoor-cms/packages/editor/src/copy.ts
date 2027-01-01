@@ -25,8 +25,6 @@ export type Saving = Exclude<Answer<DocumentDetail>, { kind: "missing" }>;
 export interface Wire {
   /** Saves a copy, for `person`: the server refuses it when somebody else is signed in. Rule 8. */
   put(id: string, body: object, person: string): Promise<Saving>;
-  /** The id of who is signed in, as far as the app knows. */
-  me(): string | undefined;
   /** Asks who it is, and lets the app know. */
   who(): Promise<Answer<{ person: { id: string } }>>;
 }
@@ -53,11 +51,18 @@ type Step =
   | { at: "lost"; sent: Content; tries: number; timer: Timer | undefined };
 
 const shownOf = ({ draft, live }: DocumentDetail) => draft ?? live;
-// The server's word on the content alone: 400 (the body, or a text that is not allowed) and 413 (too large).
-const refusesContent = (status: number | undefined): boolean => status === 400 || status === 413;
+// A refusal given before the server checks the version says nothing of what is there: the text may have
+// landed with its answer lost. These four are the ones (rule 5). Every other refusal comes after the check,
+// or is of the content alone (400, 413), so the text is not there. A 404 for the release is after the
+// check too, but it has the document's 404 code, so it is kept here with the 404s: both texts are refused
+// for the release alike.
+const maybeThere = (status: number | undefined, code: string | undefined): boolean =>
+  status === 403 || status === 404 || code === "archived" || code === "unknown_type";
 
 export class Copy {
   readonly id: string;
+  /** Whose the typing is: the one signed in when it was opened. Set once, never changed. Rule 8. */
+  readonly owner: string;
   #wire: Wire;
   #tell: (copy: Copy) => void;
   #opened: Content;
@@ -66,26 +71,31 @@ export class Copy {
   #document: DocumentDetail;
   #step: Step = { at: "still" };
   #notice: Notice | undefined;
-  /** Whose the typing is: undefined while not known, null once a 401 came before it was known. */
-  #who: string | null | undefined;
   #update = (): void => undefined;
   #watched = createSubscriber((update) => {
     this.#update = update;
   });
 
   /** `tell` hears of every change of state. Undefined for a page with nothing to change. */
-  static of(document: DocumentDetail, wire: Wire, tell: (copy: Copy) => void): Copy | undefined {
+  static of(
+    document: DocumentDetail,
+    owner: string,
+    wire: Wire,
+    tell: (copy: Copy) => void,
+  ): Copy | undefined {
     const shown = shownOf(document);
-    return shown === null ? undefined : new Copy(document, shown, wire, tell);
+    return shown === null ? undefined : new Copy(document, shown, owner, wire, tell);
   }
 
   private constructor(
     document: DocumentDetail,
     { uid, data, meta }: Content,
+    owner: string,
     wire: Wire,
     tell: (copy: Copy) => void,
   ) {
     this.id = document.id;
+    this.owner = owner;
     this.#document = document;
     this.#opened = this.#page = this.#saved = { uid, data, meta };
     this.#wire = wire;
@@ -104,11 +114,6 @@ export class Copy {
   get notice(): Notice | undefined {
     this.#watched();
     return this.#notice;
-  }
-  /** Whose the unsaved typing is, as far as is known. */
-  get owner(): string | undefined {
-    this.#watched();
-    return this.#who ?? undefined;
   }
   /** Also while a save has no answer: a change that was taken back meanwhile may still arrive. */
   get unsaved(): boolean {
@@ -131,8 +136,6 @@ export class Copy {
   change(edit: (page: Content) => Content): void {
     const page = edit(this.#page);
     if (page === this.#page) return;
-    // Whose it is, is settled when it is typed. Rule 8.
-    if (!this.unsaved) this.#who = this.#wire.me();
     this.#page = page;
     if (this.#step.at === "still" && this.#notice?.kind !== "moved") this.#plan(DELAY);
     this.#changed();
@@ -156,17 +159,9 @@ export class Copy {
     }
   }
 
-  /** The session ended. Typing of nobody known is then not the next one's to sign in. Rule 8. */
-  signedOut(): void {
-    if (this.unsaved && this.#who === undefined) this.#who = null;
-  }
-
   /** Somebody is signed in. Says whether this was somebody else's, and is given up. Rule 8. */
   signedIn(person: string): boolean {
-    // A 401 came before whose it was known: the next one to sign in does not get it.
-    if (this.#who === null) return this.#giveUp();
-    this.#who ??= person;
-    if (this.#who !== person) return this.#giveUp();
+    if (person !== this.owner) return this.#giveUp();
     const step = this.#step;
     if (step.at === "lost" && step.timer === undefined) this.#lose(step.sent, step.tries, WAITS[0]);
     return false;
@@ -205,33 +200,12 @@ export class Copy {
       this.#notice = undefined;
       return this.#changed();
     }
-    // No owner known: nothing goes until who is there is asked. Rule 8.
-    if (typeof this.#who !== "string") return this.#askOwner(sent, tries);
     const step: Step = { at: "out", sent, tries, from: performance.now() };
     this.#step = step;
-    const answer = await this.#wire.put(this.id, this.#body(sent), this.#who);
+    const answer = await this.#wire.put(this.id, this.#body(sent), this.owner);
     // Given up meanwhile.
     if (this.#step !== step) return;
     this.#take(step, answer);
-    this.#changed();
-  }
-
-  // The first one who answers is the owner, unless a 401 came since the typing: then it is given up by the
-  // next sign-in (`#who` null). A failed question is asked again by the app, which then resumes this.
-  async #askOwner(sent: Content, tries: number): Promise<void> {
-    const step: Step = { at: "out", sent, tries, from: performance.now() };
-    this.#step = step;
-    const answer = await this.#wire.who();
-    if (this.#step !== step) return;
-    if (answer.kind === "ok") {
-      if (this.#who === undefined) this.#who = answer.value.person.id;
-      if (typeof this.#who === "string") return this.#send(sent, tries);
-    }
-    if (answer.kind === "signedOut") {
-      this.signedOut();
-      this.#notice = { kind: "signedOut", words: SIGNED_OUT };
-    } else this.#notice = { kind: "failed", words: FAILED };
-    this.#lose(sent, tries);
     this.#changed();
   }
 
@@ -254,13 +228,14 @@ export class Copy {
       this.#notice = { kind: "failed", words: FAILED };
       return this.#lose(sent, tries + 1, WAITS[Math.min(tries, WAITS.length - 1)]);
     }
-    // Signed out, or somebody else is: the sign-in, or who is asked, decides. Rule 8.
+    // Signed out, or somebody else is: the sign-in, or who is asked, decides. Rule 8. Nothing was written,
+    // so this try is not counted: an earlier one that was lost stays counted.
     if (
       answer.kind === "signedOut" ||
       (answer.kind === "refused" && answer.code === "someone_else")
     ) {
       this.#notice = { kind: "signedOut", words: SIGNED_OUT };
-      this.#lose(sent, tries + 1);
+      this.#lose(sent, tries);
       void this.#wire.who();
       return;
     }
@@ -269,9 +244,9 @@ export class Copy {
     if (code !== "stale" && code !== "published" && code !== "discarded") {
       this.#notice = { kind: "refused", words: `${message} What you typed isn't saved yet.` };
       // An earlier try of this text may have landed with its answer lost: then it is still maybe there,
-      // and the next try sends that first. Rule 5. Not when the server refuses the content itself: the
-      // same text would have been refused the first time too, so it is not there.
-      if (tries > 0 && !refusesContent(status)) return this.#lose(sent, tries);
+      // and the next try sends that first. Rule 5. Only the four refusals that come before the version
+      // check leave it so; the others prove it is not there.
+      if (tries > 0 && maybeThere(status, code)) return this.#lose(sent, tries);
       return this.#next(step, sent);
     }
     // Rule 6. What is there is this very save, whose answer was lost, or what was there before it: then
