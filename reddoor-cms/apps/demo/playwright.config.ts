@@ -36,7 +36,8 @@ export default defineConfig({
   testDir: "tests/e2e",
   forbidOnly: !!process.env.CI,
   retries: 0,
-  use: { baseURL: PUBLIC_ORIGIN },
+  // CI keeps what a red test leaves: the page as it was, in words and as a picture.
+  use: { baseURL: PUBLIC_ORIGIN, screenshot: "only-on-failure" },
   projects: [1280, 900, 390].map((width) => ({
     name: `${width}`,
     use: { viewport: { width, height: 900 } },
