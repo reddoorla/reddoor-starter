@@ -1,0 +1,1425 @@
+diff --git a/reddoor-cms/apps/demo/pw-trial.config.ts b/reddoor-cms/apps/demo/pw-trial.config.ts
+new file mode 100644
+index 0000000..6c2ee04
+--- /dev/null
++++ b/reddoor-cms/apps/demo/pw-trial.config.ts
+@@ -0,0 +1,43 @@
++// Trials B and C of task 21. One server: the tests' own production build of the demo.
++// TRIAL_BUILT=1 uses the build that is there. TRIAL_DEV=1 runs Vite's dev server instead.
++import { defineConfig, devices } from "@playwright/test";
++process.env.RESEND_API_KEY = "";
++const ORIGIN = "http://127.0.0.1:4174";
++const V = "--config tests/signed-in/vite.config.ts";
++const serve = process.env.TRIAL_DEV
++  ? `vite dev ${V} --host 127.0.0.1 --port 4174 --strictPort`
++  : `vite preview ${V} --host 127.0.0.1 --port 4174 --strictPort`;
++const build = [
++  "pnpm --filter @reddoorla/cms-editor build",
++  "node scripts/seed.ts .content-signed-in made",
++  `vite build ${V}`,
++];
++const chromium = process.env.TRIAL_CHROMIUM;
++export default defineConfig({
++  testDir: "tests/trial",
++  timeout: 120_000,
++  workers: Number(process.env.TRIAL_WORKERS ?? 2),
++  fullyParallel: true,
++  reporter: "line",
++  projects: (["chromium", "firefox", "webkit"] as const).map((name) => ({
++    name,
++    use: {
++      ...devices[{ chromium: "Desktop Chrome", firefox: "Desktop Firefox", webkit: "Desktop Safari" }[name]],
++      viewport: { width: 1280, height: 900 },
++      ...(name === "chromium" && chromium ? { launchOptions: { executablePath: chromium } } : {}),
++    },
++  })),
++  webServer: {
++    command: [...(process.env.TRIAL_BUILT ? [] : build), serve].join(" && "),
++    url: ORIGIN,
++    timeout: 240_000,
++    reuseExistingServer: false,
++    env: {
++      CMS_IMAGE_KEY: "test-image-key-0123456789abcdefghij",
++      CMS_PUBLIC_ORIGIN: "http://localhost:4174",
++      CMS_EDITOR_ORIGIN: ORIGIN,
++      CMS_CONTENT_DIR: ".content-signed-in",
++      ...(process.env.TRIAL_DEV ? { TRIAL_OUT: ".svelte-kit/trial-dev" } : {}),
++    },
++  },
++});
+diff --git a/reddoor-cms/apps/demo/src/hooks.client.ts b/reddoor-cms/apps/demo/src/hooks.client.ts
+new file mode 100644
+index 0000000..9e1e121
+--- /dev/null
++++ b/reddoor-cms/apps/demo/src/hooks.client.ts
+@@ -0,0 +1,3 @@
++// Trial B of task 21: what the bridge needs of SvelteKit, for the trial's specs.
++import { invalidateAll } from "$app/navigation";
++Object.assign(window, { trialRedraw: invalidateAll });
+diff --git a/reddoor-cms/apps/demo/tests/signed-in/cms-sveltekit.ts b/reddoor-cms/apps/demo/tests/signed-in/cms-sveltekit.ts
+index 9b618b8..bc58e52 100644
+--- a/reddoor-cms/apps/demo/tests/signed-in/cms-sveltekit.ts
++++ b/reddoor-cms/apps/demo/tests/signed-in/cms-sveltekit.ts
+@@ -8,6 +8,8 @@ import {
+   type CmsOptions,
+ } from "../../../../packages/sveltekit/src/create-cms.ts";
+ 
++import { encode, setAt, tagDocument } from "../trial/stega.ts";
++
+ export * from "../../../../packages/sveltekit/src/index.ts";
+ 
+ const COOKIE = /(?:^|; )cms-test-role=([a-z]+)(?:;|$)/;
+@@ -42,6 +44,36 @@ export function createCms(options: CmsOptions): Cms {
+   });
+   return {
+     ...cms,
++    // Trial B: inside `load`, on the preview alone, by three cookies.
++    createClient: ((event?: { request: Request }) => {
++      const client = cms.createClient(event);
++      const preview = event !== undefined && new URL(event.request.url).pathname.startsWith("/preview");
++      if (!preview) return client;
++      const cookies = event.request.headers.get("cookie") ?? "";
++      const said = (name: string) => new RegExp(`(?:^|; )${name}=([^;]*)`).exec(cookies)?.[1] ?? "";
++      const set = JSON.parse(decodeURIComponent(said("trial-set")) || "{}") as Record<string, string>;
++      type Doc = Awaited<ReturnType<typeof client.getSingle>>;
++      const change = (doc: Doc): Doc => {
++        let data = structuredClone(doc.data);
++        if (said("trial-keyed") === "1" && Array.isArray(data.slices)) {
++          const label = (n: number) =>
++            (set[`keyed/${n}`] ?? `Row ${n}`) + (said("trial-tags") === "1" ? encode(`keyed/${n}`) : "");
++          data.slices.push({
++            ...{ id: "keyed$1", slice_type: "keyed", variation: "default", items: [] },
++            primary: { rows: [0, 1].map((n) => ({ label: label(n) })) },
++          });
++        }
++        setAt(doc.id, data, set);
++        if (["1", "2"].includes(said("trial-tags")))
++          data = tagDocument(doc.id, doc.type, data, options.schema, said("trial-tags") === "2");
++        return { ...doc, data };
++      };
++      return {
++        ...client,
++        getSingle: async (...args: Parameters<typeof client.getSingle>) => change(await client.getSingle(...args)),
++        getByUID: async (...args: Parameters<typeof client.getByUID>) => change(await client.getByUID(...args)),
++      };
++    }) as Cms["createClient"],
+     handle: (input) => {
+       const { url, request } = input.event;
+       const role = COOKIE.exec(request.headers.get("cookie") ?? "")?.[1];
+diff --git a/reddoor-cms/apps/demo/tests/signed-in/slices.ts b/reddoor-cms/apps/demo/tests/signed-in/slices.ts
+index 1c34305..b454fa1 100644
+--- a/reddoor-cms/apps/demo/tests/signed-in/slices.ts
++++ b/reddoor-cms/apps/demo/tests/signed-in/slices.ts
+@@ -1,5 +1,6 @@
+ // Stands in for the demo's $lib/slices in the tests' own build: the same, and one made to be attacked.
+ import { components as site } from "../../src/lib/slices/index.ts";
+ import RawHtml from "../raw-html/RawHtml.svelte";
++import Keyed from "../trial/Keyed.svelte";
+ 
+-export const components = { ...site, raw_html: RawHtml };
++export const components = { ...site, raw_html: RawHtml, keyed: Keyed };
+diff --git a/reddoor-cms/apps/demo/tests/signed-in/vite.config.ts b/reddoor-cms/apps/demo/tests/signed-in/vite.config.ts
+index 1c8beb0..a26a565 100644
+--- a/reddoor-cms/apps/demo/tests/signed-in/vite.config.ts
++++ b/reddoor-cms/apps/demo/tests/signed-in/vite.config.ts
+@@ -12,7 +12,7 @@ const beside = (file: string) => fileURLToPath(new URL(file, import.meta.url));
+ export default defineConfig({
+   plugins: [
+     sveltekit({
+-      outDir: ".svelte-kit/signed-in",
++      outDir: process.env.TRIAL_OUT ?? ".svelte-kit/signed-in",
+       alias: {
+         "$lib/slices": beside("./slices.ts"),
+         $lib: "src/lib",
+diff --git a/reddoor-cms/apps/demo/tests/trial/Keyed.svelte b/reddoor-cms/apps/demo/tests/trial/Keyed.svelte
+new file mode 100644
+index 0000000..adbb811
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/Keyed.svelte
+@@ -0,0 +1,8 @@
++<!-- Trial B: a slice of the starter's kind (SectionGrid), whose rows are keyed by the object itself. -->
++<script lang="ts">
++  let { slice }: { slice: { primary: { rows: { label: string }[] } } } = $props();
++</script>
++
++<section id="keyed">
++  {#each slice.primary.rows as row (row)}<p>{row.label}</p>{/each}
++</section>
+diff --git a/reddoor-cms/apps/demo/tests/trial/b1-hydration.spec.ts b/reddoor-cms/apps/demo/tests/trial/b1-hydration.spec.ts
+new file mode 100644
+index 0000000..a800974
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/b1-hydration.spec.ts
+@@ -0,0 +1,143 @@
++// Trial B1. Does the page that is hydrated with tags differ from the one the server drew?
++// A production build says little: Svelte corrects a text in silence. So three detectors:
++//  1. what the console says (a broken structure is still told of in production);
++//  2. every text and attribute the server sent, against the live page after hydration;
++//  3. every change of the DOM while it is hydrated: the scripts are held until an observer is there.
++import { expect, test, type Page } from "@playwright/test";
++import { alive, open, ORIGIN, PAGES, save, WIDTHS } from "./lib.ts";
++import { TAG_ALL } from "./stega.ts";
++
++type Plant = "none" | "text" | "alt" | "structure" | "mark" | "tags-after-load";
++async function look(page: Page, path: string, plant: Plant) {
++  const said: string[] = [];
++  // Vite's own socket cannot open in this test's network, which is no fault of the page.
++  const isVites = (text: string) => /WebSocket|\[vite\]|Vite server/.test(text);
++  page.on("console", (m) => /warning|error/.test(m.type()) && !isVites(m.text()) && said.push(`${m.type()}: ${m.text()}`));
++  page.on("pageerror", (e) => said.push(`pageerror: ${e.message}`));
++  let release = (): void => undefined;
++  const held = new Promise<void>((done) => (release = done));
++  let html = "";
++  await page.route("**/*", async (route) => {
++    const request = route.request();
++    if (request.isNavigationRequest()) {
++      const response = await route.fetch();
++      html = await response.text();
++      const at = html.indexOf("<body");
++      let [head, body] = [html.slice(0, at), html.slice(at)];
++      if (plant === "text") body = body.replace(/(<h[13][^>]*>(?:<!--.*?-->)*\s*)(\p{L})/u, "$1Z$2");
++      if (plant === "alt") body = body.replace(/ alt="/, ' alt="Planted ');
++      if (plant === "structure") body = body.replace(/<h1[^>]*>.*?<\/h1>|<h3[^>]*>.*?<\/h3>/s, "");
++      // Svelte's own mark that a block begins.
++      if (plant === "mark") body = body.replace("<!--[-->", "<!--x-->");
++      if (plant === "tags-after-load") {
++        const script = body.indexOf("<script");
++        body = body.slice(0, script).replaceAll(TAG_ALL, "") + body.slice(script);
++      }
++      html = head + body;
++      return route.fulfill({ response, body: html });
++    }
++    // A page given by a test may not reach "loopback" itself, so its pictures come this way too.
++    if (request.resourceType() === "image") {
++      return route.fulfill({ response: await route.fetch() }).catch(() => undefined);
++    }
++    if (request.resourceType() === "script" || /\.js(\?|$)/.test(request.url())) await held;
++    return route.continue();
++  });
++  await page.goto(`${ORIGIN}/preview${path}`, { waitUntil: "commit" });
++  await page.waitForFunction(() => document.readyState !== "loading");
++  await page.evaluate(() => {
++    const seen: string[] = [];
++    Object.assign(window, { seen });
++    const name = (node: Node) =>
++      (node.nodeType === 1 ? node : node.parentElement) instanceof Element
++        ? ((node.nodeType === 1 ? node : node.parentElement) as Element).localName
++        : "?";
++    new MutationObserver((all) => {
++      for (const one of all) {
++        // Empty texts and comments are Svelte's own marks, which it puts in and takes out.
++        const real = (list: NodeList) =>
++          [...list].filter((n) => n.nodeType === 1 || (n.nodeType === 3 && n.nodeValue?.trim()));
++        if (one.type === "characterData" && one.target.nodeType === 3)
++          seen.push(`text in ${name(one.target)}`);
++        if (one.type === "attributes") seen.push(`${name(one.target)}@${one.attributeName}`);
++        for (const n of real(one.addedNodes)) seen.push(`+${n.nodeName} in ${name(one.target)}`);
++        for (const n of real(one.removedNodes)) seen.push(`-${n.nodeName} in ${name(one.target)}`);
++      }
++    }).observe(document, {
++      ...{ subtree: true, childList: true, characterData: true, attributes: true },
++    });
++  });
++  release();
++  await alive(page);
++  await page.waitForTimeout(300);
++  const result = await page.evaluate((sent) => {
++    const list = (root: Document) => {
++      const out: string[] = [];
++      const walk = root.createTreeWalker(root.documentElement, 5);
++      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
++        if (n.nodeType === 3) {
++          const own = (n.parentElement as Element).localName;
++          if (own === "script" || own === "style" || !n.nodeValue?.trim()) continue;
++          out.push(`${own} "${n.nodeValue}"`);
++        } else for (const a of (n as Element).attributes) out.push(`${(n as Element).localName}@${a.name}=${a.value}`);
++      }
++      return out;
++    };
++    const server = list(new DOMParser().parseFromString(sent, "text/html"));
++    const live = list(document);
++    const left = [...live];
++    const gone = server.filter((one) => {
++      const at = left.indexOf(one);
++      if (at >= 0) left.splice(at, 1);
++      return at < 0;
++    });
++    // The two of SvelteKit's own announcer are in no page the server draws.
++    const text = (one: string) => / "|@(alt|content|title|aria-(?!live|atomic))/.test(one);
++    return {
++      texts: [...gone.filter(text).map((t) => `-${t}`), ...left.filter(text).map((t) => `+${t}`)],
++      other: gone.length + left.length,
++      changes: (window as unknown as { seen: string[] }).seen,
++    };
++  }, html);
++  await page.unrouteAll({ behavior: "ignoreErrors" });
++  const count: Record<string, number> = {};
++  for (const one of result.changes) count[one] = (count[one] ?? 0) + 1;
++  if (process.env.SHOW) console.log(path, plant, result.texts.map((t) => JSON.stringify(t.slice(0, 80))));
++  return { said, texts: result.texts.length, other: result.other, count, html };
++}
++
++for (const width of process.env.TRIAL_DEV ? [1280] : WIDTHS)
++  test(`B1 ${width}: on and off hydrate alike`, async ({ browser }) => {
++    const rows = [];
++    for (const path of PAGES) {
++      const pair = [];
++      for (const tags of [false, true]) {
++        const page = await open(browser, width, tags);
++        const { html, ...found } = await look(page, path, "none");
++        const sent = [...html.matchAll(TAG_ALL)].length;
++        rows.push({ path: path || "/", width, tags, sent, bytes: Buffer.byteLength(html), ...found });
++        pair.push(found);
++        expect(sent > 0, "the server sent tags").toBe(tags);
++        await page.context().close();
++      }
++      expect.soft(pair[1], path).toEqual(pair[0]);
++      expect.soft(pair[1]?.said, path).toEqual([]);
++      expect.soft(pair[1]?.texts, path).toBe(0);
++    }
++    save(`b1-${process.env.TRIAL_DEV ? "dev" : "production"}-${test.info().project.name}-${width}.json`, rows);
++  });
++
++test("B1 the detectors go red on a plant", async ({ browser }) => {
++  const rows = [];
++  for (const plant of ["none", "text", "alt", "structure", "mark", "tags-after-load"] as const) {
++    const page = await open(browser, 1280, true);
++    const { html, ...found } = await look(page, "/contact", plant);
++    rows.push({ plant, ...found });
++    await page.context().close();
++  }
++  save(`b1-plants-${process.env.TRIAL_DEV ? "dev" : "production"}-${test.info().project.name}.json`, rows);
++  const [none, ...planted] = rows;
++  for (const one of planted) {
++    expect.soft({ ...one, plant: "" }, one.plant).not.toEqual({ ...none, plant: "" });
++  }
++});
+diff --git a/reddoor-cms/apps/demo/tests/trial/b1-pixels.spec.ts b/reddoor-cms/apps/demo/tests/trial/b1-pixels.spec.ts
+new file mode 100644
+index 0000000..565c7a6
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/b1-pixels.spec.ts
+@@ -0,0 +1,80 @@
++// Trial B1. Pixels, and the boxes of every element and every line of text, with tags and without.
++// Off against off shows the noise (none is right); off against a planted half pixel shows the eye.
++import { expect, test, type Page } from "@playwright/test";
++import sharp from "sharp";
++import { alive, open, ORIGIN, PAGES, save, still, WIDTHS } from "./lib.ts";
++
++const raw = async (png: Buffer) =>
++  sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
++async function pixels(one: Buffer, two: Buffer): Promise<number> {
++  const [a, b] = await Promise.all([raw(one), raw(two)]);
++  if (a.info.width !== b.info.width || a.info.height !== b.info.height) return -1;
++  let n = 0;
++  for (let i = 0; i < a.data.length; i += 4)
++    if (a.data.readUInt32LE(i) !== b.data.readUInt32LE(i)) n += 1;
++  return n;
++}
++const boxes = (page: Page) =>
++  page.evaluate(() => {
++    const out: string[] = [];
++    const say = ({ x, y, width, height }: DOMRect) => [x, y, width, height].join(" ");
++    for (const one of document.querySelectorAll("body, body *")) out.push(say(one.getBoundingClientRect()));
++    const walk = document.createTreeWalker(document.body, 4);
++    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
++      const range = document.createRange();
++      // The shown characters alone: a tag may have boxes of no width of its own.
++      const shown = (n.nodeValue ?? "").replace(/\u2063[\u200b-\u200d]+\u2064/, "").trimEnd().length;
++      range.setStart(n, 0);
++      range.setEnd(n, shown);
++      for (const box of range.getClientRects()) if (box.width > 0) out.push(say(box));
++    }
++    return out;
++  });
++async function shoot(page: Page, path: string, state: string, plant = false) {
++  await page.goto(`${ORIGIN}/preview${path}`);
++  await alive(page);
++  if (state === "menu") {
++    await page.getByRole("button", { name: "toggle nav" }).click();
++    await page.locator("a h1").first().waitFor();
++    await page.locator("footer").waitFor({ state: "detached" });
++  }
++  if (plant) await page.evaluate(() => (document.querySelectorAll("h1, h3")[0] as HTMLElement).style.setProperty("letter-spacing", "0.5px"));
++  await still(page);
++  return {
++    png: await page.screenshot({ fullPage: true, animations: "disabled", caret: "hide" }),
++    boxes: await boxes(page),
++  };
++}
++for (const width of WIDTHS)
++  for (const state of ["page", "menu"])
++    test(`pixels ${width} ${state}`, async ({ browser }) => {
++      const rows = [];
++      const off = await open(browser, width, false);
++      const on = await open(browser, width, true);
++      const on2 = await open(browser, width, 2);
++      for (const path of state === "menu" ? ["/contact"] : PAGES) {
++        const first = await shoot(off, path, state);
++        const again = await shoot(off, path, state);
++        const tagged = await shoot(on, path, state);
++        const second = await shoot(on2, path, state);
++        const planted = await shoot(off, path, state, true);
++        const row = {
++          ...{ path: path || "/", state, width },
++          noise: await pixels(first.png, again.png),
++          onOff: await pixels(first.png, tagged.png),
++          // The trial's second encoding: U+200D for U+200B, and the tag before the last white space.
++          onOffSecond: await pixels(first.png, second.png),
++          planted: await pixels(first.png, planted.png),
++          boxes: first.boxes.length,
++          boxesMoved: tagged.boxes.filter((one, n) => one !== first.boxes[n]).length,
++          boxesMovedSecond: second.boxes.filter((one, n) => one !== first.boxes[n]).length,
++          sameNumber: tagged.boxes.length === first.boxes.length,
++          boxesMovedByPlant: planted.boxes.filter((one, n) => one !== first.boxes[n]).length,
++        };
++        rows.push(row);
++        if (row.onOff !== 0) save(`diff-${width}-${state}${path.replace("/", "-")}.txt`, JSON.stringify(row));
++        expect.soft(row, path).toMatchObject({ noise: 0, onOff: 0, onOffSecond: 0, boxesMovedSecond: 0, sameNumber: true });
++        expect.soft(row.planted, `${path} planted`).not.toBe(0);
++      }
++      save(`b1-pixels-${test.info().project.name}-${width}-${state}.json`, rows);
++    });
+diff --git a/reddoor-cms/apps/demo/tests/trial/b1-sweep.spec.ts b/reddoor-cms/apps/demo/tests/trial/b1-sweep.spec.ts
+new file mode 100644
+index 0000000..e8827fd
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/b1-sweep.spec.ts
+@@ -0,0 +1,49 @@
++// Trial B1. The real pages at every 4 pixels from 320 to 1440: does a tag move any element?
++// `first` is the proof of concept's tag, `second` is U+200D for U+200B, before the last white space.
++// `control` is a second page with no tags: what it says is the instrument's own noise.
++import { expect, test, type Page } from "@playwright/test";
++import { alive, open, ORIGIN, PAGES, save, still } from "./lib.ts";
++
++const boxes = (page: Page) =>
++  page.evaluate(() =>
++    [...document.querySelectorAll("main, main *")].map((e) => {
++      const { x, y, width, height } = e.getBoundingClientRect();
++      return { name: `${e.localName}`, at: [x, y + scrollY, width, height].map((n) => n.toFixed(2)).join(" "), height };
++    }),
++  );
++for (const path of PAGES)
++  test(`sweep ${path || "/"}`, async ({ browser, browserName }) => {
++    const views = [await open(browser, 1280, false), await open(browser, 1280, true), await open(browser, 1280, 2), await open(browser, 1280, false)];
++    for (const page of views) {
++      await page.goto(`${ORIGIN}/preview${path}`);
++      await alive(page);
++      await still(page);
++      // The site's body moves over half a second at each new width; here it is to stand at once.
++      await page.addStyleTag({ content: "*{transition:none!important;animation:none!important}" });
++    }
++    // The first change of width takes the longest: it is made, and waited for, before anything is read.
++    for (const page of views) await page.setViewportSize({ width: 316, height: 900 });
++    await (views[0] as Page).waitForTimeout(500);
++    const moved: Record<"first" | "second" | "control", string[]> = { first: [], second: [], control: [] };
++    let tried = 0;
++    for (let width = 320; width <= 1440; width += 4) {
++      const all = [];
++      for (const page of views) {
++        await page.setViewportSize({ width, height: 900 });
++        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
++        all.push(await boxes(page));
++      }
++      tried += 1;
++      for (const [n, name] of [[1, "first"], [2, "second"], [3, "control"]] as const) {
++        const taller = (all[n] ?? []).flatMap((b, i) => {
++          const was = all[0]?.[i];
++          return was !== undefined && b.height !== was.height && /^(p|h\d)$/.test(b.name) ? [`${b.name} ${b.height - was.height}`] : [];
++        });
++        const any = (all[n] ?? []).some((b, i) => b.at !== all[0]?.[i]?.at);
++        if (any) moved[name].push(`${width}: ${taller.join(", ")}`);
++      }
++    }
++    save(`b1-sweep-${browserName}${path.replace("/", "-")}.json`, { path: path || "/", tried, first: moved.first, second: moved.second, control: moved.control });
++    expect(moved.control).toEqual([]);
++    expect(moved.second).toEqual([]);
++  });
+diff --git a/reddoor-cms/apps/demo/tests/trial/b2-typing.spec.ts b/reddoor-cms/apps/demo/tests/trial/b2-typing.spec.ts
+new file mode 100644
+index 0000000..54ee749
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/b2-typing.spec.ts
+@@ -0,0 +1,279 @@
++// Trial B2. Somebody types in a text of the page, leaves it, and then Svelte draws the next text.
++// Does that text show? Svelte writes a text node only when the new text is another than the last
++// one it wrote (`set_text`), whatever the node holds.
++import { expect, test, type Page } from "@playwright/test";
++import { alive, cookie, doc, open, ORIGIN, save } from "./lib.ts";
++import { decodeAll, strip } from "./stega.ts";
++
++// How the element is given back when the typing ends.
++const WAYS = {
++  none: "nothing is put back",
++  nodes: "the original nodes are put back, as the spec has it",
++  "nodes+text": "and each holds the text it held before",
++  "nodes+new": "the original nodes are put back, and the new text is written by hand",
++  "stand-in": "typing was in a copy; the untouched nodes come back after the redraw",
++} as const;
++type Way = keyof typeof WAYS;
++const TYPING = ["append", "end-key", "replace", "empty"] as const;
++const NEXT = ["typed", "another", "old"] as const;
++
++declare global {
++  interface Window {
++    trialRedraw: () => Promise<void>;
++    trial: {
++      begin: (tag: string, way: string) => string;
++      leave: () => string;
++      redraw: () => Promise<{ text: string; kept: boolean; attached: boolean; film: string[] }>;
++    };
++  }
++}
++/** What a bridge would do, in the page. */
++async function bridge(page: Page): Promise<void> {
++  await page.addInitScript(() => {
++    const TAG = /\u2063[\u200b-\u200d]+\u2064/g;
++    let el: HTMLElement;
++    let way: string;
++    let nodes: ChildNode[];
++    let held: { node: Text; text: string }[];
++    let tag = "";
++    let typed = "";
++    const aside = document.createDocumentFragment();
++    const texts = (of: Node) => {
++      const all: Text[] = [];
++      const walk = document.createTreeWalker(of, 4);
++      for (let n = walk.nextNode(); n; n = walk.nextNode()) all.push(n as Text);
++      return all;
++    };
++    Object.assign(window, {
++      trial: {
++        begin(signs: string, given: string) {
++          way = given;
++          const node = texts(document.body).find(
++            (one) => one.data.includes(signs) && one.parentElement?.localName !== "script" && one.parentElement?.checkVisibility(),
++          );
++          if (node === undefined) throw new Error("no such text");
++          el = node.parentElement as HTMLElement;
++          tag = signs;
++          nodes = [...el.childNodes];
++          held = texts(el).map((one) => ({ node: one, text: one.data }));
++          const old = (el.textContent ?? "").replace(TAG, "");
++          if (way === "stand-in") {
++            aside.replaceChildren(...nodes);
++            el.replaceChildren(new Text(old.trim()));
++          }
++          el.contentEditable = "plaintext-only";
++          el.focus();
++          // The caret goes behind the last letter that is seen.
++          const last = texts(el).find((one) => one.data.trim() !== "") as Text;
++          const at = last.data.includes(signs) ? last.data.indexOf(signs) : last.data.length;
++          getSelection()?.collapse(last, at);
++          return old.trim();
++        },
++        leave() {
++          typed = (el.textContent ?? "").replace(TAG, "").trim();
++          el.blur();
++          el.removeAttribute("contenteditable");
++          if (way.startsWith("nodes")) el.replaceChildren(...nodes);
++          if (way === "nodes+text") for (const one of held) one.node.data = one.text;
++          if (way === "nodes+new") {
++            for (const one of held) one.node.data = one.text.includes(tag) ? typed + tag : one.text;
++          }
++          return typed;
++        },
++        async redraw() {
++          const film: string[] = [];
++          let on = true;
++          const shoot = () => {
++            // Where the field now is, if the redraw took the element away.
++            const at = el.isConnected ? el : texts(document.body).find((one) => one.data.includes(tag) && one.parentElement?.localName !== "script")?.parentElement;
++            const now = (at?.textContent ?? "").replace(TAG, "").trim();
++            if (film.at(-1) !== now) film.push(now);
++            if (on) requestAnimationFrame(shoot);
++          };
++          requestAnimationFrame(shoot);
++          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
++          await window.trialRedraw();
++          if (way === "stand-in") el.replaceChildren(aside);
++          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
++          on = false;
++          const now = texts(document.body).find((one) => one.data.includes(tag) && one.parentElement?.localName !== "script");
++          return {
++            // What a person sees: in the element that was typed in, or where the field now is.
++            text: ((el.isConnected ? el.textContent : now?.parentElement?.textContent) ?? "").trim(),
++            kept: el.isConnected && held.every(({ node }) => el.contains(node)),
++            attached: el.isConnected,
++            film,
++          };
++        },
++      },
++    });
++  });
++}
++
++// One field for each way that Svelte and the renderers draw a text.
++const HOME = doc("home");
++const [AED, STORY, COMMUNITY, CONTACT] = ["aed-programs", "our-story", "community", "contact"].map((uid) => doc(uid));
++const MAIN: [name: string, path: string, field: string, menu?: boolean][] = [
++  ["a page's title, <h1>", "/contact", `${CONTACT}/title/0`],
++  ["a Text in a slice, <h3>", "/contact", `${CONTACT}/slices/0/primary/heading`],
++  ["a paragraph of rich text, <p>", "/our-story", `${STORY}/slices/0/primary/body/0`],
++  ["a Text in a repeated row, <h3>", "/aed-programs", `${AED}/slices/1/primary/cards/1/label`],
++  ["the menu's label, <h1>", "/contact", `${HOME}/navigation/2/label`, true],
++  ["a row keyed by its object, <p>", "/contact", "keyed/1"],
++];
++const REST: typeof MAIN = [
++  ["subtitle", "", `${HOME}/slices/0/primary/subtitle`],
++  ["card 0", "/aed-programs", `${AED}/slices/1/primary/cards/0/label`],
++  ["card 2", "/aed-programs", `${AED}/slices/1/primary/cards/2/label`],
++  ["card 3", "/aed-programs", `${AED}/slices/1/primary/cards/3/label`],
++  ["card 4, with a line break", "/aed-programs", `${AED}/slices/1/primary/cards/4/label`],
++  ["subheader", "/community", `${COMMUNITY}/slices/0/primary/subheader/0`],
++  ["body 0, with a space at its end", "/community", `${COMMUNITY}/slices/0/primary/body/0`],
++  ["body 2", "/community", `${COMMUNITY}/slices/0/primary/body/2`],
++  ["story 1", "/our-story", `${STORY}/slices/0/primary/body/1`],
++  ["contact body", "/contact", `${CONTACT}/slices/0/primary/body/0`],
++];
++
++interface Row { field: string; way: Way; typing: string; next: string; shows: string; kept: boolean; tagThere: boolean; film: number; stale: boolean }
++async function one(page: Page, [name, path, field, menu]: (typeof MAIN)[number], way: Way, typing: (typeof TYPING)[number], next: (typeof NEXT)[number]): Promise<Row> {
++  const context = page.context();
++  await cookie(context, "trial-set", "%7B%7D");
++  await cookie(context, "trial-keyed", field.startsWith("keyed") ? "1" : "0");
++  await page.goto(`${ORIGIN}/preview${path}`);
++  await alive(page);
++  if (menu) {
++    await page.getByRole("button", { name: "toggle nav" }).click();
++    await page.locator("footer").waitFor({ state: "detached" });
++  }
++  const signs = await page.evaluate((wanted) => {
++    const TAG = /\u2063([\u200b-\u200d]+)\u2064/g;
++    for (const [all, bits = ""] of document.body.innerHTML.matchAll(TAG)) {
++      const ones = bits.replace(/[\u200b\u200d]/g, "0").replaceAll("\u200c", "1");
++      const text = new TextDecoder().decode(Uint8Array.from(ones.match(/.{8}/g) ?? [], (b) => parseInt(b, 2)));
++      if (text === wanted) return all;
++    }
++    throw new Error(`no tag of ${wanted}`);
++  }, field);
++  const old = await page.evaluate(([s, w]) => window.trial.begin(s as string, w as string), [signs, way]);
++  if (typing === "append") await page.keyboard.type(" and more");
++  if (typing === "end-key") {
++    await page.keyboard.press("ControlOrMeta+End");
++    await page.keyboard.type(" and more");
++  }
++  if (typing === "replace" || typing === "empty") await page.keyboard.press("ControlOrMeta+a");
++  if (typing === "replace") await page.keyboard.type("Typed");
++  if (typing === "empty") await page.keyboard.press("Backspace");
++  const typed = await page.evaluate(() => window.trial.leave());
++  const expected = { typed, another: "Another text", old }[next];
++  // An empty field is drawn as nothing at all, or as an empty element: either way no text.
++  if (next !== "old") await cookie(context, "trial-set", encodeURIComponent(JSON.stringify({ [field]: expected })));
++  const { text, kept, attached, film } = await page.evaluate(() => window.trial.redraw());
++  const shown = strip(text).trim();
++  return {
++    ...{ field: name, way, typing, next },
++    shows: shown === expected ? "right" : shown === typed ? "WRONG: what was typed" : shown === old ? "WRONG: the old text" : "WRONG: something else",
++    kept: kept && attached,
++    tagThere: expected === "" || decodeAll(text).includes(field),
++    film: film.length,
++    // The old text was seen for a frame though neither the typed text nor the next one is the old.
++    stale: next !== "old" && film.includes(old),
++  };
++}
++for (const [n, field] of MAIN.entries())
++  test(`B2 ${field[0]}`, async ({ browser, browserName }) => {
++    const page = await open(browser, 1280, true);
++    await bridge(page);
++    const rows: Row[] = [];
++    for (const way of Object.keys(WAYS) as Way[])
++      for (const typing of TYPING)
++        for (const next of NEXT) rows.push(await one(page, field, way, typing, next));
++    save(`b2-main-${browserName}-${n}.json`, rows);
++    // The trap is there, or this instrument sees nothing. Rich text and rows keyed by the
++    // object are built anew at each redraw, so they have no trap.
++    if (!/keyed|body/.test(field[2]))
++      expect.soft(rows.filter((r) => r.way === "nodes" && r.typing === "append" && r.next === "old").map((r) => r.shows)).toEqual(["WRONG: what was typed"]);
++    expect.soft(rows.filter((r) => r.way === "stand-in" && r.shows !== "right")).toEqual([]);
++  });
++test("B2 every other text", async ({ browser, browserName }) => {
++  const page = await open(browser, 1280, true);
++  await bridge(page);
++  const rows: Row[] = [];
++  for (const field of REST)
++    for (const way of ["none", "nodes", "stand-in"] as const)
++      for (const next of ["another", "old"] as const) rows.push(await one(page, field, way, "append", next));
++  save(`b2-rest-${browserName}.json`, rows);
++  expect.soft(rows.filter((r) => r.way === "stand-in" && r.shows !== "right")).toEqual([]);
++});
++
++// What else the brief of 25 needs to know of a text with a tag in it, and of a redraw that comes
++// while somebody types.
++test("B2 the caret, and a redraw in the middle of typing", async ({ browser, browserName }) => {
++  const page = await open(browser, 1280, true);
++  await bridge(page);
++  const out: Record<string, unknown>[] = [];
++  const start = async (path: string, text: string, way: Way) => {
++    await cookie(page.context(), "trial-set", "%7B%7D");
++    await cookie(page.context(), "trial-keyed", "0");
++    await page.goto(`${ORIGIN}/preview${path}`);
++    await alive(page);
++    await page.evaluate(([css, w]) => {
++      const el = document.querySelector(css as string) as HTMLElement;
++      const signs = /\u2063[\u200b-\u200d]+\u2064/.exec(el.textContent ?? "")?.[0] as string;
++      window.trial.begin(signs, w as string);
++    }, [text, way]);
++  };
++  const hidden = () => page.evaluate(() => (document.activeElement?.textContent?.match(/[\u200b-\u200d\u2063\u2064]/g) ?? []).length);
++  for (const way of ["none", "stand-in"] as const) {
++    await start("/contact", "main h1", way);
++    await page.keyboard.press("ControlOrMeta+End");
++    const length = await page.evaluate(() => (document.activeElement?.textContent ?? "").replace(/[\u200b-\u200d\u2063\u2064]/g, "").length);
++    // How often the left arrow is pressed until the last letter goes.
++    let presses = 0;
++    for (; presses < 1000; presses += 1) {
++      const before = await page.evaluate(() => {
++        const at = getSelection()?.getRangeAt(0);
++        return at === undefined ? 0 : String(at.startContainer.nodeValue).slice(0, at.startOffset).replace(/[\u200b-\u200d\u2063\u2064]/g, "").trim().length;
++      });
++      if (before < length) break;
++      await page.keyboard.press("ArrowLeft");
++    }
++    await start("/contact", "main h1", way);
++    const signs = await hidden();
++    await page.keyboard.press("ControlOrMeta+End");
++    await page.keyboard.press("Backspace");
++    const typed = await page.evaluate(() => window.trial.leave());
++    await start("/contact", "main h1", way);
++    await page.keyboard.type(" two  spaces ");
++    const codes = await page.evaluate(() => [...(document.activeElement?.textContent ?? "")].filter((c) => c === "\u00a0").length);
++    out.push({
++      ...{ way, leftPressesToPassTheLastLetter: presses, signsInTheElement: signs },
++      hiddenLeftInTheValueAfterEndBackspace: (typed.match(/[\u200b-\u200d\u2063\u2064]/g) ?? []).length,
++      noBreakSpacesTyped: codes,
++    });
++  }
++  // The same values come again, from a `load` that runs for another field's sake.
++  for (const [what, path, css] of [["a title", "/contact", "main h1"], ["a paragraph of rich text", "/our-story", "section p"]] as const)
++    for (const way of ["none", "stand-in"] as const) {
++      await start(path, css, way);
++      await page.keyboard.type(" and more");
++      await page.evaluate(async () => {
++        const el = document.activeElement;
++        Object.assign(window, { was: el });
++        await window.trialRedraw();
++      });
++      await page.keyboard.type(" words");
++      out.push({
++        ...{ what, way },
++        ...(await page.evaluate(() => {
++          const was = (window as unknown as { was: HTMLElement }).was;
++          return {
++            stillThere: was.isConnected,
++            stillFocused: document.activeElement === was,
++            typedAllThere: (was.textContent ?? "").replace(/\u2063[\u200b-\u200d]+\u2064/g, "").includes(" and more words"),
++          };
++        })),
++      });
++    }
++  save(`b2-caret-${browserName}.json`, out);
++  expect(out.length).toBe(6);
++});
+diff --git a/reddoor-cms/apps/demo/tests/trial/b3-places.spec.ts b/reddoor-cms/apps/demo/tests/trial/b3-places.spec.ts
+new file mode 100644
+index 0000000..677a22a
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/b3-places.spec.ts
+@@ -0,0 +1,124 @@
++// Trial B3. Every place the five pages' tags land, by field: in what the server sends, and in the
++// live page with the menu shut and open. Field names and counts alone are written, never a text.
++import { expect, test, type Page } from "@playwright/test";
++import { alive, open, ORIGIN, PAGES, save, still } from "./lib.ts";
++import { decodeAll, strip, TAG_ALL } from "./stega.ts";
++
++interface Found { where: string; text: string; seen?: boolean }
++const list = (page: Page, html?: string): Promise<Found[]> =>
++  page.evaluate((sent) => {
++    const root = sent === undefined ? document : new DOMParser().parseFromString(sent, "text/html");
++    const out: { where: string; text: string; seen?: boolean }[] = [];
++    const has = (text: string) => text.includes("\u2063");
++    const walk = root.createTreeWalker(root, 1 | 4 | 128);
++    const isHead = (e: Element | null) => (e?.closest("head") ? "head " : "body ");
++    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
++      if (n.nodeType === 1) {
++        const e = n as Element;
++        for (const a of e.attributes)
++          if (has(a.value)) {
++            const of = e.getAttribute("property") ?? e.getAttribute("name");
++            out.push({
++              where: `${isHead(e)}${e.localName}${of ? `[${of}]` : ""}@${a.name}`,
++              text: a.value,
++              ...(sent === undefined ? { seen: e.checkVisibility() } : {}),
++            });
++          }
++      } else if (has(n.nodeValue ?? "")) {
++        const e = n.parentElement as Element;
++        out.push({
++          where: `${isHead(e)}${n.nodeType === 8 ? "comment" : e.localName} text`,
++          text: n.nodeValue ?? "",
++          ...(sent === undefined ? { seen: e.checkVisibility() } : {}),
++        });
++      }
++    }
++    return out;
++  }, html);
++
++test("B3 the places", async ({ browser, browserName }) => {
++  const rows: { page: string; state: string; field: string; where: string; seen: string }[] = [];
++  const names = [];
++  const sizes = [];
++  for (const path of PAGES) {
++    const views: Record<string, Found[]> = {};
++    for (const width of [1280, 900, 390]) {
++      const page = await open(browser, width, true);
++      const answer = await page.goto(`${ORIGIN}/preview${path}`);
++      const html = (await answer?.text()) ?? "";
++      await alive(page);
++      await still(page);
++      if (width === 1280) {
++        views["as sent"] = await list(page, html);
++        const data = await page.evaluate(async () => (await fetch(`${location.pathname.replace(/\/$/, "")}/__data.json`)).text());
++        views["__data.json"] = [{ where: "data", text: data }];
++      }
++      views[`live ${width}`] = await list(page);
++      await page.getByRole("button", { name: "toggle nav" }).click();
++      await page.locator("a h1").first().waitFor();
++      await page.locator("footer").waitFor({ state: "detached" });
++      await still(page);
++      views[`menu ${width}`] = await list(page);
++      // The gzipped size of what is sent.
++      if (width === 1280) {
++        const { gzipSync } = await import("node:zlib");
++        const bare = strip(html);
++        sizes.push({ path: path || "/", tags: [...html.matchAll(TAG_ALL)].length, bytes: Buffer.byteLength(html), bare: Buffer.byteLength(bare), gzip: gzipSync(html).length, bareGzip: gzipSync(bare).length });
++      }
++      await page.context().close();
++    }
++    for (const [state, all] of Object.entries(views))
++      for (const { where, text, seen } of all)
++        for (const tag of decodeAll(text)) {
++          const field = tag.replace(/^[^/]+/, "<id>");
++          rows.push({ page: path || "/", state, field, where, seen: seen === undefined ? "" : seen ? "seen" : "hidden" });
++        }
++    // The names that the browser computes, with tags and without (only Chromium tells them).
++    if (browserName === "chromium") {
++      const tree = async (tags: boolean) => {
++        const page = await open(browser, 1280, tags);
++        await page.goto(`${ORIGIN}/preview${path}`);
++        await alive(page);
++        await still(page);
++        const cdp = await page.context().newCDPSession(page);
++        await cdp.send("Accessibility.enable");
++        const { nodes } = await cdp.send("Accessibility.getFullAXTree");
++        await page.context().close();
++        return nodes
++          .filter((n) => !n.ignored && n.role?.value !== "InlineTextBox")
++          .map((n) => ({ role: String(n.role?.value), name: String(n.name?.value ?? "") }));
++      };
++      const [off, on] = [await tree(false), await tree(true)];
++      names.push({
++        path: path || "/",
++        nodes: [off.length, on.length],
++        sameRoles: off.map((n) => n.role).join() === on.map((n) => n.role).join(),
++        namesWithTags: on.filter((n) => /[\u2063\u2064\u200b\u200c]/.test(n.name)).map((n) => n.role),
++        differWhenTheTagIsOut: on.filter((n, i) => strip(n.name) !== off[i]?.name).length,
++        // White space at the end of a name, which the tag keeps the browser from taking off.
++        differAlsoTrimmed: on.filter((n, i) => strip(n.name).trim() !== off[i]?.name.trim()).length,
++      });
++    }
++  }
++  expect(rows.length).toBeGreaterThan(0);
++  // One line for a field on a page, with every place it lands in.
++  const table: Record<string, Record<string, Set<string>>> = {};
++  for (const r of rows) {
++    const line = (table[`${r.page} | ${r.field}`] ??= {});
++    const where = r.where === "body script text" ? "the JSON in the page's <script>" : r.where === "data" ? "__data.json" : r.where;
++    (line[where] ??= new Set()).add(`${r.state}${r.seen === "hidden" && where.startsWith("body") ? " (hidden)" : ""}`);
++  }
++  const name = test.info().project.name;
++  const short = (all: Set<string>) => {
++    const live = (of: string) => [1280, 900, 390].filter((w) => all.has(`${of} ${w}`)).join(" ");
++    const no = (of: string) => [1280, 900, 390].filter((w) => all.has(`${of} ${w} (hidden)`)).join(" ");
++    return [live("live") && `seen at ${live("live")}`, no("live") && `a hidden one at ${no("live")}`, live("menu") && !live("live") && "in the open menu alone"].filter(Boolean).join("; ");
++  };
++  save(
++    `b3-places-${name}.txt`,
++    Object.entries(table)
++      .map(([k, v]) => `${k} | ` + Object.entries(v).map(([w, all]) => (/^body/.test(w) ? `${w} (${short(all)})` : w)).join(", "))
++      .join("\n") + "\n",
++  );
++  save(`b3-names-and-sizes-${name}.json`, { names, sizes });
++});
+diff --git a/reddoor-cms/apps/demo/tests/trial/b4-widths.spec.ts b/reddoor-cms/apps/demo/tests/trial/b4-widths.spec.ts
+new file mode 100644
+index 0000000..5340b2b
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/b4-widths.spec.ts
+@@ -0,0 +1,119 @@
++// Trial B4. Do the characters of a tag change how a text is laid out? One text in each of the ways
++// that the demo's pages and the starter's slices set their text, at every width from 60 to 420, and
++// at the very width of its longest line. The words are ours, not a client's.
++import { expect, test } from "@playwright/test";
++import { save } from "./lib.ts";
++import { encode } from "./stega.ts";
++
++const TAG = encode("Z38tWpbqstJ99MvJ/slices/0/primary/cards/3/label");
++const WORDS = "Every quick brown fox, jumping well over eleven lazy dogs";
++const WAYS: Record<string, string> = {
++  plain: "font:16px/1.5 Helvetica,sans-serif",
++  "line-height normal": "font:16px Helvetica,sans-serif",
++  "line-height normal, Impact": "font:40px Impact",
++  "h1: Impact, 2.3px, uppercase, break-word":
++    "font:400 64px/1 Impact;letter-spacing:2.3px;text-transform:uppercase;overflow-wrap:break-word",
++  "h2: 600, 1px": "font:600 28px/1.14 'PP Mori',serif;letter-spacing:1px",
++  "button: uppercase, 1px, line-height normal":
++    "font:700 12px Helvetica,sans-serif;letter-spacing:1px;text-transform:uppercase",
++  "eyebrow: tracking-wide, uppercase":
++    "font:600 14px/20px Helvetica,sans-serif;letter-spacing:.025em;text-transform:uppercase",
++  "negative letter-spacing": "font:16px/1.5 Helvetica,sans-serif;letter-spacing:-.05em",
++  "liga and clig off": "font:500 16px/24px Helvetica;font-feature-settings:'liga' off,'clig' off",
++  "pre-line": "font:18px/1.3 Helvetica;white-space:pre-line",
++  "pre-wrap": "font:18px/1.3 Helvetica;white-space:pre-wrap",
++  centred: "font:16px/1.5 Helvetica;text-align:center",
++  right: "font:16px/1.5 Helvetica;text-align:right",
++  justified: "font:16px/1.5 Helvetica;text-align:justify",
++  "overflow-wrap anywhere": "font:16px/1.5 Helvetica;overflow-wrap:anywhere",
++  "ellipsis, one line": "font:16px/1.5 Helvetica;white-space:nowrap;overflow:hidden;text-overflow:ellipsis",
++  "line-clamp 2": "font:16px/1.5 Helvetica;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden",
++  "text-wrap balance": "font:16px/1.5 Helvetica;text-wrap:balance",
++  "text-wrap pretty": "font:16px/1.5 Helvetica;text-wrap:pretty",
++  "fit-content, centred box": "font:16px/1.5 Helvetica;width:fit-content;max-width:100%;margin:auto",
++  "::first-letter": "font:16px/1.5 Helvetica",
++  "::after quote": "font:16px/1.5 Helvetica",
++};
++// What is set after the words: the tag as the encoder puts it, and two ways round a space at the end.
++// The same tag in signs that no line may break at: U+200B is a place to break, and the others are not.
++const other = (zero: string, one: string) => TAG.replaceAll("\u200b", zero).replaceAll("\u200c", one);
++const NO_BREAK = other("\u200d", "\u200c");
++const ENDS: Record<string, [off: string, on: string]> = {
++  "the tag last": ["", TAG],
++  "signs 200D and 200C, last": ["", NO_BREAK],
++  "signs 2060 and 200C, last": ["", other("\u2060", "\u200c")],
++  "signs 2061 and 2062, last": ["", other("\u2061", "\u2062")],
++  "signs 200D and 200C, then a space": [" ", `${NO_BREAK} `],
++  "a space, then signs 200D and 200C": [" ", ` ${NO_BREAK}`],
++  "a space, then the tag": [" ", ` ${TAG}`],
++  "the tag, then the space": [" ", `${TAG} `],
++  "PLANT: one visible full stop": ["", "."],
++  "PLANT: a word joiner's place taken by a thin space": ["", "\u200a."],
++};
++const ONLY: Record<string, [off: string, on: string]> = {
++  "a space alone, then the tag": [" ", ` ${TAG}`],
++  "nothing, then the tag": ["", TAG],
++};
++
++test("B4 the widths", async ({ page, browserName }) => {
++  const errors: string[] = [];
++  const rows = [];
++  await page.setContent("<!doctype html><style>*{margin:0;padding:0}.f::first-letter{font-size:3em;color:red}.q::after{content:'\\201D'}</style><body></body>");
++  for (const [way, css] of Object.entries(WAYS))
++    for (const [end, [off, on]] of [...Object.entries(ENDS), ...Object.entries(ONLY)]) {
++      const words = end in ONLY ? "" : WORDS;
++      const row = await page.evaluate(
++        ({ css, way, off, on, words }) => {
++          const make = (text: string) => {
++            const box = document.createElement("div");
++            box.style.cssText = "position:absolute;top:0;left:0;width:200px";
++            const el = document.createElement("p");
++            el.style.cssText = css;
++            el.className = way.includes("first-letter") ? "f" : way.includes("::after") ? "q" : "";
++            const node = new Text(text);
++            el.append(node);
++            box.append(el);
++            document.body.append(box);
++            return { box, el, node };
++          };
++          const a = make(words + off);
++          const b = make(words + on);
++          const at = ({ box, el, node }: ReturnType<typeof make>, width: number | string) => {
++            box.style.width = typeof width === "number" ? `${width}px` : width;
++            const range = document.createRange();
++            range.setStart(node, 0);
++            range.setEnd(node, words.length);
++            const lines = [...range.getClientRects()].filter((r) => r.width > 0).map((r) => [r.x, r.y, r.width, r.height].join());
++            const r = el.getBoundingClientRect();
++            return { box: [r.x, r.width, r.height].join(), lines: lines.join(";"), cut: el.scrollWidth > el.clientWidth };
++          };
++          const own = at(a, "max-content").box.split(",").map(Number)[1] ?? 0;
++          const ownTagged = at(b, "max-content").box.split(",").map(Number)[1] ?? 0;
++          const wide: (number | string)[] = [own, own - 0.02, own + 0.02, "min-content"];
++          for (let w = 60; w <= 420; w += 1) wide.push(w);
++          const out = { tried: wide.length, boxes: 0, lines: 0, cut: 0, widthAlone: ownTagged - own };
++          for (const w of wide) {
++            const [x, y] = [at(a, w), at(b, w)];
++            if (x.box !== y.box) out.boxes += 1;
++            if (x.lines !== y.lines) out.lines += 1;
++            if (x.cut !== y.cut) out.cut += 1;
++          }
++          a.box.remove();
++          b.box.remove();
++          return out;
++        },
++        { css, way, off, on, words },
++      );
++      rows.push({ way, end, ...row });
++      if (end.startsWith("PLANT") && row.boxes + row.lines + row.cut === 0 && row.widthAlone === 0) errors.push(`not seen: ${way}, ${end}`);
++      // The proof of concept's own signs are told of in the file; these are the ones we would ship.
++      if (end === "signs 200D and 200C, last" && (row.boxes || row.lines || row.cut || row.widthAlone)) errors.push(`moved: ${way}`);
++    }
++  save(`b4-widths-${browserName}.json`, rows);
++  save(
++    `b4-widths-${browserName}.txt`,
++    ["way | what comes after the words | widths tried | boxes that differ | lines that differ | overflow that differs | wider by, on one line"]
++      .concat(rows.map((r) => [r.way, r.end, r.tried, r.boxes, r.lines, r.cut, r.widthAlone].join(" | "))).join("\n") + "\n",
++  );
++  expect(errors).toEqual([]);
++});
+diff --git a/reddoor-cms/apps/demo/tests/trial/c-keyboard.spec.ts b/reddoor-cms/apps/demo/tests/trial/c-keyboard.spec.ts
+new file mode 100644
+index 0000000..2716a40
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/c-keyboard.spec.ts
+@@ -0,0 +1,290 @@
++// Trial C. The phone's keyboard, at 390 by 844, in the editor's own document, with a stand-in for
++// `visualViewport` that shrinks and fires its events. It shows that our sums are right, and not that
++// a phone behaves so: no keyboard is up, and no browser here moves the page for one.
++import { expect, test, type Browser, type Page } from "@playwright/test";
++import { alive, cookie, doc, ORIGIN, save } from "./lib.ts";
++
++const KEYBOARD = 336;
++type Plan = "ours" | "no sums" | "no room" | "shell follows";
++
++interface Dock {
++  begin: (at: string, end: "start" | "end") => void;
++  end: () => void;
++  measure: () => Measured;
++  keyboard: (height: number, pushed?: number) => Promise<void>;
++}
++interface Measured {
++  caret: [top: number, bottom: number];
++  strip: number;
++  bar: number;
++  /** All that must not move: the title, the frame, its inner height, every scroll of the shell. */
++  shell: string;
++  frameScroll: number;
++  insideReports: number;
++}
++declare global {
++  interface Window {
++    dock: Dock;
++  }
++}
++
++async function editor(browser: Browser, id: string, plan: Plan): Promise<Page> {
++  const context = await browser.newContext({
++    viewport: { width: 390, height: 844 },
++    hasTouch: true,
++    // Firefox has no such option.
++    ...(test.info().project.name === "firefox" ? {} : { isMobile: true }),
++  });
++  await cookie(context, "cms-test-role", "editor");
++  await cookie(context, "trial-tags", "1");
++  const page = await context.newPage();
++  await page.addInitScript(() => {
++    if (top !== window) return;
++    // The stand-in, in the editor's document alone: a frame is told of no keyboard.
++    class Viewport extends EventTarget {
++      width = innerWidth;
++      height = innerHeight;
++      offsetTop = 0;
++      offsetLeft = 0;
++      pageTop = 0;
++      pageLeft = 0;
++      scale = 1;
++    }
++    const viewport = new Viewport();
++    Object.defineProperty(window, "visualViewport", { value: viewport, configurable: true });
++  });
++  await page.goto(`${ORIGIN}/cms/pages/${id}`);
++  await page.locator("iframe:not([inert])").waitFor();
++  const frame = page.frames()[1];
++  if (frame === undefined) throw new Error("no frame");
++  await alive(frame as unknown as Page);
++  await frame.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => undefined))));
++  await page.evaluate((plan) => {
++    // What task 44 would do. Everything is in the top document's own pixels.
++    const GAP = 8;
++    const viewport = window.visualViewport as VisualViewport;
++    const frame = document.querySelector("iframe") as HTMLIFrameElement;
++    const inside = frame.contentWindow as Window & typeof globalThis;
++    const header = document.querySelector("header") as HTMLElement;
++    const title = document.querySelector("main h1") as HTMLElement;
++    // The bar of today, in the place of the one of 43.
++    const bar = document.querySelector(".switch") as HTMLElement;
++    let typing = false;
++
++    const caretBox = (): DOMRect => {
++      const range = (inside.getSelection() as Selection).getRangeAt(0);
++      const [box] = range.getClientRects();
++      if (box !== undefined && box.height > 0) return box;
++      // A caret beside no letter has no box in some browsers: take the letter beside it.
++      const near = range.cloneRange();
++      const node = near.startContainer;
++      const at = near.startOffset;
++      if (node.nodeType === 3 && at > 0) near.setStart(node, at - 1);
++      else if (node.nodeType === 3 && (node as Text).length > 0) near.setEnd(node, 1);
++      const all = [...near.getClientRects()].filter((one) => one.height > 0);
++      return all.at(-1) ?? (node instanceof inside.Element ? node : (node.parentElement as Element)).getBoundingClientRect();
++    };
++    const layout = () => {
++      if (plan === "no sums") return;
++      if (plan === "shell follows") {
++        document.body.style.height = `${viewport.height}px`;
++        return;
++      }
++      // What the keyboard covers of the document, from below; and how far the screen was pushed down.
++      const inset = Math.max(0, innerHeight - viewport.offsetTop - viewport.height);
++      for (const one of [header, title]) one.style.translate = `0 ${viewport.offsetTop}px`;
++      bar.style.translate = `0 ${-inset}px`;
++      const room = typing ? Math.max(0, frame.getBoundingClientRect().bottom - bar.getBoundingClientRect().top) : 0;
++      if (plan === "ours") inside.document.documentElement.style.paddingBottom = room === 0 ? "" : `${room}px`;
++      if (typing) reveal();
++    };
++    const reveal = () => {
++      if (plan === "no sums" || plan === "shell follows") return;
++      const at = frame.getBoundingClientRect().top;
++      const caret = caretBox();
++      const from = header.getBoundingClientRect().bottom + GAP - at;
++      const to = bar.getBoundingClientRect().top - GAP - at;
++      const by = caret.bottom > to ? caret.bottom - to : caret.top < from ? caret.top - from : 0;
++      // At once: a site may ask for smooth scrolling.
++      if (by !== 0) inside.scrollBy({ top: Math.ceil(Math.abs(by)) * Math.sign(by), behavior: "instant" });
++    };
++    viewport.addEventListener("resize", layout);
++    viewport.addEventListener("scroll", layout);
++    inside.document.addEventListener("selectionchange", () => typing && reveal());
++    inside.document.addEventListener("input", () => typing && reveal());
++
++    window.dock = {
++      begin(css, end) {
++        const el = inside.document.querySelector(css) as HTMLElement;
++        el.contentEditable = "plaintext-only";
++        // The worst place to be tapped: the field's caret at the very bottom of the frame.
++        const range = inside.document.createRange();
++        // In a letter's own node, as a tap puts it; a caret in an element has no box of its own.
++        const walk = inside.document.createTreeWalker(el, 4);
++        const nodes: Text[] = [];
++        for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeValue?.trim()) nodes.push(n as Text);
++        const node = (end === "start" ? nodes[0] : nodes.at(-1)) as Text;
++        const tag = node.data.indexOf("\u2063");
++        range.setStart(node, end === "start" ? 0 : tag >= 0 ? tag : node.data.length);
++        const selection = inside.getSelection() as Selection;
++        selection.removeAllRanges();
++        selection.addRange(range);
++        inside.scrollBy({ top: caretBox().bottom - inside.innerHeight, behavior: "instant" });
++        el.focus({ preventScroll: true });
++        selection.removeAllRanges();
++        selection.addRange(range);
++        typing = true;
++      },
++      end() {
++        typing = false;
++        (inside.document.activeElement as HTMLElement).blur();
++        inside.document.querySelectorAll("[contenteditable]").forEach((one) => one.removeAttribute("contenteditable"));
++      },
++      async keyboard(height, pushed = 0) {
++        // In steps, as it slides in.
++        const from = { height: viewport.height, pushed: viewport.offsetTop };
++        for (let step = 1; step <= 6; step += 1) {
++          const to = innerHeight - height;
++          Object.assign(viewport, {
++            height: Math.round(from.height + ((to - from.height) * step) / 6),
++            offsetTop: Math.round(from.pushed + ((pushed - from.pushed) * step) / 6),
++          });
++          viewport.dispatchEvent(new Event("resize"));
++          viewport.dispatchEvent(new Event("scroll"));
++          await new Promise((done) => requestAnimationFrame(done));
++        }
++      },
++      measure() {
++        const at = frame.getBoundingClientRect();
++        const caret = caretBox();
++        const box = (one: Element) => {
++          const { x, y, width, height } = one.getBoundingClientRect();
++          return [x, y - viewport.offsetTop * Number(one !== frame), width, height].join(" ");
++        };
++        const scrolls = [document.documentElement, ...document.querySelectorAll("body, body *")].reduce((sum, one) => sum + one.scrollTop, 0);
++        return {
++          caret: [caret.top + at.top, caret.bottom + at.top],
++          strip: header.getBoundingClientRect().bottom,
++          bar: bar.getBoundingClientRect().top,
++          shell: `title ${box(title)} | menu ${box(header)} | frame ${box(frame)} | inside ${inside.innerWidth}x${inside.innerHeight} | scrolled ${scrolls + scrollY}`,
++          frameScroll: inside.scrollY,
++          insideReports: (inside.visualViewport as VisualViewport).height,
++        };
++      },
++    };
++  }, plan);
++  return page;
++}
++
++// Every text a person could edit on the two longest pages, and the very last text of the page,
++// which is no field but the lowest place a caret can be.
++const FIELDS: Record<string, [name: string, css: string][]> = {
++  "aed-programs": [
++    ["title", "main h1"],
++    ["card 0", "#s2 > div > div > div:nth-child(1) h3"],
++    ["card 2", "#s2 > div > div > div:nth-child(3) h3"],
++    ["card 4", "#s2 > div > div > div:nth-child(5) h3"],
++    ["the page's last line", "footer div > div:last-child"],
++  ],
++  community: [
++    ["title", "main h1"],
++    ["subheader", "#s8 h3"],
++    ["body 0", "#s8 p:nth-of-type(1)"],
++    ["body 2", "#s8 p:nth-of-type(3)"],
++    ["the page's last line", "footer div > div:last-child"],
++  ],
++};
++const isSeen = (m: Measured, pushed: number) =>
++  // One line's height and no more, or it is not the caret that was measured.
++  m.caret[1] - m.caret[0] > 8 &&
++  m.caret[1] - m.caret[0] <= 120 &&
++  m.caret[0] >= m.strip - 0.5 && m.caret[1] <= m.bar + 0.5 && m.bar <= 844 - KEYBOARD + pushed + 0.5;
++
++async function walk(browser: Browser, uid: string, plan: Plan, pushed: number) {
++  const page = await editor(browser, doc(uid), plan);
++  const rows = [];
++  for (const [name, css] of FIELDS[uid] ?? [])
++    for (const end of ["start", "end"] as const) {
++      const length = await page.frames()[1]?.evaluate(() => document.documentElement.scrollHeight);
++      await page.evaluate(([c, e]) => window.dock.begin(c as string, e as "start"), [css, end]);
++      const before = await page.evaluate(() => window.dock.measure());
++      await page.evaluate(([h, p]) => window.dock.keyboard(h as number, p), [KEYBOARD, pushed]);
++      const up = await page.evaluate(() => window.dock.measure());
++      // Enough words to go on to other lines; the browser scrolls for the caret by its own rules too.
++      await page.keyboard.type("words that go on for a line or two, and then some more of them");
++      await page.waitForTimeout(50);
++      const typed = await page.evaluate(() => window.dock.measure());
++      await page.evaluate(() => window.dock.end());
++      await page.evaluate(() => window.dock.keyboard(0));
++      const after = await page.evaluate(() => window.dock.measure());
++      const room = await page.frames()[1]?.evaluate(() => document.documentElement.style.paddingBottom);
++      rows.push({
++        ...{ page: uid, plan, pushed, field: name, caretAt: end, pageLength: length },
++        coveredBefore: before.caret[1] > 844 - KEYBOARD,
++        caretUp: up.caret.map(Math.round),
++        band: [up.strip, up.bar].map(Math.round),
++        seen: isSeen(up, pushed),
++        seenWhileTyping: isSeen(typed, pushed),
++        shellStill: up.shell === before.shell && typed.shell === before.shell,
++        shellAfter: after.shell === before.shell && room === "",
++        insideReports: up.insideReports,
++        ...(up.shell === before.shell ? {} : { was: before.shell, is: up.shell }),
++      });
++    }
++  await page.context().close();
++  return rows;
++}
++
++for (const uid of ["aed-programs", "community"])
++  test(`C ${uid}`, async ({ browser, browserName }) => {
++    const rows = [];
++    // As on Android and iOS at rest; and as iOS does when it pushes the page up for a field.
++    for (const pushed of [0, 120]) rows.push(...(await walk(browser, uid, "ours", pushed)));
++    save(`c-${uid}-${browserName}.json`, rows);
++    for (const row of rows) {
++      expect.soft(row, `${row.field} ${row.caretAt} ${row.pushed}`).toMatchObject({
++        // The title's first line cannot be brought as low as the keyboard: it is the page's top.
++        ...{ coveredBefore: row.field !== "title" || row.coveredBefore, seen: true, seenWhileTyping: true, shellStill: true, shellAfter: true },
++      });
++    }
++  });
++test("C goes red on a plant", async ({ browser, browserName }) => {
++  const all: Record<string, unknown>[] = [];
++  const count = async (plan: Plan) => {
++    const rows = await walk(browser, "community", plan, 0);
++    all.push(...rows);
++    return { seen: rows.filter((r) => r.seen).length, still: rows.filter((r) => r.shellStill).length, last: rows.slice(-2).filter((r) => r.seen).length, of: rows.length };
++  };
++  const found = { none: await count("no sums"), room: await count("no room"), follows: await count("shell follows") };
++  save(`c-plants-${browserName}.json`, { found, all });
++  expect(found.none.seen, "nothing done: the keyboard covers every caret").toBe(0);
++  expect(found.room.last, "no room under the page: its last line cannot come up").toBe(0);
++  expect(found.follows.still, "a shell that shrinks is seen to move").toBe(0);
++});
++test("C what a frame that shrinks with the keyboard would do to the page", async ({ browser, browserName }) => {
++  const rows = [];
++  for (const uid of ["home", "aed-programs", "community"]) {
++    const page = await editor(browser, doc(uid), "no sums");
++    const frame = page.frames()[1];
++    const tops = () =>
++      frame?.evaluate(() => [...document.querySelectorAll("main h1, main h3, main p, footer")].map((e) => Math.round(e.getBoundingClientRect().top + scrollY)));
++    const was = (await tops()) ?? [];
++    await page.evaluate((h) => ((document.querySelector("iframe") as HTMLElement).style.height = `calc(100% - ${h}px)`), KEYBOARD);
++    await page.waitForTimeout(100);
++    const is = (await tops()) ?? [];
++    // And what the room we add under the page does to the rest of it.
++    await page.evaluate(() => ((document.querySelector("iframe") as HTMLElement).style.height = ""));
++    await page.waitForTimeout(100);
++    await frame?.evaluate(() => (document.documentElement.style.paddingBottom = "400px"));
++    const room = (await tops()) ?? [];
++    rows.push({
++      page: uid,
++      texts: was.length,
++      movedByAShrunkFrame: was.filter((top, n) => top !== is[n]).length,
++      byUpTo: Math.max(...was.map((top, n) => Math.abs(top - (is[n] ?? 0)))),
++      movedByTheRoom: was.filter((top, n) => top !== room[n]).length,
++    });
++    await page.context().close();
++  }
++  save(`c-shrink-${browserName}.json`, rows);
++});
+diff --git a/reddoor-cms/apps/demo/tests/trial/lib.ts b/reddoor-cms/apps/demo/tests/trial/lib.ts
+new file mode 100644
+index 0000000..2bf0b1c
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/lib.ts
+@@ -0,0 +1,48 @@
++import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import type { Browser, BrowserContext, Page } from "@playwright/test";
++
++export const ORIGIN = "http://127.0.0.1:4174";
++export const PAGES = ["", "/aed-programs", "/our-story", "/community", "/contact"];
++export const WIDTHS = [1280, 900, 390];
++const OUT = process.env.OUT ?? "trial-results";
++export const save = (name: string, what: unknown): void => {
++  mkdirSync(OUT, { recursive: true });
++  writeFileSync(join(OUT, name), typeof what === "string" ? what : JSON.stringify(what, null, 1));
++};
++
++export async function cookie(context: BrowserContext, name: string, value: string): Promise<void> {
++  await context.addCookies([{ name, value, url: ORIGIN }]);
++}
++/** A page of somebody signed in, with the tags on or off. */
++export async function open(browser: Browser, width: number, tags: boolean | 2): Promise<Page> {
++  const context = await browser.newContext({
++    viewport: { width, height: 900 },
++    reducedMotion: "reduce",
++  });
++  await cookie(context, "cms-test-role", "editor");
++  await cookie(context, "trial-tags", String(Number(tags)));
++  return context.newPage();
++}
++/** RequestInfoModal's effect writes this style: the page is hydrated and its effects have run. */
++export const alive = (page: Page) =>
++  page.waitForFunction(() => document.body?.style.overflow === "auto" && "trialRedraw" in window);
++/** Every picture loaded, the lazy ones too, the fonts, and no transition still running. */
++export async function still(page: Page): Promise<void> {
++  await page.evaluate(async () => {
++    for (const img of document.images) img.loading = "eager";
++    await Promise.all([...document.images].map((img) => img.decode().catch(() => undefined)));
++    await document.fonts.ready;
++    await Promise.all(document.getAnimations().map((one) => one.finished.catch(() => undefined)));
++    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
++  });
++}
++
++const FIXTURES = new URL("../../../../fixtures/caltex/content/documents.json", import.meta.url);
++/** The id of Home ("home"), or of a page by its address. */
++export function doc(name: string): string {
++  const all = JSON.parse(readFileSync(FIXTURES, "utf8")) as { id: string; uid: string | null; type: string }[];
++  const found = all.find(({ uid, type }) => uid === name || (name === "home" && type === "home"));
++  if (found === undefined) throw new Error(`No fixture ${name}`);
++  return found.id;
++}
+diff --git a/reddoor-cms/apps/demo/tests/trial/stega.ts b/reddoor-cms/apps/demo/tests/trial/stega.ts
+new file mode 100644
+index 0000000..c71db4b
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/stega.ts
+@@ -0,0 +1,92 @@
++// Trial B of task 21. The proof of concept's encoder (src/lib/cms-poc/stega.ts on
++// claude/cms-own-poc), character for character, with the path `document id / field path`, and a
++// tagger that goes by the model over a whole document: what task 22 would do, for a trial only.
++import type { FieldDef, Schema } from "@reddoorla/cms-core";
++
++const START = "\u2063";
++const END = "\u2064";
++const ZERO = "\u200B";
++const ONE = "\u200C";
++// The trial's own second encoding: no line may break at U+200D, as it may at U+200B (see B4).
++const JOINER = "\u200D";
++export const TAG_ALL = new RegExp(`${START}([${ZERO}${ONE}${JOINER}]+)${END}`, "g");
++
++export function encode(path: string): string {
++  let bits = "";
++  for (const byte of new TextEncoder().encode(path)) bits += byte.toString(2).padStart(8, "0");
++  return START + bits.replaceAll("0", ZERO).replaceAll("1", ONE) + END;
++}
++/** A text with its tag: last, as the proof of concept has it; or before the white space it ends with. */
++let second = false;
++function mark(text: string, path: string): string {
++  if (!second) return text + encode(path);
++  const words = text.trimEnd();
++  return words === "" ? text : words + encode(path).replaceAll(ZERO, JOINER) + text.slice(words.length);
++}
++export const strip = (text: string): string => text.replace(TAG_ALL, "");
++/** Every path hidden in a text, in order. */
++export function decodeAll(text: string): string[] {
++  return [...text.matchAll(TAG_ALL)].map(([, signs = ""]) => {
++    const bits = signs.replaceAll(ZERO, "0").replaceAll(JOINER, "0").replaceAll(ONE, "1");
++    const bytes = new Uint8Array(bits.length / 8);
++    for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
++    return new TextDecoder().decode(bytes);
++  });
++}
++
++type Data = Record<string, unknown>;
++type Slice = { slice_type: string; variation: string; primary: Data; items?: Data[] };
++
++export function tagDocument(id: string, type: string, data: Data, schema: Schema, isSecond = false): Data {
++  second = isSecond;
++  const copy = structuredClone(data);
++  tagRecord(copy, schema.types[type]?.fields ?? {}, id, schema);
++  return copy;
++}
++
++function tagRecord(
++  record: Data,
++  fields: Readonly<Record<string, FieldDef>>,
++  base: string,
++  schema: Schema,
++): void {
++  for (const [key, field] of Object.entries(fields)) {
++    const value = record[key];
++    const path = `${base}/${key}`;
++    if (field.type === "Text" && typeof value === "string" && value !== "") {
++      record[key] = mark(value, path);
++    } else if (field.type === "StructuredText" && Array.isArray(value)) {
++      value.forEach((block: { text?: string }, n) => {
++        if (block.text) block.text = mark(block.text, `${path}/${n}`);
++      });
++    } else if (field.type === "Image" && value !== null && typeof value === "object") {
++      const image = value as { alt?: string | null };
++      // Filled alt texts alone (the brief of 22), not the proof of concept's empty ones.
++      if (image.alt) image.alt = mark(image.alt, `${path}/alt`);
++    } else if (field.type === "Group" && Array.isArray(value)) {
++      value.forEach((row: Data, n) => tagRecord(row, field.config.fields, `${path}/${n}`, schema));
++    } else if (field.type === "Slices" && Array.isArray(value)) {
++      value.forEach((slice: Slice, n) => {
++        const variation = schema.slices[slice.slice_type]?.variations[slice.variation];
++        if (variation === undefined) return;
++        tagRecord(slice.primary, variation.primary, `${path}/${n}/primary`, schema);
++        (slice.items ?? []).forEach((item, m) =>
++          tagRecord(item, variation.items, `${path}/${n}/items/${m}`, schema),
++        );
++      });
++    }
++  }
++}
++
++/** Puts a value at `document id / field path`, as a saved draft would. */
++export function setAt(id: string, data: Data, set: Record<string, string>): void {
++  for (const [path, value] of Object.entries(set)) {
++    const [of, ...keys] = path.split("/");
++    if (of !== id) continue;
++    const last = keys.pop() as string;
++    const parent = keys.reduce<unknown>((node, key) => (node as Data)[key], data) as Data;
++    const now = parent[last];
++    if (now !== null && typeof now === "object") (now as { text: string }).text = value;
++    else parent[last] = value;
++  }
++}

@@ -1,0 +1,1936 @@
+diff --git a/reddoor-cms/apps/demo/package.json b/reddoor-cms/apps/demo/package.json
+index 373df62..c9e068f 100644
+--- a/reddoor-cms/apps/demo/package.json
++++ b/reddoor-cms/apps/demo/package.json
+@@ -11,8 +11,8 @@
+     "test:e2e": "playwright test"
+   },
+   "dependencies": {
+-    "@lucide/svelte": "^1.17.0",
+     "@libsql/client": "^0.18.0",
++    "@lucide/svelte": "^1.17.0",
+     "@prismicio/client": "7.24.0",
+     "@prismicio/svelte": "3.3.0",
+     "@reddoorla/cms-core": "workspace:*",
+@@ -25,6 +25,9 @@
+     "@sveltejs/kit": "^3.7.0",
+     "@sveltejs/vite-plugin-svelte": "^7.4.0",
+     "@tailwindcss/vite": "^4.3.0",
++    "@tiptap/core": "3.35.3",
++    "@tiptap/pm": "3.35.3",
++    "@tiptap/starter-kit": "3.35.3",
+     "sharp": "^0.35.6",
+     "svelte": "^5.63.0",
+     "svelte-check": "^4.4.8",
+diff --git a/reddoor-cms/apps/demo/playwright.trial.config.ts b/reddoor-cms/apps/demo/playwright.trial.config.ts
+new file mode 100644
+index 0000000..7df947e
+--- /dev/null
++++ b/reddoor-cms/apps/demo/playwright.trial.config.ts
+@@ -0,0 +1,47 @@
++// At 1664 the frame itself is 1280 wide.
++// TRIAL A of task 21. One server, the demo's production build that lets a test sign in.
++import { defineConfig } from "@playwright/test";
++
++const ORIGIN = "http://127.0.0.1:4175";
++const FOLDER = ".content-trial";
++const VITE = "--config tests/signed-in/vite.config.ts";
++process.env.RESEND_API_KEY = "";
++const executablePath = process.env.TRIAL_CHROMIUM;
++const built = process.env.TRIAL_BUILT === "1";
++
++export default defineConfig({
++  testDir: "tests/trial",
++  timeout: 90_000,
++  workers: 1,
++  retries: 0,
++  projects: (["chromium", "firefox", "webkit"] as const).flatMap((browserName) =>
++    [1664, 1280, 900, 390].map((width) => ({
++      name: `${browserName}-${width}`,
++      use: {
++        browserName,
++        viewport: { width, height: 900 },
++        ...(browserName === "chromium" && executablePath
++          ? { launchOptions: { executablePath } }
++          : {}),
++      },
++    })),
++  ),
++  webServer: {
++    command: [
++      ...(built ? [] : ["pnpm --filter @reddoorla/cms-editor build"]),
++      `node scripts/seed.ts ${FOLDER} made`,
++      `node tests/trial/seed.ts ${FOLDER}`,
++      ...(built ? [] : [`vite build ${VITE}`]),
++      `vite preview ${VITE} --host 127.0.0.1 --port 4175 --strictPort`,
++    ].join(" && "),
++    url: ORIGIN,
++    timeout: 180_000,
++    reuseExistingServer: false,
++    env: {
++      CMS_IMAGE_KEY: "test-image-key-0123456789abcdefghij",
++      CMS_PUBLIC_ORIGIN: "http://localhost:4175",
++      CMS_EDITOR_ORIGIN: ORIGIN,
++      CMS_CONTENT_DIR: FOLDER,
++    },
++  },
++});
+diff --git a/reddoor-cms/apps/demo/src/hooks.client.ts b/reddoor-cms/apps/demo/src/hooks.client.ts
+new file mode 100644
+index 0000000..45e2497
+--- /dev/null
++++ b/reddoor-cms/apps/demo/src/hooks.client.ts
+@@ -0,0 +1,7 @@
++// TRIAL A of task 21. Only on a preview that stands in a frame: what the bridge's entry would do.
++if (window !== window.parent && location.pathname.startsWith("/preview")) {
++  Object.assign(window, {
++    trialLoad: () => import("./trial/tiptap.ts"),
++    trialAgain: async () => (await import("$app/navigation")).invalidateAll(),
++  });
++}
+diff --git a/reddoor-cms/apps/demo/src/trial/tiptap.ts b/reddoor-cms/apps/demo/src/trial/tiptap.ts
+new file mode 100644
+index 0000000..7bf3adf
+--- /dev/null
++++ b/reddoor-cms/apps/demo/src/trial/tiptap.ts
+@@ -0,0 +1,216 @@
++// TRIAL A of task 21: Tiptap on the page's own element, inside the frame.
++import { Editor, Extension, type JSONContent } from "@tiptap/core";
++import StarterKit from "@tiptap/starter-kit";
++import { Plugin } from "@tiptap/pm/state";
++import { Decoration, DecorationSet } from "@tiptap/pm/view";
++
++export interface Block {
++  type: string;
++  text: string;
++  spans: { start: number; end: number; type: string }[];
++}
++
++// "starter": StarterKit as it comes, with Tiptap's own style. "bare": no style and no white-space.
++// "space": white-space alone. "fit": what this trial proposes for the bridge.
++export type Mode = "starter" | "bare" | "space" | "fit";
++export interface Options {
++  mode: Mode;
++  keep?: "array" | "fragment";
++  whiteSpace?: string;
++  trim?: boolean;
++  without?: string[];
++}
++
++/** A small stand-in for task 26's converter: strong and em alone. */
++export function toDoc(blocks: Block[], trim = false): JSONContent {
++  const content: JSONContent[] = [];
++  for (const block of blocks) {
++    const inline: JSONContent[] = [];
++    const cuts = new Set([0, block.text.length]);
++    for (const { start, end } of block.spans) cuts.add(start).add(end);
++    const at = [...cuts].sort((a, b) => a - b);
++    at.slice(0, -1).forEach((from, i) => {
++      const marks = block.spans
++        .filter((s) => s.start <= from && s.end >= (at[i + 1] as number))
++        .map((s) => ({ type: s.type === "strong" ? "bold" : "italic" }));
++      block.text
++        .slice(from, at[i + 1])
++        .split("\n")
++        .forEach((text, line) => {
++          if (line > 0) inline.push({ type: "hardBreak" });
++          // What the page's own white-space rule does not show, taken out for the screen alone.
++          const shown = trim ? text.replace(/[ \t]+/g, " ") : text;
++          if (shown !== "")
++            inline.push({ type: "text", text: shown, ...(marks.length && { marks }) });
++        });
++    });
++    if (trim) {
++      const first = inline[0];
++      const last = inline.at(-1);
++      if (first?.text) first.text = first.text.trimStart() || "\u200b";
++      if (last?.text) last.text = last.text.trimEnd() || "\u200b";
++    }
++    const list = { "list-item": "bulletList", "o-list-item": "orderedList" }[block.type];
++    if (list !== undefined) {
++      const item = { type: "listItem", content: [{ type: "paragraph", content: inline }] };
++      const before = content.at(-1);
++      if (before?.type === list) before.content?.push(item);
++      else content.push({ type: list, content: [item] });
++    } else if (block.type.startsWith("heading")) {
++      content.push({
++        type: "heading",
++        attrs: { level: Number(block.type.at(-1)) },
++        content: inline,
++      });
++    } else content.push({ type: "paragraph", content: inline });
++  }
++  return { type: "doc", content };
++}
++
++export function fromDoc(doc: JSONContent): Block[] {
++  const out: Block[] = [];
++  const line = (type: string, inline: JSONContent[] = []) => {
++    const block: Block = { type, text: "", spans: [] };
++    for (const one of inline) {
++      const start = block.text.length;
++      block.text += one.type === "hardBreak" ? "\n" : (one.text ?? "");
++      for (const mark of one.marks ?? []) {
++        const name = mark.type === "bold" ? "strong" : "em";
++        const open = block.spans.find((s) => s.type === name && s.end === start);
++        if (open) open.end = block.text.length;
++        else block.spans.push({ start, end: block.text.length, type: name });
++      }
++    }
++    out.push(block);
++  };
++  for (const node of doc.content ?? []) {
++    if (node.type === "heading") line(`heading${node.attrs?.level}`, node.content);
++    else if (node.type === "paragraph") line("paragraph", node.content);
++    else
++      for (const item of node.content ?? [])
++        line(
++          node.type === "bulletList" ? "list-item" : "o-list-item",
++          item.content?.flatMap((p) => p.content ?? []),
++        );
++  }
++  return out;
++}
++
++const tagOf = (name: string, attrs: Record<string, unknown>): string =>
++  name === "heading"
++    ? `h${attrs.level}`
++    : ({ paragraph: "p", bulletList: "ul", orderedList: "ol" }[name] ?? name);
++
++/** The site's classes, and the height of an empty block, put on as the editor draws: no schema. */
++function looks(el: HTMLElement, without: string[]): Extension {
++  const classes = new Map<string, string>();
++  const empties = new Map<string, number>();
++  for (const one of el.querySelectorAll<HTMLElement>(
++    ":scope > *, :scope > ul > li, :scope > ol > li",
++  )) {
++    if (!classes.has(one.localName)) classes.set(one.localName, one.className);
++  }
++  // An empty block holds a <br> while it is edited, which makes it a line high. On the page it has
++  // the height the site gives it: measured on a copy, which goes at once.
++  for (const tag of ["p", "h1", "h2", "h3", "h4", "h5", "h6"]) {
++    const probe = document.createElement(tag);
++    probe.className = classes.get(tag) ?? "";
++    el.append(probe);
++    empties.set(tag, probe.getBoundingClientRect().height);
++    probe.remove();
++  }
++  return Extension.create({
++    name: "looks",
++    addProseMirrorPlugins: () => [
++      new Plugin({
++        props: {
++          decorations: (state) => {
++            const all: Decoration[] = [];
++            state.doc.descendants((node, pos, parent) => {
++              if (!node.isBlock) return false;
++              const tag = node.type.name === "listItem" ? "li" : tagOf(node.type.name, node.attrs);
++              const inItem = parent?.type.name === "listItem";
++              const attrs: Record<string, string> = {};
++              const name = classes.get(tag);
++              if (name && !inItem && !without.includes("classes")) attrs.class = name;
++              const inside = state.selection.from > pos && state.selection.to < pos + node.nodeSize;
++              const height = empties.get(tag) ?? 0;
++              if (node.isTextblock && node.childCount === 0 && !inItem && (height > 0 || !inside)) {
++                if (!without.includes("empty")) attrs.style = `height:${height}px;min-height:0`;
++              }
++              if (Object.keys(attrs).length) {
++                all.push(Decoration.node(pos, pos + node.nodeSize, attrs));
++              }
++              return true;
++            });
++            return DecorationSet.create(state.doc, all);
++          },
++        },
++      }),
++    ],
++  });
++}
++
++// An item's text stands in a paragraph here and in the item itself on the page.
++const ITEM = `.ProseMirror li > p { all: unset !important; display: block !important }`;
++const OURS = `.ProseMirror { outline: none }
++img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; width: 0 !important; height: 0 !important }
++.ProseMirror-gapcursor { display: none; pointer-events: none; position: absolute }`;
++
++export function mount(el: HTMLElement, blocks: Block[], options: Options) {
++  const { mode, keep = "fragment", without = [] } = options;
++  const attributes = [...el.attributes].map(({ name, value }) => [name, value] as const);
++  const fit = mode === "fit";
++  const extensions = [
++    fit
++      ? StarterKit.configure({
++          trailingNode: without.includes("trailing") ? {} : false,
++          link: false,
++          underline: false,
++          strike: false,
++          code: false,
++          codeBlock: false,
++          blockquote: false,
++          horizontalRule: false,
++        })
++      : StarterKit,
++    ...(fit ? [looks(el, without)] : []),
++  ];
++  const before = el.childNodes.length;
++  const array = [...el.childNodes];
++  const parked = document.createDocumentFragment();
++  if (keep === "fragment") parked.append(...array);
++  let sheet: HTMLStyleElement | undefined;
++  if (fit) {
++    sheet = document.createElement("style");
++    sheet.textContent = OURS + (without.includes("item") ? "" : ITEM);
++    document.head.append(sheet);
++  }
++  if (mode === "space" || fit)
++    el.style.whiteSpace = options.whiteSpace ?? (fit ? "pre-wrap" : "break-spaces");
++  const editor = new Editor({
++    element: { mount: el },
++    extensions,
++    content: toDoc(blocks, options.trim),
++    injectCSS: mode === "starter",
++  });
++  return {
++    editor,
++    parked,
++    blocks: () => fromDoc(editor.getJSON()),
++    /** `restore: false` and `twice` are faults, planted to see the checks go red. */
++    leave({ restore = true, twice = false } = {}) {
++      editor.destroy();
++      const left = { nodes: el.childNodes.length, html: el.cloneNode(false) as HTMLElement };
++      sheet?.remove();
++      if (restore) {
++        for (const { name } of [...el.attributes]) el.removeAttribute(name);
++        for (const [name, value] of attributes) el.setAttribute(name, value);
++        if (keep === "fragment") el.replaceChildren(parked);
++        else el.replaceChildren(...array);
++        if (twice) el.append((el.querySelector("p") as Element).cloneNode(true));
++      }
++      return { before, left: left.nodes, shell: left.html.outerHTML };
++    },
++  };
++}
+diff --git a/reddoor-cms/apps/demo/tests/signed-in/slices.ts b/reddoor-cms/apps/demo/tests/signed-in/slices.ts
+index 1c34305..87503b2 100644
+--- a/reddoor-cms/apps/demo/tests/signed-in/slices.ts
++++ b/reddoor-cms/apps/demo/tests/signed-in/slices.ts
+@@ -1,5 +1,7 @@
+ // Stands in for the demo's $lib/slices in the tests' own build: the same, and one made to be attacked.
+ import { components as site } from "../../src/lib/slices/index.ts";
++import RawHtmlIn from "../trial/RawHtmlIn.svelte";
++import RawHtmlOnly from "../trial/RawHtmlOnly.svelte";
+ import RawHtml from "../raw-html/RawHtml.svelte";
+ 
+-export const components = { ...site, raw_html: RawHtml };
++export const components = { ...site, raw_html: RawHtml, raw_html_in: RawHtmlIn, raw_html_only: RawHtmlOnly };
+diff --git a/reddoor-cms/apps/demo/tests/trial/HtmlIn.svelte b/reddoor-cms/apps/demo/tests/trial/HtmlIn.svelte
+new file mode 100644
+index 0000000..b1ebca2
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/HtmlIn.svelte
+@@ -0,0 +1,6 @@
++<!-- {@html} beside other nodes of Svelte's own, in an element somebody else draws. -->
++<script lang="ts">
++  let { html }: { html: string } = $props();
++</script>
++
++{#if html !== ""}{@html html}{/if}
+diff --git a/reddoor-cms/apps/demo/tests/trial/RawHtmlIn.svelte b/reddoor-cms/apps/demo/tests/trial/RawHtmlIn.svelte
+new file mode 100644
+index 0000000..f5700bb
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/RawHtmlIn.svelte
+@@ -0,0 +1,6 @@
++<script lang="ts">
++  import HtmlIn from "./HtmlIn.svelte";
++  let { slice }: { slice: { primary: { html: string } } } = $props();
++</script>
++
++<div id="html-in" class="rich-text"><HtmlIn html={slice.primary.html} /></div>
+diff --git a/reddoor-cms/apps/demo/tests/trial/RawHtmlOnly.svelte b/reddoor-cms/apps/demo/tests/trial/RawHtmlOnly.svelte
+new file mode 100644
+index 0000000..99f63e2
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/RawHtmlOnly.svelte
+@@ -0,0 +1,5 @@
++<script lang="ts">
++  let { slice }: { slice: { primary: { html: string } } } = $props();
++</script>
++
++<div id="html-only" class="rich-text">{@html slice.primary.html}</div>
+diff --git a/reddoor-cms/apps/demo/tests/trial/help.ts b/reddoor-cms/apps/demo/tests/trial/help.ts
+new file mode 100644
+index 0000000..efdf720
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/help.ts
+@@ -0,0 +1,384 @@
++// TRIAL A of task 21: the cases, the instruments, and the way to change what `load` reads.
++import { appendFileSync, mkdirSync } from "node:fs";
++import { join, resolve } from "node:path";
++import { createHash } from "node:crypto";
++import { asHTML } from "@prismicio/client";
++import { expect, type Frame, type Page } from "@playwright/test";
++import { openDb } from "@reddoorla/cms-core";
++import sharp from "sharp";
++import type { Block, Options } from "../../src/trial/tiptap.ts";
++import { APP, doc, signIn, slice } from "../e2e/helpers.ts";
++
++const HOST = "http://127.0.0.1:4175";
++const { client } = openDb({ url: `file:${join(APP, ".content-trial/site.db")}` });
++
++const p = (text: string, spans: Block["spans"] = [], type = "paragraph"): Block => ({
++  type,
++  text,
++  spans,
++});
++const own = (uid: string, type: string, field: string): Block[] =>
++  (slice(doc("page", uid), type).primary[field] as Block[]).map(({ type, text, spans }) => ({
++    type,
++    text,
++    spans,
++  }));
++
++const LONG =
++  "Plain words that we made up for this trial, and that go on for long enough to fill more than one line at every width, ";
++/** Every kind of block the editor can make. None of it is the client's. */
++export const KINDS: Block[] = [
++  p("A heading two", [], "heading2"),
++  p(`${LONG}with bold and slanted words.`, [
++    { start: 6, end: 11, type: "strong" },
++    { start: 120, end: 124, type: "em" },
++  ]),
++  p(""),
++  p(`First item. ${LONG}so it wraps.`, [{ start: 0, end: 5, type: "strong" }], "list-item"),
++  p("Second item", [], "list-item"),
++  p("One", [], "o-list-item"),
++  p("Two", [], "o-list-item"),
++  p("A line\nand one after a break"),
++  p("A heading three at the end", [], "heading3"),
++];
++/** White space that a page folds and an editor shows. */
++export const SPACES: Block[] = [
++  p(` ${LONG.replaceAll(" ", "  ")}end `),
++  p(`${LONG}${LONG}`),
++  p("Two  spaces, and one at the end. "),
++];
++export interface Case {
++  name: string;
++  uid: string;
++  at: number;
++  field: string;
++  selector: string;
++  own: Block[];
++}
++const one = (
++  name: string,
++  uid: string,
++  at: number,
++  field: string,
++  selector: string,
++  own: Block[],
++): Case => ({ name, uid, at, field, selector, own });
++export const CASES: Case[] = [
++  one(
++    "story.body",
++    "trial-story",
++    0,
++    "body",
++    "#s3 .gap-6",
++    own("our-story", "image_and_text", "body"),
++  ),
++  one(
++    "community.subheader",
++    "trial-community",
++    0,
++    "subheader",
++    "#s8 .rich-text >> nth=0",
++    own("community", "community_feature", "subheader"),
++  ),
++  one(
++    "community.body",
++    "trial-community",
++    0,
++    "body",
++    "#s8 .rich-text >> nth=1",
++    own("community", "community_feature", "body"),
++  ),
++  one(
++    "contact.body",
++    "trial-contact",
++    0,
++    "body",
++    "#s7 .rich-text",
++    own("contact", "image_and_text", "body"),
++  ),
++  one("rich_text.content", "trial-rich", 0, "content", "section.container", KINDS),
++];
++export const HTML_CASES: Case[] = [
++  one("html beside others", "trial-html", 0, "html", "#html-in", KINDS),
++  one("html alone", "trial-html", 1, "html", "#html-only", KINDS),
++];
++export const named = (name: string) => CASES.find((c) => c.name === name) as Case;
++
++/** Changes what the next `load` reads. */
++export async function set({ uid, at, field }: Case, blocks: Block[]): Promise<void> {
++  const stored = blocks.map((b) => ({ ...b, direction: "ltr" }));
++  const value = field === "html" ? asHTML(stored as never) : stored;
++  const { rows } = await client.execute({
++    sql: "select data from drafts where document_id = ?",
++    args: [uid],
++  });
++  const data = JSON.parse(String(rows[0]?.data));
++  data.slices[at].primary[field] = value;
++  await client.execute({
++    sql: "update drafts set data = ? where document_id = ?",
++    args: [JSON.stringify(data), uid],
++  });
++}
++
++/** The editor's page with the site's page in its frame, alive and still; and all that complains. */
++export async function open(page: Page, uid: string) {
++  const noise: string[] = [];
++  page.on("pageerror", (error) => noise.push(`pageerror ${error.message}`));
++  page.on("console", (m) => {
++    const { pathname } = URL.canParse(m.location().url)
++      ? new URL(m.location().url)
++      : { pathname: "" };
++    if (m.type() !== "error" && m.type() !== "warning") return;
++    // Two things the demo says with no editor in it: its fonts are not in its repository, and the
++    // browser does not like the frame's sandbox. Counted apart in test 0.
++    if (/^\/fonts\//.test(pathname) || /sandbox/.test(m.text())) return;
++    noise.push(`${m.type()} ${m.text()} ${pathname}`);
++  });
++  await page.addInitScript(() => {
++    const stopped: string[] = [];
++    Object.assign(window, { stopped });
++    addEventListener("securitypolicyviolation", ({ violatedDirective, blockedURI }) =>
++      stopped.push(`${violatedDirective} ${blockedURI}`),
++    );
++  });
++  await signIn(page.context(), "editor");
++  await page.goto(`${HOST}/cms/pages/${uid}`);
++  await expect(page.locator("iframe:not([inert])")).toBeAttached({ timeout: 15_000 });
++  const frame = page.frames()[1] as Frame;
++  await frame.waitForFunction(() => "trialLoad" in window);
++  await still(frame);
++  const stopped = async () => [
++    ...(await frame.evaluate(() => (window as never as { stopped: string[] }).stopped)),
++    ...(await page.evaluate(() => (window as never as { stopped: string[] }).stopped)),
++  ];
++  return { frame, noise, stopped };
++}
++export const still = (frame: Frame) =>
++  frame.waitForFunction(async () => {
++    await document.fonts.ready;
++    const images = [...document.images].every((i) => i.complete || i.loading === "lazy");
++    return images && document.getAnimations().every((a) => a.playState !== "running");
++  });
++
++export const mount = (frame: Frame, selector: string, blocks: Block[], options: Options) =>
++  frame.locator(selector).evaluate(
++    async (el, [blocks, options]) => {
++      const w = window as never as Record<string, never> & {
++        trialLoad: () => Promise<typeof import("../../src/trial/tiptap.ts")>;
++      };
++      const { mount } = await w.trialLoad();
++      Object.assign(w, { held: mount(el as HTMLElement, blocks, options) });
++    },
++    [blocks, options] as const,
++  );
++type Held = ReturnType<typeof import("../../src/trial/tiptap.ts").mount>;
++export const typed = (frame: Frame) =>
++  frame.evaluate(() => (window as never as { held: Held }).held.blocks());
++export const leave = (frame: Frame, how: { restore?: boolean; twice?: boolean } = {}) =>
++  frame.evaluate((how) => (window as never as { held: Held }).held.leave(how), how);
++/** At once. Tiptap's own focus command waits for the next frame, and a key pressed before is lost. */
++export const focus = (frame: Frame, at: "start" | "end") =>
++  frame.evaluate((at) => {
++    const { editor } = (window as never as { held: Held }).held;
++    editor.commands.setTextSelection(at === "start" ? 1 : editor.state.doc.content.size - 1);
++    editor.view.focus();
++  }, at);
++export const again = (frame: Frame) =>
++  frame.evaluate(() => (window as never as { trialAgain: () => Promise<void> }).trialAgain());
++
++/** Where each line of text on the page is, and each box outside the edited element. */
++export const measure = (frame: Frame, selector: string) =>
++  frame.locator(selector).evaluate((el) => {
++    const round = (n: number) => Math.round(n * 100) / 100;
++    const box = (r: DOMRect) =>
++      [r.left + scrollX, r.top + scrollY, r.width, r.height].map(round).join(" ");
++    const lines: {
++      text: string;
++      left: number;
++      top: number;
++      right: number;
++      bottom: number;
++      inside: boolean;
++    }[] = [];
++    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
++    const range = document.createRange();
++    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
++      const text = (node as Text).data;
++      if (
++        !node.parentElement?.checkVisibility() ||
++        /^(SCRIPT|STYLE)$/.test(node.parentElement.tagName)
++      )
++        continue;
++      for (let i = 0; i < text.length; i += 1) {
++        if (/[\s\u200b]/.test(text.charAt(i))) continue;
++        range.setStart(node, i);
++        range.setEnd(node, i + 1);
++        const r = range.getBoundingClientRect();
++        if (r.width === 0) continue;
++        const last = lines.at(-1);
++        const inside = el.contains(node);
++        const top = r.top + scrollY;
++        if (
++          last &&
++          last.inside === inside &&
++          Math.abs(last.top - top) < 2 &&
++          r.left + scrollX >= last.right - 2
++        ) {
++          last.text += text.charAt(i);
++          last.right = r.right + scrollX;
++        } else
++          lines.push({
++            text: text.charAt(i),
++            left: r.left + scrollX,
++            top,
++            right: r.right + scrollX,
++            bottom: r.bottom + scrollY,
++            inside,
++          });
++      }
++    }
++    const boxes = [...document.body.querySelectorAll("*")]
++      .filter((one) => !el.contains(one))
++      .map((one) => `${one.localName} ${box(one.getBoundingClientRect())}`);
++    const style = (one: Element | null) => {
++      const out: Record<string, string> = {};
++      if (one)
++        for (const name of getComputedStyle(one))
++          out[name] = getComputedStyle(one).getPropertyValue(name);
++      return out;
++    };
++    return {
++      width: innerWidth,
++      lines: lines.map((l) => ({
++        ...l,
++        left: round(l.left),
++        top: round(l.top),
++        right: round(l.right),
++        bottom: round(l.bottom),
++      })),
++      boxes,
++      blocks: [...el.children].map((one) => `${one.localName} ${box(one.getBoundingClientRect())}`),
++      el: box(el.getBoundingClientRect()),
++      style: style(el),
++      first: style(el.firstElementChild),
++      html: el.outerHTML,
++    };
++  });
++export type Measured = Awaited<ReturnType<typeof measure>>;
++export interface Look {
++  measured: Measured;
++  png: Buffer;
++}
++export async function look(page: Page, frame: Frame, selector: string): Promise<Look> {
++  await still(frame);
++  await frame.locator(selector).evaluate((el) => {
++    scrollTo({ top: el.getBoundingClientRect().top + scrollY - 100, behavior: "instant" });
++  });
++  const measured = await measure(frame, selector);
++  return { measured, png: await page.locator("iframe").screenshot() };
++}
++export async function pixels(a: Buffer, b: Buffer): Promise<number> {
++  const [x, y] = await Promise.all(
++    [a, b].map((png) => sharp(png).raw().toBuffer({ resolveWithObject: true })),
++  );
++  if (!x || !y || x.info.size !== y.info.size) return -1;
++  let count = 0;
++  for (let at = 0; at < x.data.length; at += x.info.channels) {
++    if (
++      x.data[at] !== y.data[at] ||
++      x.data[at + 1] !== y.data[at + 1] ||
++      x.data[at + 2] !== y.data[at + 2]
++    )
++      count += 1;
++  }
++  return count;
++}
++/** Where pixels differ and by how much, as left, top, right, bottom and the largest step of a colour. */
++export async function spot(a: Buffer, b: Buffer): Promise<number[]> {
++  const [x, y] = await Promise.all(
++    [a, b].map((png) => sharp(png).raw().toBuffer({ resolveWithObject: true })),
++  );
++  if (!x || !y) return [];
++  const out = [1e9, 1e9, -1, -1, 0];
++  for (let i = 0; i < x.data.length; i += 1) {
++    const by = Math.abs((x.data[i] as number) - (y.data[i] as number));
++    if (by === 0) continue;
++    const at = Math.floor(i / x.info.channels);
++    const [left, top] = [at % x.info.width, Math.floor(at / x.info.width)];
++    out.splice(
++      0,
++      5,
++      Math.min(out[0] as number, left),
++      Math.min(out[1] as number, top),
++      Math.max(out[2] as number, left),
++      Math.max(out[3] as number, top),
++      Math.max(out[4] as number, by),
++    );
++  }
++  return out;
++}
++const show = (l: Measured["lines"][number] | undefined) =>
++  l ? `${l.text}|${l.left}|${l.top}|${l.right}|${l.bottom}` : "";
++/** Counts alone: no text of the page leaves here. */
++export async function compare(a: Look, b: Look) {
++  const moved = (inside: boolean) => {
++    const [x, y] = [a, b].map((one) => one.measured.lines.filter((l) => l.inside === inside));
++    let count = 0;
++    for (let i = 0; i < Math.max(x?.length ?? 0, y?.length ?? 0); i += 1)
++      if (show(x?.[i]) !== show(y?.[i])) count += 1;
++    return `${count}/${x?.length}`;
++  };
++  const differing = (x: string[], y: string[]) =>
++    x.filter((one, i) => one !== y[i]).length + Math.abs(x.length - y.length);
++  const height = (m: Measured) => Number(m.el.split(" ")[3]);
++  const count = await pixels(a.png, b.png);
++  return {
++    pixels: count,
++    ...(count > 0 && { spot: await spot(a.png, b.png) }),
++    linesInside: moved(true),
++    linesOutside: moved(false),
++    boxesOutside: differing(a.measured.boxes, b.measured.boxes),
++    blocks: differing(a.measured.blocks, b.measured.blocks),
++    grew: Math.round((height(b.measured) - height(a.measured)) * 100) / 100,
++  };
++}
++export const STEP = 8;
++/** The lines that differ, for content of our own making alone. */
++export const which = (a: Look, b: Look) =>
++  a.measured.lines.flatMap((l, i) =>
++    l.inside && show(l) !== show(b.measured.lines[i]) ? [[show(l), show(b.measured.lines[i])]] : [],
++  );
++export const SAME = (r: Awaited<ReturnType<typeof compare>>) =>
++  // Test "0 how still": a round corner below the text is painted in two ways, 2 or 3 pixels up to 6 steps of 255 apart,
++  // with no editor on the page. That much alone is let through, and recorded.
++  (r.pixels === 0 || (r.pixels <= 4 && (r.spot?.[4] ?? 99) <= STEP)) &&
++  r.linesInside.startsWith("0/") &&
++  r.linesOutside.startsWith("0/") &&
++  r.boxesOutside === 0 &&
++  r.blocks === 0;
++export const changed = (a: Record<string, string>, b: Record<string, string>) =>
++  Object.keys({ ...a, ...b })
++    .filter((k) => a[k] !== b[k])
++    .map((k) => `${k}: ${a[k]} -> ${b[k]}`);
++
++/** What the server draws for the same page now: the known-good answer, which no editor touched. */
++export const wanted = (frame: Frame, selector: string) =>
++  frame.evaluate(async (selector) => {
++    const html = await (await fetch(location.href, { cache: "no-store" })).text();
++    const page = new DOMParser().parseFromString(html, "text/html");
++    const [css, nth] = selector.split(" >> nth=");
++    const el = page.querySelectorAll(css as string)[Number(nth ?? 0)] as Element;
++    return el.outerHTML.replace(/<!--.*?-->/gs, "");
++  }, selector);
++export const drawn = (frame: Frame, selector: string) =>
++  frame.locator(selector).evaluate((el) => el.outerHTML.replace(/<!--.*?-->/gs, ""));
++
++const OUT = resolve(process.env.TRIAL_OUT ?? join(APP, "test-results-trial"));
++export const hash = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 8);
++export function record(project: string, what: string, value: unknown): void {
++  mkdirSync(OUT, { recursive: true });
++  appendFileSync(
++    join(OUT, `${project}.jsonl`),
++    `${JSON.stringify({ what, ...(value as object) })}\n`,
++  );
++}
+diff --git a/reddoor-cms/apps/demo/tests/trial/seed.ts b/reddoor-cms/apps/demo/tests/trial/seed.ts
+new file mode 100644
+index 0000000..3f717ff
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/seed.ts
+@@ -0,0 +1,52 @@
++// TRIAL A of task 21. Pages to edit, each with one draft: node tests/trial/seed.ts <folder>
++import { join } from "node:path";
++import { openDb } from "@reddoorla/cms-core";
++
++const folder = process.argv[2] as string;
++const { client, close } = openDb({ url: `file:${join(folder, "site.db")}` });
++const AT = "2026-01-02T00:00:00.000Z";
++const run = (sql: string, ...args: (string | null)[]) => client.execute({ sql, args });
++const stored = async (uid: string) => {
++  const { rows } = await run(
++    `select r.data from documents d join revisions r on r.id = d.published_revision where d.uid = ?`,
++    uid,
++  );
++  return JSON.parse(String(rows[0]?.data));
++};
++const slice = (type: string, primary: unknown) => ({
++  id: `${type}$t`,
++  slice_type: type,
++  slice_label: null,
++  variation: "default",
++  version: "initial",
++  items: [],
++  primary,
++});
++const PAGES: Record<string, unknown> = {
++  "trial-story": await stored("our-story"),
++  "trial-community": await stored("community"),
++  "trial-contact": await stored("contact"),
++};
++const contact = PAGES["trial-contact"] as Record<string, unknown>;
++PAGES["trial-rich"] = { ...contact, slices: [slice("rich_text", { content: [] })] };
++PAGES["trial-html"] = {
++  ...contact,
++  slices: [slice("raw_html_in", { html: "" }), slice("raw_html_only", { html: "" })],
++};
++await run(
++  "insert into releases (id, name, status, created_at) values ('trial', 'trial', 'open', ?)",
++  AT,
++);
++for (const [id, data] of Object.entries(PAGES)) {
++  await run(
++    `insert into documents (id, type, uid, lang, locale_group, created_at, created_by)
++     values (?, 'page', ?, 'en-us', ?, ?, 'test')`,
++    ...[id, id, id, AT],
++  );
++  await run(
++    `insert into drafts (document_id, release_id, data, uid, version, unpublish, updated_by, updated_at)
++     values (?, 'trial', ?, ?, 1, 0, 'test', ?)`,
++    ...[id, JSON.stringify(data), id, AT],
++  );
++}
++await close();
+diff --git a/reddoor-cms/apps/demo/tests/trial/tiptap.spec.ts b/reddoor-cms/apps/demo/tests/trial/tiptap.spec.ts
+new file mode 100644
+index 0000000..f281337
+--- /dev/null
++++ b/reddoor-cms/apps/demo/tests/trial/tiptap.spec.ts
+@@ -0,0 +1,616 @@
++// TRIAL A of task 21: may Tiptap edit a rich text on the page's own element, in the editor's frame?
++import { expect, test } from "@playwright/test";
++import type { Block, Mode, Options } from "../../src/trial/tiptap.ts";
++import * as t from "./help.ts";
++
++const NOTE = /ProseMirror expects the CSS white-space property/;
++const project = () => test.info().project.name;
++
++test("0 the instruments go red on a planted fault", async ({ page }) => {
++  const at = t.named("rich_text.content");
++  await t.set(at, t.KINDS);
++  const { frame, noise, stopped } = await t.open(page, at.uid);
++  // Good first: the same page looked at twice, and nothing stopped or said.
++  const before = await t.look(page, frame, at.selector);
++  const same = await t.compare(before, await t.look(page, frame, at.selector));
++  expect(t.SAME(same)).toBe(true);
++  expect(await t.drawn(frame, at.selector)).toBe(await t.wanted(frame, at.selector));
++  expect([await stopped(), noise]).toEqual([[], []]);
++  const faults: Record<string, unknown> = {};
++  // A line one pixel lower; a colour alone; a node twice; a script and a style the policy refuses.
++  const plant = async (name: string, css: string) => {
++    await frame
++      .locator(at.selector)
++      .evaluate((el, css) => ((el.querySelector("p") as HTMLElement).style.cssText = css), css);
++    faults[name] = await t.compare(before, await t.look(page, frame, at.selector));
++    expect(t.SAME(faults[name] as never), name).toBe(false);
++    await frame
++      .locator(at.selector)
++      .evaluate((el) => el.querySelector("p")?.removeAttribute("style"));
++  };
++  await plant("shifted", "position:relative;top:1px");
++  await plant("coloured", "color:rgb(20,20,20)");
++  await frame
++    .locator(at.selector)
++    .evaluate((el) => el.append((el.querySelector("p") as Element).cloneNode(true)));
++  expect(await t.drawn(frame, at.selector)).not.toBe(await t.wanted(frame, at.selector));
++  await frame.evaluate(() => {
++    const script = document.createElement("script");
++    script.textContent = "window.ran = 1";
++    document.body.append(script);
++    setTimeout(() => {
++      throw new Error("planted");
++    });
++  });
++  await expect.poll(async () => (await stopped()).length).toBe(1);
++  await expect.poll(() => noise.join()).toContain("planted");
++  // The editor's own document refuses a <style>, which the frame's policy lets pass.
++  await page.evaluate(() => document.head.append(document.createElement("style")));
++  await page.evaluate(() => (document.head.lastChild as HTMLElement).append("b{color:red}"));
++  await expect.poll(async () => (await stopped()).length).toBeGreaterThan(1);
++  t.record(project(), "0 faults", { same, faults, stopped: await stopped(), noise });
++});
++
++test("0 how still the picture is with no editor in it", async ({ page }) => {
++  await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 2000 });
++  const at = t.named("story.body");
++  for (const [content, blocks] of [
++    ["own", at.own],
++    ["kinds", t.KINDS],
++  ] as const) {
++    await t.set(at, blocks);
++    const { frame } = await t.open(page, at.uid);
++    const before = await t.look(page, frame, at.selector);
++    const seen = [];
++    for (let i = 0; i < 12; i += 1) {
++      // Repaints with none of the trial's code: the element goes and comes back, grows and shrinks,
++      // or is the browser's own editable, focused and left.
++      await frame.locator(at.selector).evaluate(
++        async (node, way) => {
++          const el = node as HTMLElement;
++          const painted = () =>
++            new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
++          if (way === 0) el.style.display = "none";
++          if (way === 1) el.style.paddingBottom = "24px";
++          if (way === 2) {
++            el.contentEditable = "true";
++            el.focus();
++          }
++          await painted();
++          await new Promise((done) => setTimeout(done, 100));
++          el.blur();
++          el.removeAttribute("style");
++          el.removeAttribute("contenteditable");
++          await painted();
++        },
++        i % 3,
++      );
++      const { pixels, spot } = (await t.compare(
++        before,
++        await t.look(page, frame, at.selector),
++      )) as { pixels: number; spot?: number[] };
++      seen.push({ pixels, spot });
++    }
++    const box = await frame.locator(at.selector).evaluate((el) => {
++      const { left, top, right, bottom } = el.getBoundingClientRect();
++      return [left, top, right, bottom].map(Math.round);
++    });
++    t.record(project(), "0 stillness", { content, box, seen });
++    expect
++      .soft(
++        seen.every(
++          ({ pixels, spot }) => pixels === 0 || (pixels <= 4 && (spot?.[4] ?? 99) <= t.STEP),
++        ),
++      )
++      .toBe(true);
++    page.removeAllListeners();
++  }
++});
++
++/** Types at the end of the field: a space and words, Enter, bold, a heading, and two lists. */
++for (const [mode, whiteSpace] of [["fit"], ["fit", "break-spaces"], ["starter"], ["bare"]] as [
++  Mode,
++  string?,
++][]) {
++  test(`1 typing, ${mode} ${whiteSpace ?? ""}`, async ({ page }) => {
++    for (const at of t.CASES) {
++      await t.set(at, at.own);
++      const { frame, noise, stopped } = await t.open(page, at.uid);
++      await t.mount(frame, at.selector, at.own, { mode, ...(whiteSpace && { whiteSpace }) });
++      const start = await t.typed(frame);
++      const el = frame.locator(at.selector);
++      await el.locator("> :last-child").click();
++      await page.keyboard.press("ControlOrMeta+End");
++      await t.focus(frame, "end");
++      const type = (text: string) => page.keyboard.type(text, { delay: 15 });
++      const press = (key: string) => page.keyboard.press(key);
++      await type(" more");
++      await press("Enter");
++      await type("Next ");
++      await press("ControlOrMeta+b");
++      await type("bold");
++      await press("ControlOrMeta+b");
++      await type(" end");
++      await press("Enter");
++      await press("ControlOrMeta+Alt+2");
++      await type("Head");
++      await press("Enter");
++      await type("- one");
++      await press("Enter");
++      await type("two");
++      await press("Enter");
++      await press("Enter");
++      await type("1. uno");
++      await press("Enter");
++      await press("Enter");
++      await type("after");
++      const block = (type: string, text: string, spans: Block["spans"] = []) => ({
++        type,
++        text,
++        spans,
++      });
++      const last = at.own.at(-1) as Block;
++      const want = [
++        ...at.own.slice(0, -1),
++        { ...last, text: `${last.text} more` },
++        block("paragraph", "Next bold end", [{ start: 5, end: 9, type: "strong" }]),
++        block("heading2", "Head"),
++        block("list-item", "one"),
++        block("list-item", "two"),
++        block("o-list-item", "uno"),
++        block("paragraph", "after"),
++      ];
++      const got = await t.typed(frame);
++      const right = JSON.stringify(got) === JSON.stringify(want);
++      // What was typed, in our own words alone.
++      const tail = got.slice(at.own.length).map((b) => [b.type, b.text, b.spans]);
++      let undos = 0;
++      for (
++        ;
++        undos < 40 && JSON.stringify(await t.typed(frame)) !== JSON.stringify(start);
++        undos += 1
++      )
++        await press("ControlOrMeta+z");
++      const shell = await t.leave(frame);
++      const said = noise.filter((one) => !NOTE.test(one));
++      const result = {
++        case: at.name,
++        mode: `${mode} ${whiteSpace ?? ""}`,
++        right,
++        undos,
++        undone: undos < 40,
++        loadedRight: JSON.stringify(start) === JSON.stringify(at.own),
++        stopped: await stopped(),
++        noise: said,
++        note: noise.length - said.length,
++        ...shell,
++        ...(right ? {} : { tail }),
++      };
++      t.record(project(), "1 typing", result);
++      if (mode === "fit")
++        expect
++          .soft({ right, undone: result.undone, stopped: result.stopped, said }, at.name)
++          .toEqual({ right: true, undone: true, stopped: [], said: [] });
++      else if (mode === "bare" && project().startsWith("chromium") && at.name === "story.body")
++        expect.soft(right, "the known fault of no white-space rule").toBe(false);
++      page.removeAllListeners();
++    }
++  });
++}
++
++test("1 the space before Ctrl+B, at many places on the line", async ({ page }) => {
++  const at = t.named("story.body");
++  await t.set(at, at.own);
++  const { frame } = await t.open(page, at.uid);
++  // Who would get a key pressed at once: after Tiptap's focus command, and after the view's own focus.
++  const focused = async (way: string) => {
++    await t.mount(frame, at.selector, at.own, { mode: "fit" });
++    const has = await frame.locator(at.selector).evaluate((el, way) => {
++      const { editor } = (window as never as { held: { editor: import("@tiptap/core").Editor } })
++        .held;
++      if (way === "command") editor.commands.focus("end");
++      else editor.view.focus();
++      const now = document.activeElement === el;
++      return new Promise<boolean[]>((done) =>
++        requestAnimationFrame(() =>
++          requestAnimationFrame(() => done([now, document.activeElement === el])),
++        ),
++      );
++    }, way);
++    await t.leave(frame);
++    await frame.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
++    return { atOnce: has[0], twoFramesLater: has[1] };
++  };
++  const row: Record<string, unknown> = {
++    focusCommand: await focused("command"),
++    viewFocus: await focused("view"),
++  };
++  for (const [mode, whiteSpace, steps] of [
++    ["fit", "pre-wrap", 40],
++    ["fit", "break-spaces", 40],
++    ["bare", undefined, 6],
++  ] as [Mode, string | undefined, number][]) {
++    let wrong = 0;
++    for (let step = 0; step < steps; step += 1) {
++      await t.mount(frame, at.selector, at.own, { mode, ...(whiteSpace && { whiteSpace }) });
++      // The text before the space ends somewhere else each time: a space may hang over the edge.
++      await frame
++        .locator(at.selector)
++        .evaluate((el, width) => ((el as HTMLElement).style.width = `${width}px`), 250 + step * 2);
++      await t.focus(frame, "end");
++      await page.keyboard.type(" a ", { delay: 5 });
++      await page.keyboard.press("ControlOrMeta+b");
++      await page.keyboard.type("b", { delay: 5 });
++      const last = (await t.typed(frame)).filter((b) => b.text !== "").at(-1) as Block;
++      const start = (at.own.at(-1) as Block).text.length + 3;
++      if (
++        !last.text.endsWith(" a b") ||
++        JSON.stringify(last.spans) !== JSON.stringify([{ start, end: start + 1, type: "strong" }])
++      )
++        wrong += 1;
++      await t.leave(frame);
++    }
++    row[`${mode} ${whiteSpace ?? "normal"}`] = `${wrong} wrong of ${steps}`;
++    if (mode === "fit") expect.soft(wrong, whiteSpace).toBe(0);
++  }
++  t.record(project(), "1 space", row);
++});
++
++const MODES: [string, Options][] = [
++  ["starter", { mode: "starter" }],
++  ["bare", { mode: "bare" }],
++  ["space", { mode: "space" }],
++  ["space, pre-wrap", { mode: "space", whiteSpace: "pre-wrap" }],
++  ["fit", { mode: "fit" }],
++];
++test("2 the look, before, mounted and after", async ({ page }) => {
++  await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 2000 });
++  const fields: [t.Case, string, Block[]][] = [
++    ...t.CASES.slice(0, 4).map((c) => [c, "own", c.own] as [t.Case, string, Block[]]),
++    ...["rich_text.content", "story.body", "community.body"].map(
++      (n) => [t.named(n), "kinds", t.KINDS] as [t.Case, string, Block[]],
++    ),
++    ...["rich_text.content", "contact.body"].map(
++      (n) => [t.named(n), "spaces", t.SPACES] as [t.Case, string, Block[]],
++    ),
++  ];
++  for (const [at, content, blocks] of fields) {
++    await t.set(at, blocks);
++    const { frame } = await t.open(page, at.uid);
++    const before = await t.look(page, frame, at.selector);
++    const all =
++      content !== "own"
++        ? [
++            ...MODES,
++            ["fit, break-spaces", { mode: "fit", whiteSpace: "break-spaces" }] as [string, Options],
++            ["fit, trimmed", { mode: "fit", trim: true }] as [string, Options],
++          ]
++        : MODES;
++    for (const [name, options] of all) {
++      await t.mount(frame, at.selector, blocks, options);
++      const mounted = await t.look(page, frame, at.selector);
++      const line = await t.compare(before, mounted);
++      await t.focus(frame, "start");
++      const focused = await t.compare(before, await t.look(page, frame, at.selector));
++      await t.leave(frame);
++      await frame.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
++      // Tiptap's own <style>, if it outlives its editor: it would dress the next one.
++      const styleLeft = await frame.evaluate(() => {
++        const all = document.querySelectorAll("style[data-tiptap-style]");
++        all.forEach((one) => one.remove());
++        return all.length;
++      });
++      const after = await t.look(page, frame, at.selector);
++      const back = await t.compare(before, after);
++      const result = {
++        styleLeft,
++        ...(content === "own" || t.SAME(line) ? {} : { which: t.which(before, mounted) }),
++        case: at.name,
++        content,
++        mode: name,
++        frameWidth: before.measured.width,
++        mounted: line,
++        focused: t.SAME(focused) ? "same" : focused,
++        after: t.SAME(back) && before.measured.html === after.measured.html ? "same" : back,
++        ...(content === "own" && at.name === "story.body"
++          ? {
++              element: t.changed(before.measured.style, mounted.measured.style),
++              firstBlock: t.changed(before.measured.first, mounted.measured.first),
++            }
++          : {}),
++      };
++      t.record(project(), "2 look", result);
++      expect.soft(result.after, `${at.name} ${content} ${name} after`).toBe("same");
++      if (name === "fit" && content !== "spaces")
++        expect
++          .soft([t.SAME(line), result.focused], `${at.name} ${content} fit`)
++          .toEqual([true, "same"]);
++    }
++    page.removeAllListeners();
++  }
++});
++
++test("2 each thing the bridge does is needed", async ({ page }) => {
++  for (const [name, blocks, without] of [
++    ["story.body", t.KINDS, "classes"],
++    ["community.body", t.KINDS, "empty"],
++    ["contact.body", t.KINDS, "item"],
++    ["community.subheader", t.named("community.subheader").own, "trailing"],
++  ] as [string, Block[], string][]) {
++    const at = t.named(name);
++    await t.set(at, blocks);
++    const { frame } = await t.open(page, at.uid);
++    // Here a paragraph and a list item happen to look alike. On a site where they do not:
++    if (without === "item") {
++      await frame.evaluate(() => {
++        const sheet = document.createElement("style");
++        sheet.textContent = "p { font-size: 19px; letter-spacing: 1px }";
++        document.head.append(sheet);
++      });
++    }
++    const before = await t.look(page, frame, at.selector);
++    const seen: Record<string, unknown> = {};
++    for (const options of [{ mode: "fit" }, { mode: "fit", without: [without] }] as Options[]) {
++      await t.mount(frame, at.selector, blocks, options);
++      await t.focus(frame, "start");
++      await page.keyboard.type("x");
++      await page.keyboard.press("Backspace");
++      const line = await t.compare(before, await t.look(page, frame, at.selector));
++      await t.leave(frame);
++      seen[options.without ? "without" : "with"] = line;
++      expect
++        .soft(t.SAME(line), `${name} ${JSON.stringify(options)}`)
++        .toBe(options.without === undefined);
++    }
++    t.record(project(), "2 needed", { case: name, thing: without, ...seen });
++    page.removeAllListeners();
++  }
++});
++
++test("2 the lines at every width, by white-space", async ({ page }) => {
++  for (const at of [t.named("story.body"), t.named("community.body")]) {
++    await t.set(at, at.own);
++    const { frame } = await t.open(page, at.uid);
++    // Where each line begins, as a count of letters, at each width of the element.
++    const sweep = () =>
++      frame.locator(at.selector).evaluate((node) => {
++        const el = node as HTMLElement;
++        const kept = el.style.width;
++        const range = document.createRange();
++        const all: string[] = [];
++        for (let width = 250; width < 650; width += 2) {
++          el.style.width = `${width}px`;
++          const starts: number[] = [];
++          let count = 0;
++          let top = -1e9;
++          const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
++          for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
++            for (let i = 0; i < t.data.length; i += 1) {
++              if (/\s/.test(t.data.charAt(i))) continue;
++              count += 1;
++              if (i > 0 && !/\s/.test(t.data.charAt(i - 1))) continue;
++              range.setStart(t, i);
++              range.setEnd(t, i + 1);
++              const r = range.getBoundingClientRect();
++              if (r.top > top + 2) starts.push(count);
++              top = r.top;
++            }
++          }
++          all.push(starts.join());
++        }
++        el.style.width = kept;
++        return all;
++      });
++    const before = await sweep();
++    const row: Record<string, unknown> = {
++      case: at.name,
++      widths: before.length,
++      sameTwice: (await sweep()).join("|") === before.join("|"),
++    };
++    for (const whiteSpace of ["break-spaces", "pre-wrap"]) {
++      await t.mount(frame, at.selector, at.own, { mode: "fit", whiteSpace });
++      const mounted = await sweep();
++      await t.leave(frame);
++      row[whiteSpace] =
++        `${mounted.filter((one, i) => one !== before[i]).length} widths with another break`;
++    }
++    t.record(project(), "2 sweep", row);
++    expect.soft(row["pre-wrap"]).toBe("0 widths with another break");
++    page.removeAllListeners();
++  }
++});
++
++test("2 what is typed looks as the site then draws it", async ({ page }) => {
++  for (const [at, content, blocks] of [
++    ...t.CASES.map((c) => [c, "own", c.own] as const),
++    // No paragraph is on the page, so the class this site gives one cannot be read from it.
++    [
++      t.named("story.body"),
++      "a heading alone",
++      [{ type: "heading3", text: "Alone", spans: [] }],
++    ] as const,
++  ]) {
++    await t.set(at, blocks);
++    const { frame } = await t.open(page, at.uid);
++    await t.mount(frame, at.selector, blocks, { mode: "fit" });
++    await typeSome(page, frame);
++    await page.keyboard.press("Enter");
++    await page.keyboard.type("- item");
++    await page.keyboard.press("Enter");
++    await page.keyboard.press("Enter");
++    await page.keyboard.press("ControlOrMeta+Alt+3");
++    await page.keyboard.type("Head");
++    const mounted = await t.look(page, frame, at.selector);
++    await t.set(at, await t.typed(frame));
++    await t.again(frame);
++    await t.leave(frame);
++    const result = await t.compare(mounted, await t.look(page, frame, at.selector));
++    t.record(project(), "2 typed then drawn", {
++      case: at.name,
++      content,
++      same: t.SAME(result),
++      ...result,
++      ...(content === "own"
++        ? {}
++        : {
++            typed: await t.typed(frame).catch(() => "-"),
++            lines: mounted.measured.lines.filter((l) => l.inside),
++            blocksMounted: mounted.measured.blocks,
++          }),
++    });
++    expect.soft(t.SAME(result), `${at.name} ${content}`).toBe(content === "own");
++    page.removeAllListeners();
++  }
++});
++
++const ADDED: Block = { type: "paragraph", text: "An added paragraph", spans: [] };
++const UPDATES: Record<string, (blocks: Block[]) => Block[]> = {
++  unchanged: (b) => b,
++  changed: (b) => b.map((x) => ({ ...x, text: `${x.text} changed` })),
++  "added in front": (b) => [ADDED, ...b],
++  "added at the end": (b) => [...b, ADDED],
++  "added in the middle": (b) => [...b.slice(0, 1), ADDED, ...b.slice(1)],
++  "first removed": (b) => b.slice(1),
++  "last removed": (b) => b.slice(0, -1),
++  "other kind": (b) => b.map((x, i) => (i === 0 ? { ...x, type: "heading2" } : x)),
++  "list added": (b) => [...b, { ...ADDED, type: "list-item" }, { ...ADDED, type: "list-item" }],
++  bold: (b) =>
++    b.map((x) => (x.text.length > 4 ? { ...x, spans: [{ start: 1, end: 4, type: "strong" }] } : x)),
++  emptied: () => [],
++};
++const typeSome = async (
++  page: import("@playwright/test").Page,
++  frame: import("@playwright/test").Frame,
++) => {
++  await t.focus(frame, "end");
++  await page.keyboard.type(" typed");
++  await page.keyboard.press("Enter");
++  await page.keyboard.type("new");
++  const end = (await t.typed(frame)).slice(-2).map((b) => b.text);
++  expect([end[0]?.endsWith(" typed"), end[1]]).toEqual([true, "new"]);
++};
++for (const when of ["after leaving", "while mounted"] as const) {
++  for (const keep of ["fragment", "array"] as const) {
++    test(`3 Svelte's next update, ${when}, kept in a ${keep}`, async ({ page }) => {
++      // The array while mounted is the known fault: two cases show it.
++      const fault = when === "while mounted" && keep === "array";
++      for (const at of fault ? t.CASES.slice(0, 2) : [...t.CASES, ...t.HTML_CASES]) {
++        await t.set(at, at.own);
++        const opened = await t.open(page, at.uid);
++        const { noise, stopped } = opened;
++        let { frame } = opened;
++        const wrong: string[] = [];
++        for (const [name, update] of Object.entries(UPDATES)) {
++          await t.set(at, at.own);
++          await t.again(frame);
++          if ((await t.drawn(frame, at.selector)) !== (await t.wanted(frame, at.selector))) {
++            wrong.push(`${name}: wrong before it began`);
++            page.removeAllListeners();
++            await page.goto("about:blank");
++            ({ frame } = await t.open(page, at.uid));
++          }
++          await t.mount(frame, at.selector, at.own, { mode: "fit", keep });
++          const now = frame;
++          await typeSome(page, now);
++          if (when === "after leaving") await t.leave(now);
++          await t.set(at, update(at.own));
++          const html = await now.locator(at.selector).innerHTML();
++          await t.again(now);
++          if (when === "while mounted") {
++            if ((await now.locator(at.selector).innerHTML()) !== html)
++              wrong.push(`${name}: the update touched the editor`);
++            await t.leave(now);
++          }
++          const [got, want] = [await t.drawn(now, at.selector), await t.wanted(now, at.selector)];
++          if (got !== want) wrong.push(`${name}: not what the server draws`);
++          // And the update after that one.
++          await t.set(at, UPDATES.changed?.(at.own) as Block[]);
++          await t.again(now);
++          if ((await t.drawn(now, at.selector)) !== (await t.wanted(now, at.selector)))
++            wrong.push(`${name}: the next one is wrong`);
++        }
++        const said = noise.filter((one) => !NOTE.test(one));
++        t.record(project(), `3 ${when}, ${keep}`, {
++          case: at.name,
++          updates: Object.keys(UPDATES).length,
++          wrong,
++          noise: said,
++          stopped: await stopped().catch(() => ["the frame was opened again"]),
++        });
++        if (fault) expect.soft(wrong.length, at.name).toBeGreaterThan(0);
++        // {@html} alone in its element is Svelte's own to write: an update takes the editor with it.
++        else if (when === "while mounted" && at.name === "html alone")
++          expect.soft(wrong.length, at.name).toBeGreaterThan(0);
++        else expect.soft([wrong, said], at.name).toEqual([[], []]);
++        page.removeAllListeners();
++      }
++    });
++  }
++}
++
++test("3 planted: nodes not put back, and one put back twice", async ({ page }) => {
++  for (const at of [t.named("story.body"), ...t.HTML_CASES]) {
++    for (const fault of [{ restore: false }, { twice: true }]) {
++      await t.set(at, at.own);
++      const { frame, noise } = await t.open(page, at.uid);
++      await t.mount(frame, at.selector, at.own, { mode: "fit" });
++      await typeSome(page, frame);
++      await t.leave(frame, fault);
++      await t.set(at, UPDATES["added in the middle"]?.(at.own) as Block[]);
++      await t.again(frame).catch(() => undefined);
++      const red = (await t.drawn(frame, at.selector)) !== (await t.wanted(frame, at.selector));
++      t.record(project(), "3 planted", { case: at.name, fault, red, noise: noise.length });
++      // Svelte writes the whole inside of an element that holds {@html} alone, so nothing stays wrong.
++      if (at.name !== "html alone")
++        expect.soft(red, `${at.name} ${JSON.stringify(fault)}`).toBe(true);
++      page.removeAllListeners();
++    }
++  }
++});
++
++test("4 what is seen between leaving and the redraw, with an answer a second late", async ({
++  page,
++}) => {
++  const at = t.named("story.body");
++  for (const order of ["leave, then load", "load, then leave"]) {
++    await t.set(at, at.own);
++    const { frame } = await t.open(page, at.uid);
++    await t.mount(frame, at.selector, at.own, { mode: "fit" });
++    await typeSome(page, frame);
++    await t.set(at, await t.typed(frame));
++    await page.route("**/__data.json*", async (route) => {
++      await new Promise((done) => setTimeout(done, 1000));
++      await route.continue();
++    });
++    await frame.locator(at.selector).evaluate((el) => {
++      const film: { blocks: number; typed: boolean; top: number }[] = [];
++      Object.assign(window, { film });
++      const look = () => {
++        film.push({
++          blocks: el.children.length,
++          typed: (el.textContent ?? "").endsWith("new"),
++          top: el.getBoundingClientRect().height,
++        });
++        requestAnimationFrame(look);
++      };
++      requestAnimationFrame(look);
++    });
++    if (order === "leave, then load") await t.leave(frame);
++    await t.again(frame);
++    if (order === "load, then leave") await t.leave(frame);
++    await frame.evaluate(
++      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
++    );
++    const film = await frame.evaluate(
++      () => (window as never as { film: { blocks: number; typed: boolean }[] }).film,
++    );
++    const old = film.filter((f) => !f.typed).length;
++    const right = (await t.drawn(frame, at.selector)) === (await t.wanted(frame, at.selector));
++    t.record(project(), "4 film", { order, frames: film.length, showingTheOldText: old, right });
++    expect.soft(right).toBe(true);
++    if (order === "load, then leave") expect.soft(old).toBe(0);
++    else expect.soft(old).toBeGreaterThan(0);
++    await page.unroute("**/__data.json*");
++    page.removeAllListeners();
++  }
++});
+diff --git a/reddoor-cms/pnpm-lock.yaml b/reddoor-cms/pnpm-lock.yaml
+index e2bc14b..e932952 100644
+--- a/reddoor-cms/pnpm-lock.yaml
++++ b/reddoor-cms/pnpm-lock.yaml
+@@ -236,6 +236,15 @@ importers:
+       '@tailwindcss/vite':
+         specifier: ^4.3.0
+         version: 4.3.5(vite@8.4.5(@types/node@24.19.5)(jiti@2.7.0))
++      '@tiptap/core':
++        specifier: 3.35.3
++        version: 3.35.3(@tiptap/pm@3.35.3)
++      '@tiptap/pm':
++        specifier: 3.35.3
++        version: 3.35.3
++      '@tiptap/starter-kit':
++        specifier: 3.35.3
++        version: 3.35.3
+       sharp:
+         specifier: ^0.35.6
+         version: 0.35.6(@types/node@24.19.5)
+@@ -995,6 +1004,133 @@ packages:
+     peerDependencies:
+       vite: ^5.2.0 || ^6 || ^7 || ^8
+ 
++  '@tiptap/core@3.35.3':
++    resolution: {integrity: sha512-19yPUOZOP9lw3Jyok97qTHFM4mFgan7RoNmT8HXo4aPiH66opOzTSPDMwKhCkUBnDuS5/GEH9kjD8E8AFThXRQ==}
++    peerDependencies:
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-blockquote@3.35.3':
++    resolution: {integrity: sha512-qkdphFSgYENgiBF1o8YQ514b70v7Dj5DC7eZXInnkxORl76iKBc0Oz2/Hqj3JfLsAJR1dqwVRAwo/s5j6P26LA==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-bold@3.35.3':
++    resolution: {integrity: sha512-462Ltz2x7UarED5Zr+mKc4oa4Jk6UrPsPdjvv0RrnhGwvIc76cLULMojZFfuagPXeIGjAGV5boRWmeSVNr1ggA==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++
++  '@tiptap/extension-bullet-list@3.35.3':
++    resolution: {integrity: sha512-BAFJVagHT/SOLi/7qWQCpS6urOD3+ZvccKVOZ7YEBD9bmYE8MqtRDCu274J/WefTxHtiM1NzmHICnA/OFyFevg==}
++    peerDependencies:
++      '@tiptap/extension-list': 3.35.3
++
++  '@tiptap/extension-code-block@3.35.3':
++    resolution: {integrity: sha512-jRv53z5KjR9OvQSLMhBWGmYcSasAU2DIGCH3B0mAl/YR7dfvooo2djrbbsaV5w2X2uQGge61sXMYsVgseBgP8w==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-code@3.35.3':
++    resolution: {integrity: sha512-EHo7wJ0Jlzf/4pmBRtzB22F2cPshuzinZdIwPaezUq+em7JWLDjHewYH2tKg+nyph5QvrBLBrz1OjYt4SVMVjQ==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++
++  '@tiptap/extension-document@3.35.3':
++    resolution: {integrity: sha512-vfWnaRDLfMWyc4L4FeqN9zsbXIXkUVnlpMzJ4bWuwS/awYveYIO1XIMxwpcRNHSdCyfc5DxNcIN1lS5Cny+Vhw==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++
++  '@tiptap/extension-dropcursor@3.35.3':
++    resolution: {integrity: sha512-H8LJSLc/ytGH50Dv09hYILe6Dbjkw2lqtgA89SPodS8MFcZhfESWF7vS/ymxYU8bYl53o3/jrCLaO+hC9hz+fQ==}
++    peerDependencies:
++      '@tiptap/extensions': 3.35.3
++
++  '@tiptap/extension-gapcursor@3.35.3':
++    resolution: {integrity: sha512-IJFgGC8P+VYa9e2gawTJmoK477GGQPkCeSQg7LGiamK4NHsmRlu/T6qKeeFxpm6r3wmReZGAb19mDhn0t58h6Q==}
++    peerDependencies:
++      '@tiptap/extensions': 3.35.3
++
++  '@tiptap/extension-hard-break@3.35.3':
++    resolution: {integrity: sha512-P/v1e305qLrpDjMlT+p3SiapSfC4Kf9cdvytga+du5IE6QNNu1BvpYCjoPzn2+a/nbOIsGMGWLRA9ccTw1FKLQ==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++
++  '@tiptap/extension-heading@3.35.3':
++    resolution: {integrity: sha512-Uxnnt2k0yDU+n7t7Ir9ph3qqFmEIAskJTwNc4e4iB3RjxRMuv+Jcc304YIZW8LXXT68v78VA9uq94qKK1QpEAw==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++
++  '@tiptap/extension-horizontal-rule@3.35.3':
++    resolution: {integrity: sha512-UVbduWvA3tqhu/fQqHrfEG8VrC9YxhKXj5tZjHM/hxhL2kCNEajP3l25KW5BL80Tb3JK5wf+83Jtv9zWGo2BjA==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-italic@3.35.3':
++    resolution: {integrity: sha512-22dQ/mK6wa81lICPfJnd8XRXjZUix+uZDrOo7B6eg3G9enuPbwEhXVvKr97vcN25Fqa1XitV6L4KgpMnEsKkXQ==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++
++  '@tiptap/extension-link@3.35.3':
++    resolution: {integrity: sha512-Yb9l2EqH0Mu475m/bvnUVBWXo/ZQrmi3ZAco0jAOlVflwZ03/XHIQs3i5n43UUufuYSAyiiKdYDYy02tiQ0JoQ==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-list-item@3.35.3':
++    resolution: {integrity: sha512-2oPpCjmjjEwZBP6TQCQkws7BIEFILoH16E1c8q9ngTTAq34Vo5p1USi/MMM4Kp4tI6K+97GDXgQOEb89x7YO9A==}
++    peerDependencies:
++      '@tiptap/extension-list': 3.35.3
++
++  '@tiptap/extension-list-keymap@3.35.3':
++    resolution: {integrity: sha512-9woalZJOHSyD+Zpe9UD7VjxTgmFdyMhsC6TnaHLkNqJnL/Mmp7wt1WkjJE82HXQzElBSQKuzcp3wtVXMUC/9JQ==}
++    peerDependencies:
++      '@tiptap/extension-list': 3.35.3
++
++  '@tiptap/extension-list@3.35.3':
++    resolution: {integrity: sha512-+RbNb7rUN6lPBQSudFlTlCjr+uY0aWF37mnCRBQ6hKmHW/k5zUZzXmOBOu/nPnSUSpJyMVR6aHBkBC0tU6E6PA==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-ordered-list@3.35.3':
++    resolution: {integrity: sha512-GPU2HCYJgH+HwcMwX2AVMlKwZQi9tmT8HGI0kohAcF3rEDX0mKOSQX0MWGljJDyYV9YFpw/hYD77Zjof62DqDg==}
++    peerDependencies:
++      '@tiptap/extension-list': 3.35.3
++
++  '@tiptap/extension-paragraph@3.35.3':
++    resolution: {integrity: sha512-k1WtcSDCNqnSI2ceuIaXdnQqirQ/My4bajCfynVKL1Jpjr4Tm0Wk/C9+ul7yQeolcr1nYJRAXp3Dyh9q3HX8Ew==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++
++  '@tiptap/extension-strike@3.35.3':
++    resolution: {integrity: sha512-w+sAF+0DKTTYpigcSysjCeZ6/aw6RLexIybp9NUJg/hKugOU5Xb05ZpeUyFCWl1OkZICsqkTPPnL/kTmNtKhnA==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++
++  '@tiptap/extension-text@3.35.3':
++    resolution: {integrity: sha512-WpF8yYta1vI1S7EooFEbfh1A+OMmxfnLBogVOg0oMpvdF7joxikUb0RdMQ7A20tiFTERvzdhPx9irPXMSFvr6g==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++
++  '@tiptap/extension-underline@3.35.3':
++    resolution: {integrity: sha512-1lP5TZil1Kbf4PmHYFKgKdCt0HguHUxaDtOot7IFJp5SY1iuyVowuamvx2EwAdSU+QYt3AzW6xK8JmaDFYPCMg==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++
++  '@tiptap/extensions@3.35.3':
++    resolution: {integrity: sha512-BE1WnssGBAmpRmJjsigauAImV29TQu8Fm9ovZrQv9MFLCg894Tefc7kPanhCvHfKm/gAP1ulHh7erynynCYgsw==}
++    peerDependencies:
++      '@tiptap/core': 3.35.3
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/pm@3.35.3':
++    resolution: {integrity: sha512-4zKEl6cjLywBCx0cgoEIswka2DzSFJLdYITWdcuGFJGo+kgIt+FqVaNgN/IUesW9Qbfl669JNEdELKsbzFwaHg==}
++
++  '@tiptap/starter-kit@3.35.3':
++    resolution: {integrity: sha512-0cd72+ObEXmJHpnbuEuS76YGz208gIjT95jL/LjlkhV/YH4snWYBIbaM1RVCNjOz7oHGnQ+T4vYnt5iZE3XlWA==}
++
+   '@types/chai@5.2.3':
+     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
+ 
+@@ -1463,6 +1599,9 @@ packages:
+     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
+     engines: {node: '>= 12.0.0'}
+ 
++  linkifyjs@4.4.0:
++    resolution: {integrity: sha512-InTexvtbai+2c+dEVGcc6O6P2DMVIiwD9a/i4zFroazOIYLOS6FSVmAJ7kFeumnCMx6/gQqNAkbUvgMubV4+MA==}
++
+   locate-character@3.0.0:
+     resolution: {integrity: sha512-SW13ws7BjaeJ6p7Q6CO2nchbYEc3X3J6WrmTTDto7yMPqVSZTUyY5Tjbid+Ab8gLnATtygYtiDIJGQRRn2ZOiA==}
+ 
+@@ -1517,6 +1656,9 @@ packages:
+     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
+     engines: {node: '>= 0.8.0'}
+ 
++  orderedmap@2.1.1:
++    resolution: {integrity: sha512-TvAWxi0nDe1j/rtMcWcIj94+Ffe6n7zhow33h40SKxmsmozs6dz/e+EajymfoFcHd7sxNn8yHM8839uixMOV6g==}
++
+   p-limit@3.1.0:
+     resolution: {integrity: sha512-TYOanM3wGwNGsZN2cVTYPArw454xnXj5qmWF1bEoAc4+cU/ol7GVh7odevjp1FNHduHc3KZMcFduxU5Xc6uJRQ==}
+     engines: {node: '>=10'}
+@@ -1576,6 +1718,45 @@ packages:
+   promise-limit@2.7.0:
+     resolution: {integrity: sha512-7nJ6v5lnJsXwGprnGXga4wx6d1POjvi5Qmf1ivTRxTjH4Z/9Czja/UCMLVmB9N93GeWOU93XaFaEt6jbuoagNw==}
+ 
++  prosemirror-changeset@2.5.1:
++    resolution: {integrity: sha512-QsFXLikkQypTLW06j62tH8Yzukw7CbSZJ17CnEuz/9zMDFlCB/riQcXXBHqS6P/ApQ9n91kNcbqd0zjAQFHEkg==}
++
++  prosemirror-commands@1.7.3:
++    resolution: {integrity: sha512-0qasJJL5b8qa12ofih8FNsEHHGND83CxKHTYqnkyBB0jZXyeoZCnknJW/TjSs9Tv3l5aHWTnCaPeYI8BdpCIJQ==}
++
++  prosemirror-dropcursor@1.8.4:
++    resolution: {integrity: sha512-VmKxhcA6a+h5oPSYmfF1ZNeQqPbyYaIxqZsKqeYCyTlPtrjUgNaHL3P8vVaO19oqAV0zuaM/axkowZHrB1P3Tg==}
++
++  prosemirror-gapcursor@1.4.1:
++    resolution: {integrity: sha512-pMdYaEnjNMSwl11yjEGtgTmLkR08m/Vl+Jj443167p9eB3HVQKhYCc4gmHVDsLPODfZfjr/MmirsdyZziXbQKw==}
++
++  prosemirror-history@1.5.3:
++    resolution: {integrity: sha512-eVxyydMxDLDud1kfuLjv6TgNeu0gsjoSSZC88gRlZezUblmfhOjPPBI2Xe26619EwlO/0vdeeyio7DQTXj8GrA==}
++
++  prosemirror-inputrules@1.7.0:
++    resolution: {integrity: sha512-8osbijqTD9BtFWbtWbrJ47zvwwiC4/+Y993VzCKRYjPw3jK+CixvRlFu7UgT6mExqPnu12WOh+IF9l6921vqhA==}
++
++  prosemirror-keymap@1.2.3:
++    resolution: {integrity: sha512-4HucRlpiLd1IPQQXNqeo81BGtkY8Ai5smHhKW9jjPKRc2wQIxksg7Hl1tTI2IfT2B/LgX6bfYvXxEpJl7aKYKw==}
++
++  prosemirror-model@1.26.0:
++    resolution: {integrity: sha512-nCbqZZj862Szny6XpxDHRObBxENtGAX598t0bOecSJA0HznoeQ3fDRJAWZ2HYzdydexnnYgJBVBk9h9qLPCz1Q==}
++
++  prosemirror-schema-list@1.6.1:
++    resolution: {integrity: sha512-QiL/QjgCWr+3Mhukm48E5d3XCC8lVEIanixGkXbWKUyxCUGy4ntVffFapmMwQ4vxhZw+8i7117W2N6FSyqyWfA==}
++
++  prosemirror-state@1.4.4:
++    resolution: {integrity: sha512-6jiYHH2CIGbCfnxdHbXZ12gySFY/fz/ulZE333G6bPqIZ4F+TXo9ifiR86nAHpWnfoNjOb3o5ESi7J8Uz1jXHw==}
++
++  prosemirror-tables@1.8.5:
++    resolution: {integrity: sha512-V/0cDCsHKHe/tfWkeCmthNUcEp1IVO3p6vwN8XtwE9PZQLAZJigbw3QoraAdfJPir4NKJtNvOB8oYGKRl+t0Dw==}
++
++  prosemirror-transform@1.14.0:
++    resolution: {integrity: sha512-jlK8a3GCPkk7KsFPR6I5FhSXL7PuwcIskvXXEFYf6GirCaXh7DIfkEO+fVgHSBRLVIIjuEOP7aZjeu/REJNYOA==}
++
++  prosemirror-view@1.46.0:
++    resolution: {integrity: sha512-roml193dTwXi1JHxLjCWSxqrA1WEquhCE3czpXbOYwDOl0GKFXRBOZUq88tB/FxaVodDPukMF5BV62yjjnVisA==}
++
+   punycode@2.3.1:
+     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
+     engines: {node: '>=6'}
+@@ -1603,6 +1784,9 @@ packages:
+     engines: {node: ^20.19.0 || >=22.12.0}
+     hasBin: true
+ 
++  rope-sequence@1.3.4:
++    resolution: {integrity: sha512-UT5EDe2cu2E/6O4igUr5PSFs23nvvukicWHx6GnOPlHAiiYbzNuCRQCuiUdHJQcqKalLKlrYJnjY0ySGsXNQXQ==}
++
+   sade@1.8.1:
+     resolution: {integrity: sha512-xal3CZX1Xlo/k4ApwCFrHVACi9fBqJ7V+mwhBsuf/1IOKbBy098Fex+Wa/5QMubw09pSZ/u8EY8PWgevJsXp1A==}
+     engines: {node: '>=6'}
+@@ -1814,6 +1998,9 @@ packages:
+       jsdom:
+         optional: true
+ 
++  w3c-keyname@2.2.8:
++    resolution: {integrity: sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==}
++
+   which@2.0.2:
+     resolution: {integrity: sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==}
+     engines: {node: '>= 8'}
+@@ -2440,6 +2627,148 @@ snapshots:
+       tailwindcss: 4.3.5
+       vite: 8.4.5(@types/node@24.19.5)(jiti@2.7.0)
+ 
++  '@tiptap/core@3.35.3(@tiptap/pm@3.35.3)':
++    dependencies:
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-blockquote@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-bold@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-bullet-list@3.35.3(@tiptap/extension-list@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/extension-list': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-code-block@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-code@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-document@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-dropcursor@3.35.3(@tiptap/extensions@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/extensions': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-gapcursor@3.35.3(@tiptap/extensions@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/extensions': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-hard-break@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-heading@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-horizontal-rule@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-italic@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-link@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++      '@tiptap/pm': 3.35.3
++      linkifyjs: 4.4.0
++
++  '@tiptap/extension-list-item@3.35.3(@tiptap/extension-list@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/extension-list': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-list-keymap@3.35.3(@tiptap/extension-list@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/extension-list': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-list@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/extension-ordered-list@3.35.3(@tiptap/extension-list@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/extension-list': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-paragraph@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-strike@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-text@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++
++  '@tiptap/extension-underline@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++
++  '@tiptap/extensions@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++      '@tiptap/pm': 3.35.3
++
++  '@tiptap/pm@3.35.3':
++    dependencies:
++      prosemirror-changeset: 2.5.1
++      prosemirror-commands: 1.7.3
++      prosemirror-dropcursor: 1.8.4
++      prosemirror-gapcursor: 1.4.1
++      prosemirror-history: 1.5.3
++      prosemirror-inputrules: 1.7.0
++      prosemirror-keymap: 1.2.3
++      prosemirror-model: 1.26.0
++      prosemirror-schema-list: 1.6.1
++      prosemirror-state: 1.4.4
++      prosemirror-tables: 1.8.5
++      prosemirror-transform: 1.14.0
++      prosemirror-view: 1.46.0
++
++  '@tiptap/starter-kit@3.35.3':
++    dependencies:
++      '@tiptap/core': 3.35.3(@tiptap/pm@3.35.3)
++      '@tiptap/extension-blockquote': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++      '@tiptap/extension-bold': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
++      '@tiptap/extension-bullet-list': 3.35.3(@tiptap/extension-list@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
++      '@tiptap/extension-code': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
++      '@tiptap/extension-code-block': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++      '@tiptap/extension-document': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
++      '@tiptap/extension-dropcursor': 3.35.3(@tiptap/extensions@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
++      '@tiptap/extension-gapcursor': 3.35.3(@tiptap/extensions@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
++      '@tiptap/extension-hard-break': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
++      '@tiptap/extension-heading': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
++      '@tiptap/extension-horizontal-rule': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++      '@tiptap/extension-italic': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
++      '@tiptap/extension-link': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++      '@tiptap/extension-list': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++      '@tiptap/extension-list-item': 3.35.3(@tiptap/extension-list@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
++      '@tiptap/extension-list-keymap': 3.35.3(@tiptap/extension-list@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
++      '@tiptap/extension-ordered-list': 3.35.3(@tiptap/extension-list@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
++      '@tiptap/extension-paragraph': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
++      '@tiptap/extension-strike': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
++      '@tiptap/extension-text': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
++      '@tiptap/extension-underline': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
++      '@tiptap/extensions': 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)
++      '@tiptap/pm': 3.35.3
++
+   '@types/chai@5.2.3':
+     dependencies:
+       '@types/deep-eql': 4.0.2
+@@ -2908,6 +3237,8 @@ snapshots:
+       lightningcss-win32-arm64-msvc: 1.33.0
+       lightningcss-win32-x64-msvc: 1.33.0
+ 
++  linkifyjs@4.4.0: {}
++
+   locate-character@3.0.0: {}
+ 
+   locate-path@6.0.0:
+@@ -2953,6 +3284,8 @@ snapshots:
+       type-check: 0.4.0
+       word-wrap: 1.2.5
+ 
++  orderedmap@2.1.1: {}
++
+   p-limit@3.1.0:
+     dependencies:
+       yocto-queue: 0.1.0
+@@ -2994,6 +3327,80 @@ snapshots:
+ 
+   promise-limit@2.7.0: {}
+ 
++  prosemirror-changeset@2.5.1:
++    dependencies:
++      prosemirror-transform: 1.14.0
++
++  prosemirror-commands@1.7.3:
++    dependencies:
++      prosemirror-model: 1.26.0
++      prosemirror-state: 1.4.4
++      prosemirror-transform: 1.14.0
++
++  prosemirror-dropcursor@1.8.4:
++    dependencies:
++      prosemirror-state: 1.4.4
++      prosemirror-transform: 1.14.0
++      prosemirror-view: 1.46.0
++
++  prosemirror-gapcursor@1.4.1:
++    dependencies:
++      prosemirror-keymap: 1.2.3
++      prosemirror-model: 1.26.0
++      prosemirror-state: 1.4.4
++      prosemirror-view: 1.46.0
++
++  prosemirror-history@1.5.3:
++    dependencies:
++      prosemirror-state: 1.4.4
++      prosemirror-transform: 1.14.0
++      prosemirror-view: 1.46.0
++      rope-sequence: 1.3.4
++
++  prosemirror-inputrules@1.7.0:
++    dependencies:
++      prosemirror-state: 1.4.4
++      prosemirror-transform: 1.14.0
++
++  prosemirror-keymap@1.2.3:
++    dependencies:
++      prosemirror-state: 1.4.4
++      w3c-keyname: 2.2.8
++
++  prosemirror-model@1.26.0:
++    dependencies:
++      orderedmap: 2.1.1
++
++  prosemirror-schema-list@1.6.1:
++    dependencies:
++      prosemirror-model: 1.26.0
++      prosemirror-state: 1.4.4
++      prosemirror-transform: 1.14.0
++
++  prosemirror-state@1.4.4:
++    dependencies:
++      prosemirror-model: 1.26.0
++      prosemirror-transform: 1.14.0
++      prosemirror-view: 1.46.0
++
++  prosemirror-tables@1.8.5:
++    dependencies:
++      prosemirror-keymap: 1.2.3
++      prosemirror-model: 1.26.0
++      prosemirror-state: 1.4.4
++      prosemirror-transform: 1.14.0
++      prosemirror-view: 1.46.0
++
++  prosemirror-transform@1.14.0:
++    dependencies:
++      prosemirror-model: 1.26.0
++
++  prosemirror-view@1.46.0:
++    dependencies:
++      prosemirror-model: 1.26.0
++      prosemirror-state: 1.4.4
++      prosemirror-transform: 1.14.0
++
+   punycode@2.3.1: {}
+ 
+   pvtsutils@1.3.6:
+@@ -3032,6 +3439,8 @@ snapshots:
+       '@rolldown/binding-win32-arm64-msvc': 1.5.1
+       '@rolldown/binding-win32-x64-msvc': 1.5.1
+ 
++  rope-sequence@1.3.4: {}
++
+   sade@1.8.1:
+     dependencies:
+       mri: 1.2.0
+@@ -3221,6 +3630,8 @@ snapshots:
+     transitivePeerDependencies:
+       - msw
+ 
++  w3c-keyname@2.2.8: {}
++
+   which@2.0.2:
+     dependencies:
+       isexe: 2.0.0

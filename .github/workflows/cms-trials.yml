@@ -1,0 +1,52 @@
+# Throwaway: task 21's trials in Firefox and WebKit. Never merged.
+name: cms-trials
+on:
+  push:
+    branches: [claude/cms-trials-21-browsers]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+        part: [a-1280, a-900, a-390, bc-1, bc-2]
+    defaults:
+      run:
+        working-directory: reddoor-cms
+    env:
+      BROWSER: ${{ matrix.browser }}
+      PART: ${{ matrix.part }}
+      OUT: ${{ github.workspace }}/out
+      TRIAL_OUT: ${{ github.workspace }}/out
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: git apply "trials/${PART%%-*}.patch" && mkdir -p out
+        working-directory: .
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          package_json_file: reddoor-cms/package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: reddoor-cms/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @reddoorla/cms-demo exec playwright install --with-deps "$BROWSER"
+      - name: Run
+        working-directory: reddoor-cms/apps/demo
+        run: |
+          set -o pipefail
+          case "$PART" in
+            a-*) args="--config playwright.trial.config.ts --project=$BROWSER-${PART#a-}" ;;
+            *) args="--config pw-trial.config.ts --project=$BROWSER --shard=${PART#bc-}/2" ;;
+          esac
+          pnpm exec playwright test $args --trace off 2>&1 | tee "$OUT/run.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.browser }}-${{ matrix.part }}
+          path: out
