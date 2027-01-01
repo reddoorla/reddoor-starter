@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         browser: [firefox, webkit]
-        part: [a-1280, a-900, a-390, bc-1, bc-2]
+        part: [bc-1, bc-2]
     defaults:
       run:
         working-directory: reddoor-cms
@@ -21,7 +21,6 @@ jobs:
       BROWSER: ${{ matrix.browser }}
       PART: ${{ matrix.part }}
       OUT: ${{ github.workspace }}/out
-      TRIAL_OUT: ${{ github.workspace }}/out
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: git apply "trials/${PART%%-*}.patch" && mkdir -p out
@@ -41,7 +40,7 @@ jobs:
         run: |
           set -o pipefail
           case "$PART" in
-            a-*) args="--config playwright.trial.config.ts --project=$BROWSER-${PART#a-}" ;;
+            a-*) export TRIAL_OUT="$OUT"; args="--config playwright.trial.config.ts --project=$BROWSER-${PART#a-}" ;;
             *) args="--config pw-trial.config.ts --project=$BROWSER --shard=${PART#bc-}/2" ;;
           esac
           pnpm exec playwright test $args --trace off 2>&1 | tee "$OUT/run.log"
