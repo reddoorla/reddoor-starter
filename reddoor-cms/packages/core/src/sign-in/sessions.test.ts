@@ -359,11 +359,11 @@ describe.each(["file", "sqld"] as const)("sessions, over %s", (engine) => {
     it.skipIf(engine !== "file")(
       "S9d four people, asked while a write holds the lock, are each answered within 2.6 s of the first, and one failure is reported",
       async () => {
-        const cookies = [await signIn(await person()), await signIn(await person())];
-        cookies.push(await signIn(await person()), await signIn(await person()));
-        // Due at once: last seen 10 minutes ago, by the clock of the real time, not the fake one.
+        // Due at once: signed in and last seen 10 minutes ago, by the real clock that `ask` reads below.
+        // From T0 the sessions would have ended 30 days later, on 2026-12-31.
         const old = Date.now() - T0 - 10 * MINUTE;
-        for (const cookie of cookies) await setSeen(cookie, old);
+        const cookies = [await signIn(await person(), old), await signIn(await person(), old)];
+        cookies.push(await signIn(await person(), old), await signIn(await person(), old));
         const lock = await two.client.transaction("write");
         const errors: unknown[] = [];
         const ask = identifyBySession(db, (error) => errors.push(error));
