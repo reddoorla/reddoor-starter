@@ -4,6 +4,7 @@ import { needsSignIn } from "./addresses.ts";
 import { ask, LONGEST, serverNow, type Answer } from "./api.ts";
 import { app, redraw, say, type Me } from "./app.svelte.ts";
 import { forget } from "./pages.ts";
+import { forgetPeople } from "./people.svelte.ts";
 import { clock } from "./when.ts";
 
 const WARNING = 2 * 60_000;
@@ -46,7 +47,11 @@ export function know(me: Me): void {
   // Raises the turn too: an answer to a question from before this one is dropped.
   turn += 1;
   const before = app.me;
-  const isOther = (before !== undefined && before.person.id !== me.person.id) || missed;
+  // Another person, or the same one with another role: the lists are not the same for it (rule 21).
+  const isOther =
+    (before !== undefined &&
+      (before.person.id !== me.person.id || before.person.role !== me.person.role)) ||
+    missed;
   missed = false;
   app.me = me;
   // A change of person is said, unless this page's own sign-in made it.
@@ -67,6 +72,7 @@ export function know(me: Me): void {
 /** Nothing that the one before was shown is for whoever comes next. */
 function startOver(): void {
   forget();
+  forgetPeople();
   // A link opened by the one before is not for whoever comes next, unless this is its own page.
   if (app.link?.path !== app.path) app.link = undefined;
   app.people += 1;
@@ -93,6 +99,7 @@ export function endSession(): void {
   turn += 1;
   clearTimeout(timer);
   forget();
+  forgetPeople();
   // On Help, or at a link's page, it is news only to somebody who was signed in.
   const isNews = app.me !== undefined || needsSignIn(app.path);
   // A link opened by somebody who was signed in is no sign-in for whoever comes next.

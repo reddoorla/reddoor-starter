@@ -4,6 +4,11 @@ import { prompting } from "./passkey.ts";
 import { SLOW } from "./load.svelte.ts";
 import { endSession } from "./session.svelte.ts";
 
+/** An Enter held down repeats its press: a repeat is not one, so it is taken away. */
+export const noRepeat = (event: KeyboardEvent): void => {
+  if (event.key === "Enter" && event.repeat) event.preventDefault();
+};
+
 /**
  * What a screen does at a press: one thing at a time, and every answer comes in through `run`. An
  * answer to a screen that is gone is dropped. Made while a component is set up. Rule 10 of

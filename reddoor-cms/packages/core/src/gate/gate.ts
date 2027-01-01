@@ -198,6 +198,7 @@ export function createGate(options: GateOptions): Gate {
 
   // A row may be quiet; so may a request that a page elsewhere, or the browser ahead of a click or
   // for a part of a page, makes. What such a request asks for is no sign that the person is at work.
+  // The editor says it itself of what it asks for on a timer (rule 5 of docs/tasks/19-people-screen.md).
   function quietOf(route: GateRoute, headers: Headers): boolean {
     const site = headers.get("sec-fetch-site");
     // For a script's own request it is "empty". A picture, a style or a font in a stored page can be
@@ -208,7 +209,8 @@ export function createGate(options: GateOptions): Gate {
       site === "cross-site" ||
       site === "same-site" ||
       (what !== "empty" && what !== "document") ||
-      headers.has("sec-purpose")
+      headers.has("sec-purpose") ||
+      headers.has("cms-quiet")
     );
   }
 

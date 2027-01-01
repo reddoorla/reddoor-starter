@@ -25,6 +25,8 @@ describe("the editor app's rows", () => {
       ["GET /cms/pages/:id", "open", undefined],
       ["GET /cms/help", "open", undefined],
       ["GET /cms/account", "open", undefined],
+      ["GET /cms/people", "open", undefined],
+      ["GET /cms/people/:id", "open", undefined],
       ["GET /cms/sign-in", "open", undefined],
       ["GET /cms/invite", "open", undefined],
       ["GET /cms/setup", "open", undefined],

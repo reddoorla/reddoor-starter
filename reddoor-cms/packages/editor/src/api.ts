@@ -24,9 +24,12 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   return response;
 }
 
-/** Reads one address of the API. It never rejects: an aborted one is `failed`. Rule 16. */
-export async function ask<T>(path: string, signal: AbortSignal): Promise<Answer<T>> {
-  const answer = await send<T>("GET", path, {}, signal);
+/**
+ * Reads one address of the API. It never rejects: an aborted one is `failed`. Rule 16. A `quiet` one is
+ * no activity of the person's: for what the app asks by itself, on a timer.
+ */
+export async function ask<T>(path: string, signal: AbortSignal, quiet = false): Promise<Answer<T>> {
+  const answer = await send<T>("GET", path, {}, signal, quiet);
   return answer.kind === "refused" && answer.code === "not_found" ? { kind: "missing" } : answer;
 }
 
@@ -35,13 +38,14 @@ export async function ask<T>(path: string, signal: AbortSignal): Promise<Answer<
  * words. It never rejects. Rule 16 of docs/tasks/18-sign-in-screens.md.
  */
 export async function send<T>(
-  method: "GET" | "POST" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   body: unknown = {},
   signal: AbortSignal = AbortSignal.timeout(LONGEST),
+  quiet = false,
 ): Promise<Answer<T>> {
-  const headers = { "Content-Type": "application/json" };
-  const sent = method === "GET" ? {} : { headers, body: JSON.stringify(body) };
+  const json = { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const sent = method !== "GET" ? json : quiet ? { headers: { "CMS-Quiet": "1" } } : {};
   let response: Response;
   let said: unknown;
   try {

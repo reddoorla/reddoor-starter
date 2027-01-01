@@ -102,7 +102,7 @@ const STATES: Record<string, State> = {
     shows: SAYS_500,
   },
   "a page that is not there": { at: "/pages/nope", shows: "There is no page at this address." },
-  "a mistyped address": { at: "/people", shows: "There is no page at this address." },
+  "a mistyped address": { at: "/peoples", shows: "There is no page at this address." },
   help: { at: "/help", shows: "Help" },
 };
 
@@ -179,7 +179,7 @@ test("B2 every address answers a reload and a deep link; an unknown one is a 404
   await expect(row(page, "Grants & Community")).toBeVisible();
   expect((await page.goto(`${CMS}/help`))?.status()).toBe(200);
   await expect(heading(page, "Help")).toBeVisible();
-  for (const unknown of ["/pages", "/people", "/help/x", "/app/app-00000000.js", "/pages/a.b"]) {
+  for (const unknown of ["/pages", "/peoples", "/help/x", "/app/app-00000000.js", "/pages/a.b"]) {
     expect((await page.goto(CMS + unknown))?.status(), unknown).toBe(404);
     await expect(heading(page, "Page not found")).toBeVisible();
   }
@@ -191,7 +191,7 @@ test("B2 every address answers a reload and a deep link; an unknown one is a 404
   await expect(row(page, "Grants & Community")).toBeVisible();
   expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe("/cms?q=grants");
   const asked = await page.evaluate(async () => {
-    const response = await fetch("/cms/people");
+    const response = await fetch("/cms/peoples");
     return [response.status, ((await response.json()) as { error: { code: string } }).error.code];
   });
   expect(asked).toEqual([404, "not_found"]);
@@ -896,7 +896,7 @@ test("B29 each screen has its own title, and a page that is not there says so in
   await expect(said(page)).toHaveText("");
   for (const [at, title] of [
     ["/help", "Help"],
-    ["/people", "Page not found"],
+    ["/peoples", "Page not found"],
     ["/pages/nope", "Page not found"],
   ]) {
     await page.goto(CMS + at);

@@ -669,6 +669,14 @@ dialog > .plain {
   padding-inline: 0;
 }
 
+/* In forced colours a button that has the focus is ringed by its outline, which is drawn there. */
+@media (forced-colors: active) {
+  button:focus {
+    outline: 2px solid;
+    outline-offset: 2px;
+  }
+}
+
 /* In forced colours the border shows, so it must not touch the words. */
 @media (forced-colors: active) {
   .door p > .plain,
@@ -699,6 +707,109 @@ section > div:not(:has(ul)) {
 
 .keys .edited {
   display: block;
+}
+
+/* People. What was done stands above what it was done to. */
+.told {
+  max-width: 42rem;
+  margin-bottom: 1.5rem;
+}
+
+.told ul {
+  margin-bottom: 1.5rem;
+}
+
+.told li {
+  grid-template-columns: minmax(0, 1fr) 18%;
+}
+
+.people .edited,
+.people .wrong,
+.waiting .edited {
+  display: block;
+}
+
+/* An invite leads nowhere: its buttons do. */
+.waiting li {
+  grid-template-columns: minmax(0, 1fr) 35% 14rem;
+}
+
+/* Narrower than this the row stacks: an ordinary address would break before its last letter. */
+@media (max-width: 1100px) {
+  .waiting li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.waiting li:hover {
+  background: none;
+}
+
+.does {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.waiting .does .plain,
+dd .plain {
+  padding-inline: 0;
+}
+
+/* In line with the words it is about, and still as tall as a finger. */
+.change {
+  margin-block: -0.625rem;
+  margin-left: 1rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+button + .plain {
+  margin-left: 1rem;
+}
+
+dd form {
+  grid-template-columns: minmax(0, 28rem);
+  gap: 0.5rem;
+}
+
+.door h2 {
+  margin-bottom: 1rem;
+}
+
+.door + section {
+  margin-top: 2.5rem;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+fieldset label {
+  display: flex;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding-block: 0.625rem;
+}
+
+fieldset input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--red);
+}
+
+dialog label {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+dialog .field {
+  margin: 0.25rem 0 1rem;
 }
 
 dialog {
