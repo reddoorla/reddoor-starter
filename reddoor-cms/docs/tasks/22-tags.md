@@ -165,9 +165,11 @@ imports such a page, and what it stored passes the validator, while what it was 
 | T4  | The box of every line of text, each 8 pixels from 320 to 1440 wide                                                     | The tag after the last space, where the proof of concept had it: all widths red | **yes**        |
 | T5  | No sign, no way of writing one and no encoder in `build` and in SvelteKit's `client` and `prerendered`                 | Eleven planted files; and the server's code, where the encoder is               | no             |
 
-**For Firefox and WebKit** (not run here; only Chromium is installed), where both are installed:
-`playwright test --config playwright.browsers.config.ts tags.spec.ts`. T2, T3 and T4 need it; trial B's
-faults were in those two browsers. It lists 66 tests in two browsers at three widths [M].
+**In Firefox and WebKit:** `playwright test --config playwright.browsers.config.ts tags.spec.ts`, on GitHub's
+runners at 1280, 900 and 390, since only Chromium is installed here. The first run was red by the tests
+alone: Firefox answers a second visit with a 304; WebKit on Linux warns of a header no page of ours needs;
+and Firefox gives a box of no size at the end of a page or not, with no tag on it too. T4 therefore looks
+at the page without tags twice, and says which boxes moved.
 
 ## Mutations
 

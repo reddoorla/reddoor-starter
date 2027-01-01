@@ -36,7 +36,8 @@ const still = (page: Page) =>
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   });
 async function visit(page: Page, url: string): Promise<void> {
-  expect((await page.goto(url))?.status(), url).toBe(200);
+  // Firefox says 304 of a page it has been to.
+  expect([200, 304], url).toContain((await page.goto(url))?.status());
   await alive(page);
   await still(page);
 }
@@ -217,8 +218,10 @@ test("T2 the page takes over each text and alt as it was sent, and says nothing"
     expect(sent.filter((one) => pathsIn(one).length > 0).length, path).toBeGreaterThan(3);
     expect(live, path).toEqual(sent);
   }
-  // The demo has no such font to serve, with or without tags.
-  expect(said.filter((one) => !one.includes("/fonts/PPMori-SemiBold.otf"))).toEqual([]);
+  // The demo has no such font to serve, with or without tags. WebKit on Linux speaks of a header that
+  // no page of ours needs, tagged or not.
+  const OTHER = /\/fonts\/PPMori-SemiBold\.otf|not cross-origin isolated/;
+  expect(said.filter((one) => !OTHER.test(one))).toEqual([]);
   // Svelte puts a text right without a word, so the check must see that it did: a text that was sent
   // with other words, and one that was sent without its tag.
   const url = on("/contact");
@@ -287,6 +290,8 @@ async function linesAt(page: Page, widths: number[]): Promise<Record<number, str
         for (let node = walk.nextNode(); node; node = walk.nextNode()) {
           range.selectNodeContents(node);
           for (const { x, y, width, height } of range.getClientRects()) {
+            // Firefox gives one of no size at the end of a page, or not, whatever the page.
+            if (width === 0 && height === 0) continue;
             out.push([x, y, width, height].map((n) => n.toFixed(2)).join());
           }
         }
@@ -312,12 +317,22 @@ test("T4 no line of text breaks or moves for a tag, at any width from 320 to 144
   for (const path of ALL) {
     await visit(page, off(path));
     const without = await linesAt(page, widths);
+    // The boxes that differ, at the first width where any does.
+    const moved = (lines: Record<number, string>) => {
+      const at = widths.filter((width) => lines[width] !== without[width]);
+      const [now, before] = [lines, without].map((all) => (all[at[0] ?? 0] ?? "").split(" "));
+      const first = now?.flatMap((box, n) =>
+        box === before?.[n] ? [] : [`${before?.[n]} > ${box}`],
+      );
+      return at.length === 0
+        ? []
+        : [`${at.length} widths, from ${at[0]}`, ...(first ?? []).slice(0, 9)];
+    };
+    await visit(page, off(path));
+    expect(moved(await linesAt(page, widths)), `${path} twice`).toEqual([]);
     await visit(page, on(path));
     const tagged = await linesAt(page, widths);
-    expect(
-      widths.filter((width) => tagged[width] !== without[width]),
-      path,
-    ).toEqual([]);
+    expect(moved(tagged), path).toEqual([]);
     if (path !== "/endings") continue;
     // A tag after the space at the end, where the proof of concept put it, is seen.
     await page.evaluate(() => {
