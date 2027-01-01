@@ -62,6 +62,8 @@ describe("A2 strip gives back exactly the text that was tagged", () => {
     ["one end alone", `Words${E}`],
     ["two ends", `Words${E}${E}`],
     ["half a sign inside", `Words${E}\udb40${E}`],
+    ["a sign above the last", `Words${E}\u{e017f}${E}`],
+    ["a sign below the first", `Words${E}\u{e011f}${E}`],
   ])("a broken tag stays, and gets no whole one beside it: %s", (_, text) => {
     expect(strip(text)).toBe(text);
     expect(pathsIn(text)).toStrictEqual([]);
@@ -130,6 +132,20 @@ describe("A5 what gets no tag by its looks", () => {
     // Colours.
     ...["#fff", "#EA7724", "rgb(1, 2, 3)", "RGBA(1 2 3 / 50%)", "hsl(1 2% 3%)", "oklch(1 2 3)"],
     ...["var(--color-dark)", "white"],
+    ...["hwb(1 2% 3%)", "lab(1% 2 3)", "lch(1% 2 3)", "color(srgb 1 0 0)", "rgb(1,\n 2, 3)"],
+    // Numbers with a unit.
+    ...["-1.5rem", "+2.5vmin"],
+    // Addresses, with what follows the host.
+    ...[
+      "svn+ssh://X",
+      "svn+ssh:X",
+      "Example.com?q=X",
+      "Example.com:8080",
+      "Example.com#Top",
+      "Example.co",
+    ],
+    // An id of ten, and HTML that begins with no letter.
+    ...["Abcdefgh1X", "</p>Some words", "<!-- --><p>Some words</p>"],
     // Options, classes, anchors and ids.
     ...[
       "left",
@@ -143,6 +159,10 @@ describe("A5 what gets no tag by its looks", () => {
       "a",
     ],
     ...["6f1a2b3c-4D5E-6f70-8a9b-0c1d2e3f4a5b"],
+    // Addresses with white space in them, moments, and a video's id with no digit.
+    ...["tel:+1 (830) 555-0100", "mailto:a@b.co?subject=Hello there"],
+    ...["https://x.co/Price List.pdf", "/files/Price List.pdf"],
+    ...["2027-01-01T10:00:00Z", "2027-01-01T10:00:00+0000", "2027-01-01T10:00", "aBcDeFgHiJk"],
     // HTML that a component may draw as it is.
     ...["<p>Some words</p>", '<iframe src="x"></iframe>'],
   ])("%j", (text) => {
@@ -153,10 +173,23 @@ describe("A5 what gets no tag by its looks", () => {
 describe("A6 what is words", () => {
   it.each([
     ...["A", "Contact", "AED Programs", "GRANTS & COMMUNITY", "Our Story", "and some more"],
-    ...["1 year", "24 hours a day", "Open 24/7", "Since 1998", "No. 1", "COVID-19", "E-mail"],
+    ...[
+      "1 year",
+      "24 hours a day",
+      "#1 in Texas",
+      "McDonalds",
+      "Tel: 830 555 0100",
+      "10:30am",
+      "Open 24/7",
+      "Since 1998",
+      "No. 1",
+      "COVID-19",
+      "E-mail",
+    ],
     ...["Write to ann@example.com", "See https://example.com", "Hours:", "Note: bring this"],
     ...["AEDs, CPR/First aid", "Café", "café", "日本語", "مرحبا", "x < y", "O'Brien", "Ph.D."],
     ...["/ per month", "left or right", "Our colour is rgb(1, 2, 3)", "Certification(s)", "😀 yes"],
+    ...["Abcdefgh1", "12Weeks", ".Hidden", "Color(s) we stock", "Note:\u00a0bring"],
   ])("%j", (text) => {
     expect(tagText(text, "a/0")).toBe(text + TAG);
   });
@@ -164,7 +197,28 @@ describe("A6 what is words", () => {
 
 test("A7 a text of a megabyte takes no long time, whatever it is made of", () => {
   const long = (piece: string) => piece.repeat(Math.ceil(1_000_000 / piece.length));
-  const texts = ["a", " ", "@", "a@", ".", "a.bb/", "a.bb!", "/", "a:", "1", "_", "-", "rgb(", "("];
+  const texts = [
+    "a",
+    " ",
+    "@",
+    "a@",
+    ".",
+    "a.bb/",
+    "a.bb!",
+    "/",
+    "a:",
+    "1",
+    "_",
+    "-",
+    "rgb(",
+    "(",
+    "tel:",
+    "/a",
+    "https://",
+    "2027-01-01T",
+    "aBcDeFgHiJk",
+    "Ab",
+  ];
   const from = performance.now();
   for (const piece of [...texts, E, "\u{e0161}", TAG, "\udb40"]) {
     for (const text of [long(piece), `${long(piece)}!`, `X ${long(piece)}`, `rgb(${long(piece)}`]) {

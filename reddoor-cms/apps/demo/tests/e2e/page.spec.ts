@@ -5,6 +5,7 @@ import {
   doc,
   documents,
   DRAFTS,
+  expectWords,
   SIGNED_IN,
   signIn,
   tabSeen,
@@ -172,7 +173,7 @@ test("P3 the draft is shown, in the frame and in the outline, at the address it 
   const frame = await framed(page);
   expect(frame.url()).toBe(`${DRAFTS}/preview/new-place`);
   // With its tag (docs/tasks/22-tags.md).
-  await expect(frame.locator("h1").first()).toContainText(secret);
+  await expectWords(frame.locator("h1").first(), secret);
   await outline(page);
   await row(page, /^\s*Main\s*$/).click();
   await expect(panel(page).getByText(secret)).toBeVisible();

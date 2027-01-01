@@ -436,6 +436,8 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
     };
     // Before step 1: the hidden characters go, so the validator, the rewrite and the alt texts see the clean words.
     const data = withoutHidden(outer.doc.data, at(""), cleaned) as Obj;
+    // The page's own tags are stored, and published, so they lose their hidden characters too (rule 9).
+    const tags = withoutHidden(outer.tags, at("tags"), cleaned);
     // Step 1: the validator on the cleaned data.
     const first = validateDocument(schema, { type: outer.type, data: data as Obj });
     if (!first.ok) {
@@ -498,7 +500,7 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
       alternates: outer.alternates,
       firstPublishedAt: outer.first,
       lastPublishedAt: outer.last,
-      tags: JSON.stringify(outer.tags),
+      tags: JSON.stringify(tags),
       data: JSON.stringify(stored),
       assets: [...run.pictures.keys()],
       pictures: [...run.pictures.values()],

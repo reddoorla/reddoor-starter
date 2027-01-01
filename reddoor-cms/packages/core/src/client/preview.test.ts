@@ -639,6 +639,7 @@ describe.each(servers)("over %s", (_, server) => {
     });
     const all = [
       home,
+      await showing({ release: "r-a", page: undefined }).getSingle("home"),
       await client.getByUID("page", "live"),
       await client.getByID("changed"),
       ...(await client.getAllByType("page")),

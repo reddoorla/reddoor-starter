@@ -298,10 +298,16 @@ async function linesAt(page: Page, widths: number[]): Promise<Record<number, str
         return out.join(" ");
       };
       // The site eases some of its boxes into place, and its scripts may move more: until it is still.
-      for (let before = "", now = lines(); ; before = now, now = lines()) {
-        if (now === before) return now;
+      for (let before = ""; ;) {
         for (const one of document.getAnimations()) one.finish();
         await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        // A new width can ask for another size of a picture, and the page moves when that is there.
+        await Promise.all(
+          Array.from(document.images, (img) => img.decode().catch(() => undefined)),
+        );
+        const now = lines();
+        if (now === before) return now;
+        before = now;
       }
     });
   }
@@ -311,10 +317,13 @@ test("T4 no line of text breaks or moves for a tag, at any width from 320 to 144
   browser,
 }) => {
   onceOnly();
-  test.setTimeout(600_000);
+  test.setTimeout(240_000);
   const page = await open(browser);
-  const widths = Array.from({ length: (1440 - 320) / 8 + 1 }, (_, n) => 320 + 8 * n);
   for (const path of ALL) {
+    // The endings at each 8 pixels: all that turned a page red did so there, at every width. The
+    // others, for their own fonts and boxes, at each 40.
+    const step = path === "/endings" ? 8 : 40;
+    const widths = Array.from({ length: (1440 - 320) / step + 1 }, (_, n) => 320 + step * n);
     await visit(page, off(path));
     const without = await linesAt(page, widths);
     // The boxes that differ, at the first width where any does.
@@ -328,11 +337,14 @@ test("T4 no line of text breaks or moves for a tag, at any width from 320 to 144
         ? []
         : [`${at.length} widths, from ${at[0]}`, ...(first ?? []).slice(0, 9)];
     };
-    await visit(page, off(path));
-    expect(moved(await linesAt(page, widths)), `${path} twice`).toEqual([]);
     await visit(page, on(path));
-    const tagged = await linesAt(page, widths);
-    expect(moved(tagged), path).toEqual([]);
+    const red = moved(await linesAt(page, widths));
+    if (red.length > 0) {
+      // Is it the tags, or does the page without them move too?
+      await visit(page, off(path));
+      expect(moved(await linesAt(page, widths)), `${path} twice`).toEqual([]);
+    }
+    expect(red, path).toEqual([]);
     if (path !== "/endings") continue;
     // A tag after the space at the end, where the proof of concept put it, is seen.
     await page.evaluate(() => {

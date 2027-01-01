@@ -162,8 +162,10 @@ describe("H3: spans follow their words", () => {
     const out = obj(withoutHidden(block(text, [span(0, 11), span(12, 15), span(3, 11)]), "p", []));
     expect(out).toEqual(block("One two", [span(0, 3), span(4, 7)]));
     // From one half of a sign to the letter after it.
-    const half = obj(withoutHidden(block("\u{E0150}ab", [span(1, 3), span(0, 1)]), "p", []));
-    expect(half).toEqual(block("ab", [span(0, 1)]));
+    // Each alone: together, a wrong count of the first gives what is right for the second.
+    const half = (one: Obj) => obj(withoutHidden(block("\u{E0150}ab", [one]), "p", []));
+    expect(half(span(1, 3))).toEqual(block("ab", [span(0, 1)]));
+    expect(half(span(0, 1))).toEqual(block("ab", []));
   });
 
   it("moves the numbers exactly", () => {
@@ -440,9 +442,11 @@ describe("H11: 2,000 made blocks", () => {
         const count = Math.floor(random() * 4);
         for (let i = 0; i < count; i++) {
           // Never between the two halves of one character.
-          const edge = (at: number) => (/^[\uDC00-\uDFFF]/.test(text.slice(at)) ? at + 1 : at);
-          const start = edge(Math.floor(random() * (text.length - 1)));
-          const end = edge(start + 1 + Math.floor(random() * (text.length - start)));
+          const isHalf = (at: number) => /^[\uDC00-\uDFFF]/.test(text.slice(at));
+          const from = Math.floor(random() * text.length);
+          const start = isHalf(from) ? from - 1 : from;
+          const to = start + 1 + Math.floor(random() * (text.length - start));
+          const end = isHalf(to) ? to + 1 : to;
           spans.push(span(start, end));
         }
       }
