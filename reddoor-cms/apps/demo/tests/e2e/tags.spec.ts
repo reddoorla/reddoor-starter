@@ -290,6 +290,8 @@ async function linesAt(page: Page, widths: number[]): Promise<Record<number, str
         for (let node = walk.nextNode(); node; node = walk.nextNode()) {
           range.selectNodeContents(node);
           for (const { x, y, width, height } of range.getClientRects()) {
+            // Firefox gives one of no size at the end of a page, or not, whatever the page.
+            if (width === 0 && height === 0) continue;
             out.push([x, y, width, height].map((n) => n.toFixed(2)).join());
           }
         }
@@ -327,10 +329,10 @@ test("T4 no line of text breaks or moves for a tag, at any width from 320 to 144
         : [`${at.length} widths, from ${at[0]}`, ...(first ?? []).slice(0, 9)];
     };
     await visit(page, off(path));
-    expect.soft(moved(await linesAt(page, widths)), `${path} twice`).toEqual([]);
+    expect(moved(await linesAt(page, widths)), `${path} twice`).toEqual([]);
     await visit(page, on(path));
     const tagged = await linesAt(page, widths);
-    expect.soft(moved(tagged), path).toEqual([]);
+    expect(moved(tagged), path).toEqual([]);
     if (path !== "/endings") continue;
     // A tag after the space at the end, where the proof of concept put it, is seen.
     await page.evaluate(() => {
