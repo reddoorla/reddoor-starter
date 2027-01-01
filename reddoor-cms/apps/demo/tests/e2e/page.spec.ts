@@ -5,9 +5,11 @@ import {
   doc,
   documents,
   DRAFTS,
+  misplaced,
   SIGNED_IN,
   signIn,
   tabSeen,
+  titleRoom,
   watchPolicy,
   wrongBoxes,
 } from "./helpers.ts";
@@ -763,56 +765,6 @@ test("P16 the menu that is open closes when the page in the frame is tapped", as
   await frame.locator("h1").first().click();
   await expect(menu).toBeHidden();
 });
-
-// The parts of the screen: each whole, in the window, and none over another.
-async function misplaced(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const wrong: string[] = [];
-    const root = document.documentElement;
-    if (root.scrollHeight > innerHeight || document.body.scrollHeight > innerHeight) {
-      wrong.push("the screen scrolls");
-    }
-    for (const one of document.querySelectorAll(".side, .panel, .frame")) {
-      if (one.scrollWidth > one.clientWidth) wrong.push(`${one.className} scrolls sideways`);
-    }
-    const shown = ["header", ".back", "h1", ".facts", ".frame", ".switch"].flatMap((name) => {
-      const one = document.querySelector<HTMLElement>(name);
-      const there = one?.checkVisibility({ visibilityProperty: true });
-      if (!one || !there) return [];
-      const { left, top, right, bottom, width, height } = one.getBoundingClientRect();
-      // On a phone Facts is in the part that scrolls, which shows no more than its own box.
-      const side = name === ".facts" ? one.closest(".side") : null;
-      const end = side?.checkVisibility() ? side.getBoundingClientRect().bottom : bottom;
-      return [{ name, box: { left, top, right, bottom: Math.min(bottom, end), width, height } }];
-    });
-    for (const [index, { name, box }] of shown.entries()) {
-      if (box.width < 1 || box.height < 1) wrong.push(`${name} is empty`);
-      if (box.left < 0 || box.top < 0 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1)
-        wrong.push(`${name} is cut off`);
-      for (const other of shown.slice(index + 1)) {
-        if (
-          box.left < other.box.right - 1 &&
-          other.box.left < box.right - 1 &&
-          box.top < other.box.bottom - 1 &&
-          other.box.top < box.bottom - 1
-        )
-          wrong.push(`${name} is over ${other.name}`);
-      }
-    }
-    return wrong;
-  });
-}
-
-/** The room the title's text has, in rems: its box less its padding. */
-async function titleRoom(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const title = document.querySelector("h1") as HTMLElement;
-    const style = getComputedStyle(title);
-    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const padding = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
-    return (title.clientWidth - padding) / rem;
-  });
-}
 
 // A long title, a long release and author, and one of each thing that a panel can hold.
 async function crowded(page: Page, release = "R".repeat(160)): Promise<void> {

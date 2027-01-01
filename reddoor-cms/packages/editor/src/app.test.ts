@@ -172,6 +172,25 @@ describe("U3 what the API said", () => {
   });
 });
 
+describe("U10 a save", () => {
+  it("goes as a PUT, and brings the page that comes with a refusal", async () => {
+    const document = { id: "p", draft: { version: 4 } };
+    const error = { code: "stale", message: "Said." };
+    const fetched = vi.fn(async () => Response.json({ error, document }, { status: 409 }));
+    vi.stubGlobal("fetch", fetched);
+    const body = { version: 3, data: {} };
+    expect(await send("PUT", "documents/p/draft", body)).toStrictEqual({
+      ...{ kind: "refused", message: "Said.", code: "stale", field: undefined, document },
+    });
+    const [path, sent] = fetched.mock.calls[0] as unknown as [string, RequestInit];
+    expect([path, sent.method, sent.body]).toStrictEqual([
+      "/cms/api/v1/documents/p/draft",
+      "PUT",
+      JSON.stringify(body),
+    ]);
+  });
+});
+
 describe("U4 the list", () => {
   it("goes by type in the models' order, keeps the API's order within one, and drops none", () => {
     const given = [

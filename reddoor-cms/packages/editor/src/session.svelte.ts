@@ -3,6 +3,7 @@
 import { needsSignIn } from "./addresses.ts";
 import { ask, LONGEST, serverNow, type Answer } from "./api.ts";
 import { app, redraw, say, type Me } from "./app.svelte.ts";
+import { signedIn } from "./copies.svelte.ts";
 import { forget } from "./pages.ts";
 import { forgetPeople } from "./people.svelte.ts";
 import { clock } from "./when.ts";
@@ -60,6 +61,7 @@ export function know(me: Me): void {
       ? `You're signed in here as ${me.person.email} now, not ${before.person.email}.`
       : undefined;
   if (changed !== undefined) app.changed = changed;
+  signedIn(me.person.id);
   if (isOther) startOver();
   if (app.signedOut) {
     app.signedOut = false;

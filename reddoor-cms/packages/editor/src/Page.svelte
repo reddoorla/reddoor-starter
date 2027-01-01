@@ -1,18 +1,22 @@
 <script lang="ts">
   import { previewAt } from "./addresses.ts";
+  import { say } from "./app.svelte.ts";
+  import { hold, openPage, type Editing } from "./copies.svelte.ts";
+  import { teller } from "./copy.ts";
   import Facts from "./Facts.svelte";
   import Frame from "./Frame.svelte";
   import { Load } from "./load.svelte.ts";
   import { outlineOf } from "./outline.ts";
-  import { listed, readPage, type Opened } from "./pages.ts";
+  import { listed } from "./pages.ts";
   import Rows from "./Rows.svelte";
+  import { askWho } from "./session.svelte.ts";
   import Trouble from "./Trouble.svelte";
 
   // Rules 1 to 5 and 9 of docs/tasks/17-page-in-frame.md.
   let { id }: { id: string } = $props();
   const MISSING = "There is no page at this address.";
 
-  const load = new Load<Opened>((signal) => readPage(id, signal), {
+  const load = new Load<Editing>((signal) => openPage(id, signal, askWho), {
     loading: "Loading the page…",
     missing: MISSING,
     done: ({ document }) => document.title,
@@ -20,23 +24,33 @@
   // What the list said is shown until the page itself has come.
   const seen = $derived(listed(id));
   const opened = $derived(load.answer?.kind === "ok" ? load.answer.value : undefined);
-  const page = $derived(opened?.document ?? seen);
+  // All that the screen shows of the page comes from its working copy, and is changed through it alone.
+  // Rules 1 and 7 of docs/tasks/24-working-copy.md.
+  const copy = $derived(opened?.copy);
+  const document = $derived(copy?.document ?? opened?.document);
+  const page = $derived(document ?? seen);
   const title = $derived(
     load.answer?.kind === "missing" ? "Page not found" : (page?.title ?? "Page"),
   );
 
-  // The draft when there is one. A page that is neither live nor has a draft comes with nothing.
-  const shown = $derived(opened?.document.draft ?? opened?.document.live);
+  // A page that is neither live nor has a draft comes with nothing.
+  const shown = $derived(copy?.page);
   const outline = $derived(
-    opened && shown && outlineOf(opened.schema, opened.document.type, shown),
+    opened && document && shown && outlineOf(opened.schema, document.type, shown),
   );
-  const src = $derived(opened && previewAt(opened.document.url));
+  const src = $derived(document && previewAt(document.url));
   // Why there is no frame. The preview would answer each of these with a 404.
   const none = $derived.by(() => {
-    if (opened?.document.archived) return "This page is archived, so it has no preview.";
+    if (document?.archived) return "This page is archived, so it has no preview.";
     if (!shown) return "This page is not on the site and has no draft, so it has no preview.";
     return src === undefined ? "This page has no address, so it has no preview." : undefined;
   });
+
+  $effect(() => copy && hold(copy));
+  const tell = teller(say);
+  const word = $derived(copy?.word ?? "");
+  // What went wrong is said, in full, by Notices.
+  $effect(() => tell(word));
 
   // Below 900 one of the two is up. The other stays as it is, so the frame is not loaded again.
   let up = $state<"page" | "outline">("page");
@@ -46,6 +60,7 @@
 
 <p class="back"><a href="/cms">All pages</a></p>
 <h1 tabindex="-1">{title}</h1>
+{#if word}<p class="word">{word}</p>{/if}
 
 {#if load.answer && load.answer.kind !== "ok"}
   <Trouble answer={load.answer} missing={MISSING} again={load.again} />
@@ -61,7 +76,7 @@
       {/if}
     </div>
     <div class={["side", { up: up === "outline" }]}>
-      <!-- Phase 2: "Saved" goes before these; undo, redo, the width switch, Edit or Preview, and Checks after. -->
+      <!-- Phase 2: undo, redo, the width switch, Edit or Preview, and Checks after. -->
       <div class="facts"><Facts document={page} /></div>
       <!-- Phase 2: this is the sheet on a phone, with its heights; Outline becomes one of three tabs. -->
       <section class="panel" aria-label="Outline">

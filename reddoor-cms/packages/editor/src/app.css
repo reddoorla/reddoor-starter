@@ -364,7 +364,8 @@ dd {
    the page's parts are laid out in one grid with the header. */
 body:has(.work) {
   display: grid;
-  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  /* The strip or the menu, what is not saved, the work, the phone's two buttons. */
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) auto auto;
   height: 100dvh;
   overflow: hidden;
 }
@@ -376,8 +377,8 @@ body:has(.work) header {
 
 main:has(.work) {
   display: grid;
-  grid-area: 2 / 1 / -1 / -1;
-  grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr) auto clamp(20rem, 30%, 26rem);
+  grid-area: 3 / 1 / -1 / -1;
+  grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr) auto auto clamp(20rem, 30%, 26rem);
   align-items: center;
   width: 100%;
   max-width: none;
@@ -403,9 +404,48 @@ main:has(.work) h1:focus-visible {
   outline-offset: -2px;
 }
 
+/* "Saving" and "Saved", beside the title at any width. */
+.word {
+  grid-area: 1 / 3;
+  margin: 0;
+  padding-right: 1.5rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* What is not saved, on any screen: under the menu, over nothing. */
+.notices {
+  padding: 0.5rem max(4%, env(safe-area-inset-left), env(safe-area-inset-right));
+  border-block: 1px solid var(--red);
+}
+
+.notices p {
+  margin: 0;
+}
+
+.notices .plain {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.notices a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+body:has(.work) .notices {
+  grid-area: 2 / 1 / auto / -1;
+  max-height: 30dvh;
+  overflow-y: auto;
+  scrollbar-color: var(--muted) transparent;
+  scrollbar-width: thin;
+}
+
 .facts {
   display: flex;
-  grid-area: 1 / 3 / auto / -1;
+  grid-area: 1 / 4 / auto / -1;
   justify-content: end;
   align-items: baseline;
   gap: 0 1.5rem;
@@ -460,7 +500,7 @@ main:has(.work) h1:focus-visible {
 
 .frame {
   position: relative;
-  grid-column: 1 / 4;
+  grid-column: 1 / 5;
   background: var(--paper);
 }
 
@@ -501,7 +541,7 @@ iframe {
 
 .panel {
   display: block;
-  grid-column: 4;
+  grid-column: 5;
   padding: 1.5rem max(1.5rem, env(safe-area-inset-right)) 2rem 1.5rem;
   border-left: 1px solid var(--line);
   overflow-y: auto;
@@ -858,7 +898,7 @@ body:has(.ending) :is(header, main) {
 }
 
 body:has(.work) .ending {
-  grid-row: 4;
+  grid-row: 5;
   grid-column: 1 / -1;
 }
 
@@ -950,8 +990,10 @@ body:has(.work) .ending {
 
   /* The strip: the title, then the app's menu. */
   body:has(.work) header {
-    grid-area: 1 / 2;
+    grid-area: 1 / 3;
     min-height: calc(4rem + env(safe-area-inset-top));
+    /* The title gives way to the word and to this, which would break between letters. */
+    white-space: nowrap;
     padding: calc(0.5rem + env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) 0.5rem
       1rem;
   }
@@ -977,9 +1019,16 @@ body:has(.work) .ending {
     font-size: 1.25rem;
   }
 
+  .word {
+    grid-area: 1 / 2;
+    align-self: center;
+    padding: env(safe-area-inset-top) 0 0;
+    font-size: 0.875rem;
+  }
+
   .work {
     display: grid;
-    grid-area: 2 / 1 / auto / -1;
+    grid-area: 3 / 1 / auto / -1;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   }
 
@@ -1022,10 +1071,16 @@ body:has(.work) .ending {
 
   .switch {
     display: grid;
-    grid-area: 3 / 1 / auto / -1;
+    grid-area: 4 / 1 / auto / -1;
     grid-template-columns: 1fr 1fr;
     padding: 0.25rem 0 max(0.25rem, env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
+  }
+
+  /* At twice the text on a narrow phone "Outline" would break in three, and take the page's room. */
+  .switch button {
+    padding-inline: 0;
+    white-space: nowrap;
   }
 
   .switch [aria-pressed="true"] {
