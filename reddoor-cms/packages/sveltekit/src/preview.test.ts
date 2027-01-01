@@ -10,6 +10,7 @@ import {
   openDb,
   type Db,
 } from "@reddoorla/cms-core";
+import { strip } from "@reddoorla/cms-core/tags";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildCms, type Cms } from "./create-cms.ts";
 import * as site from "./index.ts";
@@ -118,7 +119,8 @@ const HTML = `<!doctype html><html><head lang="a"><title>x</title></head><body c
 const NO_EVENT =
   "Error: On a preview, make the client with the load's event: cms.createClient(event).";
 const titleOf = async (client: ReturnType<Cms["createClient"]>) =>
-  (await client.getByUID("page", "contact")).data.title;
+  // Its tag aside (docs/tasks/22-tags.md).
+  strip(String((await client.getByUID("page", "contact")).data.title));
 
 describe("the page (H1 to H5)", () => {
   it("H1 gives SvelteKit's script the gate's nonce, and tells Vite and the links", async () => {

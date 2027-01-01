@@ -414,6 +414,29 @@ describe("link schemes", () => {
 });
 
 describe("hidden characters", () => {
+  // The last four are the first and last of a tag's signs (docs/tasks/22-tags.md, rule 9).
+  const SIGNS = [
+    "\u200B",
+    "\u200C",
+    "\u2063",
+    "\u2064",
+    "\u034F",
+    "\u{E0120}",
+    "\u{E0150}",
+    "\u{E017E}",
+  ];
+
+  // What stands beside them in Unicode and is in real text: emoji, flags of a state, rare forms of
+  // Japanese letters (the last one registered is U+E011F), and marks put on letters.
+  test.each([
+    ...["\u034E", "\u0350", "\u0301", "\u200D", "\uFE00", "\uFE0E", "\uFE0F", "\u{E0020}"],
+    ...["\u{E0067}", "\u{E007F}", "\u{E0100}", "\u{E011F}", "\u{E017F}", "\u{E01EF}", "\u00AD"],
+  ])("%j is taken", (ch) => {
+    const doc = contact();
+    (doc.data.title as { text: string }[])[0]!.text = `Con${ch}tact`;
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([]);
+  });
+
   test("a zero-width-style character in an unknown field is refused", () => {
     const doc = contact();
     doc.data.unknown_text = "a\u2063b";
@@ -422,27 +445,21 @@ describe("hidden characters", () => {
     expect(result.unknown).toEqual(["unknown_text"]);
   });
 
-  test.each(["\u200B", "\u200C", "\u2063", "\u2064"])(
-    "%j in a text block is hidden_character",
-    (ch) => {
-      const doc = contact();
-      (doc.data.title as { text: string }[])[0]!.text = `Con${ch}tact`;
-      expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
-        ["hidden_character", "title/0/text"],
-      ]);
-    },
-  );
+  test.each(SIGNS)("%j in a text block is hidden_character", (ch) => {
+    const doc = contact();
+    (doc.data.title as { text: string }[])[0]!.text = `Con${ch}tact`;
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["hidden_character", "title/0/text"],
+    ]);
+  });
 
-  test.each(["\u200B", "\u200C", "\u2063", "\u2064"])(
-    "%j in an unknown key's value is hidden_character",
-    (ch) => {
-      const doc = contact();
-      doc.data.unknown_text = `a${ch}b`;
-      expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
-        ["hidden_character", "unknown_text"],
-      ]);
-    },
-  );
+  test.each(SIGNS)("%j in an unknown key's value is hidden_character", (ch) => {
+    const doc = contact();
+    doc.data.unknown_text = `a${ch}b`;
+    expect(codesAndPaths(validateDocument(schema, doc))).toEqual([
+      ["hidden_character", "unknown_text"],
+    ]);
+  });
 
   test("a key with a hidden character is hidden_character", () => {
     const doc = contact();

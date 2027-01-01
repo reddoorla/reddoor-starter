@@ -8,7 +8,7 @@ import type { DocumentDetail } from "../reading/documents.ts";
 import { isRecord, isString, type Dict } from "../schema/guards.ts";
 import { messageOf } from "../schema/messages.ts";
 import type { Schema } from "../schema/types.ts";
-import { validateDocument } from "../schema/validate.ts";
+import { HIDDEN_CHARACTER, validateDocument } from "../schema/validate.ts";
 import { storedForm, type Making } from "./stored.ts";
 
 export interface Refusal {
@@ -142,6 +142,10 @@ export function checkMeta(meta: unknown): string {
         key === "sample" ? isString(value) : key === "decorative" && value === true,
       );
     if (!ok) throw bad(`meta/${path}`, "A note is a sample text, or decorative: true, or both.");
+    if (HIDDEN_CHARACTER.test(path + String(note.sample))) {
+      const message = "a zero-width or invisible character is in this note";
+      throw bad(`meta/${path}`, message, "hidden_character");
+    }
   }
   return JSON.stringify(meta);
 }

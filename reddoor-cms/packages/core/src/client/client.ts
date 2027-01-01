@@ -12,6 +12,7 @@ import {
   type SortSpec,
 } from "./params.ts";
 import { checkRoutes, routeUrl, type Route } from "./routes.ts";
+import { tagDocument } from "./tagging.ts";
 
 export interface AlternateLanguage {
   id: string;
@@ -643,7 +644,8 @@ export function createClient<TDocuments extends CmsDocument = CmsDocument>(
 
 /**
  * A client that asks `preview` at each call what to show, and reads what is published when that
- * is undefined. It can read drafts, so @reddoorla/cms-sveltekit does not hand it to a site.
+ * is undefined. It can read drafts, and tags each text for the editor, so @reddoorla/cms-sveltekit
+ * does not hand it to a site.
  */
 export function createPreviewClient<TDocuments extends CmsDocument = CmsDocument>(
   options: ClientOptions,
@@ -686,7 +688,10 @@ export function createPreviewClient<TDocuments extends CmsDocument = CmsDocument
     // Rule 6: a list has no page that is to be taken off, not even on that page's own preview.
     const view =
       now === undefined ? PUBLISHED : draftsOf(listing ? { ...now, page: undefined } : now);
-    return findDocuments(db, view, base, filter, read);
+    const found = await findDocuments(db, view, base, filter, read);
+    // docs/tasks/22-tags.md: here alone, so what is published is never tagged.
+    if (now !== undefined) for (const document of found) tagDocument(schema, document);
+    return found;
   };
   const first = (docs: CmsDocument[]): CmsDocument => {
     const doc = docs[0];

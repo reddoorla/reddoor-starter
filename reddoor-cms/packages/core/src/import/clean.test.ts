@@ -18,7 +18,7 @@ import { importDocuments } from "./run.ts";
 type Obj = Record<string, unknown>;
 
 const REPO = "caltex-landing";
-const HIDDEN = /[\u200B\u200C\u2063\u2064]/g;
+const HIDDEN = /[\u034F\u{E0120}-\u{E017E}\u200B\u200C\u2063\u2064]/gu;
 const ZW = "\u200B";
 const schema = loadSchema(caltexInput());
 const fixtures = readFixture("content/documents.json") as Obj[];
@@ -54,7 +54,9 @@ function deepFreeze<T>(value: T): T {
 // H1: each of the four, at the start, the middle, the end, in a row, in a text, a select, a nested
 // list, an alt text. The exact value after, and the path of each string that lost one.
 describe("H1: each hidden character goes, wherever it is", () => {
-  const chars = ["\u200B", "\u200C", "\u2063", "\u2064"];
+  // The tags' signs too (docs/tasks/22-tags.md, rule 9): the last three are two UTF-16 units each.
+  const tags = ["\u034F", "\u{E0120}", "\u{E0150}", "\u{E017E}"];
+  const chars = ["\u200B", "\u200C", "\u2063", "\u2064", ...tags];
   for (const char of chars) {
     it(`takes ${char.codePointAt(0)?.toString(16)} at the start, middle and end`, () => {
       const cleaned: string[] = [];
@@ -153,6 +155,16 @@ describe("H3: spans follow their words", () => {
       expect(cleaned).toEqual(text === strip(text) ? [] : ["p/text"]);
     });
   }
+
+  it("counts a sign of two UTF-16 units as two, and a whole tag as all of it", () => {
+    const tag = "\u034F\u{E0161}\u{E012F}\u{E0130}\u034F";
+    const text = `One${tag} two\u{E0150}`;
+    const out = obj(withoutHidden(block(text, [span(0, 11), span(12, 15), span(3, 11)]), "p", []));
+    expect(out).toEqual(block("One two", [span(0, 3), span(4, 7)]));
+    // From one half of a sign to the letter after it.
+    const half = obj(withoutHidden(block("\u{E0150}ab", [span(1, 3), span(0, 1)]), "p", []));
+    expect(half).toEqual(block("ab", [span(0, 1)]));
+  });
 
   it("moves the numbers exactly", () => {
     const out = obj(withoutHidden(block(`x${ZW}ab`, [span(2, 4)]), "p", []));
@@ -405,7 +417,19 @@ describe("H11: 2,000 made blocks", () => {
 
   it("keeps every span's words, and the result validates", () => {
     const random = seeded(20261230);
-    const alphabet = ["a", "b", "é", " ", ZW, "\u200C", "\u2063", "\u2064"];
+    const alphabet = [
+      "a",
+      "b",
+      "é",
+      " ",
+      ZW,
+      "\u200C",
+      "\u2063",
+      "\u2064",
+      "\u034F",
+      "\u{E0161}",
+      "\u{1F44D}",
+    ];
     const blocks: Obj[] = [];
     for (let n = 0; n < 2_000; n++) {
       const length = Math.floor(random() * 30);
@@ -415,8 +439,10 @@ describe("H11: 2,000 made blocks", () => {
       if (length > 0) {
         const count = Math.floor(random() * 4);
         for (let i = 0; i < count; i++) {
-          const start = Math.floor(random() * length);
-          const end = start + 1 + Math.floor(random() * (length - start));
+          // Never between the two halves of one character.
+          const edge = (at: number) => (/^[\uDC00-\uDFFF]/.test(text.slice(at)) ? at + 1 : at);
+          const start = edge(Math.floor(random() * (text.length - 1)));
+          const end = edge(start + 1 + Math.floor(random() * (text.length - start)));
           spans.push(span(start, end));
         }
       }

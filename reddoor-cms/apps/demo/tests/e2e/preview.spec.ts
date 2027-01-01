@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { strip } from "@reddoorla/cms-core/tags";
 import { BEACONS, PLANTS, SECRET, SWALLOWS, THIRD } from "../signed-in/plants.ts";
 import {
   APP,
@@ -106,7 +107,9 @@ for (const [path, status, heading] of PAGES) {
       "content-security-policy": policyOf(SIGNED_IN_PUBLIC),
       "content-type": "text/html",
     });
-    if (heading !== "") await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+    // With its tag (docs/tasks/22-tags.md).
+    if (heading !== "")
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
     await page.getByRole("button", { name: "Request Info", exact: true }).first().click();
     await expect(page.getByRole("heading", { level: 3, name: /^Contact / })).toBeVisible();
     await page.getByRole("button", { name: "close" }).last().click();
@@ -249,7 +252,8 @@ test("V6 a page is shown with the drafts of its own release, and no others", asy
     const links = await menu.evaluateAll((all) =>
       all.map((link) => [link.textContent?.trim(), link.getAttribute("href")]),
     );
-    return [status, heading, links];
+    // Their tags aside (docs/tasks/22-tags.md).
+    return JSON.parse(strip(JSON.stringify([status, heading, links]))) as unknown[];
   };
   const fair = [
     [`${SECRET}: new`, "/fair"],
@@ -335,7 +339,7 @@ test("V9 a preview's own load can run again, and gives the draft", async ({ brow
   );
   await page.locator("#reload").click();
   expect((await again).status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Plant script");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Plant script");
 
   const data = await request.get(`${PREVIEW}/fair/__data.json`, { headers: VIEWER });
   expect(await data.text()).toContain(`${SECRET}: the fair`);

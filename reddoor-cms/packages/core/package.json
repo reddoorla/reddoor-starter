@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./guards": "./src/schema/guards.ts",
+    "./tags": "./src/tags.ts",
     "./testing": "./src/testing.ts"
   },
   "dependencies": {
