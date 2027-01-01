@@ -1,0 +1,40 @@
+# Throwaway: task 22's tags in Firefox and WebKit. Never merged.
+name: cms-tags-22
+on:
+  push:
+    branches: [claude/cms-tags-22-browsers]
+permissions:
+  contents: read
+jobs:
+  tags:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, firefox]
+        width: [1280, 900, 390]
+    defaults:
+      run:
+        working-directory: reddoor-cms
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+        with:
+          package_json_file: reddoor-cms/package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: reddoor-cms/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @reddoorla/cms-demo exec playwright install --with-deps chromium ${{ matrix.browser }}
+      - name: Run
+        working-directory: reddoor-cms/apps/demo
+        run: pnpm exec playwright test --config playwright.browsers.config.ts --project=${{ matrix.browser }}-${{ matrix.width }} tags.spec.ts --trace off --reporter=list
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.browser }}-${{ matrix.width }}
+          path: reddoor-cms/apps/demo/test-results
+          if-no-files-found: ignore
