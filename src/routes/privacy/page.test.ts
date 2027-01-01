@@ -91,6 +91,17 @@ describe("the privacy page", () => {
     expect(text(on.getByTestId("service-ga4"))).toMatch(/across different websites/);
   });
 
+  // GA4 gets a `generate_lead` event for each stored message from @reddoorla/maintenance 0.127.0.
+  it("says Google Analytics counts sent forms, only on a site with a form", () => {
+    const both = page({ ga4: true, forms: true });
+    expect(text(both.getByTestId("service-ga4"))).toContain(
+      "use the site. It also counts when a contact form is sent, but not what you write in it. Google sets cookies",
+    );
+    cleanup();
+    const noForm = page({ ga4: true });
+    expect(text(noForm.getByTestId("service-ga4"))).toContain("use the site. Google sets cookies");
+  });
+
   it("renders exactly the services that are switched on", () => {
     const ids = [
       "forms",
