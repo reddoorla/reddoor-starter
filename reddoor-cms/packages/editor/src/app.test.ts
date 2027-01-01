@@ -191,6 +191,35 @@ describe("U10 a save", () => {
   });
 });
 
+describe("U10 whose a save is", () => {
+  it("says so in a header, an empty name too; without the header nothing is said", async () => {
+    const fetched = vi.fn(async () => Response.json({ draft: null }));
+    vi.stubGlobal("fetch", fetched);
+    await send("PUT", "documents/p/draft", {}, undefined, false, "");
+    await send("PUT", "documents/p/draft", {}, undefined, false, "u-erin");
+    await send("PUT", "documents/p/draft", {});
+    const heads = (fetched.mock.calls as unknown as [string, RequestInit][]).map(
+      ([, init]) => init.headers as Record<string, string>,
+    );
+    expect(heads.map((head) => head["CMS-Person"] ?? "absent")).toStrictEqual([
+      "",
+      "u-erin",
+      "absent",
+    ]);
+  });
+
+  it("is refused by somebody else's name with no document, which a save never carries", async () => {
+    const error = { code: "someone_else", message: "Somebody else is signed in here now." };
+    vi.stubGlobal("fetch", async () => Response.json({ error }, { status: 409 }));
+    expect(await send("PUT", "documents/p/draft", {}, undefined, false, "u-bob")).toStrictEqual({
+      kind: "refused",
+      message: error.message,
+      code: "someone_else",
+      field: undefined,
+    });
+  });
+});
+
 describe("U4 the list", () => {
   it("goes by type in the models' order, keeps the API's order within one, and drops none", () => {
     const given = [

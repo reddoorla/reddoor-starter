@@ -168,6 +168,32 @@ describe("the writing routes", () => {
     expect(await count()).toBe(6);
   });
 
+  it("B6 refuse a save for somebody else before its body is read, and write nothing", async () => {
+    const [, made] = await post(JSON.stringify(page("contact", { title: "Contact" })));
+    const { id } = made as { id: string };
+    const path = `${DOCUMENTS}/${id}/draft`;
+    const save = JSON.stringify({ version: 1, data: { title: "Two" } });
+    const someoneElse = [
+      409,
+      { error: { code: "someone_else", message: "Somebody else is signed in here now." } },
+    ];
+    // Not one JSON object: a body that is never read gives the same answer.
+    for (const body of [save, "not json", ""]) {
+      expect(await ask("PUT", path, body, { ...AS, "CMS-Person": "u-bob" })).toStrictEqual(
+        someoneElse,
+      );
+      expect(await ask("PUT", path, body, { ...AS, "CMS-Person": "" })).toStrictEqual(someoneElse);
+    }
+    expect((await ask("GET", `${DOCUMENTS}/${id}`, null))[1]).toMatchObject({
+      draft: { data: { title: "Contact" } },
+    });
+    // The same person, and no header at all (an agent's save), are let through as before.
+    expect((await ask("PUT", path, save, { ...AS, "CMS-Person": "u-editor" }))[0]).toBe(200);
+    expect(
+      (await ask("PUT", path, JSON.stringify({ version: 2, data: { title: "Three" } })))[0],
+    ).toBe(200);
+  });
+
   it("B3 count the bytes of a body, whatever its Content-Length says, and stop at the limit", async () => {
     const tooLarge = [
       413,

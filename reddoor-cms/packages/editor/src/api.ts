@@ -52,8 +52,16 @@ export async function send<T>(
   body: unknown = {},
   signal: AbortSignal = AbortSignal.timeout(LONGEST),
   quiet = false,
+  /** For a save: whose the text is. The server refuses it when somebody else is signed in. Rule 8. */
+  person?: string,
 ): Promise<Answer<T>> {
-  const json = { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const json = {
+    headers: {
+      "Content-Type": "application/json",
+      ...(person !== undefined && { "CMS-Person": person }),
+    },
+    body: JSON.stringify(body),
+  };
   const sent = method !== "GET" ? json : quiet ? { headers: { "CMS-Quiet": "1" } } : {};
   let response: Response;
   let said: unknown;

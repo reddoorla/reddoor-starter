@@ -16,7 +16,19 @@ import {
 } from "@reddoorla/cms-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Answer } from "./api.ts";
-import { Copy, DELAY, holds, QUIET, teller, WAITS, type Content, type Wire } from "./copy.ts";
+import {
+  Copy,
+  DELAY,
+  holds,
+  PAGE_LINK_KEYS,
+  QUIET,
+  teller,
+  WAITS,
+  type Content,
+  type Saving,
+  type Wire,
+} from "./copy.ts";
+import { LINKS } from "../../core/src/writing/stored.ts";
 
 const ERIN = "u-erin";
 const BOB = "u-bob";
@@ -28,14 +40,14 @@ type Body = {
   data: unknown;
   meta?: unknown;
 };
-const code = (name: string, document?: DocumentDetail): Answer<DocumentDetail> => ({
+const code = (name: string, document?: DocumentDetail): Saving => ({
   kind: "refused",
   message: `Said: ${name}.`,
   code: name,
   ...(document && { document }),
 });
-const LOST: Answer<DocumentDetail> = { kind: "failed" };
-const OUT: Answer<DocumentDetail> = { kind: "signedOut" };
+const LOST: Saving = { kind: "failed" };
+const OUT: Saving = { kind: "signedOut" };
 
 /** What `documents.ts` of core does with a save, in memory. The last test holds it to the real one. */
 class Server {
@@ -54,7 +66,7 @@ class Server {
     const { live, draft } = structuredClone({ live: this.live, draft: this.draft });
     return { id: "p", title: "Page", live, draft } as unknown as DocumentDetail;
   }
-  put(body: Body): Answer<DocumentDetail> {
+  put(body: Body): Saving {
     this.bodies.push(body);
     const { version, base_revision: base } = body;
     if ((version === undefined) === (base === undefined)) return code("bad_body");
@@ -96,22 +108,27 @@ class Server {
 interface Rig {
   server: Server;
   copy: Copy;
+  /** The owner each save carried, in order. */
+  persons: string[];
   /** The answers that were asked for and are not given yet, oldest first. */
-  waiting: ((answer: Answer<DocumentDetail>) => void)[];
+  waiting: ((answer: Saving) => void)[];
   told: string[];
   asked: () => number;
 }
 /** A copy of the server's page. `answer` is what a save gets; left out, the test gives it by hand. */
-function rig(answer?: (body: Body, server: Server) => Answer<DocumentDetail>, me = ERIN): Rig {
+function rig(answer?: (body: Body, server: Server) => Saving, me = ERIN): Rig {
   const server = new Server();
   const waiting: Rig["waiting"] = [];
   const told: string[] = [];
   let asked = 0;
+  const persons: string[] = [];
   const wire: Wire = {
-    put: (_, body) =>
-      answer === undefined
+    put: (_, body, person) => {
+      persons.push(person);
+      return answer === undefined
         ? new Promise((resolve) => waiting.push(resolve))
-        : Promise.resolve(answer(body as Body, server)),
+        : Promise.resolve(answer(body as Body, server));
+    },
     me: () => me,
     who: async () => {
       asked += 1;
@@ -121,8 +138,14 @@ function rig(answer?: (body: Body, server: Server) => Answer<DocumentDetail>, me
   const copy = Copy.of(server.document, wire, (one) =>
     told.push(one.notice?.kind ?? one.word),
   ) as Copy;
-  return { server, copy, waiting, told, asked: () => asked };
+  return { server, copy, persons, waiting, told, asked: () => asked };
 }
+/** A wire that answers from `server` as the app's does, with the owner it was given. */
+const wireFor = (server: Server): Wire => ({
+  put: async (_, body) => server.put(body as Body),
+  me: () => ERIN,
+  who: async () => ({ kind: "ok", value: { person: { id: ERIN } } }),
+});
 const type = (copy: Copy, n: number) => copy.change((page) => ({ ...page, data: { n } }));
 const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const saving = (body: Body, server: Server) => server.put(body);
@@ -160,7 +183,7 @@ describe("C1 a save", () => {
     expect(DELAY).toBeLessThan(1000);
   });
 
-  it("names no live revision when there is none", async () => {
+  it("is no copy for a page with neither a live nor a draft version (Copy.of gives undefined)", async () => {
     const server = new Server();
     const document = { ...server.document, live: null, draft: null };
     const wire = {} as Wire;
@@ -253,12 +276,29 @@ describe("C1 a save", () => {
     await after(DELAY);
     expect(server.bodies).toHaveLength(1);
   });
+  it("now() sends in the same turn: not by a timer, which does not run while the browser asks", () => {
+    const { copy, waiting } = rig();
+    type(copy, 1);
+    copy.now();
+    expect(waiting).toHaveLength(1);
+  });
+  it("every caller that sends carries the owner: the first try, the next after an answer, and Try now", async () => {
+    const { copy, persons } = rig(saving);
+    type(copy, 1);
+    await after(DELAY);
+    type(copy, 2);
+    await after(DELAY);
+    type(copy, 3);
+    copy.now();
+    await after(0);
+    expect(persons).toStrictEqual([ERIN, ERIN, ERIN]);
+  });
 });
 
 describe("C2 a save that failed", () => {
   it("goes again after 2, 4, 8, 16 and 30 seconds, and then every 30, as the same save", async () => {
     let isDown = true;
-    const { server, copy, asked } = rig((body, one) => {
+    const { server, copy, asked, persons } = rig((body, one) => {
       if (!isDown) return one.put(body);
       one.bodies.push(body);
       return LOST;
@@ -278,8 +318,9 @@ describe("C2 a save that failed", () => {
     }
     expect(at).toStrictEqual([2, 6, 14, 30, 60, 90, 120]);
     expect(new Set(server.bodies.map(({ data }) => JSON.stringify(data))).size).toBe(1);
-    // Each time but the first it was asked who is signed in.
-    expect(asked()).toBe(7);
+    // Nothing asks who is signed in before a try: each one carries its owner, and the server refuses another's.
+    expect(asked()).toBe(0);
+    expect(new Set(persons)).toStrictEqual(new Set([ERIN]));
     isDown = false;
     copy.now();
     await after(DELAY);
@@ -336,6 +377,38 @@ describe("C2 a save that failed", () => {
       data: { n: 2 },
     });
     expect(server.draft?.version).toBe(2);
+  });
+  it.each([-3_600_000, 86_400_000])(
+    "the clock moved by %i ms while a save is out: the next one still goes",
+    async (moved) => {
+      const { server, copy, waiting } = rig();
+      type(copy, 1);
+      await after(DELAY);
+      type(copy, 2);
+      vi.setSystemTime(Date.now() + moved);
+      waiting.shift()?.(server.put({ base_revision: 7, release: "next-publish", data: { n: 1 } }));
+      await after(DELAY);
+      // The next one is out, waiting: it was not put off by the clock.
+      expect(waiting).toHaveLength(1);
+    },
+  );
+
+  it("a try that may have landed, refused by the next with its change undone: it is not called saved", async () => {
+    let turn = 0;
+    const { server, copy } = rig((body, one) => {
+      turn += 1;
+      if (turn === 1) {
+        one.put(body);
+        return LOST;
+      }
+      return code("archived");
+    });
+    const before = copy.page;
+    type(copy, 1);
+    await after(DELAY + 2_100);
+    copy.change(() => before);
+    await after(5_000);
+    expect([server.draft?.data, copy.unsaved]).toStrictEqual([{ n: 1 }, true]);
   });
 });
 
@@ -414,6 +487,52 @@ describe("C3 a page that somebody else changed", () => {
       { n: 2 },
     ]);
   });
+  it("a link's new text, with the page published meanwhile, is on the server when it says Saved", async () => {
+    const link = { link_type: "Document", id: "x" };
+    const server = new Server();
+    server.live = { revision: 7, uid: "a", data: { l: link }, meta: {} };
+    const copy = Copy.of(server.document, wireFor(server), () => undefined) as Copy;
+    server.rival({ l: link });
+    server.publish();
+    copy.change((page) => ({ ...page, data: { l: { ...link, text: "Read more" } } }));
+    await after(60_000);
+    expect([copy.word, (server.draft ?? server.live).data]).toStrictEqual([
+      "Saved",
+      { l: { ...link, text: "Read more" } },
+    ]);
+  });
+
+  it("somebody else took a link's text away: it is not written over without a word", async () => {
+    const link = { link_type: "Document", id: "x" };
+    const server = new Server();
+    server.live = {
+      revision: 7,
+      uid: "a",
+      data: { t: "a", l: { ...link, text: "Old" } },
+      meta: {},
+    };
+    const copy = Copy.of(server.document, wireFor(server), () => undefined) as Copy;
+    server.rival({ t: "a", l: link });
+    copy.change((page) => ({ ...page, data: { ...(page.data as object), t: "b" } }));
+    await after(60_000);
+    expect([copy.notice?.kind, server.draft?.data]).toStrictEqual(["moved", { t: "a", l: link }]);
+  });
+
+  it("discarded where the draft was what is live: it goes on, and nothing was published", async () => {
+    const { server, copy } = rig(saving);
+    type(copy, 1);
+    await after(DELAY);
+    type(copy, 0);
+    await after(DELAY);
+    server.discard();
+    type(copy, 2);
+    await after(2 * DELAY);
+    expect([copy.word, copy.notice, server.draft?.data]).toStrictEqual([
+      "Saved",
+      undefined,
+      { n: 2 },
+    ]);
+  });
 });
 
 describe("C4 a save that is refused", () => {
@@ -467,6 +586,37 @@ describe("C4 a save that is refused", () => {
       expect(copy.notice?.kind).toBe("refused");
     },
   );
+  it("refused, and minutes later Try now: it goes under its owner, and nobody is asked first", async () => {
+    const { copy, persons, asked } = rig(() => code("bad_shape"));
+    type(copy, 1);
+    await after(600_000);
+    copy.now();
+    await after(10);
+    expect([asked(), persons]).toStrictEqual([0, [ERIN, ERIN]]);
+  });
+
+  it("taken back after a refusal: it is told nothing", async () => {
+    const { copy, told } = rig(() => code("bad_shape"));
+    const before = copy.page;
+    type(copy, 1);
+    await after(DELAY);
+    copy.change(() => before);
+    await after(DELAY);
+    expect(told.at(-1)).toBe("");
+  });
+
+  it("stopped by another's text, and taken back: no Saved beside the line", async () => {
+    const { server, copy } = rig((body, one) => one.put(body));
+    type(copy, 1);
+    await after(DELAY);
+    const before = copy.page;
+    server.rival({ n: "theirs" });
+    type(copy, 2);
+    await after(DELAY);
+    copy.change(() => before);
+    await after(DELAY);
+    expect([copy.notice?.kind, copy.word]).toStrictEqual(["moved", ""]);
+  });
 });
 
 describe("C5 who is signed in", () => {
@@ -479,13 +629,14 @@ describe("C5 who is signed in", () => {
     expect(copy.notice).toStrictEqual({ kind: "signedOut", words });
     expect(asked()).toBe(1);
     type(copy, 2);
+    // Try now asks who is there, and sends nothing until it is known.
     copy.now();
     await after(600_000);
     expect(server.bodies).toHaveLength(0);
     expect(copy.signedIn(ERIN)).toBe(false);
     // The server says no once more: no loop, a wait.
     await after(WAITS[0] - 1);
-    expect(asked()).toBe(1);
+    expect(asked()).toBe(2);
     await after(1);
     expect([server.bodies.length, copy.notice?.kind]).toStrictEqual([0, "signedOut"]);
     copy.signedIn(ERIN);
@@ -494,7 +645,7 @@ describe("C5 who is signed in", () => {
     expect([copy.word, server.saves]).toStrictEqual(["Saved", [{ n: 1 }, { n: 2 }]]);
   });
 
-  const steps: [string, Answer<DocumentDetail> | undefined, number][] = [
+  const steps: [string, Saving | undefined, number][] = [
     ["about to go", undefined, 10],
     ["on its way", undefined, DELAY],
     ["lost", LOST, DELAY],
@@ -517,28 +668,43 @@ describe("C5 who is signed in", () => {
     expect(copy.page.data).toStrictEqual({ n: 0 });
   });
 
-  it("is asked before a save goes again, and another one's name ends it", async () => {
-    let person = ERIN;
-    const bodies: object[] = [];
-    let copy: Copy | undefined = undefined;
+  it("the server refuses another's name, and the typing is given up: nothing of it is kept under the other's name", async () => {
+    // The server sees BOB signed in, from the moment BOB signs in; the copy still has ERIN's text.
+    let signedIn = ERIN;
+    const server = new Server();
+    const persons: string[] = [];
     const wire: Wire = {
-      put: async (_, body) => (bodies.push(body), LOST),
+      put: async (_, body, person) => {
+        persons.push(person);
+        if (person !== signedIn) {
+          return {
+            kind: "refused",
+            message: "Somebody else is signed in here now.",
+            code: "someone_else",
+          };
+        }
+        return server.put(body as Body);
+      },
       me: () => ERIN,
       who: async () => {
-        copy?.signedIn(person);
-        return { kind: "ok", value: { person: { id: person } } };
+        copy.signedIn(signedIn);
+        return { kind: "ok", value: { person: { id: signedIn } } };
       },
     };
-    copy = Copy.of(new Server().document, wire, () => undefined) as Copy;
+    const copy = Copy.of(server.document, wire, () => undefined) as Copy;
+    signedIn = BOB;
     type(copy, 1);
-    await after(DELAY + 2_000);
-    expect(bodies).toHaveLength(2);
-    person = BOB;
+    await after(DELAY);
     await after(600_000);
-    expect([bodies.length, copy.unsaved]).toStrictEqual([2, false]);
+    expect([persons, server.saves, copy.unsaved, copy.page.data]).toStrictEqual([
+      [ERIN],
+      [],
+      false,
+      { n: 0 },
+    ]);
   });
 
-  it("is asked, and the answer was overtaken: it waits until it is known", async () => {
+  it("a refusal of a try that may have landed waits, and is not sent again by itself", async () => {
     let fates = 1;
     const bodies: object[] = [];
     const wire: Wire = {
@@ -549,10 +715,26 @@ describe("C5 who is signed in", () => {
     const copy = Copy.of(new Server().document, wire, () => undefined) as Copy;
     type(copy, 1);
     await after(600_000);
-    expect([bodies.length, copy.notice?.kind]).toStrictEqual([1, "failed"]);
+    expect([bodies.length, copy.notice?.kind, copy.unsaved]).toStrictEqual([2, "refused", true]);
   });
 
-  it("is not known yet: it is the first one who is", async () => {
+  it("is not known yet: the first one who answers is the owner, and goes", async () => {
+    const bodies: { person: string }[] = [];
+    const wire: Wire = {
+      put: async (_, body, person) => (
+        bodies.push({ person }),
+        { kind: "ok", value: new Server().document }
+      ),
+      me: () => undefined,
+      who: async () => ({ kind: "ok", value: { person: { id: ERIN } } }),
+    };
+    const copy = Copy.of(new Server().document, wire, () => undefined) as Copy;
+    type(copy, 1);
+    await after(DELAY);
+    expect([bodies, copy.word]).toStrictEqual([[{ person: ERIN }], "Saved"]);
+  });
+
+  it("a 401 before it was known: the next one to sign in does not get it, and it is given up", async () => {
     const wire: Wire = {
       put: async () => OUT,
       me: () => undefined,
@@ -561,7 +743,18 @@ describe("C5 who is signed in", () => {
     const copy = Copy.of(new Server().document, wire, () => undefined) as Copy;
     type(copy, 1);
     await after(DELAY);
-    expect([copy.signedIn(ERIN), copy.signedIn(BOB)]).toStrictEqual([false, true]);
+    expect([copy.notice?.kind, copy.signedIn(ERIN), copy.page.data]).toStrictEqual([
+      "signedOut",
+      true,
+      { n: 0 },
+    ]);
+  });
+  it("given up, and then the same person is back: the one who typed goes again, and is not sent twice", async () => {
+    const { copy, told } = rig(() => LOST);
+    type(copy, 1);
+    await after(DELAY);
+    copy.signedIn(BOB);
+    expect([told.at(-1), copy.notice]).toStrictEqual(["", undefined]);
   });
 });
 
@@ -612,6 +805,23 @@ describe("C6 what is there is what was sent", () => {
     expect(holds(page({}), page({}, notes))).toBe(false);
     expect(holds(page({}, notes), page({}))).toBe(false);
     expect(holds(page({}), page({}, { meta: null }))).toBe(true);
+  });
+  it.each(["text", "variant", "target", "key"])(
+    "a %s only in what was sent is a difference",
+    (name) => {
+      const link = { link_type: "Document", id: "x" };
+      const page = (data: unknown): Content => ({ uid: "a", data, meta: {} });
+      expect(holds(page({ l: link }), page({ l: { ...link, [name]: "v" } }))).toBe(false);
+    },
+  );
+
+  it("a link's kind that was added is a difference", () => {
+    const page = (data: unknown): Content => ({ uid: "a", data, meta: {} });
+    expect(holds(page({ a: { link_type: "Web" } }), page({}))).toBe(false);
+  });
+
+  it("keeps the keys of a link to a page that the server keeps, as `storedForm` has them", () => {
+    expect([...PAGE_LINK_KEYS].sort()).toStrictEqual(Object.keys(LINKS["Document"] ?? {}).sort());
   });
 });
 
@@ -678,7 +888,7 @@ async function evening(seed: number, rivals: boolean): Promise<Run> {
   let isCalm = false;
   let open = 0;
   let theirs = false;
-  const arrive = (body: Body): Answer<DocumentDetail> => {
+  const arrive = (body: Body): Saving => {
     const before = server.saves.length;
     const answer = server.put(body);
     if (server.saves.length > before) {
@@ -696,7 +906,7 @@ async function evening(seed: number, rivals: boolean): Promise<Run> {
         run.puts += 1;
         open += 1;
         expect(open, "one at a time").toBe(1);
-        const give = (answer: Answer<DocumentDetail>) => {
+        const give = (answer: Saving) => {
           open -= 1;
           run.kinds.add(answer.kind === "refused" ? `${answer.code}` : answer.kind);
           resolve(answer);
@@ -780,7 +990,8 @@ async function evening(seed: number, rivals: boolean): Promise<Run> {
   // The last text may be one that is refused. Then that is said, until there is another.
   if (copy.notice?.kind === "refused") {
     run.kinds.add("ends refused");
-    expect(nOf(copy.page.data) % 7).toBe(6);
+    // A refused text stays unsaved until one lands; the line says why not. It need not be the page's.
+    expect(copy.unsaved).toBe(true);
     to({ uid: "a", data: { n: 1_001 }, meta: {} });
     await after(60_000);
     look();
@@ -797,8 +1008,9 @@ describe("C8 any order of things", () => {
         throw new Error(`Seed ${seed}`, { cause });
       });
       const { copy, server } = run;
-      const end = [(server.draft ?? server.live).data, copy.unsaved, copy.notice];
-      expect(end, `seed ${seed}`).toStrictEqual([copy.page.data, false, undefined]);
+      // The last text is on the server, or the line says why not (the brief's C8).
+      if (copy.unsaved) expect(copy.notice, `seed ${seed}`).toBeDefined();
+      else expect((server.draft ?? server.live).data, `seed ${seed}`).toStrictEqual(copy.page.data);
       expect(vi.getTimerCount(), `seed ${seed}`).toBe(0);
       for (const kind of run.kinds) kinds.add(kind);
     }
@@ -809,7 +1021,7 @@ describe("C8 any order of things", () => {
   }, 120_000);
 
   it(`with others: ${SEEDS} evenings end saved, or say that they are not`, async () => {
-    const ends = { saved: 0, moved: 0 };
+    const ends = { saved: 0, moved: 0, refused: 0 };
     const kinds = new Set<string>();
     for (let seed = 1; seed <= SEEDS; seed += 1) {
       const run = await evening(seed, true).catch((cause: unknown) => {
@@ -823,7 +1035,7 @@ describe("C8 any order of things", () => {
       ends[end as keyof typeof ends] += 1;
       for (const kind of run.kinds) kinds.add(kind);
     }
-    expect(Math.min(...Object.values(ends))).toBeGreaterThan(SEEDS / 20);
+    expect(Math.min(ends.saved, ends.moved)).toBeGreaterThan(SEEDS / 20);
     expect(kinds).toContain("published");
     expect(kinds).toContain("discarded");
   }, 120_000);
@@ -933,6 +1145,67 @@ describe("C9 the real writer, over a database", () => {
     copy.change((old) => ({ ...old, data: { title: "Mine" } }));
     await expect.poll(() => copy.notice?.kind, { timeout: 3_000 }).toBe("moved");
     expect((await reader.get(id))?.draft?.data).toMatchObject({ title: "Theirs" });
+    await db.close();
+  }, 30_000);
+  it("a link's text, with the page published or another's text meanwhile, over the real writer", async () => {
+    vi.useRealTimers();
+    dir = await mkdtemp(join(tmpdir(), "cms-24-f1-"));
+    const db = openDb({ url: `file:${join(dir, "cms.db")}` });
+    await migrate(db, migrations);
+    const options = {
+      db,
+      schema,
+      publicOrigin: "https://www.example.com",
+      imageKey: "test-image-key-0123456789abcdefghij",
+      routes: [{ type: "page", path: "/:uid" }],
+    } as unknown as ClientOptions;
+    const [writer, reader] = [createWriter(options), createReader(options)];
+    const made = (await writer.create(
+      { type: "page", uid: "f1", release: "next-publish" },
+      WHO,
+    )) as {
+      document: { id: string };
+    };
+    const { id } = made.document;
+    const link = { link_type: "Document", id };
+    await writer.save(id, { version: 1, data: { title: "T", link } }, WHO);
+    const copy = Copy.of(
+      (await reader.get(id)) as DocumentDetail,
+      {
+        me: () => ERIN,
+        who: async () => ({ kind: "ok", value: { person: { id: ERIN } } }),
+        put: async (_, body) => {
+          const answer = await writer.save(id, body as Record<string, unknown>, WHO);
+          return "document" in answer
+            ? { kind: "ok", value: answer.document }
+            : {
+                kind: "refused",
+                ...answer.refused,
+                document: answer.refused.document as DocumentDetail,
+              };
+        },
+      },
+      () => undefined,
+    ) as Copy;
+    copy.change((page) => ({
+      ...page,
+      data: { ...(page.data as object), link: { ...link, text: "Read more" } },
+    }));
+    await db.client.execute({
+      sql: "insert into revisions (document_id, data, meta, uid, reason, author, created_at) select document_id, data, meta, uid, 'publish', updated_by, updated_at from drafts where document_id = ?",
+      args: [id],
+    });
+    await db.client.execute({
+      sql: "update documents set published_revision = last_insert_rowid() where id = ?",
+      args: [id],
+    });
+    await db.client.execute({ sql: "delete from drafts where document_id = ?", args: [id] });
+    await expect.poll(() => copy.word, { timeout: 5_000 }).toBe("Saved");
+    const shown = (await reader.get(id)) as {
+      draft?: { data: object } | null;
+      live?: { data: object } | null;
+    };
+    expect((shown.draft ?? shown.live)?.data).toMatchObject({ link: { text: "Read more" } });
     await db.close();
   }, 30_000);
 });

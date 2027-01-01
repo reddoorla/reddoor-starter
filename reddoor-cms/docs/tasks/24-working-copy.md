@@ -59,8 +59,8 @@ class Copy {
 
 ## The rules
 
-1. **One place, one way.** A page on the screen is `copy.page`, and `change` is all that changes it. The
-   same object back is no change. No answer from the server is ever put into `page`; an answer only says
+1. **One place, one way.** A page on the screen is `copy.page`, and `change` is all that changes it, except
+   giving up (rule 8), which puts back `#saved`: the one exception. The same object back is no change. No answer from the server is ever put into `page`; an answer only says
    how much of it is saved. That alone is why no answer can put older text over newer.
 2. **When.** A save starts 700 ms after the first change that is not on its way, and a later key does not
    put it off. One save is out at a time. What was typed meanwhile goes when it is answered, and no sooner
@@ -80,11 +80,12 @@ class Copy {
    | Rule 3                          | Not saved yet. Trying again.                                                                                              | Tried again                                |
    | Signed out (401)                | What you typed isn't saved yet. Sign in again, and it will be.                                                            | Sent when the same person is back (rule 8) |
    | Refused (400, 404, 413, others) | The server's words, then: What you typed isn't saved yet.                                                                 | Sent at the next change, or "Try now"      |
+   | 409 `someone_else` (the header) | Somebody else was signed in here now. The line stays until who is there is asked, as at 401.                              | Given up if it is somebody else (rule 8)   |
    | 409, somebody else's text       | The server's words, then: What you typed since isn't saved. Copy what you need, then reload to see the page as it is now. | Nothing more is sent from this copy        |
    | 409 `published`, text untouched | This page was just published. You are now editing the next version.                                                       | Saved as a new draft; gone at leaving      |
    | Another person signed in        | Somebody else was signed in here before. What they typed last on 'Contact' may not be saved.                              | "Close"                                    |
 
-6. **A 409** hands over the `document` as it is now. Three cases, in this order. It holds exactly what was
+6. **A 409** hands over the `document` as it is now (`someone_else` has none: it is refused before the body is read). Three cases, in this order. It holds exactly what was
    sent: this was our own save, whose answer was lost, and it is saved. It holds exactly what the copy last
    knew as saved: nobody's text is in the way (a publish does that), and the save goes on from the new
    `version` or `base_revision`. Else somebody else's text is there: the copy stops for good, and what was
@@ -94,9 +95,13 @@ class Copy {
    saved, and the page opened again shows that copy and not what the server would give. A copy that is
    saved is dropped, and the next visit reads the page.
 8. **Whose it is** is settled at the first change after all was saved, by who the app knows as signed in.
-   A first try goes out as that; every later try asks `/me` before it, since minutes may have passed. When
-   somebody else is there, nothing is sent: the typing is given up, the page goes back to what was last
-   saved, and rule 5 says so. When the same person is back, the save goes again after 2 seconds.
+   Every try carries it in the header `CMS-Person`, and the server refuses another's with 409
+   `someone_else` before it reads the body, writing nothing. Nothing asks `/me` before a try. A copy with
+   nobody known is not sent until who is there is asked: the first one to answer owns it, unless a 401 came
+   since it was typed, and then the next one to sign in does not get it and it is given up. After a 401 or
+   `someone_else`, who is there is asked at once: the same person and the save goes again after 2 seconds;
+   somebody else and the typing is given up, the page goes back to what was last saved, and rule 5 says
+   so. Giving up is the one exception to rule 1's "`change` is all".
 9. **A tab that is hidden** saves at once. **A tab that is closed or reloaded** with something unsaved asks
    first, in the browser's words, and sends it meanwhile.
 10. **A page's first save** carries `release: "next-publish"` and `base_revision`; later ones `version`. `uid`
@@ -150,12 +155,10 @@ Split gap 2 (links without an address) stays with 31; gap 13 needed nothing but 
 - **`published` with text untouched is carried on from**, although spec 2.3 speaks only of the words.
 - **No `keepalive` on the save of a closing tab.** Browsers cap it at 64 KB, and a page may be 1 MB; the
   browser's question is what protects the text.
-- **The first try does not ask `/me`.** It goes under the browser's cookie like every write since task 19;
-  a tab that gets the focus asks by itself. The gap is one round trip wide.
 
 ## The tests that are the gate
 
-`copy.test.ts`, 61 tests, most over a server in memory whose answers the test holds back:
+`copy.test.ts`, 80 tests, most over a server in memory whose answers the test holds back:
 
 - **C1** one save at a time, the newest wins, what each body carries, a change taken back while on its way.
 - **C2** failures: the waits, the same content again, an answer lost after the save was made, leaving.
@@ -169,7 +172,7 @@ Split gap 2 (links without an address) stays with 31; gap 13 needed nothing but 
   the end the server has the last text, or the line says why not. A failure names its seed.
 - **C9** the same over the real writer and a database, for the stored form and the codes.
 
-`app.test.ts`: **U10** `PUT`, and the document of a 409. `saving.spec.ts`, 14 tests at each width: **S0** the
+`app.test.ts`: **U10** `PUT`, the `CMS-Person` header, and the document of a 409; `writing.test.ts` **B6** the header's refusal, before the body is read. `saving.spec.ts`, 14 tests at each width: **S0** the
 real script has no hands; **S1** to **S4** saving, typing on, failing, the lost answer; **S5** another's text;
 **S6** leaving, coming back, reloading; **S7** published; **S8** discarded; **S9** refused; **S10** signed out and
 back; **S11** somebody else; **S12** hidden; **S13** long words. S1, S3, S5, S7, S9, S11 and S13 check axe, targets
@@ -288,4 +291,4 @@ The lock, kept saves and saved points; the device; choosing between two versions
 
 - [ ] `pnpm verify` is green, and `saving.spec.ts`, `page.spec.ts` and the specs of the app at all widths.
 - [ ] The state above is all there is: no other variable of the app knows whether something is saved.
-- [ ] No other code puts anything into a page's content than `change`.
+- [ ] No other code puts anything into a page's content than `change`, and giving up (rule 8), which puts back what was saved.

@@ -26,6 +26,7 @@ export function writingRoutes(options: ClientOptions): readonly GateRoute[] {
       const { status: refused, code, message, field, ...more } = result.refused;
       return Response.json({ error: { code, message, field }, ...more }, { status: refused });
     };
+  const save = answer(200, (body, who, id) => writer.save(id, body, who));
   return [
     {
       method: "POST",
@@ -37,7 +38,20 @@ export function writingRoutes(options: ClientOptions): readonly GateRoute[] {
       method: "PUT",
       path: "/cms/api/v1/documents/:id/draft",
       access: "editPage",
-      handler: answer(200, (body, who, id) => writer.save(id, body, who)),
+      // A save says whose text it is, when the editor knows. Somebody else signed in: it is refused before
+      // its body is read, and nothing is written. Rule 8 of docs/tasks/24-working-copy.md.
+      handler: (context) => {
+        const claimed = context.request.headers.get("CMS-Person");
+        if (claimed !== null && claimed !== context.who?.id) {
+          return Promise.resolve(
+            Response.json(
+              { error: { code: "someone_else", message: "Somebody else is signed in here now." } },
+              { status: 409 },
+            ),
+          );
+        }
+        return save(context);
+      },
     },
   ];
 }

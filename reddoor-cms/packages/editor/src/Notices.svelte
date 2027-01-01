@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { app, redraw, say } from "./app.svelte.ts";
   import { copies, given } from "./copies.svelte.ts";
   import { teller } from "./copy.ts";
@@ -9,9 +10,16 @@
   const lines = $derived(
     [...copies.values()].flatMap((copy) => {
       const { notice } = copy;
-      // A name is for somebody who is signed in.
-      const title = copy.id === open || app.signedOut ? undefined : copy.document.title;
-      return notice === undefined ? [] : [{ copy, title, ...notice }];
+      if (notice === undefined) return [];
+      // While nobody is known, no name, no link and no words of the server: only the sentence that is
+      // true of the text. Rule 5.
+      const known = app.me !== undefined;
+      const title = copy.id === open || !known ? undefined : copy.document.title;
+      const words =
+        !known && (notice.kind === "refused" || notice.kind === "moved")
+          ? "What you typed isn't saved yet."
+          : notice.words;
+      return [{ copy, title, kind: notice.kind, words }];
     }),
   );
   const up = $derived(given.up.map((title) => `'${title}'`).join(" and "));
@@ -29,9 +37,14 @@
   }
 
   const tell = teller(say);
+  // What was given up is spoken as it is known: the sentence of the sign-in first, then the line. Rule 5.
   $effect(() =>
     tell(
-      [before, ...lines.map(({ title, words }) => `${title ? `${title}: ` : ""}${words}`)]
+      [
+        before && untrack(() => app.changed),
+        before,
+        ...lines.map(({ title, words }) => `${title ? `${title}: ` : ""}${words}`),
+      ]
         .join(" ")
         .trim(),
     ),

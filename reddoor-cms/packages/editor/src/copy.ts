@@ -18,9 +18,13 @@ export interface Notice {
   words: string;
 }
 
+/** A save's answer: never `missing`, which only a read gives. */
+export type Saving = Exclude<Answer<DocumentDetail>, { kind: "missing" }>;
+
 /** How a copy reaches the API, and who is signed in. */
 export interface Wire {
-  put(id: string, body: object): Promise<Answer<DocumentDetail>>;
+  /** Saves a copy, for `person`: the server refuses it when somebody else is signed in. Rule 8. */
+  put(id: string, body: object, person: string): Promise<Saving>;
   /** The id of who is signed in, as far as the app knows. */
   me(): string | undefined;
   /** Asks who it is, and lets the app know. */
@@ -36,6 +40,7 @@ export const QUIET = 2_000;
 
 const NEXT_PUBLISH = "next-publish";
 const PUBLISHED = "This page was just published. You are now editing the next version.";
+const SIGNED_OUT = "What you typed isn't saved yet. Sign in again, and it will be.";
 
 type Timer = ReturnType<typeof setTimeout>;
 type Step =
@@ -43,7 +48,7 @@ type Step =
   | { at: "still" }
   | { at: "due"; timer: Timer }
   | { at: "out"; sent: Content; tries: number; from: number }
-  /** No answer came, so it may be there. The same one goes again; with no timer, after a sign-in. */
+  /** No answer came, so it may be there. The same one goes again; with no timer, once asked who is there. */
   | { at: "lost"; sent: Content; tries: number; timer: Timer | undefined };
 
 const shownOf = ({ draft, live }: DocumentDetail) => draft ?? live;
@@ -58,7 +63,8 @@ export class Copy {
   #document: DocumentDetail;
   #step: Step = { at: "still" };
   #notice: Notice | undefined;
-  #who: string | undefined;
+  /** Whose the typing is: undefined while not known, null once a 401 came before it was known. */
+  #who: string | null | undefined;
   #update = (): void => undefined;
   #watched = createSubscriber((update) => {
     this.#update = update;
@@ -96,6 +102,11 @@ export class Copy {
     this.#watched();
     return this.#notice;
   }
+  /** Whose the unsaved typing is, as far as is known. */
+  get owner(): string | undefined {
+    this.#watched();
+    return this.#who ?? undefined;
+  }
   /** Also while a save has no answer: a change that was taken back meanwhile may still arrive. */
   get unsaved(): boolean {
     this.#watched();
@@ -104,6 +115,7 @@ export class Copy {
   }
   /** One word for the top bar. None until something was changed, nor beside a notice of trouble. */
   get word(): "" | "Saving" | "Saved" {
+    if (this.#notice?.kind === "moved") return "";
     if (!this.unsaved) return this.#saved === this.#opened ? "" : "Saved";
     return this.#notice === undefined || this.#notice.kind === "published" ? "Saving" : "";
   }
@@ -126,27 +138,40 @@ export class Copy {
   /** Sends what is unsaved without the wait: for "Try now", and for leaving the page. */
   now(): void {
     const step = this.#step;
-    if (step.at === "due") this.#plan(0);
-    else if (step.at === "lost" && step.timer !== undefined) {
+    if (step.at === "due") {
       clearTimeout(step.timer);
-      void this.#send(step.sent, step.tries);
-    } else if (step.at === "still" && this.unsaved && this.#notice?.kind !== "moved") this.#plan(0);
+      void this.#send(this.#page, 0);
+    } else if (step.at === "lost") {
+      // Without a timer, a sign-in resumes it: asking who is there is what "Try now" can do.
+      if (step.timer === undefined) void this.#wire.who();
+      else {
+        clearTimeout(step.timer);
+        void this.#send(step.sent, step.tries);
+      }
+    } else if (step.at === "still" && this.unsaved && this.#notice?.kind !== "moved") {
+      void this.#send(this.#page, 0);
+    }
   }
 
   /** Somebody is signed in. Says whether this was somebody else's, and is given up. Rule 8. */
   signedIn(person: string): boolean {
+    // A 401 came before whose it was known: the next one to sign in does not get it.
+    if (this.#who === null) return this.#giveUp();
     this.#who ??= person;
+    if (this.#who !== person) return this.#giveUp();
     const step = this.#step;
-    if (this.#who !== person) {
-      if (step.at === "due" || step.at === "lost") clearTimeout(step.timer);
-      this.#step = { at: "still" };
-      this.#notice = undefined;
-      this.#page = this.#saved;
-      this.#changed();
-      return true;
-    }
     if (step.at === "lost" && step.timer === undefined) this.#lose(step.sent, step.tries, WAITS[0]);
     return false;
+  }
+
+  #giveUp(): boolean {
+    const step = this.#step;
+    if (step.at === "due" || step.at === "lost") clearTimeout(step.timer);
+    this.#step = { at: "still" };
+    this.#notice = undefined;
+    this.#page = this.#saved;
+    this.#changed();
+    return true;
   }
 
   #changed(): void {
@@ -172,20 +197,34 @@ export class Copy {
       this.#notice = undefined;
       return this.#changed();
     }
-    const step: Step = { at: "out", sent, tries, from: Date.now() };
+    // No owner known: nothing goes until who is there is asked. Rule 8.
+    if (typeof this.#who !== "string") return this.#askOwner(sent, tries);
+    const step: Step = { at: "out", sent, tries, from: performance.now() };
     this.#step = step;
-    // Minutes may have passed since the first try, and somebody else may be signed in. Rule 8.
-    const who = tries === 0 ? undefined : await this.#wire.who();
-    if (this.#step !== step) return;
-    if (who?.kind === "ok" && who.value.person.id !== this.#who) return this.#lose(sent, tries);
-    const isAsked = who === undefined || who.kind === "ok";
-    const answer = isAsked ? await this.#wire.put(this.id, this.#body(sent)) : who;
+    const answer = await this.#wire.put(this.id, this.#body(sent), this.#who);
     // Given up meanwhile.
     if (this.#step !== step) return;
     this.#take(step, answer);
     this.#changed();
-    // The app then shows the form. After `take`, which a sign-in found here takes further.
-    if (isAsked && answer.kind === "signedOut") void this.#wire.who();
+  }
+
+  // The first one who answers is the owner, unless a 401 came since the typing: then it is given up by the
+  // next sign-in (`#who` null). A failed question is asked again by the app, which then resumes this.
+  async #askOwner(sent: Content, tries: number): Promise<void> {
+    const step: Step = { at: "out", sent, tries, from: performance.now() };
+    this.#step = step;
+    const answer = await this.#wire.who();
+    if (this.#step !== step) return;
+    if (answer.kind === "ok") {
+      this.#who ??= answer.value.person.id;
+      if (typeof this.#who === "string") return this.#send(sent, tries);
+    }
+    if (answer.kind === "signedOut") {
+      this.#who = null;
+      this.#notice = { kind: "signedOut", words: SIGNED_OUT };
+    }
+    this.#lose(sent, tries);
+    this.#changed();
   }
 
   #body({ uid, data, meta }: Content): object {
@@ -200,32 +239,38 @@ export class Copy {
     };
   }
 
-  #take(step: Step & { at: "out" }, answer: Answer<DocumentDetail>): void {
+  #take(step: Step & { at: "out" }, answer: Saving): void {
     const { sent, tries } = step;
     if (answer.kind === "ok") return this.#land(step, answer.value, sent);
     if (answer.kind === "failed") {
       this.#notice = { kind: "failed", words: "Not saved yet. Trying again." };
       return this.#lose(sent, tries + 1, WAITS[Math.min(tries, WAITS.length - 1)]);
     }
-    if (answer.kind === "signedOut") {
-      const words = "What you typed isn't saved yet. Sign in again, and it will be.";
-      this.#notice = { kind: "signedOut", words };
-      return this.#lose(sent, tries + 1);
+    // Signed out, or somebody else is: the sign-in, or who is asked, decides. Rule 8.
+    if (
+      answer.kind === "signedOut" ||
+      (answer.kind === "refused" && answer.code === "someone_else")
+    ) {
+      this.#notice = { kind: "signedOut", words: SIGNED_OUT };
+      this.#lose(sent, tries + 1);
+      void this.#wire.who();
+      return;
     }
-    const { message, code, document } =
-      answer.kind === "missing" ? { message: "There is no such page." } : answer;
+    const { message, code, document } = answer;
     this.#step = { at: "still" };
     if (code !== "stale" && code !== "published" && code !== "discarded") {
       this.#notice = { kind: "refused", words: `${message} What you typed isn't saved yet.` };
+      // An earlier try of this text may have landed with its answer lost: then it is still maybe there,
+      // and the next try sends that first. Rule 5.
+      if (tries > 0) return this.#lose(sent, tries);
       return this.#next(step, sent);
     }
     // Rule 6. What is there is this very save, whose answer was lost, or what was there before it: then
     // there is no text of anybody's to lose, and it goes on from there.
     const there = document as DocumentDetail;
     const shown = shownOf(there);
-    const before = shownOf(this.#document);
     const isSent = shown !== null && holds(shown, sent);
-    if (isSent || (shown !== null && before !== null && holds(shown, before))) {
+    if (isSent || (shown !== null && holds(shown, this.#saved))) {
       this.#land(step, there, isSent ? sent : this.#saved);
       if (code === "published") this.#notice = { kind: "published", words: PUBLISHED };
       return;
@@ -244,7 +289,7 @@ export class Copy {
 
   // What was typed since is at least as young as the save: counted from its start, it is in time.
   #next({ from }: Step & { at: "out" }, answered: Content): void {
-    if (this.#page !== answered) this.#plan(Math.max(0, from + DELAY - Date.now()));
+    if (this.#page !== answered) this.#plan(Math.max(0, from + DELAY - performance.now()));
   }
 }
 
@@ -257,6 +302,12 @@ const isEmpty = (value: unknown): boolean =>
       ([key, one]) => isEmpty(one) || (key === "link_type" && one === "Any"),
     ));
 
+/**
+ * What a link to a page keeps on the server: the keys of `LINKS.Document` in `storedForm`, which a test
+ * compares with this list. Any other key of such a link is dropped, so it may be missing from what is there.
+ */
+export const PAGE_LINK_KEYS = ["id", "link_type", "key", "text", "variant", "target"];
+
 // `there` came from the server, and `sent` may not have been there yet. The server fills in what is
 // left out, in its empty form, and drops what a link to a page says beside its page (`storedForm`).
 function covers(there: unknown, sent: unknown): boolean {
@@ -267,7 +318,9 @@ function covers(there: unknown, sent: unknown): boolean {
   const isLink = sent.link_type === "Document";
   return (
     Object.entries(sent).every(([key, one]) =>
-      Object.hasOwn(there, key) ? covers(there[key], one) : isLink || one === undefined,
+      Object.hasOwn(there, key)
+        ? covers(there[key], one)
+        : (isLink && !PAGE_LINK_KEYS.includes(key)) || one === undefined,
     ) && Object.entries(there).every(([key, one]) => Object.hasOwn(sent, key) || isEmpty(one))
   );
 }

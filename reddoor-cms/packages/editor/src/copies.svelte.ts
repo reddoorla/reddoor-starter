@@ -1,11 +1,11 @@
 // The working copies the app holds, and how they reach the API. Rules 7 to 9 of
 // docs/tasks/24-working-copy.md. Imports no `session`, which calls `signedIn` here.
-import type { Schema } from "@reddoorla/cms-core";
+import type { DocumentDetail, Schema } from "@reddoorla/cms-core";
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { send, type Answer } from "./api.ts";
 import { app, redraw, type Me } from "./app.svelte.ts";
-import { Copy, type Wire } from "./copy.ts";
+import { Copy, type Saving, type Wire } from "./copy.ts";
 import { readPage, readSchema, type Opened } from "./pages.ts";
 
 /** By page: each copy that is not saved yet, its page open or left, and the open one with a notice. */
@@ -23,7 +23,15 @@ export interface Editing extends Opened {
 let held: Copy | undefined;
 
 const wire = (who: Wire["who"]): Wire => ({
-  put: (id, body) => send("PUT", `documents/${id}/draft`, body),
+  put: (id, body, person) =>
+    send<DocumentDetail>(
+      "PUT",
+      `documents/${id}/draft`,
+      body,
+      undefined,
+      false,
+      person,
+    ) as Promise<Saving>,
   me: () => app.me?.person.id,
   who,
 });
@@ -43,9 +51,17 @@ export async function openPage(
 ): Promise<Answer<Editing>> {
   const copy = untrack(() => copies.get(id));
   if (copy !== undefined && untrack(() => copy.unsaved)) {
-    const models = await readSchema(signal);
-    if (models.kind !== "ok") return models;
-    return { kind: "ok", value: { document: copy.document, schema: models.value, copy } };
+    // Only whoever it is typed by may have it. Nobody known: asked first, and its answer settles it.
+    if (untrack(() => app.me?.person.id !== copy.owner)) {
+      const answer = await who();
+      if (answer.kind !== "ok") return answer;
+    }
+    // Asked, it may have been given up: then what the server says is read.
+    if (untrack(() => copy.unsaved)) {
+      const models = await readSchema(signal);
+      if (models.kind !== "ok") return models;
+      return { kind: "ok", value: { document: copy.document, schema: models.value, copy } };
+    }
   }
   const answer = await readPage(id, signal);
   if (answer.kind !== "ok") return answer;
@@ -76,7 +92,9 @@ export function saveAll(): void {
 
 export function signedIn(person: string): void {
   for (const copy of [...copies.values()]) {
-    if (copy.signedIn(person)) given.up.push(copy.document.title);
+    // A copy that was saved, and only showed a notice, is dropped in silence. Rule 8.
+    const unsaved = copy.unsaved;
+    if (copy.signedIn(person) && unsaved) given.up.push(copy.document.title);
   }
 }
 

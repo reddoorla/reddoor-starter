@@ -52,7 +52,7 @@ const LINK: Keys = {
   variant: "text",
   target: "text",
 };
-const LINKS: Readonly<Record<string, Keys>> = {
+export const LINKS: Readonly<Record<string, Keys>> = {
   Any: LINK,
   Web: { ...LINK, url: "checked" },
   Document: { ...LINK, id: "checked" },

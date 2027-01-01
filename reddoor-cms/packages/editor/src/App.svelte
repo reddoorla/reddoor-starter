@@ -58,7 +58,7 @@
   </nav>
 </header>
 
-<Notices open={screen?.name === "page" && !app.signedOut ? screen.id : undefined} />
+<Notices open={screen?.name === "page" ? screen.id : undefined} />
 
 <main>
   <!-- At a page, where there is no room in here, Notices has it. -->
