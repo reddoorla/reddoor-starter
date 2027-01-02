@@ -20,7 +20,9 @@ interface Shown {
   draft: { version: number; data: unknown } | null;
   changed?: unknown;
 }
-type Hands = { cmsHands: { change(edit: (page: { data: object }) => object): void } };
+type Hands = {
+  cmsHands: { readonly page: object; change(edit: (page: { data: object }) => object): void };
+};
 
 /** Changes the open page, as a control will. */
 const type = (page: Page, title: string) =>
@@ -110,6 +112,30 @@ async function stopClock(page: Page): Promise<void> {
   await page.clock.pauseAt(Date.now() + 1_000);
 }
 
+/** The page as the server holds it now. */
+const reader = (page: Page, site: Site, id: string) => async () =>
+  (await (await page.request.get(`${site.origin}${API}/documents/${id}`)).json()) as Shown;
+
+/**
+ * Ada, signed in, with /me failing: the page does not open, its trouble has "Try again", and no copy is
+ * handed out, so nothing can be typed. Then /me answers, and Try again opens the page.
+ */
+async function startShut(page: Page, site: Site) {
+  await page.route(`**${API}/me`, (route) => route.abort());
+  const id = await site.get("/page", { title: "Contact" });
+  await site.add(ADA, "editor", { name: "Ada" });
+  await site.signIn(page, ADA);
+  await giveHands(page);
+  await page.goto(`${site.origin}/cms/pages/${id}`);
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(await page.evaluate(() => "cmsHands" in window), "a copy with /me failing").toBe(false);
+  await page.unroute(`**${API}/me`);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(heading(page, "Contact")).toBeVisible();
+  await page.waitForFunction(() => "cmsHands" in window);
+  return { id, read: reader(page, site, id) };
+}
+
 /** Ada, signed in, at a live page named Contact. */
 async function start(page: Page, site: Site, title: string | RegExp = "Contact", role = "editor") {
   const id = await site.get("/page", { title: "Contact" });
@@ -119,8 +145,7 @@ async function start(page: Page, site: Site, title: string | RegExp = "Contact",
   await page.goto(`${site.origin}/cms/pages/${id}`);
   await expect(heading(page, title)).toBeVisible();
   await page.waitForFunction(() => "cmsHands" in window);
-  const read = async () =>
-    (await (await page.request.get(`${site.origin}${API}/documents/${id}`)).json()) as Shown;
+  const read = reader(page, site, id);
   /** Another tab, or another person: it saves over what is there. */
   const rival = async (title: string) => {
     const { draft, live } = await read();
@@ -531,6 +556,7 @@ test("S14 control: a failed save is not sent as the one who signs in after it", 
     window.dispatchEvent(new Event("focus"));
     [...document.querySelectorAll("button")].find((b) => b.textContent === "Try now")?.click();
   });
+  // Nothing is sent by then: rule 8 retries after two seconds at most, and this is longer.
   await page.waitForTimeout(2_500);
   expect((await read()).draft).toBeNull();
 });
@@ -549,6 +575,7 @@ test("S15 refused, then Erin signs in: 'Try now' does not save Ada's words as he
     window.dispatchEvent(new Event("focus"));
     [...document.querySelectorAll("button")].find((b) => b.textContent === "Try now")?.click();
   });
+  // Nothing is sent by then: rule 8 retries after two seconds at most, and this is longer.
   await page.waitForTimeout(2_500);
   const now = await read();
   expect(now.draft, JSON.stringify(now.changed)).toBeNull();
@@ -564,6 +591,7 @@ test("S16 the same, when the tab is hidden", async ({ page, site }) => {
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
   });
+  // Nothing is sent by then: rule 8 retries after two seconds at most, and this is longer.
   await page.waitForTimeout(2_500);
   const now = await read();
   expect(now.draft, JSON.stringify(now.changed)).toBeNull();
@@ -604,29 +632,34 @@ test("S18 Erin signs in and /me fails once: she is not shown what Ada typed", as
   await page.waitForFunction(() => document.querySelector(".panel summary") !== null);
   await page.evaluate(() => document.querySelector<HTMLElement>(".panel summary")?.click());
   await expect(page.locator(".panel")).toContainText("Note");
-  await page.waitForTimeout(300);
   await expect(page.locator("main")).not.toContainText("Ada's words");
 });
 
-test("S19 typed before /me answered, then Erin: not saved as hers, nor shown", async ({
+test("S19 typed once /me answered, then Erin: not saved as hers, nor shown", async ({
   page,
   site,
 }) => {
-  await page.route(`**${API}/me`, (route) => route.abort());
-  const { read } = await start(page, site);
+  // Nobody was known before: the page did not open, so nothing could be typed. Then /me answers.
+  const { read } = await startShut(page, site);
   await site.add(ERIN, "editor", { name: "Erin" });
-  await page.context().clearCookies();
+  await page.route(`**${API}${DRAFT}`, (route) => route.abort());
   await type(page, "Ada's words");
-  // Nobody is known and /me fails: nothing is sent, and the line says so. Rule 8.
   await expect(notices(page)).toContainText([FAILED]);
-  await page.unroute(`**${API}/me`);
-  // As the app does by itself 30 seconds after a /me that failed.
+  await page.context().clearCookies();
   await focusWindow(page);
   await expect(heading(page, "Sign in")).toBeVisible();
+  // Saves may go again now: a save of Ada's text that Erin's sign-in let through would land here.
+  await heal(page);
   await codeIn(page, site, ERIN);
+  await expect(heading(page, "Sign in")).toBeHidden();
+  // The longest wait that could send it is rule 8's two seconds, and four is longer.
   await page.waitForTimeout(4_000);
   const now = await read();
   expect(now.draft, JSON.stringify(now.changed)).toBeNull();
+  await navTo(page, "/cms");
+  await expect(heading(page, "Pages")).toBeVisible();
+  await page.locator('main a[href^="/cms/pages/"]').first().click();
+  await expect(page.locator("main")).not.toContainText("Ada's words");
 });
 
 test("S20 a left page's refusal names no page to nobody signed in", async ({ page, site }) => {
@@ -643,7 +676,6 @@ test("S20 a left page's refusal names no page to nobody signed in", async ({ pag
   await navTo(page, "/cms");
   await expect(heading(page, "Pages")).toBeVisible();
   await expect(notices(page)).toContainText("Secret launch");
-  await page.waitForTimeout(500);
   await page.context().clearCookies();
   await focusWindow(page);
   await expect(heading(page, "Sign in")).toBeVisible();
@@ -662,7 +694,6 @@ test("S21 Erin, /me failing, presses 'Try now' at a page that Ada left refused",
   await expect(notices(page)).toContainText("isn't saved yet");
   await navTo(page, "/cms");
   await expect(heading(page, "Pages")).toBeVisible();
-  await page.waitForTimeout(500);
   await page.context().clearCookies();
   await focusWindow(page);
   await expect(heading(page, "Sign in")).toBeVisible();
@@ -670,6 +701,7 @@ test("S21 Erin, /me failing, presses 'Try now' at a page that Ada left refused",
   await codeIn(page, site, ERIN);
   await expect(heading(page, "Pages")).toBeVisible();
   await tryNow(page).click();
+  // Nothing is sent by then: rule 8 retries after two seconds at most, and this is longer.
   await page.waitForTimeout(2_500);
   const now = await read();
   expect(now.draft, JSON.stringify(now.changed)).toBeNull();
@@ -741,9 +773,9 @@ test("S24 a left page is named aloud, and so is typing that was given up, the si
     heard.indexOf("What they typed last"),
   );
   // The list has no notice of the sign-in: the screen says it in its own line, once.
-  await expect(
-    page.locator("main p").filter({ hasText: "You're signed in here as erin" }),
-  ).toHaveCount(1);
+  await expect(page.locator("p").filter({ hasText: "You're signed in here as erin" })).toHaveCount(
+    1,
+  );
 });
 
 test("S25 a refused save can be tried again by hand", async ({ page, site }) => {
@@ -755,4 +787,253 @@ test("S25 a refused save can be tried again by hand", async ({ page, site }) => 
   await tryNow(page).click();
   await expect(word(page)).toHaveText("Saved");
   expect((await read()).draft).toMatchObject({ data: { title: "One" } });
+});
+
+// S26 to S33: the rows of round 2. Nobody is known at the start of S19, S26, S27 and RC2: with /me
+// failing, the page does not open and hands out no copy, and only after /me answers can it be typed in.
+test("S26 typed while /me failed, then a 401, then Erin while /me still fails: she is not shown it", async ({
+  page,
+  site,
+}) => {
+  await startShut(page, site);
+  await site.add(ERIN, "editor", { name: "Erin" });
+  await page.route(`**${API}${DRAFT}`, (route) => route.abort());
+  await type(page, "Ada's words");
+  await expect(notices(page)).toContainText([FAILED]);
+  await page.context().clearCookies();
+  await navTo(page, "/cms");
+  await expect(heading(page, "Sign in")).toBeVisible();
+  await page.route(`**${API}/me`, (route) => route.abort());
+  await codeIn(page, site, ERIN);
+  await expect(heading(page, "Pages")).toBeVisible();
+  await page.locator('main a[href^="/cms/pages/"]').first().click();
+  // /me still fails for Erin: the page does not open, and does not show Ada's words.
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Ada's words");
+  await page.unroute(`**${API}/me`);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await opened(page);
+  await outline(page);
+  await expect(page.locator("main")).not.toContainText("Ada's words");
+});
+
+test("S27 typed while /me failed, then Erin signs in after Ada left: not saved as hers", async ({
+  page,
+  site,
+}) => {
+  const { read } = await startShut(page, site);
+  await site.add(ERIN, "editor", { name: "Erin" });
+  await page.route(`**${API}${DRAFT}`, (route) => route.abort());
+  await type(page, "Ada's words");
+  await expect(notices(page)).toContainText([FAILED]);
+  // Left with the copy unsaved, then signed out on the list: the copy waits for Ada.
+  await navTo(page, "/cms");
+  await expect(heading(page, "Pages")).toBeVisible();
+  await heal(page);
+  await page.context().clearCookies();
+  await focusWindow(page);
+  await expect(heading(page, "Sign in")).toBeVisible();
+  await codeIn(page, site, ERIN);
+  await expect(heading(page, "Pages")).toBeVisible();
+  // Two seconds is the longest wait that could send it (rule 8), and four is longer.
+  await page.waitForTimeout(4_000);
+  const now = await read();
+  expect(now.draft, JSON.stringify(now.changed)).toBeNull();
+  await page.locator('main a[href^="/cms/pages/"]').first().click();
+  await expect(page.locator("main")).not.toContainText("Ada's words");
+});
+
+test("RC2 typed once /me answered, a 401, then Erin with /me failing: not shown, and hers is kept", async ({
+  page,
+  site,
+}) => {
+  const { read } = await startShut(page, site);
+  await site.add(ERIN, "editor", { name: "Erin" });
+  await page.route(`**${API}${DRAFT}`, (route) => route.abort());
+  await type(page, "Ada's words");
+  await expect(notices(page)).toContainText([FAILED]);
+  await page.context().clearCookies();
+  await focusWindow(page);
+  await expect(heading(page, "Sign in")).toBeVisible();
+  await heal(page);
+  await page.route(`**${API}/me`, (route) => route.abort());
+  await codeIn(page, site, ERIN);
+  await expect(heading(page, "Sign in")).toBeHidden();
+  await navTo(page, "/cms");
+  await expect(heading(page, "Pages")).toBeVisible();
+  // The hands of Ada's page are still on the window: they are taken away, so only a copy given now counts.
+  await page.evaluate(() => delete (window as unknown as { cmsHands?: unknown }).cmsHands);
+  await page.locator('main a[href^="/cms/pages/"]').first().click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(await page.evaluate(() => "cmsHands" in window)).toBe(false);
+  await page.unroute(`**${API}/me`);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await opened(page);
+  const shown = await page.evaluate(() =>
+    JSON.stringify((window as unknown as Hands).cmsHands.page),
+  );
+  expect(shown).not.toContain("Ada's words");
+  await type(page, "Erin's words");
+  await expect
+    .poll(async () => (await read()).draft)
+    .toMatchObject({ data: { title: "Erin's words" } });
+});
+
+test("S28 a /me that was overtaken hands nobody Ada's copy", async ({ page, site }) => {
+  await start(page, site);
+  await site.add(ERIN, "editor", { name: "Erin" });
+  await page.context().clearCookies();
+  await type(page, "Ada's words");
+  await expect(heading(page, "Sign in")).toBeVisible();
+  let asked = 0;
+  let free = (): void => undefined;
+  const held = new Promise<void>((resolve) => (free = resolve));
+  await page.route(`**${API}/me`, async (route) => {
+    asked += 1;
+    // The second question hangs, and is answered after the third, which fails. The next ones are the app's own.
+    if (asked === 2) await held;
+    if (asked === 1 || asked === 3) return route.abort();
+    return route.fallback();
+  });
+  await codeIn(page, site, ERIN);
+  await expect.poll(() => asked).toBeGreaterThanOrEqual(2);
+  await focusWindow(page);
+  await expect.poll(() => asked).toBeGreaterThanOrEqual(3);
+  free();
+  // The page may have failed on the first question: then its trouble says so, and Try again opens it.
+  const again = page.getByRole("button", { name: "Try again" });
+  await expect(page.locator(".panel summary").or(again).first()).toBeAttached();
+  if (await again.isVisible()) await again.click();
+  await opened(page);
+  await outline(page);
+  await expect(page.locator("main")).not.toContainText("Ada's words");
+});
+
+test("S29 what was given up is told to the next one only, not to the one after", async ({
+  page,
+  site,
+}) => {
+  await start(page, site);
+  await site.add(ERIN, "editor", { name: "Erin" });
+  await site.add("zoe@company.example", "editor", { name: "Zoe" });
+  await page.route(`**${API}${DRAFT}`, (route) => route.abort());
+  await type(page, "Mine");
+  await expect(notices(page)).toContainText("Not saved yet");
+  await site.signIn(page, ERIN);
+  await focusWindow(page);
+  await expect(notices(page).last()).toContainText("'Contact'");
+  await site.signIn(page, "zoe@company.example");
+  await focusWindow(page);
+  await expect(notices(page).first()).toContainText("as zoe@");
+  await expect(page.locator(".notices")).not.toContainText("'Contact'");
+});
+
+test("S30 a question that hangs, then one that is answered: the page opens, and what is typed is saved", async ({
+  page,
+  site,
+}) => {
+  const id = await site.get("/page", { title: "Contact" });
+  await site.add(ADA, "editor", { name: "Ada" });
+  await site.signIn(page, ADA);
+  await giveHands(page);
+  let asked = 0;
+  let free = (): void => undefined;
+  const held = new Promise<void>((resolve) => (free = resolve));
+  await page.route(`**${API}/me`, async (route) => {
+    asked += 1;
+    if (asked !== 1) return route.fallback();
+    // The first question hangs until it is let go; then it is answered as well.
+    await held;
+    return route.fallback();
+  });
+  await page.goto(`${site.origin}/cms/pages/${id}`);
+  // The first question is the one that hangs; the page's own, or the app's, whichever comes first.
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await focusWindow(page);
+  await expect.poll(() => asked).toBeGreaterThan(1);
+  free();
+  await opened(page);
+  await expect(heading(page, "Contact")).toBeVisible();
+  await page.waitForFunction(() => "cmsHands" in window);
+  await type(page, "Ada's words");
+  await expect(word(page)).toHaveText("Saved");
+  const shown = (await (
+    await page.request.get(`${site.origin}${API}/documents/${id}`)
+  ).json()) as Shown;
+  expect(shown.draft).toMatchObject({ data: { title: "Ada's words" } });
+  await expect(notices(page)).toHaveCount(0);
+});
+
+test("S31 no answer, then address_taken: the corrected address is saved by itself", async ({
+  page,
+  site,
+}) => {
+  const { read } = await start(page, site);
+  const kind = ((await read()) as unknown as { type: string }).type;
+  const other = await page.request.post(`${site.origin}${API}/documents`, {
+    data: { type: kind, uid: "taken", release: "next-publish" },
+    headers: { Origin: site.origin },
+  });
+  expect(other.status(), await other.text()).toBe(201);
+  const sent = saves(page);
+  const set = (uid: string) =>
+    page.evaluate(
+      (to) => (window as unknown as Hands).cmsHands.change((now) => ({ ...now, uid: to })),
+      uid,
+    );
+  await page.route(`**${API}${DRAFT}`, (route) => route.abort(), { times: 1 });
+  await set("taken");
+  await expect(notices(page)).toContainText("That address is used by");
+  await set("free");
+  await type(page, "An hour of work");
+  // No Try now: the change sends, and the save that went first was refused after the version check.
+  await expect
+    .poll(async () => (await read()).draft, { timeout: 15_000 })
+    .toMatchObject({
+      data: { title: "An hour of work" },
+    });
+  expect(sent.some((one) => (one as { uid?: string }).uid === "free")).toBe(true);
+  await expect(word(page)).toHaveText("Saved");
+});
+
+test("S32 signed out and back, then refused for its address: the corrected address is saved by itself", async ({
+  page,
+  site,
+}) => {
+  const { read } = await start(page, site);
+  const kind = ((await read()) as unknown as { type: string }).type;
+  const made = await page.request.post(`${site.origin}${API}/documents`, {
+    data: { type: kind, uid: "taken", release: "next-publish" },
+    headers: { Origin: site.origin },
+  });
+  expect(made.status()).toBe(201);
+  const sent = saves(page);
+  const move = (uid: string) =>
+    page.evaluate(
+      (given) => (window as unknown as Hands).cmsHands.change((now) => ({ ...now, uid: given })),
+      uid,
+    );
+  await page.context().clearCookies();
+  await move("taken");
+  await expect(heading(page, "Sign in")).toBeVisible();
+  await codeIn(page, site, ADA);
+  await expect(notices(page)).toContainText("is used by", { timeout: 15_000 });
+  await move("free");
+  await expect.poll(async () => (await read()).draft, { timeout: 15_000 }).not.toBeNull();
+  expect(sent.some((one) => (one as { uid?: string }).uid === "free")).toBe(true);
+  await expect(word(page)).toHaveText("Saved");
+});
+
+test("S33 stopped by another's text, then signed out: the sign-in screen says only what is true", async ({
+  page,
+  site,
+}) => {
+  const { rival } = await start(page, site);
+  await rival("Theirs");
+  await type(page, "Mine");
+  await expect(notices(page)).toContainText(STOPPED);
+  await page.context().clearCookies();
+  await focusWindow(page);
+  await expect(heading(page, "Sign in")).toBeVisible();
+  await expect(notices(page)).toHaveText("What you typed isn't saved yet.");
 });
