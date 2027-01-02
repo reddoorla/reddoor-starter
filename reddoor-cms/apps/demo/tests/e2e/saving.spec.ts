@@ -4,8 +4,8 @@
 import { join } from "node:path";
 import { expect, type Page, type Request } from "@playwright/test";
 import { giveHands, script } from "../hands/build.ts";
-import { axe, misplaced, titleRoom, wrongBoxes } from "./helpers.ts";
-import { API, hold, listen, look, test, type Site } from "./site.ts";
+import { axe, misplaced, spoken as heard, titleRoom, wrongBoxes } from "./helpers.ts";
+import { API, hold, listen, look, lose, test, type Site } from "./site.ts";
 
 const ADA = "ada@company.example";
 const ERIN = "erin@company.example";
@@ -1140,7 +1140,7 @@ test("S37 a 401 that comes after Erin is known does not sign her out", async ({ 
   await site.signIn(page, ERIN);
   await focusWindow(page);
   await expect.poll(me.asked).toBeGreaterThan(2);
-  await opened(page);
+  await expect(page.locator('nav a[href="/cms/account"]')).toBeAttached();
   for (const n of [1, 2]) {
     const came = page.waitForResponse(`**${API}/me`);
     me.go(n);
@@ -1212,4 +1212,57 @@ test("S39 told to Erin, then Zoe signs in on the sign-in screen, /me failing: no
   await press(page);
   await expect(heading(page, "Pages")).toBeVisible();
   await expect(page.locator(".notices")).toHaveCount(0);
+});
+
+test("S40 a second finish's own /me comes after Erin is known: what she typed is kept, and saved as hers", async ({
+  page,
+  site,
+}) => {
+  const { read } = await start(page, site);
+  await site.add(ERIN, "editor", { name: "Erin" });
+  await page.context().clearCookies();
+  await focusWindow(page);
+  await expect(heading(page, "Sign in")).toBeVisible();
+  // Ada's code signs her in, and the answer is lost. Pressed again, the code is used up.
+  await lose(page, "POST", "/auth/code", "after");
+  await codeIn(page, site, ADA);
+  await expect(page.locator("#wrong")).toBeVisible();
+  const me = await holdMe(page, (asked) => asked === 1);
+  await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
+  await expect.poll(me.held).toBe(1);
+  await site.signIn(page, ERIN);
+  await focusWindow(page);
+  await opened(page);
+  await page.route(`**${API}${DRAFT}`, (route) => route.abort());
+  await type(page, "Erin's words");
+  await expect(notices(page)).toContainText(["Not saved yet"]);
+  const came = page.waitForResponse(`**${API}/me`);
+  me.go(1);
+  await (await came).finished();
+  await page.unroute(`**${API}${DRAFT}`);
+  // By itself, at the next try.
+  await expect
+    .poll(async () => JSON.stringify((await read()).draft), { timeout: 15_000 })
+    .toContain("Erin's words");
+  await expect(page.getByText("Somebody else was signed in here")).toHaveCount(0);
+});
+
+test("S41 a page that is slow in coming, and /me before it, says so once", async ({
+  page,
+  site,
+}) => {
+  const id = await site.get("/page", { title: "Contact" });
+  await site.add(ADA, "editor", { name: "Ada" });
+  await site.signIn(page, ADA);
+  const said = await heard(page);
+  for (const path of ["/me", `/documents/${id}`]) {
+    await page.route(`**${API}${path}`, async (route) => {
+      await new Promise((done) => setTimeout(done, 700));
+      return route.fallback();
+    });
+  }
+  await page.goto(`${site.origin}/cms/pages/${id}`);
+  await opened(page);
+  await expect.poll(said).toContain("Contact");
+  expect((await said()).filter((words) => words === "Loading the page…")).toHaveLength(1);
 });

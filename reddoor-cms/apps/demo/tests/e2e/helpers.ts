@@ -237,3 +237,22 @@ export async function titleRoom(page: Page): Promise<number> {
     return (title.clientWidth - padding) / rem;
   });
 }
+
+/** Everything the live region says from the next page load on, in order. */
+export async function spoken(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    if (top !== window) return;
+    const all: string[] = [];
+    let last = "";
+    Object.assign(window, { all });
+    addEventListener("DOMContentLoaded", () =>
+      new MutationObserver(() => {
+        // The same words said twice differ by a space that is not seen.
+        const now = document.querySelector("[role=status]")?.textContent ?? "";
+        if (now.trim() !== "" && now !== last) all.push(now.trim());
+        last = now;
+      }).observe(document, { childList: true, characterData: true, subtree: true }),
+    );
+  });
+  return () => page.evaluate(() => (window as unknown as { all: string[] }).all);
+}

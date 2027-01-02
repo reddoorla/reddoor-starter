@@ -165,7 +165,9 @@ async function settle(
     // Asked without learning it: a refused code does not move the page to whoever is there.
     const who = await ask<Me>("me", AbortSignal.timeout(LONGEST));
     if (who.kind !== "ok" || !same(who.value.person.email)) return answer;
-    know(who.value);
+    // Learned as every answer is: somebody else may have come since this one was asked.
+    const now = await askWho();
+    if (now.kind !== "ok" || !same(now.value.person.email)) return answer;
     return { kind: "ok", value: undefined };
   }
   const who = await askWho();

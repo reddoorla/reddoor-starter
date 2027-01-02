@@ -9,6 +9,7 @@ import {
   misplaced,
   SIGNED_IN,
   signIn,
+  spoken,
   tabSeen,
   titleRoom,
   watchPolicy,
@@ -62,24 +63,6 @@ const change = (page: Page, edit: (document: Json) => void) =>
     edit(json);
     await route.fulfill({ response, json });
   });
-/** Everything the live region says, in order. */
-async function spoken(page: Page): Promise<() => Promise<string[]>> {
-  await page.addInitScript(() => {
-    if (top !== window) return;
-    const all: string[] = [];
-    let last = "";
-    Object.assign(window, { all });
-    addEventListener("DOMContentLoaded", () =>
-      new MutationObserver(() => {
-        // The same words said twice differ by a space that is not seen.
-        const now = document.querySelector("[role=status]")?.textContent ?? "";
-        if (now.trim() !== "" && now !== last) all.push(now.trim());
-        last = now;
-      }).observe(document, { childList: true, characterData: true, subtree: true }),
-    );
-  });
-  return () => page.evaluate(() => (window as unknown as { all: string[] }).all);
-}
 
 test.beforeEach(({ page }) => signIn(page.context(), "viewer"));
 

@@ -22,6 +22,7 @@ Marks: **[M]** measured on 2026-12-31 or 2027-01-01 in this worktree (Node 24, P
 | `pages.ts`                                               | `readSchema` is exported                                                   |
 | `Page.svelte`                                            | Everything it shows of a page comes from the copy; the word of the bar     |
 | `App.svelte`, `session.svelte.ts`                        | The line; a hidden or closing tab; who signed in is told to the copies     |
+| `packages/sveltekit/src/writing.ts`                      | `CMS-Person`: a save for somebody else is refused before its body is read  |
 | `app.css`                                                | A row for the line, a place for the word; the phone's bars keep one line   |
 | `copy.test.ts`, `app.test.ts`                            | New: tests C. Test U10                                                     |
 | `apps/demo/tests/e2e/saving.spec.ts`                     | New. Tests S                                                               |
@@ -71,7 +72,7 @@ class Copy {
 3. **A save that failed** (no connection, a 5xx, no answer in 30 seconds) is sent again after 2, 4, 8, 16
    and 30 seconds, then every 30, as long as the tab is open. It is sent as **the same content**, whatever
    was typed since, until it is answered: it may have landed, and only the same content can be told from
-   somebody else's (rule 6). Then the newest goes. Any refusal but 403, 404, `archived` and
+   somebody else's (rule 6). Then the newest goes. Any refusal but 401, `someone_else`, 403, 404, `archived` and
    `unknown_type` ends it as well: the same text would have been refused the first time, or the version has shown that
    it did not land, so it is not there (rule 5). "Try now" and leaving
    send it at once.
@@ -79,7 +80,8 @@ class Copy {
    and nothing beside a line of rule 5, which says more. Aloud, "Saving" is said when it comes, and "Saved"
    once nothing was typed for 2 seconds; while the same word stands it is not said again.
 5. **The line** stands under the bar on every screen, with one sentence for each page that is not saved, a
-   link to it when it is not the open page, and "Try now" where that can help.
+   link to it when it is not the open page, and "Try now" where that can help. While nobody is known, the title, the
+   link and the server's words are left out.
 
    | What happened                                                               | Words                                                                                                                     | Then                                                                                                                                                   |
    | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -110,7 +112,7 @@ class Copy {
    so. A save that was on its way then is not waited for (gap 6). Giving up is the one exception to rule
    1's "`change` is all".
 9. **A tab that is hidden** saves at once. **A tab that is closed or reloaded** with something unsaved asks
-   first, in the browser's words, and sends it meanwhile.
+   first, in the browser's words, and sends it meanwhile (not from a copy that other text has stopped).
 10. **A page's first save** carries `release: "next-publish"` and `base_revision`; later ones `version`. `uid`
     and `meta` are sent only when they differ from what is saved.
 11. **The tests' hands.** The browser tests build the app once more in their own process, with one module in
@@ -131,7 +133,7 @@ class Copy {
 | `Copy`              | `#notice`                          | Until the next save that lands; `published` stays, `moved` stays            |
 | `copies.svelte.ts`  | `copies`, by page                  | Unsaved ones, and the open one with a notice                                |
 | `copies.svelte.ts`  | `held`                             | The copy on the screen                                                      |
-| `copies.svelte.ts`  | `given`                            | Titles of rule 5's last row, until "Close"                                  |
+| `copies.svelte.ts`  | `given`                            | Titles of rule 5's last row, until "Close", a sign-out or another person    |
 | `session.svelte.ts` | `last`                             | The last question of who is there, for whoever asked before it              |
 | `teller`, twice     | the words last said, and one timer | With `Page.svelte` and `Notices.svelte`                                     |
 
@@ -201,7 +203,7 @@ Split gap 2 (links without an address) stays with 31; gap 13 needed nothing but 
 - **C8 here** is `c8-model.test.ts` (it replaced the C8 of this file): the 403 gate comes before `CMS-Person`, `address_taken` is refused after the version check, and with others a new copy opens for each person. A session's requests are tied to the session they were sent in, so a late delivery from before a sign-out is a 401.
 
 `app.test.ts`: **U3** the `status` of a refusal; **U10** `PUT`, the `CMS-Person` header, and the document of a
-409; `writing.test.ts` **B6** the header's refusal, before the body is read. `saving.spec.ts`, 41 tests at each width: **S0** the
+409; `writing.test.ts` **B6** the header's refusal, before the body is read. `saving.spec.ts`, 43 tests at each width: **S0** the
 real script has no hands; **S1** to **S4** saving, typing on, failing, the lost answer; **S5** another's text;
 **S6** leaving, coming back, reloading; **S7** published; **S8** discarded; **S9** refused; **S10** signed out and
 back; **S11** somebody else; **S12** hidden; **S13** long words. S1, S3, S5, S7, S9, S11 and S13 check axe, targets
@@ -232,7 +234,7 @@ Fix 2, where no page opens before who is signed in is known. Each row also ran o
 
 S24 counts every `p` of the page, not only those in `main`.
 
-Fix 3, where a question of who is there that was overtaken is never acted on. S34 to S37 red on `0107cfb`, Chromium at
+Fix 3, where a question of who is there that was overtaken is never acted on. S34 to S37 red on `0107cfb`, S40 and S41 on `66bee25`, Chromium at
 1280, measured 2027-01-02:
 
 | Row | What it holds                                                                                    |
@@ -243,6 +245,8 @@ Fix 3, where a question of who is there that was overtaken is never acted on. S3
 | S37 | a 401 that comes after Erin is known does not sign her out                                       |
 | S38 | a guard: Ada signed in, Erin signs in by a link with `/me` failing: not handed Ada's copy        |
 | S39 | a guard: told to Erin, then Zoe signs in the same way: no page is named to her                   |
+| S40 | fix 4: as S36, for a second finish whose first answer was lost                                   |
+| S41 | fix 4: a page that is slow in coming, and `/me` before it: "Loading the page…" is said once      |
 
 ## Mutations
 
@@ -463,6 +467,10 @@ evenings take about 2 seconds [M, 2027-01-01], well under the 20 seconds the fil
    still knows the first one, so the copy is theirs, and what the second one types before the next question is
    answered is refused and given up. The window's focus asks, so it is seconds of typing at most, and nothing is
    stored or shown under a wrong name. _Pick:_ accept.
+
+8. **The newest question decides, also when it hangs.** A sign-in's own `/me` is answered, and a question asked just
+   after it, by a focus, gets no answer: the button says "One moment…" until that one is cut, 30 seconds later. An
+   older answer may name somebody who has left, so it is not taken instead. _Pick:_ accept.
 
    Lines of `spec.md` that should change: 2.10 gains rule 5's sentences; 2.3 says that the word is absent
    until the first change, and that "Not saved yet" stands in a line under the bar.
