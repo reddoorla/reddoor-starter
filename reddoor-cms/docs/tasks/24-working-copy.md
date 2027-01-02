@@ -71,8 +71,9 @@ class Copy {
 3. **A save that failed** (no connection, a 5xx, no answer in 30 seconds) is sent again after 2, 4, 8, 16
    and 30 seconds, then every 30, as long as the tab is open. It is sent as **the same content**, whatever
    was typed since, until it is answered: it may have landed, and only the same content can be told from
-   somebody else's (rule 6). Then the newest goes. A refusal of the content itself (400, 413) ends it as well:
-   the same text would have been refused the first time, so it is not there (rule 5). "Try now" and leaving
+   somebody else's (rule 6). Then the newest goes. Any refusal but 403, 404, `archived` and
+   `unknown_type` ends it as well: the same text would have been refused the first time, or the version has shown that
+   it did not land, so it is not there (rule 5). "Try now" and leaving
    send it at once.
 4. **The word:** "Saving" from a change until all is saved, then "Saved". Nothing before the first change,
    and nothing beside a line of rule 5, which says more. Aloud, "Saving" is said when it comes, and "Saved"
@@ -80,17 +81,17 @@ class Copy {
 5. **The line** stands under the bar on every screen, with one sentence for each page that is not saved, a
    link to it when it is not the open page, and "Try now" where that can help.
 
-   | What happened                                                                     | Words                                                                                                                     | Then                                                                                                                                                   |
-   | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-   | Rule 3                                                                            | Not saved yet. Trying again.                                                                                              | Tried again                                                                                                                                            |
-   | Signed out (401)                                                                  | What you typed isn't saved yet. Sign in again, and it will be.                                                            | Sent when the same person is back (rule 8)                                                                                                             |
-   | Refused for the content (400, 413)                                                | The server's words, then: What you typed isn't saved yet.                                                                 | Sent at the next change, or "Try now"                                                                                                                  |
-   | Refused before the version check (403, 404, 409 `archived`, `unknown_type`)       | The server's words, then: What you typed isn't saved yet.                                                                 | Sent at the next change, or "Try now"; if an earlier try of the text was lost, only "Try now" or the same person's sign-in sends it, and it goes first |
-   | Refused after it (409 `address_taken`, `release_*`, `in_other_release`; 400, 413) | The server's words, then: What you typed isn't saved yet.                                                                 | Sent at the next change, or "Try now"; the text is not there, so nothing waits on it                                                                   |
-   | 409 `someone_else` (the header)                                                   | What you typed isn't saved yet. Sign in again, and it will be.                                                            | Sent when the same person is back (rule 8); given up if it is somebody else                                                                            |
-   | 409, somebody else's text                                                         | The server's words, then: What you typed since isn't saved. Copy what you need, then reload to see the page as it is now. | Nothing more is sent from this copy                                                                                                                    |
-   | 409 `published`, text untouched                                                   | This page was just published. You are now editing the next version.                                                       | Saved as a new draft; gone at leaving                                                                                                                  |
-   | Another person signed in                                                          | Somebody else was signed in here before. What they typed last on 'Contact' may not be saved.                              | "Close"                                                                                                                                                |
+   | What happened                                                               | Words                                                                                                                     | Then                                                                                                                                                   |
+   | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+   | Rule 3                                                                      | Not saved yet. Trying again.                                                                                              | Tried again                                                                                                                                            |
+   | Signed out (401)                                                            | What you typed isn't saved yet. Sign in again, and it will be.                                                            | Sent when the same person is back (rule 8)                                                                                                             |
+   | Refused for the content (400, 413)                                          | The server's words, then: What you typed isn't saved yet.                                                                 | Sent at the next change, or "Try now"                                                                                                                  |
+   | Refused before the version check (403, 404, 409 `archived`, `unknown_type`) | The server's words, then: What you typed isn't saved yet.                                                                 | Sent at the next change, or "Try now"; if an earlier try of the text was lost, only "Try now" or the same person's sign-in sends it, and it goes first |
+   | Refused after it (409 `address_taken`, `release_*`, `in_other_release`)     | The server's words, then: What you typed isn't saved yet.                                                                 | Sent at the next change, or "Try now"; the text is not there, so nothing waits on it                                                                   |
+   | 409 `someone_else` (the header)                                             | What you typed isn't saved yet. Sign in again, and it will be.                                                            | Sent when the same person is back (rule 8); given up if it is somebody else                                                                            |
+   | 409, somebody else's text                                                   | The server's words, then: What you typed since isn't saved. Copy what you need, then reload to see the page as it is now. | Nothing more is sent from this copy                                                                                                                    |
+   | 409 `published`, text untouched                                             | This page was just published. You are now editing the next version.                                                       | Saved as a new draft; gone at leaving                                                                                                                  |
+   | Another person signed in                                                    | Somebody else was signed in here before. What they typed last on 'Contact' may not be saved.                              | "Close"                                                                                                                                                |
 
 6. **A 409** hands over the `document` as it is now (`someone_else` has none: it is refused before the body is read). Three cases, in this order. It holds exactly what was
    sent: this was our own save, whose answer was lost, and it is saved. It holds exactly what the copy last
@@ -120,17 +121,19 @@ class Copy {
 
 ## All the state this task adds
 
-| Where              | What                               | Lives                                                                       |
-| ------------------ | ---------------------------------- | --------------------------------------------------------------------------- |
-| `Copy`             | `#page`, `#saved`                  | The newest content; the content last known saved                            |
-| `Copy`             | `#opened`                          | The content at opening. Only for "no word yet"                              |
-| `Copy`             | `#document`                        | As last given by the server                                                 |
-| `Copy`             | `#step`                            | `still`, `due`, `out` or `lost`, each with its own timer, content and count |
-| `Copy`             | `#notice`                          | Until the next save that lands; `published` stays, `moved` stays            |
-| `copies.svelte.ts` | `copies`, by page                  | Unsaved ones, and the open one with a notice                                |
-| `copies.svelte.ts` | `held`                             | The copy on the screen                                                      |
-| `copies.svelte.ts` | `given`                            | Titles of rule 5's last row, until "Close"                                  |
-| `teller`, twice    | the words last said, and one timer | With `Page.svelte` and `Notices.svelte`                                     |
+| Where               | What                               | Lives                                                                       |
+| ------------------- | ---------------------------------- | --------------------------------------------------------------------------- |
+| `Copy`              | `#page`, `#saved`                  | The newest content; the content last known saved                            |
+| `Copy`              | `owner`                            | Who was signed in at opening. Never changes                                 |
+| `Copy`              | `#opened`                          | The content at opening. Only for "no word yet"                              |
+| `Copy`              | `#document`                        | As last given by the server                                                 |
+| `Copy`              | `#step`                            | `still`, `due`, `out` or `lost`, each with its own timer, content and count |
+| `Copy`              | `#notice`                          | Until the next save that lands; `published` stays, `moved` stays            |
+| `copies.svelte.ts`  | `copies`, by page                  | Unsaved ones, and the open one with a notice                                |
+| `copies.svelte.ts`  | `held`                             | The copy on the screen                                                      |
+| `copies.svelte.ts`  | `given`                            | Titles of rule 5's last row, until "Close"                                  |
+| `session.svelte.ts` | `last`                             | The last question of who is there, for whoever asked before it              |
+| `teller`, twice     | the words last said, and one timer | With `Page.svelte` and `Notices.svelte`                                     |
 
 There are no flags: "unsaved" and the word are worked out. An answer counts only while `#step` is the very
 object of its own sending, so a late one, a doubled one, or one for typing that was given up finds nothing.
@@ -163,7 +166,7 @@ Split gap 2 (links without an address) stays with 31; gap 13 needed nothing but 
 
 ## The tests that are the gate
 
-`copy.test.ts`, 112 tests (fix 2: the rows of `rows.test.ts`, `r2c.test.ts` and `holds.test.ts` are in its groups), most over a server in memory whose answers the test holds back:
+`copy.test.ts`, 118 tests (fix 2: the rows of `rows.test.ts`, `r2c.test.ts` and `holds.test.ts` are in its groups), most over a server in memory whose answers the test holds back:
 
 - **C1** one save at a time, the newest wins, what each body carries, a change taken back while on its way.
 - **C2** failures: the waits, the same content again, an answer lost after the save was made, leaving.
@@ -188,7 +191,7 @@ Split gap 2 (links without an address) stays with 31; gap 13 needed nothing but 
   D, a try counted after a 401, is not found by C8: it shows only through a maybe-there code after a lost try, and
   the unit row of C5 holds it.
 - **C9** the same over the real writer and a database, for the stored form and the codes. Fix 2: a table, one row for
-  each refusal `save` can give (19 rows): each row is sent with the right version and with a stale one, and its code
+  each refusal `save` can give (22 rows): each row is sent with the right version and with a stale one, and its code
   is checked on its side of the version check (before: the code comes both times; after: the stale one gives
   `stale`); then one lost try and the refusal go through `copy.ts`, which sends the same text again for `maybe`
   and the newest for `settles`. The 404 of a missing release is after the check, but has the document's 404 code,
@@ -198,7 +201,7 @@ Split gap 2 (links without an address) stays with 31; gap 13 needed nothing but 
 - **C8 here** is `c8-model.test.ts` (it replaced the C8 of this file): the 403 gate comes before `CMS-Person`, `address_taken` is refused after the version check, and with others a new copy opens for each person. A session's requests are tied to the session they were sent in, so a late delivery from before a sign-out is a 401.
 
 `app.test.ts`: **U3** the `status` of a refusal; **U10** `PUT`, the `CMS-Person` header, and the document of a
-409; `writing.test.ts` **B6** the header's refusal, before the body is read. `saving.spec.ts`, 39 tests at each width: **S0** the
+409; `writing.test.ts` **B6** the header's refusal, before the body is read. `saving.spec.ts`, 41 tests at each width: **S0** the
 real script has no hands; **S1** to **S4** saving, typing on, failing, the lost answer; **S5** another's text;
 **S6** leaving, coming back, reloading; **S7** published; **S8** discarded; **S9** refused; **S10** signed out and
 back; **S11** somebody else; **S12** hidden; **S13** long words. S1, S3, S5, S7, S9, S11 and S13 check axe, targets
@@ -229,7 +232,7 @@ Fix 2, where no page opens before who is signed in is known. Each row also ran o
 
 S24 counts every `p` of the page, not only those in `main`.
 
-Fix 3, where a question of who is there that was overtaken is never acted on. Each row red on `0107cfb`, Chromium at
+Fix 3, where a question of who is there that was overtaken is never acted on. S34 to S37 red on `0107cfb`, Chromium at
 1280, measured 2027-01-02:
 
 | Row | What it holds                                                                                    |
@@ -238,6 +241,8 @@ Fix 3, where a question of who is there that was overtaken is never acted on. Ea
 | S35 | the page's own question hangs, and a later one is answered: the page opens                       |
 | S36 | a sign-in's own `/me` comes after Erin is known: what she typed is kept, and saved as hers       |
 | S37 | a 401 that comes after Erin is known does not sign her out                                       |
+| S38 | a guard: Ada signed in, Erin signs in by a link with `/me` failing: not handed Ada's copy        |
+| S39 | a guard: told to Erin, then Zoe signs in the same way: no page is named to her                   |
 
 ## Mutations
 
@@ -297,7 +302,7 @@ P3b was green until C5 gained its last row (the lead); it and R28 to R32 ran aft
 | X1 given up, the page stays as it was typed                       | C5, C8                                                |
 | X2 after a sign-in the save goes at once, each time               | C5                                                    |
 | X3 a save on its way is not unsaved (out is not counted)          | C1, C8                                                |
-| R32 a session that ends is told to no copy                        | C5, and S19 in the browser                            |
+| R32 a session that ends is told to no copy (gone with fix 2)      | C5, and S19 in the browser                            |
 | R28 any 409 is carried on from                                    | C3, C4, C8, C9                                        |
 | R29 a lost save is taken for somebody else's                      | C2, C8, C9                                            |
 | D1 a 401 counts its try                                           | C5 (the 401, then 403 row); C8 does not find it       |

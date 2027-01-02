@@ -659,6 +659,8 @@ test("S19 typed once /me answered, then Erin: not saved as hers, nor shown", asy
   await navTo(page, "/cms");
   await expect(heading(page, "Pages")).toBeVisible();
   await page.locator('main a[href^="/cms/pages/"]').first().click();
+  await opened(page);
+  await outline(page);
   await expect(page.locator("main")).not.toContainText("Ada's words");
 });
 
@@ -840,6 +842,8 @@ test("S27 typed while /me failed, then Erin signs in after Ada left: not saved a
   const now = await read();
   expect(now.draft, JSON.stringify(now.changed)).toBeNull();
   await page.locator('main a[href^="/cms/pages/"]').first().click();
+  await opened(page);
+  await outline(page);
   await expect(page.locator("main")).not.toContainText("Ada's words");
 });
 
@@ -1145,4 +1149,67 @@ test("S37 a 401 that comes after Erin is known does not sign her out", async ({ 
   await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
   await expect(heading(page, "Sign in")).toHaveCount(0);
   await opened(page);
+});
+
+/** Ada, signed in, opens the link that was mailed to `email`, goes to the page instead, and types later. */
+async function byWayOfLink(page: Page, site: Site, email: string) {
+  const made = await start(page, site);
+  await page.request.post(`${site.origin}${API}/auth/email`, {
+    data: { email },
+    headers: { Origin: site.origin },
+  });
+  const [mail] = await site.mails(1);
+  const { token } = mail as { token: string };
+  await page.goto(`${site.origin}/cms/sign-in#${new URLSearchParams({ token })}`);
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  await navTo(page, "/cms");
+  await page.locator('main a[href^="/cms/pages/"]').first().click();
+  await opened(page);
+  await page.waitForFunction(() => "cmsHands" in window);
+  return made;
+}
+const press = (page: Page) => page.getByRole("button", { name: "Sign in", exact: true }).click();
+test("S38 Ada still signed in, Erin signs in on the sign-in screen, /me failing: not handed Ada's copy", async ({
+  page,
+  site,
+}) => {
+  await site.add(ERIN, "editor", { name: "Erin" });
+  await byWayOfLink(page, site, ERIN);
+  await page.route(`**${API}${DRAFT}`, (route) => route.abort());
+  await type(page, "Ada's words");
+  await expect(notices(page)).toContainText(["Not saved yet"]);
+  await page.goBack();
+  await expect(heading(page, "Pages")).toBeVisible();
+  await page.goBack();
+  await page.route(`**${API}/me`, (route) => route.abort());
+  await press(page);
+  await expect(heading(page, "Pages")).toBeVisible();
+  await page.locator('main a[href^="/cms/pages/"]').first().click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Ada's words");
+  await page.unroute(`**${API}/me`);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await opened(page);
+  await outline(page);
+  await expect(page.locator("main")).not.toContainText("Ada's words");
+});
+test("S39 told to Erin, then Zoe signs in on the sign-in screen, /me failing: no name is left", async ({
+  page,
+  site,
+}) => {
+  await site.add(ERIN, "editor", { name: "Erin" });
+  await site.add("zoe@company.example", "editor", { name: "Zoe" });
+  await byWayOfLink(page, site, "zoe@company.example");
+  await page.route(`**${API}${DRAFT}`, (route) => route.abort());
+  await type(page, "Mine");
+  await expect(notices(page)).toContainText("Not saved yet");
+  await page.goBack();
+  await page.goBack();
+  await site.signIn(page, ERIN);
+  await focusWindow(page);
+  await expect(page.locator(".notices")).toContainText("'Contact'");
+  await page.route(`**${API}/me`, (route) => route.abort());
+  await press(page);
+  await expect(heading(page, "Pages")).toBeVisible();
+  await expect(page.locator(".notices")).toHaveCount(0);
 });

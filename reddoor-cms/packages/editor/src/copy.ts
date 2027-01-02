@@ -26,7 +26,7 @@ export interface Wire {
   /** Saves a copy, for `person`: the server refuses it when somebody else is signed in. Rule 8. */
   put(id: string, body: object, person: string): Promise<Saving>;
   /** Asks who it is, and lets the app know. */
-  who(): Promise<Answer<{ person: { id: string } }>>;
+  who(): unknown;
 }
 
 /** A change is sent this long after it was made, and two saves start no closer together. */

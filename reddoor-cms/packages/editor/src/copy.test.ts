@@ -1110,6 +1110,34 @@ describe("C5 who is signed in", () => {
     await after(DELAY);
     expect([sent, copy.word]).toStrictEqual([[1, 1, 2], "Saved"]);
   });
+  it("Y1 somebody else's name, and the same person back: refused (403) then, the next change goes by itself", async () => {
+    const { copy, sent } = fated([code("someone_else"), code("not_allowed", undefined, 403)]);
+    type(copy, 1);
+    await after(DELAY);
+    copy.signedIn(ERIN);
+    await after(WAITS[0]);
+    type(copy, 2);
+    await after(DELAY);
+    expect([sent, copy.word]).toStrictEqual([[1, 1, 2], "Saved"]);
+  });
+  it.each([
+    ["Y2 somebody else's name", code("someone_else")],
+    ["Y3 a refusal (403)", code("not_allowed", undefined, 403)],
+  ])(
+    "lost, then %s, then refused (403), and taken back: it may be there, so it is not called saved",
+    async (_, then) => {
+      const { copy, sent } = fated([LOST, then, code("not_allowed", undefined, 403)]);
+      const before = copy.page;
+      type(copy, 1);
+      await after(DELAY + WAITS[0]);
+      copy.signedIn(ERIN);
+      await after(WAITS[0]);
+      expect(sent).toStrictEqual([1, 1, 1]);
+      copy.change(() => before);
+      await after(DELAY);
+      expect(copy.unsaved).toBe(true);
+    },
+  );
   it("lost, then a 401, then refused (403), and taken back: it may be there, so it is not called saved", async () => {
     const { copy } = fated([LOST, OUT, code("not_allowed", undefined, 403)]);
     const before = copy.page;
@@ -1234,7 +1262,7 @@ describe("C6 what is there is what was sent", () => {
   } as never);
 
   it("H1 every kind, whole, left out one by one, and each leaf changed, over the real writer", async () => {
-    const db = openDb({ url: `file:${join(await mkdtemp(join(tmpdir(), "r2h-")), "cms.db")}` });
+    const db = openDb({ url: `file:${join(await folder(), "cms.db")}` });
     await migrate(db, migrations);
     const options = {
       db,
@@ -1577,6 +1605,46 @@ describe("C9 the real writer, over a database", () => {
         delete rest.version;
         return rest;
       },
+    },
+    {
+      name: "400 a version that is no whole number from 1",
+      side: "before",
+      status: 400,
+      code: "bad_body",
+      copy: "settles",
+      ready: async (h) => h.make("a"),
+      as: (b) => ({ ...b, version: 0 }),
+    },
+    {
+      name: "400 a base_revision that is no number",
+      side: "before",
+      status: 400,
+      code: "bad_body",
+      copy: "settles",
+      ready: async (h) => {
+        const id = await h.make("a");
+        await h.publish(id);
+        return id;
+      },
+      as: (b) => ({ ...b, base_revision: "1" }),
+    },
+    {
+      name: "400 a first save that names no release",
+      side: "after",
+      status: 400,
+      code: "bad_body",
+      copy: "settles",
+      ready: async (h) => {
+        const id = await h.make("a");
+        await h.publish(id);
+        return id;
+      },
+      as: (b) => {
+        const rest = { ...b };
+        delete rest.release;
+        return rest;
+      },
+      staleCode: "published",
     },
     {
       name: "400 a release that is not a name",
