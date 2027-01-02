@@ -131,10 +131,14 @@ describe("U3 what the API said", () => {
   it.each<[string, () => Response | Promise<Response>, unknown]>([
     ["200", () => Response.json({ a: 1 }), { kind: "ok", value: { a: 1 } }],
     ["401", error(401, "not_signed_in"), { kind: "signedOut" }],
-    ["403", error(403, "sign_in_again"), { kind: "refused", ...said, code: "sign_in_again" }],
+    [
+      "403",
+      error(403, "sign_in_again"),
+      { kind: "refused", ...said, code: "sign_in_again", status: 403 },
+    ],
     ["404 of nothing", error(404, "not_found"), { kind: "missing" }],
-    ["404 of a code", error(404), { kind: "refused", ...said, code: "x" }],
-    ["400", error(400), { kind: "refused", ...said, code: "x" }],
+    ["404 of a code", error(404), { kind: "refused", ...said, code: "x", status: 404 }],
+    ["400", error(400), { kind: "refused", ...said, code: "x", status: 400 }],
     ["500", error(500), { kind: "failed", message: "Said by the server.", code: "x" }],
     [
       "429",
@@ -169,6 +173,62 @@ describe("U3 what the API said", () => {
     );
     expect(words).toStrictEqual(["We couldn't load this. Check your connection.", "Gone.", ""]);
     expect(trouble({ kind: "refused", message: "No." }, "Gone.")).toBe("No.");
+  });
+});
+
+describe("U10 a save", () => {
+  it("goes as a PUT, and brings the page that comes with a refusal", async () => {
+    const document = { id: "p", draft: { version: 4 } };
+    const error = { code: "stale", message: "Said." };
+    const fetched = vi.fn(async () => Response.json({ error, document }, { status: 409 }));
+    vi.stubGlobal("fetch", fetched);
+    const body = { version: 3, data: {} };
+    expect(await send("PUT", "documents/p/draft", body)).toStrictEqual({
+      ...{
+        kind: "refused",
+        message: "Said.",
+        code: "stale",
+        field: undefined,
+        status: 409,
+        document,
+      },
+    });
+    const [path, sent] = fetched.mock.calls[0] as unknown as [string, RequestInit];
+    expect([path, sent.method, sent.body]).toStrictEqual([
+      "/cms/api/v1/documents/p/draft",
+      "PUT",
+      JSON.stringify(body),
+    ]);
+  });
+});
+
+describe("U10 whose a save is", () => {
+  it("says so in a header, an empty name too; without the header nothing is said", async () => {
+    const fetched = vi.fn(async () => Response.json({ draft: null }));
+    vi.stubGlobal("fetch", fetched);
+    await send("PUT", "documents/p/draft", {}, undefined, false, "");
+    await send("PUT", "documents/p/draft", {}, undefined, false, "u-erin");
+    await send("PUT", "documents/p/draft", {});
+    const heads = (fetched.mock.calls as unknown as [string, RequestInit][]).map(
+      ([, init]) => init.headers as Record<string, string>,
+    );
+    expect(heads.map((head) => head["CMS-Person"] ?? "absent")).toStrictEqual([
+      "",
+      "u-erin",
+      "absent",
+    ]);
+  });
+
+  it("is refused by somebody else's name with no document, which a save never carries", async () => {
+    const error = { code: "someone_else", message: "Somebody else is signed in here now." };
+    vi.stubGlobal("fetch", async () => Response.json({ error }, { status: 409 }));
+    expect(await send("PUT", "documents/p/draft", {}, undefined, false, "u-bob")).toStrictEqual({
+      kind: "refused",
+      message: error.message,
+      code: "someone_else",
+      field: undefined,
+      status: 409,
+    });
   });
 });
 
@@ -373,8 +433,8 @@ describe("U7 what a press came to", () => {
     Response.json({ error: { code, message: "Said.", field } }, { status });
   const CONNECTION = "That didn't go through. Check your connection, then try again.";
   const NO_SENSE = "The site didn't answer as it should. Try again in a minute.";
-  const refused = (code: string, field?: string) => ({
-    ...{ kind: "refused", message: "Said.", code, field },
+  const refused = (status: number, code: string, field?: string) => ({
+    ...{ kind: "refused", message: "Said.", code, field, status },
   });
   const cut = () =>
     new Response(new ReadableStream({ start: (to) => to.error(new TypeError("cut")) }));
@@ -386,12 +446,12 @@ describe("U7 what a press came to", () => {
       { kind: "ok", value: { id: "a" } },
       "",
     ],
-    ["400", error(400, "bad_code", "code"), refused("bad_code", "code"), "Said."],
-    ["401 of a code", error(401, "code_refused"), refused("code_refused"), "Said."],
+    ["400", error(400, "bad_code", "code"), refused(400, "bad_code", "code"), "Said."],
+    ["401 of a code", error(401, "code_refused"), refused(401, "code_refused"), "Said."],
     ["401 of nobody", error(401, "not_signed_in"), { kind: "signedOut" }, ""],
-    ["403", error(403, "sign_in_again"), refused("sign_in_again"), "Said."],
-    ["404", error(404, "not_found"), refused("not_found"), "Said."],
-    ["410", error(410, "link_used"), refused("link_used"), "Said."],
+    ["403", error(403, "sign_in_again"), refused(403, "sign_in_again"), "Said."],
+    ["404", error(404, "not_found"), refused(404, "not_found"), "Said."],
+    ["410", error(410, "link_used"), refused(410, "link_used"), "Said."],
     [
       "429",
       error(429, "too_many"),

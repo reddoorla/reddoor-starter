@@ -2,11 +2,13 @@
   import Account from "./Account.svelte";
   import { needsSignIn, screenAt } from "./addresses.ts";
   import { app, onclick, onpopstate } from "./app.svelte.ts";
+  import { onbeforeunload, saveAll } from "./copies.svelte.ts";
   import door from "./door.png";
   import Ending from "./Ending.svelte";
   import Help from "./Help.svelte";
   import Invite from "./Invite.svelte";
   import NotFound from "./NotFound.svelte";
+  import Notices from "./Notices.svelte";
   import Page from "./Page.svelte";
   import Pages from "./Pages.svelte";
   import { mayGive } from "./people.ts";
@@ -38,11 +40,12 @@
   // Another tab may have signed in, out, or in as somebody else.
   const onvisibilitychange = () => {
     if (document.visibilityState === "visible") void askWho();
+    else saveAll();
   };
 </script>
 
 <!-- Another window may have signed in as somebody else: a focus asks who is signed in too. -->
-<svelte:window {onclick} {onpopstate} onfocus={() => void askWho()} />
+<svelte:window {onclick} {onpopstate} {onbeforeunload} onfocus={() => void askWho()} />
 <svelte:document {onvisibilitychange} />
 
 <header>
@@ -55,8 +58,11 @@
   </nav>
 </header>
 
+<Notices open={screen?.name === "page" ? screen.id : undefined} />
+
 <main>
-  {#if app.changed}<p>{app.changed}</p>{/if}
+  <!-- At a page, where there is no room in here, Notices has it. -->
+  {#if app.changed && screen?.name !== "page"}<p>{app.changed}</p>{/if}
   {#if screen === undefined}
     <NotFound />
   {:else if screen.name === "help"}

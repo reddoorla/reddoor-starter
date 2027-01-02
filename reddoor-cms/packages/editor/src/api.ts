@@ -1,8 +1,19 @@
+import type { DocumentDetail } from "@reddoorla/cms-core";
+
 /** What the API said. Rule 8 of docs/tasks/15-editor-app.md. */
 export type Answer<T> =
   | { kind: "ok"; value: T }
   | { kind: "signedOut" }
-  | { kind: "refused"; message: string; code?: string; field?: string | undefined }
+  | {
+      kind: "refused";
+      message: string;
+      code?: string;
+      field?: string | undefined;
+      /** The HTTP status, where a request gave one. A 400 or 413 refuses the content itself (rule 5). */
+      status?: number;
+      /** With some 409s: the page as it is now, or the one that is in the way. */
+      document?: DocumentDetail | { id: string; title: string };
+    }
   | { kind: "missing" }
   /** Trying again may do. With the server's words when it said any, and none when nothing came. */
   | { kind: "failed"; message?: string; code?: string };
@@ -38,13 +49,21 @@ export async function ask<T>(path: string, signal: AbortSignal, quiet = false): 
  * words. It never rejects. Rule 16 of docs/tasks/18-sign-in-screens.md.
  */
 export async function send<T>(
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body: unknown = {},
   signal: AbortSignal = AbortSignal.timeout(LONGEST),
   quiet = false,
+  /** For a save: whose the text is. The server refuses it when somebody else is signed in. Rule 8. */
+  person?: string,
 ): Promise<Answer<T>> {
-  const json = { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const json = {
+    headers: {
+      "Content-Type": "application/json",
+      ...(person !== undefined && { "CMS-Person": person }),
+    },
+    body: JSON.stringify(body),
+  };
   const sent = method !== "GET" ? json : quiet ? { headers: { "CMS-Quiet": "1" } } : {};
   let response: Response;
   let said: unknown;
@@ -58,12 +77,22 @@ export async function send<T>(
     return { kind: "failed" };
   }
   if (response.ok && said !== undefined) return { kind: "ok", value: said as T };
-  const { error } = (said ?? {}) as { error?: { code: string; message: string; field?: string } };
+  const { error, document } = (said ?? {}) as {
+    error?: { code: string; message: string; field?: string };
+    document?: DocumentDetail;
+  };
   if (error === undefined) return { kind: "failed", message: NO_SENSE };
   const { code, message, field } = error;
   if (code === "not_signed_in") return { kind: "signedOut" };
   if (response.status >= 500 || response.status === 429) return { kind: "failed", message, code };
-  return { kind: "refused", message, code, field };
+  return {
+    kind: "refused",
+    message,
+    code,
+    field,
+    status: response.status,
+    ...(document && { document }),
+  };
 }
 
 /** What is said of a press that came to nothing. */

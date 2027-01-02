@@ -49,7 +49,7 @@ export function listed(id: string): DocumentSummary | undefined {
     .find((document) => document.id === id);
 }
 
-async function readSchema(signal: AbortSignal): Promise<Answer<Schema>> {
+export async function readSchema(signal: AbortSignal): Promise<Answer<Schema>> {
   if (schema !== undefined) return { kind: "ok", value: schema };
   const answer = await ask<Schema>("schema", signal);
   // A session that ended in the meantime has been forgotten, and stays so.

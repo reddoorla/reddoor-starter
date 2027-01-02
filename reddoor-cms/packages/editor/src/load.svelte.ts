@@ -31,8 +31,9 @@ export class Load<T> {
       // of docs/tasks/18-sign-in-screens.md: the time limit is the same for every load.
       const cut = setTimeout(() => control.abort(), LONGEST);
       const timer = setTimeout(() => {
+        // Said once, though the question may be asked anew while it is slow.
+        if (!this.slow) say(words.loading);
         this.slow = true;
-        say(words.loading);
       }, SLOW);
       // Set in the cleanup: an answer after that is to a question that is over, and is dropped.
       let over = false;

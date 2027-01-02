@@ -168,6 +168,91 @@ describe("the writing routes", () => {
     expect(await count()).toBe(6);
   });
 
+  it("B6 refuse a save for somebody else before its body is read, and write nothing", async () => {
+    const [, made] = await post(JSON.stringify(page("contact", { title: "Contact" })));
+    const { id } = made as { id: string };
+    const path = `${DOCUMENTS}/${id}/draft`;
+    const save = JSON.stringify({ version: 1, data: { title: "Two" } });
+    const someoneElse = [
+      409,
+      { error: { code: "someone_else", message: "Somebody else is signed in here now." } },
+    ];
+    // Not one JSON object: a body that is never read gives the same answer.
+    for (const body of [save, "not json", ""]) {
+      expect(await ask("PUT", path, body, { ...AS, "CMS-Person": "u-bob" })).toStrictEqual(
+        someoneElse,
+      );
+      expect(await ask("PUT", path, body, { ...AS, "CMS-Person": "" })).toStrictEqual(someoneElse);
+    }
+    expect((await ask("GET", `${DOCUMENTS}/${id}`, null))[1]).toMatchObject({
+      draft: { data: { title: "Contact" } },
+    });
+    // The same person, and no header at all (an agent's save), are let through as before.
+    expect((await ask("PUT", path, save, { ...AS, "CMS-Person": "u-editor" }))[0]).toBe(200);
+    expect(
+      (await ask("PUT", path, JSON.stringify({ version: 2, data: { title: "Three" } })))[0],
+    ).toBe(200);
+  });
+
+  it("B6b the header against every kind of caller", async () => {
+    const [, made] = await post(JSON.stringify(page("contact", { title: "Contact" })));
+    const path = `${DOCUMENTS}/${(made as { id: string }).id}/draft`;
+    const save = (version: number) =>
+      JSON.stringify({ version, data: { title: `V${version}` }, release: "next-publish" });
+    for (const claimed of [
+      "u-editor, u-editor",
+      "u-editor,u-bob",
+      "U-EDITOR",
+      "x".repeat(100_000),
+      "undefined",
+      "null",
+      "u-editor\u00e9",
+    ]) {
+      expect(
+        (await ask("PUT", path, save(1), { ...AS, "CMS-Person": claimed }))[0],
+        claimed.slice(0, 30),
+      ).toBe(409);
+    }
+    // Nobody, a viewer and another origin are refused as before, whatever the header says.
+    for (const claimed of ["u-editor", "u-viewer", "u-bob"]) {
+      expect(
+        (
+          await ask("PUT", path, save(1), {
+            Origin: EDITOR,
+            "Content-Type": "application/json",
+            "CMS-Person": claimed,
+          })
+        )[0],
+      ).toBe(401);
+      expect(
+        (await ask("PUT", path, save(1), { ...AS, Cookie: "s=viewer", "CMS-Person": claimed }))[0],
+      ).toBe(403);
+      expect(
+        (
+          await ask("PUT", path, save(1), {
+            ...AS,
+            Origin: "https://evil.example",
+            "CMS-Person": claimed,
+          })
+        )[0],
+      ).toBe(403);
+    }
+    const token = { Authorization: "Bearer full.editor", "Content-Type": "application/json" };
+    expect((await ask("PUT", path, save(1), { ...token, "CMS-Person": "u-editor" }))[0]).toBe(409);
+    // A token beside a cookie is the token.
+    expect(
+      (await ask("PUT", path, save(1), { ...AS, ...token, "CMS-Person": "u-editor" }))[0],
+    ).toBe(409);
+    expect((await ask("PUT", path, save(1), { ...token, "CMS-Person": "t-editor" }))[0]).toBe(200);
+    expect((await ask("PUT", path, save(2), { ...AS, "CMS-Person": " u-editor " }))[0]).toBe(200);
+    expect(
+      (await ask("PUT", `${DOCUMENTS}/nope/draft`, save(1), { ...AS, "CMS-Person": "u-bob" }))[0],
+    ).toBe(409);
+    expect((await ask("GET", path.replace("/draft", ""), null))[1]).toMatchObject({
+      changed: { by: "u-editor" },
+    });
+  });
+
   it("B3 count the bytes of a body, whatever its Content-Length says, and stop at the limit", async () => {
     const tooLarge = [
       413,
