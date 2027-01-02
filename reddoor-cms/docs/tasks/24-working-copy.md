@@ -198,7 +198,7 @@ Split gap 2 (links without an address) stays with 31; gap 13 needed nothing but 
 - **C8 here** is `c8-model.test.ts` (it replaced the C8 of this file): the 403 gate comes before `CMS-Person`, `address_taken` is refused after the version check, and with others a new copy opens for each person. A session's requests are tied to the session they were sent in, so a late delivery from before a sign-out is a 401.
 
 `app.test.ts`: **U3** the `status` of a refusal; **U10** `PUT`, the `CMS-Person` header, and the document of a
-409; `writing.test.ts` **B6** the header's refusal, before the body is read. `saving.spec.ts`, 26 tests at each width: **S0** the
+409; `writing.test.ts` **B6** the header's refusal, before the body is read. `saving.spec.ts`, 35 tests at each width: **S0** the
 real script has no hands; **S1** to **S4** saving, typing on, failing, the lost answer; **S5** another's text;
 **S6** leaving, coming back, reloading; **S7** published; **S8** discarded; **S9** refused; **S10** signed out and
 back; **S11** somebody else; **S12** hidden; **S13** long words. S1, S3, S5, S7, S9, S11 and S13 check axe, targets
@@ -210,6 +210,24 @@ nothing of Ada's stored as hers, nor shown to her; **S20** a left page's refusal
 then somebody else signs in, and nothing is said of what was typed; **S24** the sign-in is said first, then the
 line; **S25** a refused save tried again by hand. S2 holds its second save as well: One stood on the screen for
 about 30 ms, so a look after a delay missed it (red before, green after).
+
+Fix 2, where no page opens before who is signed in is known. Each row also ran on the source before the fix
+(`0353ed7`), Chromium at 1280, measured 2027-01-02:
+
+| Row | What it holds                                                                                | Before the fix |
+| --- | -------------------------------------------------------------------------------------------- | -------------- |
+| S19 | typed once `/me` answered, then Erin: not saved as hers, nor shown                           | red            |
+| S26 | `/me` fails: no page to type in; then a 401, and Erin while `/me` still fails: shown nothing | red            |
+| S27 | the same, and Ada has left the page when Erin signs in                                       | red            |
+| RC2 | a 401, then Erin with `/me` failing: shown nothing, and what she types afterwards is hers    | red            |
+| S28 | a `/me` that was overtaken hands nobody Ada's copy                                           | green, a guard |
+| S29 | what was given up is told to the next one only, not to the one after                         | red            |
+| S30 | a question that hangs, then one that is answered: the page opens, and what is typed is saved | green, a guard |
+| S31 | no answer, then `address_taken`: the corrected address is saved by itself                    | red            |
+| S32 | signed out and back, then refused for its address: the corrected address is saved by itself  | red            |
+| S33 | stopped by another's text, then signed out: the sign-in screen says only what is true        | green, a guard |
+
+S24 counts every `p` of the page, not only those in `main`.
 
 ## Mutations
 
@@ -319,6 +337,13 @@ Five were green at first, each by a weak test that is mended. A sign-in that is 
 at once and C5 waited too long to see it; leaving and hiding were told from the ordinary wait only once the
 tests stopped the clock; no test left a page with its notice still up; and Playwright answers the browser's
 question by itself when nothing listens.
+
+### Fix 2: the browser's mutants were not run
+
+The tables above are fix 1's, and were measured on its source. After the cut, `B1`, `B3`, `B4`, `E3`, `F`, `G2`,
+the mutants of leaving, hiding, focus, title and a 409's document, and one for each new row **were not run
+again**: the step that sets them up was refused by the session's permission check, and was not done another way.
+What stands for the new rows is the column above, red on the old source or a guard.
 
 ### Fix 2: the measured mutants
 
