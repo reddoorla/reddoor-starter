@@ -14,7 +14,7 @@ import {
   type DocumentDetail,
   type Who,
 } from "@reddoorla/cms-core";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   Copy,
   DELAY,
@@ -30,6 +30,7 @@ import {
 import { LINKS } from "../../core/src/writing/stored.ts";
 
 const ERIN = "u-erin";
+const nOf = (data: unknown) => (data as { n: number }).n;
 const BOB = "u-bob";
 type Body = {
   version?: number;
@@ -120,6 +121,15 @@ interface Rig {
   told: string[];
   asked: () => number;
 }
+/** A copy whose first saves get `fates` in turn, and then the server's own answers. `sent` is each text. */
+function fated(fates: Saving[]) {
+  const sent: number[] = [];
+  const made = rig((body, server) => {
+    sent.push(nOf(body.data));
+    return fates.shift() ?? server.put(body);
+  });
+  return { ...made, sent };
+}
 /** A copy of the server's page. `answer` is what a save gets; left out, the test gives it by hand. */
 function rig(answer?: (body: Body, server: Server) => Saving, me = ERIN): Rig {
   const server = new Server();
@@ -155,8 +165,126 @@ const type = (copy: Copy, n: number) => copy.change((page) => ({ ...page, data: 
 const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const saving = (body: Body, server: Server) => server.put(body);
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+// C9's table runs side by side on real timers: a fake clock set for one row would stop the others.
+beforeEach(({ task }) => void (task.concurrent || vi.useFakeTimers()));
+afterEach(({ task }) => void (task.concurrent || vi.useRealTimers()));
+
+const schema = loadSchema({
+  customTypes: [
+    {
+      ...{ id: "page", label: "Page", repeatable: true },
+      json: {
+        Main: {
+          uid: { type: "UID" },
+          title: { type: "Text" },
+          old: { type: "Text" },
+          text: { type: "StructuredText" },
+          loud: { type: "Boolean", config: { default_value: true } },
+          link: { type: "Link" },
+          image: { type: "Image" },
+          rows: { type: "Group", config: { fields: { note: { type: "Text" } } } },
+          body: { type: "Slices", config: { choices: { quote: {} } } },
+        },
+      },
+    },
+  ],
+  slices: [
+    {
+      id: "quote",
+      variations: [
+        { id: "default", primary: { said: { type: "Text" }, link: { type: "Link" } }, items: {} },
+      ],
+    },
+  ],
+});
+const WHO: Who = { kind: "person", id: ERIN, role: "editor" };
+const dirs: string[] = [];
+const folder = async (): Promise<string> => {
+  const dir = await mkdtemp(join(tmpdir(), "cms-24-"));
+  dirs.push(dir);
+  return dir;
+};
+afterAll(() => Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true }))));
+
+type Harness = {
+  db: ReturnType<typeof openDb>;
+  writer: ReturnType<typeof createWriter>;
+  reader: ReturnType<typeof createReader>;
+  make: (uid: string, release?: string) => Promise<string>;
+  release: (id: string, status: string) => Promise<void>;
+  publish: (id: string) => Promise<void>;
+  options: ClientOptions;
+};
+type Row = {
+  name: string;
+  side: "before" | "after" | "check";
+  status: number;
+  code: string;
+  copy?: "maybe" | "settles";
+  /** The state the refusal needs. Returns the document the save is for. */
+  ready: (h: Harness) => Promise<string>;
+  /** What the save names, when not the page itself. */
+  target?: string;
+  /** Changes the body that is sent, whether copy.ts or the row sends it. */
+  as?: (body: Record<string, unknown>) => Record<string, unknown>;
+  /** The text sent, when not the one the rows share. */
+  data?: unknown;
+  /** A stale save, when it is not the version one. */
+  stale?: (version: number) => Record<string, unknown>;
+  /** What a stale save gives, when not `stale`. */
+  staleCode?: string;
+};
+const TEXT = { title: "Two" };
+const withAs = (row: Row, body: Record<string, unknown>) =>
+  row.as === undefined ? body : row.as(body);
+const harness = async (): Promise<Harness> => {
+  const dir = await folder();
+  const db = openDb({ url: `file:${join(dir, "cms.db")}` });
+  await migrate(db, migrations);
+  const options = {
+    db,
+    schema,
+    publicOrigin: "https://www.example.com",
+    imageKey: "test-image-key-0123456789abcdefghij",
+    routes: [{ type: "page", path: "/:uid" }],
+  } as unknown as ClientOptions;
+  const writer = createWriter(options);
+  const make = async (uid: string, release = "next-publish") => {
+    const made = await writer.create({ type: "page", uid, release }, WHO);
+    if ("refused" in made) throw new Error(made.refused.message);
+    return made.document.id;
+  };
+  const release = async (id: string, status: string) => {
+    await db.client.execute({
+      sql: "insert into releases (id, name, status, created_at) values (?, ?, ?, ?)",
+      args: [id, id, status, "2026-12-31T00:00:00.000Z"],
+    });
+  };
+  // As the server publishes: the draft becomes the live revision, and there is no draft.
+  const publish = async (id: string) => {
+    await db.client.execute({
+      sql: "insert into revisions (document_id, data, meta, uid, reason, author, created_at) select document_id, data, meta, uid, 'publish', updated_by, updated_at from drafts where document_id = ?",
+      args: [id],
+    });
+    await db.client.execute({
+      sql: "update documents set published_revision = last_insert_rowid() where id = ?",
+      args: [id],
+    });
+    await db.client.execute({ sql: "delete from drafts where document_id = ?", args: [id] });
+  };
+  return { db, writer, reader: createReader(options), make, release, publish, options };
+};
+// What a save of the document carries: its draft's version, or a first save from what is live.
+const bodyOf = (doc: DocumentDetail, right: boolean, data: unknown) => {
+  const { draft, live } = doc;
+  if (draft === null)
+    return { base_revision: right ? (live?.revision ?? null) : 999, release: "next-publish", data };
+  return { version: right ? draft.version : draft.version + 100, data };
+};
+const answerOf = (a: Awaited<ReturnType<ReturnType<typeof createWriter>["save"]>>): Saving =>
+  "document" in a
+    ? { kind: "ok", value: a.document }
+    : ({ kind: "refused", ...a.refused } as Saving);
 
 describe("C1 a save", () => {
   it("goes within a second of a change, with the newest of them, and the first names where it goes", async () => {
@@ -414,6 +542,15 @@ describe("C2 a save that failed", () => {
     copy.change(() => before);
     await after(5_000);
     expect([server.draft?.data, copy.unsaved]).toStrictEqual([{ n: 1 }, true]);
+  });
+
+  it("tried for ever: still after an hour", async () => {
+    const { copy, sent } = fated(Array.from({ length: 1000 }, () => LOST));
+    type(copy, 1);
+    await after(3_600_000);
+    const then = sent.length;
+    await after(30_000);
+    expect(sent).toHaveLength(then + 1);
   });
 });
 
@@ -680,6 +817,93 @@ describe("C4 a save that is refused", () => {
     await after(DELAY);
     expect([copy.notice?.kind, copy.word]).toStrictEqual(["moved", ""]);
   });
+
+  it("no answer, then address_taken: the corrected address is sent", async () => {
+    vi.useRealTimers();
+    const h = await harness();
+    try {
+      await h.make("taken");
+      const id = await h.make("mine");
+      const page = (await h.reader.get(id)) as DocumentDetail;
+      const uids: unknown[] = [];
+      let tries = 0;
+      // As the app: who is there is answered, and then the copy is told.
+      const wire: Wire = {
+        who: async () => {
+          queueMicrotask(() => copy.signedIn(ERIN));
+          return { kind: "ok", value: { person: { id: ERIN } } };
+        },
+        put: async (_, body) => {
+          uids.push((body as { uid?: string }).uid);
+          tries += 1;
+          if (tries === 1) return LOST; // never arrived
+          return answerOf(await h.writer.save(id, body as Record<string, unknown>, WHO));
+        },
+      };
+      const copy = Copy.of(page, ERIN, wire, () => undefined) as Copy;
+      copy.change((p) => ({ ...p, uid: "taken" }));
+      await vi.waitFor(() => expect(copy.notice?.kind).toBe("refused"), 5_000);
+      copy.change((p) => ({ ...p, uid: "free", data: { title: "An hour of work" } }));
+      for (let i = 0; i < 3; i += 1) {
+        copy.now();
+        await new Promise((r) => setTimeout(r, 2_300));
+      }
+      expect([uids.at(-1), copy.unsaved]).toStrictEqual(["free", false]);
+    } finally {
+      await h.db.close();
+    }
+  }, 30_000);
+
+  it("control: the same with no lost answer is saved", async () => {
+    vi.useRealTimers();
+    const h = await harness();
+    try {
+      await h.make("taken");
+      const id = await h.make("mine");
+      const copy = Copy.of(
+        (await h.reader.get(id)) as DocumentDetail,
+        ERIN,
+        {
+          who: async () => ({ kind: "ok", value: { person: { id: ERIN } } }),
+          put: async (_, body) =>
+            answerOf(await h.writer.save(id, body as Record<string, unknown>, WHO)),
+        },
+        () => undefined,
+      ) as Copy;
+      copy.change((p) => ({ ...p, uid: "taken" }));
+      await vi.waitFor(() => expect(copy.notice?.kind).toBe("refused"), 5_000);
+      copy.change((p) => ({ ...p, uid: "free" }));
+      await vi.waitFor(() => expect(copy.unsaved).toBe(false), 5_000);
+    } finally {
+      await h.db.close();
+    }
+  }, 30_000);
+
+  it("gap 7: a text that landed, resent once its field is gone, is `stale`, never 400", async () => {
+    vi.useRealTimers();
+    const h = await harness();
+    try {
+      const id = await h.make("mine");
+      const body = { version: 1, data: { title: "t", old: "x" } };
+      expect("document" in (await h.writer.save(id, body, WHO))).toBe(true);
+      // The same save, once the schema no longer has the field and the title is a number.
+      const later = loadSchema({
+        customTypes: [
+          {
+            id: "page",
+            label: "Page",
+            repeatable: true,
+            json: { Main: { uid: { type: "UID" }, title: { type: "Number" } } },
+          },
+        ],
+        slices: [],
+      });
+      const again = await createWriter({ ...h.options, schema: later }).save(id, body, WHO);
+      expect("refused" in again && again.refused.code).toBe("stale");
+    } finally {
+      await h.db.close();
+    }
+  }, 30_000);
 });
 
 describe("C5 who is signed in", () => {
@@ -874,6 +1098,30 @@ describe("C5 who is signed in", () => {
     await after(DELAY + WAITS[0]);
     expect(persons).toStrictEqual([ERIN, ERIN]);
   });
+
+  it("a 401 is no lost answer: refused after the sign-in, the next change goes by itself", async () => {
+    const { copy, sent } = fated([OUT, code("address_taken", undefined, 409)]);
+    type(copy, 1);
+    await after(DELAY);
+    copy.signedIn(ERIN);
+    await after(WAITS[0]);
+    expect([sent, copy.notice?.kind]).toStrictEqual([[1, 1], "refused"]);
+    type(copy, 2);
+    await after(DELAY);
+    expect([sent, copy.word]).toStrictEqual([[1, 1, 2], "Saved"]);
+  });
+  it("lost, then a 401, then refused (403), and taken back: it may be there, so it is not called saved", async () => {
+    const { copy } = fated([LOST, OUT, code("not_allowed", undefined, 403)]);
+    const before = copy.page;
+    type(copy, 1);
+    await after(DELAY + WAITS[0]);
+    copy.signedIn(ERIN);
+    await after(WAITS[0]);
+    expect(copy.notice?.kind).toBe("refused");
+    copy.change(() => before);
+    await after(DELAY);
+    expect(copy.unsaved).toBe(true);
+  });
 });
 
 describe("C6 what is there is what was sent", () => {
@@ -941,6 +1189,197 @@ describe("C6 what is there is what was sent", () => {
   it("keeps the keys of a link to a page that the server keeps, as `storedForm` has them", () => {
     expect([...PAGE_LINK_KEYS].sort()).toStrictEqual(Object.keys(LINKS["Document"] ?? {}).sort());
   });
+
+  it("a name added to a link to a file is a difference", () => {
+    const page = (data: unknown): Content => ({ uid: "a", data, meta: {} });
+    const link = { link_type: "Media", id: "x", url: "/f" };
+    expect(holds(page({ l: link }), page({ l: { ...link, name: "f.pdf" } }))).toBe(false);
+  });
+
+  const fieldOf = (type: string, config = {}) => ({ type, config });
+  const EVERY = {
+    text: fieldOf("Text"),
+    sel: fieldOf("Select", { options: ["a", "b"] }),
+    col: fieldOf("Color"),
+    num: fieldOf("Number"),
+    date: fieldOf("Date"),
+    ts: fieldOf("Timestamp"),
+    bool: fieldOf("Boolean", { default_value: true }),
+    rich: fieldOf("StructuredText"),
+    link: fieldOf("Link"),
+    web: fieldOf("Link"),
+    media: fieldOf("Link"),
+    img: fieldOf("Image", {
+      constraint: {},
+      thumbnails: [{ name: "small", width: 10, height: 10 }],
+    }),
+  };
+  const everySchema = loadSchema({
+    customTypes: [
+      {
+        id: "page",
+        label: "Page",
+        repeatable: true,
+        json: {
+          Main: {
+            uid: { type: "UID" },
+            ...EVERY,
+            rows: fieldOf("Group", { fields: EVERY }),
+            body: { type: "Slices", config: { choices: { q: {} } } },
+          },
+        },
+      },
+    ],
+    slices: [{ id: "q", variations: [{ id: "default", primary: EVERY, items: EVERY }] }],
+  } as never);
+
+  it("H1 every kind, whole, left out one by one, and each leaf changed, over the real writer", async () => {
+    const db = openDb({ url: `file:${join(await mkdtemp(join(tmpdir(), "r2h-")), "cms.db")}` });
+    await migrate(db, migrations);
+    const options = {
+      db,
+      schema: everySchema,
+      publicOrigin: "https://www.example.com",
+      imageKey: "test-image-key-0123456789abcdefghij",
+      routes: [{ type: "page", path: "/:uid" }],
+    } as unknown as ClientOptions;
+    const [writer, reader] = [createWriter(options), createReader(options)];
+    const cols = (await db.client.execute("pragma table_info(assets)")).rows as unknown as {
+      name: string;
+      notnull: number;
+      dflt_value: unknown;
+      type: string;
+    }[];
+    const row: Record<string, unknown> = { id: "as1", filename: "a.png", width: 100, height: 100 };
+    for (const c of cols)
+      if (c.notnull && c.dflt_value === null && !(c.name in row))
+        row[c.name] = c.type === "INTEGER" ? 1 : c.name === "kind" ? "image" : "x";
+    await db.client.execute({
+      sql: `insert into assets (${Object.keys(row).join()}) values (${Object.keys(row)
+        .map(() => "?")
+        .join()})`,
+      args: Object.values(row) as never,
+    });
+    const made = (await writer.create(
+      { type: "page", uid: "a", release: "next-publish" },
+      WHO,
+    )) as {
+      document: { id: string };
+    };
+    const { id } = made.document;
+    const url = "/cms/media/as1/a.png";
+    const pic = {
+      id: "as1",
+      url,
+      alt: "x",
+      copyright: null,
+      dimensions: { width: 100, height: 100 },
+      edit: { x: 0, y: 0, zoom: 1, background: "#fff" },
+    };
+    const doc = {
+      link_type: "Document",
+      id,
+      text: "Go",
+      variant: "v",
+      target: "_blank",
+      key: "k",
+      uid: "a",
+      url: "/a",
+      lang: "en",
+      tags: ["t"],
+      type: "page",
+    };
+    const fields = {
+      text: "t",
+      sel: "a",
+      col: "#ffffff",
+      num: 0,
+      date: "2026-01-01",
+      ts: "2026-01-01T00:00:00+0000",
+      bool: false,
+      rich: [
+        {
+          type: "paragraph",
+          text: "Go on",
+          spans: [
+            { type: "hyperlink", start: 0, end: 2, data: doc },
+            { type: "strong", start: 0, end: 1 },
+            { type: "label", start: 0, end: 1, data: { label: "l" } },
+          ],
+        },
+        { type: "image", ...pic, linkTo: doc },
+      ],
+      link: doc,
+      web: { link_type: "Web", url: "https://x.example/?a=1&b=2", text: "w", target: "_blank" },
+      media: { link_type: "Media", id: "as1", url, name: "a.png", kind: "image", size: 10 },
+      img: { ...pic, small: pic },
+    };
+    let version = 1;
+    const save = async (data: object) => {
+      const a = await writer.save(id, { version, data }, WHO);
+      if ("refused" in a) return a.refused;
+      version = a.document.draft?.version ?? 0;
+      return (await reader.get(id))?.draft as unknown as Content;
+    };
+    const c = (data: unknown): Content => ({ uid: "a", data, meta: {} });
+    const slice = {
+      id: "s$1",
+      slice_type: "q",
+      variation: "default",
+      version: "v",
+      slice_label: null,
+      primary: fields,
+      items: [fields],
+    };
+    const whole = { ...fields, rows: [fields], body: [slice] };
+    const sents: [string, object][] = [
+      ["whole", whole],
+      ["empty", {}],
+    ];
+    for (const k of Object.keys(fields)) {
+      const rest: Record<string, unknown> = { ...fields };
+      delete rest[k];
+      sents.push([
+        `-${k}`,
+        {
+          ...whole,
+          ...{ [k]: undefined },
+          rows: [rest],
+          body: [{ ...slice, primary: rest, items: [rest] }],
+        },
+      ]);
+    }
+    for (const [name, sent] of sents) {
+      const there = await save(sent);
+      expect("code" in there ? there : undefined, name).toBeUndefined();
+      expect(holds(there as Content, c(sent)), name).toBe(true);
+    }
+    // Each leaf of what was sent changed or taken away: a difference, but for what a link to a page drops.
+    const there = await save(whole);
+    const missed: string[] = [];
+    let leaves = 0;
+    const walk = (value: unknown, path: (string | number)[]) => {
+      if (typeof value === "object" && value !== null)
+        return Object.entries(value).forEach(([k, v]) => walk(v, [...path, k]));
+      for (const to of ["changed!", undefined]) {
+        // An empty leaf taken away is no difference: the server keeps its empty form (rule 6).
+        if (to === undefined && (value === null || value === false)) continue;
+        const copy = structuredClone(whole) as never;
+        let at = copy as Record<string | number, unknown>;
+        for (const k of path.slice(0, -1)) at = at[k] as typeof at;
+        if (to === undefined) delete at[path.at(-1)!];
+        else at[path.at(-1)!] = to;
+        leaves += 1;
+        if (holds(there as Content, c(copy)))
+          missed.push(`${path.join("/")} ${to ?? "gone"} (was ${JSON.stringify(value)})`);
+      }
+    };
+    walk(whole, []);
+    const real = missed.filter((m) => !/(link|data|linkTo)\/(uid|url|lang|type|tags\/0) /.test(m));
+    expect(real, "what the save lost without a sign").toStrictEqual([]);
+    expect(leaves).toBeGreaterThan(0);
+    await db.close();
+  }, 30_000);
 });
 
 describe("C7 said aloud", () => {
@@ -968,42 +1407,10 @@ describe("C7 said aloud", () => {
   });
 });
 
-const nOf = (data: unknown) => (data as { n: number }).n;
 describe("C9 the real writer, over a database", () => {
-  const schema = loadSchema({
-    customTypes: [
-      {
-        ...{ id: "page", label: "Page", repeatable: true },
-        json: {
-          Main: {
-            uid: { type: "UID" },
-            title: { type: "Text" },
-            text: { type: "StructuredText" },
-            loud: { type: "Boolean", config: { default_value: true } },
-            link: { type: "Link" },
-            image: { type: "Image" },
-            rows: { type: "Group", config: { fields: { note: { type: "Text" } } } },
-            body: { type: "Slices", config: { choices: { quote: {} } } },
-          },
-        },
-      },
-    ],
-    slices: [
-      {
-        id: "quote",
-        variations: [
-          { id: "default", primary: { said: { type: "Text" }, link: { type: "Link" } }, items: {} },
-        ],
-      },
-    ],
-  });
-  const WHO: Who = { kind: "person", id: ERIN, role: "editor" };
-  let dir = "";
-  afterEach(() => rm(dir, { recursive: true, force: true }));
-
   it("fills in and drops what `holds` allows for, so a lost save is known again", async () => {
     vi.useRealTimers();
-    dir = await mkdtemp(join(tmpdir(), "cms-24-"));
+    const dir = await folder();
     const db = openDb({ url: `file:${join(dir, "cms.db")}` });
     await migrate(db, migrations);
     const options: ClientOptions = {
@@ -1082,7 +1489,7 @@ describe("C9 the real writer, over a database", () => {
   }, 30_000);
   it("a link's text, with the page published or another's text meanwhile, over the real writer", async () => {
     vi.useRealTimers();
-    dir = await mkdtemp(join(tmpdir(), "cms-24-f1-"));
+    const dir = await folder();
     const db = openDb({ url: `file:${join(dir, "cms.db")}` });
     await migrate(db, migrations);
     const options = {
@@ -1141,4 +1548,300 @@ describe("C9 the real writer, over a database", () => {
     expect((shown.draft ?? shown.live)?.data).toMatchObject({ link: { text: "Read more" } });
     await db.close();
   }, 30_000);
+
+  // C9's table. One row for each refusal `save` can give; 401, 403, 409 someone_else and the body's
+  // own 400s and 413 come before `save` (the gate and the handler: B6 of writing.test.ts holds them).
+  // `before` and `after` say on which side of the version check the code is: the right version and a
+  // stale one are both sent, and the code comes both times (before), or the stale one gives `stale`
+  // (after). `copy` is what copy.ts does with the answer after one lost try: `maybe` sends the same text
+  // again, `settles` sends the newest. Rule 5 of docs/tasks/24-working-copy.md.
+  const ROWS: Row[] = [
+    {
+      name: "400 a key the save does not take",
+      side: "before",
+      status: 400,
+      code: "bad_body",
+      copy: "settles",
+      ready: async (h) => h.make("a"),
+      as: (b) => ({ ...b, bogus: 1 }),
+    },
+    {
+      name: "400 neither a version nor a base_revision",
+      side: "before",
+      status: 400,
+      code: "bad_body",
+      copy: "settles",
+      ready: async (h) => h.make("a"),
+      as: (body) => {
+        const rest = { ...body };
+        delete rest.version;
+        return rest;
+      },
+    },
+    {
+      name: "400 a release that is not a name",
+      side: "before",
+      status: 400,
+      code: "bad_body",
+      copy: "settles",
+      ready: async (h) => h.make("a"),
+      as: (b) => ({ ...b, release: 5 }),
+    },
+    {
+      name: "400 the data is not an object",
+      side: "before",
+      status: 400,
+      code: "bad_body",
+      copy: "settles",
+      ready: async (h) => h.make("a"),
+      as: (b) => ({ ...b, data: "Two" }),
+    },
+    {
+      name: "404 not_found: no such document",
+      side: "before",
+      status: 404,
+      code: "not_found",
+      copy: "maybe",
+      ready: async (h) => h.make("a"),
+      target: "missing",
+    },
+    {
+      name: "409 archived",
+      side: "before",
+      status: 409,
+      code: "archived",
+      copy: "maybe",
+      ready: async (h) => {
+        const id = await h.make("a");
+        await h.db.client.execute({
+          sql: "update documents set archived_at = ? where id = ?",
+          args: ["2026-12-31T00:00:00.000Z", id],
+        });
+        return id;
+      },
+    },
+    {
+      name: "409 unknown_type",
+      side: "before",
+      status: 409,
+      code: "unknown_type",
+      copy: "maybe",
+      ready: async (h) => {
+        const id = await h.make("a");
+        await h.db.client.execute({
+          sql: "update documents set type = 'gone' where id = ?",
+          args: [id],
+        });
+        return id;
+      },
+    },
+    {
+      name: "404 not_found in field release: a release that is not there",
+      side: "after",
+      status: 404,
+      code: "not_found",
+      copy: "maybe",
+      ready: async (h) => {
+        const id = await h.make("a");
+        await h.publish(id);
+        return id;
+      },
+      as: (b) => ({ ...b, release: "nope" }),
+      staleCode: "published",
+    },
+    {
+      name: "409 in_other_release: a draft is in another release",
+      side: "after",
+      status: 409,
+      code: "in_other_release",
+      copy: "settles",
+      ready: async (h) => {
+        await h.release("other", "open");
+        return h.make("a");
+      },
+      as: (b) => ({ ...b, release: "other" }),
+    },
+    {
+      name: "409 release_scheduled",
+      side: "after",
+      status: 409,
+      code: "release_scheduled",
+      copy: "settles",
+      ready: async (h) => {
+        await h.release("other", "open");
+        const id = await h.make("a", "other");
+        await h.db.client.execute({
+          sql: "update releases set status = 'scheduled' where id = 'other'",
+          args: [],
+        });
+        return id;
+      },
+    },
+    {
+      name: "409 release_closed",
+      side: "after",
+      status: 409,
+      code: "release_closed",
+      copy: "settles",
+      ready: async (h) => {
+        await h.release("other", "open");
+        const id = await h.make("a", "other");
+        await h.db.client.execute({
+          sql: "update releases set status = 'closed' where id = 'other'",
+          args: [],
+        });
+        return id;
+      },
+    },
+    {
+      name: "409 address_taken: another page has the address",
+      side: "after",
+      status: 409,
+      code: "address_taken",
+      copy: "settles",
+      ready: async (h) => {
+        await h.make("taken");
+        return h.make("a");
+      },
+      as: (b) => ({ ...b, uid: "taken" }),
+    },
+    {
+      name: "400 an address that is not one",
+      side: "after",
+      status: 400,
+      code: "bad_body",
+      copy: "settles",
+      ready: async (h) => h.make("a"),
+      as: (b) => ({ ...b, uid: "Not One" }),
+    },
+    {
+      name: "400 the notes are not an object",
+      side: "after",
+      status: 400,
+      code: "bad_body",
+      copy: "settles",
+      ready: async (h) => h.make("a"),
+      as: (b) => ({ ...b, meta: "notes" }),
+    },
+    {
+      name: "400 a picture that is not the site's",
+      side: "after",
+      status: 400,
+      code: "foreign_asset",
+      copy: "settles",
+      ready: async (h) => h.make("a"),
+      data: {
+        title: "Two",
+        image: {
+          url: "/cms/media/nope/nope.png",
+          alt: null,
+          dimensions: { width: 10, height: 10 },
+        },
+      },
+    },
+    {
+      name: "400 the data does not fit the type",
+      side: "after",
+      status: 400,
+      code: "bad_shape",
+      copy: "settles",
+      ready: async (h) => h.make("a"),
+      data: { title: 5 },
+    },
+    {
+      name: "409 stale: the version is not the draft's",
+      side: "check",
+      status: 409,
+      code: "stale",
+      ready: async (h) => h.make("a"),
+    },
+    {
+      name: "409 published: the page was published meanwhile",
+      side: "check",
+      status: 409,
+      code: "published",
+      ready: async (h) => {
+        const id = await h.make("a");
+        await h.publish(id);
+        return id;
+      },
+    },
+    {
+      name: "409 discarded: the draft was discarded meanwhile",
+      side: "check",
+      status: 409,
+      code: "discarded",
+      ready: async (h) => {
+        const id = await h.make("a");
+        await h.db.client.execute({
+          sql: "insert into revisions (document_id, data, meta, uid, reason, author, created_at) select document_id, data, meta, uid, 'edit', updated_by, updated_at from drafts where document_id = ?",
+          args: [id],
+        });
+        await h.db.client.execute({
+          sql: "update documents set published_revision = last_insert_rowid() where id = ?",
+          args: [id],
+        });
+        await h.db.client.execute({ sql: "delete from drafts where document_id = ?", args: [id] });
+        return id;
+      },
+      stale: (version) => ({ version, data: TEXT }),
+    },
+  ];
+
+  it.concurrent.each(ROWS)(
+    "$name",
+    async (row) => {
+      const h = await harness();
+      try {
+        const id = await row.ready(h);
+        const target = row.target ?? id;
+        const doc = (await h.reader.get(id)) as DocumentDetail;
+        const data = row.data ?? TEXT;
+        const sent = (right: boolean) =>
+          withAs(row, !right && row.stale !== undefined ? row.stale(1) : bodyOf(doc, right, data));
+        // Both sides of the version check. The stale one goes first: a check that passes writes, and a
+        // refusal writes nothing, so the right one after it sees the page it saw.
+        const stale = answerOf(await h.writer.save(target, sent(false), WHO));
+        const right = answerOf(await h.writer.save(target, sent(true), WHO));
+        if (row.side === "check") {
+          expect([right.kind, stale.kind === "refused" ? stale.code : stale.kind]).toStrictEqual([
+            "ok",
+            row.code,
+          ]);
+        } else {
+          expect(right.kind === "refused" ? [right.code, right.status] : right.kind).toStrictEqual([
+            row.code,
+            row.status,
+          ]);
+          const again = row.side === "before" ? row.code : (row.staleCode ?? "stale");
+          expect(stale.kind === "refused" ? stale.code : stale.kind).toBe(again);
+        }
+        if (row.copy === undefined) return;
+        // The same after one lost try, through copy.ts and the real writer. The row's own text and its
+        // changes to the body are sent as the row says.
+        const bodies: Record<string, unknown>[] = [];
+        const wire: Wire = {
+          who: async () => ({ kind: "ok", value: { person: { id: ERIN } } }),
+          put: async (_, body) => {
+            bodies.push(body as Record<string, unknown>);
+            if (bodies.length === 1) return LOST;
+            const own = row.data === undefined ? body : { ...body, data: row.data };
+            return answerOf(await h.writer.save(target, withAs(row, own as never), WHO));
+          },
+        };
+        const copy = Copy.of(doc, ERIN, wire, () => undefined) as Copy;
+        copy.change((page) => ({ ...page, data: { title: "One" } }));
+        await vi.waitFor(() => expect(bodies).toHaveLength(1), 5_000);
+        copy.change((page) => ({ ...page, data: { title: "Two" } }));
+        await vi.waitFor(() => expect(copy.notice?.kind).toBe("refused"), 8_000);
+        copy.signedIn(ERIN);
+        await vi.waitFor(() => expect(bodies).toHaveLength(3), 8_000);
+        const text = (bodies[2]?.data as { title: string }).title;
+        expect([row.name, text]).toStrictEqual([row.name, row.copy === "maybe" ? "One" : "Two"]);
+      } finally {
+        await h.db.close();
+      }
+    },
+    60_000,
+  );
 });

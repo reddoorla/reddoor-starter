@@ -130,7 +130,8 @@ async function evening(seed: number, rivals: boolean): Promise<Run> {
   const run = { typed: 0, puts: 0, kinds: new Set<string>() };
   // Some texts are ones that the server refuses for what they say, whenever it is asked.
   server.refuses = (data) => nOf(data) % 7 === 6;
-  server.takenAddress = () => false;
+  // The address "b" is another page's all evening: typed now and then, it is refused after the version check.
+  server.takenAddress = (uid) => uid === "b";
   const initial = contentOf(server.live);
   // Who is signed in on the server, and who the app knows. It learns of a sign-in at once, and of a
   // sign-out only when it is asked or a save is refused. Rule 8.
@@ -139,6 +140,8 @@ async function evening(seed: number, rivals: boolean): Promise<Run> {
   // arrives as signed out, however late it comes.
   let epoch = 0;
   let known: string | undefined = ERIN;
+  // How many times the app asked who is there.
+  let asks = 0;
   // Who typed each text, by its number, as it was last typed or taken back; who each save carried.
   const typist = new Map<number, string>();
   const storedBy: string[] = [];
@@ -220,6 +223,19 @@ async function evening(seed: number, rivals: boolean): Promise<Run> {
             if (out === request) out = undefined;
           }
           run.kinds.add(answer.kind === "refused" ? `${answer.code}` : answer.kind);
+          // A 401 or somebody else's name: the copy asks who is there by the time it takes the answer in, so
+          // that a sign-in or a sign-out is not waited for in silence (rule 8).
+          if (
+            mine &&
+            (answer.kind === "signedOut" ||
+              (answer.kind === "refused" && answer.code === "someone_else"))
+          ) {
+            later(0, () => {
+              if (copy.notice?.kind === "signedOut") {
+                must(asks > asksAtSend, "nobody is asked after a 401");
+              }
+            });
+          }
           // Somebody else is here: the copy is given up, or says it waits for a sign-in; it is not "refused".
           if (
             answer.kind === "refused" &&
@@ -236,6 +252,7 @@ async function evening(seed: number, rivals: boolean): Promise<Run> {
           }
           resolve(answer);
         };
+        const asksAtSend = asks;
         const sent = structuredClone(body) as Body;
         const typed = typist.get(nOf(sent.data));
         const fate = isCalm || next() > shaky ? 0 : pick(6);
@@ -266,6 +283,7 @@ async function evening(seed: number, rivals: boolean): Promise<Run> {
         }
       }),
     who: async () => {
+      asks += 1;
       if (session === undefined) {
         known = undefined;
         return { kind: "signedOut" };
@@ -410,8 +428,6 @@ async function alone(seed: number): Promise<Set<string>> {
   const { copy, server, kinds } = await evening(seed, false).catch((cause: unknown) => {
     throw new Error(`Seed ${seed}`, { cause });
   });
-  const how = copy.unsaved ? String(copy.notice?.kind) : "saved";
-  tally[how] = (tally[how] ?? 0) + 1;
   expect([copy.unsaved, copy.notice], `seed ${seed}`).toStrictEqual([false, undefined]);
 
   expect(contentOf(server.draft ?? server.live), `seed ${seed}`).toStrictEqual(
@@ -421,8 +437,6 @@ async function alone(seed: number): Promise<Set<string>> {
   return kinds;
 }
 
-const tally: Record<string, number> = {};
-afterEach(() => console.log(JSON.stringify(tally)));
 describe("C8 any order of things", () => {
   const SEEDS = 3_000;
   it(`alone: ${SEEDS} evenings end with the last text on the server, and say so`, async () => {
@@ -432,7 +446,16 @@ describe("C8 any order of things", () => {
     }
     // The generator did reach what it is here for.
     expect([...kinds].sort()).toStrictEqual([
-      ...["bad_shape", "ends refused", "failed", "not_allowed", "ok", "signedOut", "stale"],
+      ...[
+        "address_taken",
+        "bad_shape",
+        "ends refused",
+        "failed",
+        "not_allowed",
+        "ok",
+        "signedOut",
+        "stale",
+      ],
     ]);
   }, 120_000);
 

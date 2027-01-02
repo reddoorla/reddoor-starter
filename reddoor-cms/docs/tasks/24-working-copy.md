@@ -163,7 +163,7 @@ Split gap 2 (links without an address) stays with 31; gap 13 needed nothing but 
 
 ## The tests that are the gate
 
-`copy.test.ts`, 91 tests, most over a server in memory whose answers the test holds back:
+`copy.test.ts`, 112 tests (fix 2: the rows of `rows.test.ts`, `r2c.test.ts` and `holds.test.ts` are in its groups), most over a server in memory whose answers the test holds back:
 
 - **C1** one save at a time, the newest wins, what each body carries, a change taken back while on its way.
 - **C2** failures: the waits, the same content again, an answer lost after the save was made, leaving.
@@ -182,8 +182,19 @@ Split gap 2 (links without an address) stays with 31; gap 13 needed nothing but 
   is the last one typed; where nothing is called unsaved, the server has (with others: had) exactly that, with
   its address and notes; the server's saves are in the order they were typed; no text is stored under a name
   that did not type it. At the end the server has the last text, or the line says why not. A failure names its
-  seed. The model does not wait for a save that a sign-in gave up, which is gap 6.
-- **C9** the same over the real writer and a database, for the stored form and the codes.
+  seed. The model does not wait for a save that a sign-in gave up, which is gap 6. Fix 2: one address, `b`, is
+  another page's all evening, so `address_taken` comes after the version check and settles the text; and the
+  copy asks who is there by the time it takes in a 401 or somebody else's name (a mutant that drops the ask is red).
+  D, a try counted after a 401, is not found by C8: it shows only through a maybe-there code after a lost try, and
+  the unit row of C5 holds it.
+- **C9** the same over the real writer and a database, for the stored form and the codes. Fix 2: a table, one row for
+  each refusal `save` can give (19 rows): each row is sent with the right version and with a stale one, and its code
+  is checked on its side of the version check (before: the code comes both times; after: the stale one gives
+  `stale`); then one lost try and the refusal go through `copy.ts`, which sends the same text again for `maybe`
+  and the newest for `settles`. The 404 of a missing release is after the check, but has the document's 404 code,
+  so `copy.ts` keeps it with the 404s: both texts are refused for the release alike. Not from `save`, so not rows:
+  401, 403, 409 `someone_else` (before the body, in `writing.ts`), 413 and the body's own 400s (`readBody`); B6 of
+  `writing.test.ts` holds the header, and the gate holds the 403.
 - **C8 here** is `c8-model.test.ts` (it replaced the C8 of this file): the 403 gate comes before `CMS-Person`, `address_taken` is refused after the version check, and with others a new copy opens for each person. A session's requests are tied to the session they were sent in, so a late delivery from before a sign-out is a 401.
 
 `app.test.ts`: **U3** the `status` of a refusal; **U10** `PUT`, the `CMS-Person` header, and the document of a
@@ -308,6 +319,80 @@ Five were green at first, each by a weak test that is mended. A sign-in that is 
 at once and C5 waited too long to see it; leaving and hiding were told from the ordinary wait only once the
 tests stopped the clock; no test left a page with its notice still up; and Playwright answers the browser's
 question by itself when nothing listens.
+
+### Fix 2: the measured mutants
+
+Each alone on a frozen copy of `packages/editor/src` (node_modules linked), the test files that can see `copy.ts`
+run: `copy.test.ts` and `c8-model.test.ts`, 115 tests. Measured 2027-01-02 (UTC date). Every mutant is red; the
+unmutated copy was green in the same setup, 115 tests, none skipped. The script and the raw results are in the
+session scratch folder, not in the repo.
+
+| Mutation | Red in                     | What it is                                                            |
+| -------- | -------------------------- | --------------------------------------------------------------------- |
+| P1a      | C4, C8, C9                 | E1 old rule: any refusal at a later try stays maybe-there             |
+| P1b      | C2, C4, C5, C8, C9         | E1 inverted: only the non-maybe refusals stay maybe-there             |
+| P1c      | C4                         | E1 413 is maybe-there too (a content refusal kept)                    |
+| P1d      | C2, C4, C5, C8, C9         | E1 every refusal settles at once                                      |
+| P2b      | C8                         | R3 a sign-in re-arms a pending retry without clearing it              |
+| P3a      | C1, C2, C4, C5, C8         | save carries no owner                                                 |
+| P4a      | C5, C8                     | someone_else treated as a refusal, not as signed out                  |
+| P4b      | C5, C8                     | another signs in and the typing is kept                               |
+| P4d      | C5, C8                     | 401 comes back as a timed retry, not asked                            |
+| D1       | C5                         | D: a 401 counts its try                                               |
+| D2       | C5, C8                     | nobody is asked after a 401                                           |
+| C1       | C6, C9                     | a link's lost page keys are a difference                              |
+| C2       | C6, C9                     | a link is never a link to a page                                      |
+| C3       | C6                         | a field left out of sent is no difference                             |
+| C4       | C3, C6, C9                 | a text added to sent is no difference                                 |
+| C5       | C6                         | the address is not compared                                           |
+| C6       | C6                         | the notes are not compared                                            |
+| D1t      | C1, C2, C3, C4, C5, C8, C9 | the device clock measures a save and its wait                         |
+| E2       | C3, C4                     | a moved page says a word                                              |
+| E3       | C1                         | now() sends by a timer, not in the same turn                          |
+| R1       | C1, C2, C3, C4, C5, C8, C9 | an ok answer puts its text on the page                                |
+| R2       | C5, C8                     | an answer of a step that is over counts                               |
+| R3       | C1, C2, C3, C4, C5, C8, C9 | saved while something is unsaved (no save on its way)                 |
+| R4       | C1, C2, C4, C5, C8, C9     | two at once: a change while out is planned too                        |
+| R5       | C1, C2, C4, C5, C8, C9     | each key puts the save off                                            |
+| R6       | C1, C2, C3, C4, C5, C8, C9 | what was typed meanwhile is not sent                                  |
+| R7       | C1                         | what was typed meanwhile waits a full delay anew                      |
+| R8       | C2, C8                     | a failed save goes again as the newest                                |
+| R9       | C2, C4, C5, C8, C9         | never again after a failure                                           |
+| R10      | C2                         | no bound on how often: always two seconds                             |
+| R11      | C2, C3                     | published is not said                                                 |
+| R12      | C3                         | published is gone with the next save                                  |
+| R13      | C3, C9                     | what was there before is not known again (rule 6, third case)         |
+| R14      | C3                         | a discarded draft is begun again                                      |
+| R15      | C1, C4                     | a change and back is sent                                             |
+| R16      | C4, C8                     | a change taken back is called saved: notice kept                      |
+| R17      | C3, C4                     | a moved page is sent again at a change                                |
+| R18      | C3                         | a moved page is sent again when asked                                 |
+| R19      | C4, C5, C8, C9             | a refused save is tried again by itself                               |
+| R20      | C4, C8, C9                 | what was typed during a refused save waits for the next key           |
+| R21      | C1, C8                     | try now twice sends twice                                             |
+| R22      | C7                         | saved is said at once                                                 |
+| R23      | C7                         | the same words are said again                                         |
+| R24      | C1, C4, C8, C9             | a sent address is never sent                                          |
+| R25      | C1, C2                     | meta always sent                                                      |
+| R26      | C1, C2, C3, C4, C5, C8, C9 | no release on a first save                                            |
+| R27      | C1, C2, C3, C4, C5, C8, C9 | no base_revision on a first save                                      |
+| R28      | C4, C9                     | any 409 is carried on from                                            |
+| R29      | C2, C8, C9                 | a lost save is taken for somebody else's                              |
+| X1       | C5                         | given up, the page stays as it was typed                              |
+| X2       | C5                         | after a sign-in the save goes at once, each time                      |
+| X3       | C1, C8                     | a save on its way is not unsaved (out is not counted)                 |
+| C1b      | C4, C5, C8                 | a 403 settles at a later try                                          |
+| C2b      | C4, C8, C9                 | address_taken is maybe-there (a refusal after the version check kept) |
+
+Not measured, and why. The mutants of `openPage` (asks after the read; no second look at the copy's `unsaved`;
+no re-read of `app.me`; an unsaved copy handed to anybody; the owner read before the page), of `know` (`given.up`
+not emptied), of `settle` (`given.up` and `app.me` not emptied) and the order of `signedIn` and `startOver`, and
+R32 (a session that ends is told to no copy), are in `copies.svelte.ts`, `session.svelte.ts` and `app.svelte.ts`.
+The root vitest config has no Svelte plugin, so no unit file can load those modules (`app.test.ts` could not import
+them), and they are seen only by the browser rows. Not run here: a browser run needs a build of the demo per mutant.
+The order of `signedIn` and `startOver` in `know` is not seen by any input: they touch disjoint state (the copies
+and `given.up`, against the schema, lists, people, `app.link` and `app.people`), and both end in a `redraw` that reads
+only the focus.
 
 ## Measured
 
