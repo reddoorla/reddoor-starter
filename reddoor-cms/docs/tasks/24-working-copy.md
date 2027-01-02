@@ -234,7 +234,8 @@ Fix 2, where no page opens before who is signed in is known. Each row also ran o
 
 S24 counts every `p` of the page, not only those in `main`.
 
-Fix 3, where a question of who is there that was overtaken is never acted on. S34 to S37 red on `0107cfb`, S40 and S41 on `66bee25`, Chromium at
+Fixes 3 and 4, where an overtaken question of who is there is not acted on by any caller of `askWho`, nor by a second
+finish. Two older places are left, in reddoorla/reddoor-starter#320. S34 to S37 red on `0107cfb`, S40 and S41 on `66bee25`, Chromium at
 1280, measured 2027-01-02:
 
 | Row | What it holds                                                                                    |
@@ -468,7 +469,7 @@ evenings take about 2 seconds [M, 2027-01-01], well under the 20 seconds the fil
    answered is refused and given up. The window's focus asks, so it is seconds of typing at most, and nothing is
    stored or shown under a wrong name. _Pick:_ accept.
 
-8. **The newest question decides, also when it hangs.** A sign-in's own `/me` is answered, and a question asked just
+8. **The newest question decides, also when it hangs or fails.** A sign-in's own `/me` is answered, and a question asked just
    after it, by a focus, gets no answer: the button says "One moment…" until that one is cut, 30 seconds later. An
    older answer may name somebody who has left, so it is not taken instead. _Pick:_ accept.
 
