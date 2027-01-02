@@ -9,6 +9,7 @@ import { migrate } from "../db/migrate.ts";
 import { migrations } from "../db/migrations.ts";
 import { openDb, type Db } from "../db/open.ts";
 import { loadSchema } from "../schema/load.ts";
+import { encode, pathsIn, strip } from "../tags.ts";
 import {
   createClient,
   createPreviewClient,
@@ -21,6 +22,7 @@ import {
   type Preview,
 } from "./index.ts";
 
+const SIGNS = /[\u034f\u{e0120}-\u{e017e}]/u;
 const binary = findSqld();
 const at = (minute: number) => `2026-01-01T00:${String(minute).padStart(2, "0")}:00.000Z`;
 const type = (id: string, repeatable = true) => ({
@@ -184,10 +186,12 @@ describe.each(servers)("over %s", (_, server) => {
 
   const showing = (preview: Preview | undefined, more?: Partial<ClientOptions>) =>
     createPreviewClient(options(more), () => preview);
-  const titles = (docs: CmsDocument[]) => docs.map(({ data }) => data.title).sort();
+  // What a preview gives is tagged (docs/tasks/22-tags.md); these tests are of the words.
+  const words = <T>(given: T): T => JSON.parse(strip(JSON.stringify(given))) as T;
+  const titles = (docs: CmsDocument[]) => docs.map(({ data }) => words(data.title)).sort();
   const titleAt = (client: ContentClient, uid: string) =>
     client.getByUID("page", uid).then(
-      ({ data }) => data.title,
+      ({ data }) => words(data.title),
       (error: unknown) => (error instanceof NotFoundError ? "none" : error),
     );
 
@@ -455,7 +459,7 @@ describe.each(servers)("over %s", (_, server) => {
       lang: "en-us",
       alternate_languages: [],
     };
-    expect(await client.getByID("changed")).toStrictEqual({
+    expect(words(await client.getByID("changed"))).toStrictEqual({
       ...common,
       id: "changed",
       uid: "changed",
@@ -465,7 +469,7 @@ describe.each(servers)("over %s", (_, server) => {
       last_publication_date: "2026-01-01T00:01:00+0000",
       data: { title: "Changed, draft" },
     });
-    expect(await client.getByUID("page", "new")).toStrictEqual({
+    expect(words(await client.getByUID("page", "new"))).toStrictEqual({
       ...common,
       id: "new",
       uid: "new",
@@ -487,7 +491,7 @@ describe.each(servers)("over %s", (_, server) => {
       },
     });
     const again = await showing({ release: "next-publish", page: "again" }).getByID("again");
-    expect([again.tags, again.data]).toStrictEqual([["kept"], { title: "Again, draft" }]);
+    expect([again.tags, words(again.data)]).toStrictEqual([["kept"], { title: "Again, draft" }]);
   });
 
   it("C4b a draft whose uid was cleared has none, and no address", async () => {
@@ -549,7 +553,7 @@ describe.each(servers)("over %s", (_, server) => {
     await make("de", { lang: "de-de", group: "changed", draft: { title: "x", uid: "x" } });
     const client = showing({ release: "r-a", page: undefined });
     const home = await client.getSingle("home", { fetchLinks: "page.title" });
-    expect(home.data.link).toMatchObject({ data: { title: "New, draft" } });
+    expect(words(home.data.link)).toMatchObject({ data: { title: "New, draft" } });
     const other = [{ id: "es", type: "page", lang: "es-us", uid: "cambiado" }];
     expect((await client.getByID("changed")).alternate_languages).toStrictEqual(other);
     const before = await showing(undefined).getByID("changed");
@@ -622,6 +626,56 @@ describe.each(servers)("over %s", (_, server) => {
     expect(statements.filter((text) => /drafts|coalesce/.test(text))).toStrictEqual([]);
     await showing({ release: "r-a", page: undefined }).getSingle("home");
     expect(statements.at(-1)).toMatch(/drafts/);
+  });
+
+  // Tests of docs/tasks/22-tags.md.
+  it("C14 a preview's every call gives tagged texts, drafts and live ones, and nothing else tagged", async () => {
+    const client = showing({ release: "r-a", page: "changed" });
+    const params = { fetchLinks: "page.title" };
+    const home = await client.getSingle("home", params);
+    expect(home.data.title).toBe(`Home, draft${encode("home/title")}`);
+    expect((home.data.link as { data: unknown }).data).toStrictEqual({
+      title: `New, draft${encode("new/title")}`,
+    });
+    const all = [
+      home,
+      await showing({ release: "r-a", page: undefined }).getSingle("home"),
+      await client.getByUID("page", "live"),
+      await client.getByID("changed"),
+      ...(await client.getAllByType("page")),
+      ...(await client.dangerouslyGetAll()),
+    ];
+    for (const { data, ...envelope } of all) {
+      expect(pathsIn(String(data.title))).toStrictEqual([`${envelope.id}/title`]);
+      expect(JSON.stringify(envelope)).not.toMatch(SIGNS);
+    }
+  });
+
+  it("C15 what is published is never tagged, by either client, nor asked about with a tag", async () => {
+    const seen: string[] = [];
+    const linkResolver = (link: DocumentLink) => {
+      seen.push(JSON.stringify(link));
+      return null;
+    };
+    const read = async (client: ContentClient) =>
+      JSON.stringify([
+        await client.getSingle("home", { fetchLinks: "page.title" }),
+        await client.getByUID("page", "live"),
+        await client.getByID("changed"),
+        await client.getAllByType("page", { orderings: "my.page.title" }),
+        await client.dangerouslyGetAll(),
+        await client.getRepository(),
+      ]);
+    const live = await read(createClient(options()));
+    expect(live).toContain("Changed, live");
+    expect(live).not.toMatch(SIGNS);
+    expect(await read(showing(undefined))).toBe(live);
+    // And the search finds what there is to find.
+    expect(await read(showing({ release: "r-a", page: "changed" }, { linkResolver }))).toMatch(
+      SIGNS,
+    );
+    expect(seen.length).toBeGreaterThan(5);
+    expect(seen.join()).not.toMatch(SIGNS);
   });
 
   it("C11 a database that is gone rejects, and is no missing page", async () => {

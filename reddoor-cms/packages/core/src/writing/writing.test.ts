@@ -14,6 +14,8 @@ import { prepareDocuments } from "../import/prepare.ts";
 import { createReader } from "../reading/index.ts";
 import { caltexInput, readFixture } from "../schema/caltex-fixtures.ts";
 import { loadSchema } from "../schema/load.ts";
+import { tagDocument } from "../client/tagging.ts";
+import { encode } from "../tags.ts";
 import { createWriter, type Refusal, type WriteAnswer, type Writer } from "./index.ts";
 
 const binary = findSqld();
@@ -868,6 +870,52 @@ describe("writing", () => {
         "meta/a/b",
       ]);
     }
+  });
+
+  it("W27 takes no tag and no part of one, whatever route and place it comes by", async () => {
+    await make("p", { draft: { version: 1 } });
+    const data = {
+      title: "Big Words",
+      text: [{ type: "paragraph", text: "Big Words", spans: [] }],
+      rows: [{ note: "Big Words" }],
+    };
+    const before = await dump();
+    const everyWay = async (body: object) => [
+      await writer.create({ type: "page", uid: "new", release: NEXT.id, ...body }, ERIN),
+      await writer.save("p", { version: 1, ...body }, ERIN),
+      await writer.save("p", { version: 1, release: NEXT.id, ...body }, BOT),
+    ];
+    // What a preview gives, sent back as it is.
+    const shown = { id: "p", type: "page", data: structuredClone(data) };
+    tagDocument(SCHEMA, shown);
+    const tag = encode("p/title");
+    const sent: [object, string][] = [
+      [{ data: shown.data }, "data/title"],
+      [{ data: { title: "Big Words", text: shown.data.text } }, "data/text/0/text"],
+      [{ data: { rows: shown.data.rows } }, "data/rows/0/note"],
+      ...[tag, "\u034f", "\u{e0120}", "\u{e017e}"].map((sign): [object, string] => [
+        { data: { title: `a${sign}b` } },
+        "data/title",
+      ]),
+      [{ data: {}, meta: { title: { sample: `Big Words${tag}` } } }, "meta/title"],
+      [{ data: {}, meta: { title: { sample: "a\u200bb" } } }, "meta/title"],
+      [{ data: {}, meta: { text: { sample: "a" }, title: { sample: `a${tag}` } } }, "meta/title"],
+      [{ data: {}, meta: { [`title${tag}`]: { decorative: true } } }, `meta/title${tag}`],
+    ];
+    for (const [body, field] of sent) {
+      for (const answer of await everyWay(body)) {
+        expect(told(answer), field).toStrictEqual([400, "hidden_character", field]);
+      }
+    }
+    for (const answer of await everyWay({ data: {}, uid: `big${tag}` })) {
+      expect(told(answer)).toStrictEqual([400, "bad_body", "uid"]);
+    }
+    expect(await dump()).toBe(before);
+    // And its own signs are left to emoji, to the flag of a state and to a rare form of a letter.
+    const title = "\u2764\ufe0f \u{1f3f4}\u{e0075}\u{e0073}\u{e007f} \u845b\u{e0100}";
+    expect(kept(await writer.save("p", { version: 1, data: { title } }, ERIN)).draft?.data).toEqual(
+      expect.objectContaining({ title }),
+    );
   });
 
   // Threat row 2: a stored script. Each is tried in a page that is made and in one that is saved.

@@ -7,6 +7,7 @@ import {
   type Cms,
   type CmsOptions,
 } from "../../../../packages/sveltekit/src/create-cms.ts";
+import { withFixtures } from "../fixture-slices/models.ts";
 
 export * from "../../../../packages/sveltekit/src/index.ts";
 
@@ -32,9 +33,10 @@ const identify: Identify = async (credential) => {
 };
 
 // Takes the place of the one that `export *` gives. The demo opens its database for reading; here it
-// is a folder the tests made, and may be written.
+// is a folder the tests made, and may be written. The site's blocks are joined by the fixtures'.
 export function createCms(options: CmsOptions): Cms {
-  const cms = buildCms({ ...options, db: { ...options.db, readOnly: false } }, identify);
+  const db = { ...options.db, readOnly: false };
+  const cms = buildCms({ ...options, db, schema: withFixtures(options.schema) }, identify);
   // Nobody here has a session, so the route that reads one would say that nobody is signed in.
   const me = (role: string) => ({
     person: { id: `test-${role}`, name: null, email: `${role}@example.com`, role },
