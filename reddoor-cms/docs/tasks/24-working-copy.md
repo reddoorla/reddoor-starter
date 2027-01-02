@@ -101,9 +101,9 @@ class Copy {
 7. **Leaving a page** sends what is unsaved at once. The copy lives on outside the screen until it is
    saved, and the page opened again shows that copy and not what the server would give. A copy that is
    saved is dropped, and the next visit reads the page.
-8. **Whose it is** is settled at the first change after all was saved, by who the app knows as signed in.
+8. **Whose it is** is who the app knows as signed in when the page opens, and is set once.
    Every try carries it in the header `CMS-Person`, and the server refuses another's with 409
-   `someone_else` before it reads the body, writing nothing. Nothing asks `/me` before a try. A page is not opened while nobody is known: who is there is asked first, and an answer that is not ok is the page's own trouble. The owner is who was signed in then, and is set once. After a 401 or
+   `someone_else` before it reads the body, writing nothing. Nothing asks `/me` before a try. A page is not opened while nobody is known: who is there is asked first, and an answer that is not ok is the page's own trouble. A question overtaken by a newer one gets the newer one's answer, for every caller of `askWho`, and the page is opened again once somebody is known, whichever question told it. After a 401 or
    `someone_else`, who is there is asked at once: the same person and the save goes again after 2 seconds;
    somebody else and the typing is given up, the page goes back to what was last saved, and rule 5 says
    so. A save that was on its way then is not waited for (gap 6). Giving up is the one exception to rule
@@ -198,7 +198,7 @@ Split gap 2 (links without an address) stays with 31; gap 13 needed nothing but 
 - **C8 here** is `c8-model.test.ts` (it replaced the C8 of this file): the 403 gate comes before `CMS-Person`, `address_taken` is refused after the version check, and with others a new copy opens for each person. A session's requests are tied to the session they were sent in, so a late delivery from before a sign-out is a 401.
 
 `app.test.ts`: **U3** the `status` of a refusal; **U10** `PUT`, the `CMS-Person` header, and the document of a
-409; `writing.test.ts` **B6** the header's refusal, before the body is read. `saving.spec.ts`, 35 tests at each width: **S0** the
+409; `writing.test.ts` **B6** the header's refusal, before the body is read. `saving.spec.ts`, 39 tests at each width: **S0** the
 real script has no hands; **S1** to **S4** saving, typing on, failing, the lost answer; **S5** another's text;
 **S6** leaving, coming back, reloading; **S7** published; **S8** discarded; **S9** refused; **S10** signed out and
 back; **S11** somebody else; **S12** hidden; **S13** long words. S1, S3, S5, S7, S9, S11 and S13 check axe, targets
@@ -228,6 +228,16 @@ Fix 2, where no page opens before who is signed in is known. Each row also ran o
 | S33 | stopped by another's text, then signed out: the sign-in screen says only what is true        | green, a guard |
 
 S24 counts every `p` of the page, not only those in `main`.
+
+Fix 3, where a question of who is there that was overtaken is never acted on. Each row red on `0107cfb`, Chromium at
+1280, measured 2027-01-02:
+
+| Row | What it holds                                                                                    |
+| --- | ------------------------------------------------------------------------------------------------ |
+| S34 | the window gets the focus while `/me` is slow: the page opens, and no trouble is shown meanwhile |
+| S35 | the page's own question hangs, and a later one is answered: the page opens                       |
+| S36 | a sign-in's own `/me` comes after Erin is known: what she typed is kept, and saved as hers       |
+| S37 | a 401 that comes after Erin is known does not sign her out                                       |
 
 ## Mutations
 
@@ -444,6 +454,11 @@ evenings take about 2 seconds [M, 2027-01-01], well under the 20 seconds the fil
    stored under another's name, and C8 checks that. C8's first run found the breach (seed 5, with others).
    _Pick:_ accept, and rule 2 says so. Waiting for it needs a field the copy does not have, an answer still
    owed, so it is left.
+7. **Another person signs in, in another tab, as a page opens.** Between `/me` and the reading of the page the app
+   still knows the first one, so the copy is theirs, and what the second one types before the next question is
+   answered is refused and given up. The window's focus asks, so it is seconds of typing at most, and nothing is
+   stored or shown under a wrong name. _Pick:_ accept.
+
    Lines of `spec.md` that should change: 2.10 gains rule 5's sentences; 2.3 says that the word is absent
    until the first change, and that "Not saved yet" stands in a line under the bar.
 

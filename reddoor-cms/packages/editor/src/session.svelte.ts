@@ -19,17 +19,24 @@ const NO_COOKIE =
 let timer: ReturnType<typeof setTimeout> | undefined;
 // Only the answer to the last question counts. A sign-in and a session's end are newer than any.
 let turn = 0;
+// The last question itself, for whoever waits for an older one.
+let last: Promise<Answer<Me>> | undefined;
 // A /me failed while nobody was known: the screens drawn then are for nobody, so the next one that
 // answers starts over, even as the same person. Rule 14.
 let missed = false;
 // Sign-ins on this page in progress: what they learn is not a change that someone else made.
 let signing = 0;
 
-/** Asks who is signed in. It does not count as activity, so a tab left open still goes idle. */
+/**
+ * Asks who is signed in. It does not count as activity, so a tab left open still goes idle. Whoever
+ * asked before a newer question gets the newer one's answer: the older may name somebody who has left.
+ */
 export async function askWho(): Promise<Answer<Me>> {
   turn += 1;
   const mine = turn;
-  const answer = await ask<Me>("me", AbortSignal.timeout(LATER));
+  let asked = (last = ask<Me>("me", AbortSignal.timeout(LATER)));
+  let answer = await asked;
+  while (asked !== last) answer = await (asked = last);
   if (mine !== turn) return answer;
   if (answer.kind === "ok") know(answer.value);
   else if (answer.kind === "signedOut") endSession();

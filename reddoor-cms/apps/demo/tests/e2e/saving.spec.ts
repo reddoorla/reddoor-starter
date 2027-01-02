@@ -1037,3 +1037,112 @@ test("S33 stopped by another's text, then signed out: the sign-in screen says on
   await expect(heading(page, "Sign in")).toBeVisible();
   await expect(notices(page)).toHaveText("What you typed isn't saved yet.");
 });
+
+/** Holds each question of `/me` by its number, as long as `holds` says so, until it is let go. */
+async function holdMe(page: Page, holds: (asked: number) => boolean) {
+  const free = new Map<number, () => void>();
+  let asked = 0;
+  await page.route(`**${API}/me`, async (route) => {
+    asked += 1;
+    const mine = asked;
+    if (!holds(mine)) return route.fallback();
+    // The server answers at once, for whoever is signed in now; the answer is slow on its way.
+    const response = await route.fetch();
+    await new Promise<void>((resolve) => free.set(mine, resolve));
+    return route.fulfill({ response });
+  });
+  return { asked: () => asked, held: () => free.size, go: (n: number) => free.get(n)?.() };
+}
+/** Ada at the page's own address, with `/me` held as `holds` says. */
+async function direct(page: Page, site: Site, holds: (asked: number) => boolean) {
+  const id = await site.get("/page", { title: "Contact" });
+  await site.add(ADA, "editor", { name: "Ada" });
+  await site.signIn(page, ADA);
+  await giveHands(page);
+  const me = await holdMe(page, holds);
+  await page.goto(`${site.origin}/cms/pages/${id}`);
+  // The app's question, and the page's.
+  await expect.poll(me.asked).toBe(2);
+  return me;
+}
+
+test("S34 the window gets the focus while /me is slow: the page opens, and no trouble is shown", async ({
+  page,
+  site,
+}) => {
+  const me = await direct(page, site, () => true);
+  await focusWindow(page);
+  await expect.poll(me.held).toBe(3);
+  for (const n of [1, 2]) {
+    const came = page.waitForResponse(`**${API}/me`);
+    me.go(n);
+    await (await came).finished();
+  }
+  // Both were overtaken. A page that took one of them for its own would say so by now.
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  me.go(3);
+  await opened(page);
+});
+
+test("S35 the page's own /me hangs, and a later one is answered: the page opens", async ({
+  page,
+  site,
+}) => {
+  const me = await direct(page, site, (asked) => asked === 2);
+  await expect.poll(me.held).toBe(1);
+  await focusWindow(page);
+  await opened(page);
+  await expect(heading(page, "Contact")).toBeVisible();
+});
+
+test("S36 a sign-in's own /me comes after Erin is known: what she typed is kept, and saved as hers", async ({
+  page,
+  site,
+}) => {
+  const { read } = await start(page, site);
+  await site.add(ERIN, "editor", { name: "Erin" });
+  await page.context().clearCookies();
+  await focusWindow(page);
+  await expect(heading(page, "Sign in")).toBeVisible();
+  const me = await holdMe(page, (asked) => asked === 1);
+  await codeIn(page, site, ADA);
+  await expect.poll(me.held).toBe(1);
+  // Erin signs in, in another tab.
+  await site.signIn(page, ERIN);
+  await focusWindow(page);
+  await opened(page);
+  await page.route(`**${API}${DRAFT}`, (route) => route.abort());
+  await type(page, "Erin's words");
+  await expect(notices(page)).toContainText(["Not saved yet"]);
+  const came = page.waitForResponse(`**${API}/me`);
+  me.go(1);
+  await (await came).finished();
+  await page.unroute(`**${API}${DRAFT}`);
+  // By itself, at the next try.
+  await expect
+    .poll(async () => JSON.stringify((await read()).draft), { timeout: 15_000 })
+    .toContain("Erin's words");
+  await expect(page.getByText("Somebody else was signed in here")).toHaveCount(0);
+});
+
+test("S37 a 401 that comes after Erin is known does not sign her out", async ({ page, site }) => {
+  const id = await site.get("/page", { title: "Contact" });
+  await site.add(ERIN, "editor", { name: "Erin" });
+  await giveHands(page);
+  const me = await holdMe(page, (asked) => asked <= 2);
+  await page.goto(`${site.origin}/cms/pages/${id}`);
+  await expect.poll(me.held).toBe(2);
+  await site.signIn(page, ERIN);
+  await focusWindow(page);
+  await expect.poll(me.asked).toBeGreaterThan(2);
+  await opened(page);
+  for (const n of [1, 2]) {
+    const came = page.waitForResponse(`**${API}/me`);
+    me.go(n);
+    await (await came).finished();
+  }
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+  await expect(heading(page, "Sign in")).toHaveCount(0);
+  await opened(page);
+});

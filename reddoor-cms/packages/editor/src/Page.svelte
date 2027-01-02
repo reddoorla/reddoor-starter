@@ -1,6 +1,6 @@
 <script lang="ts">
   import { previewAt } from "./addresses.ts";
-  import { say } from "./app.svelte.ts";
+  import { app, say } from "./app.svelte.ts";
   import { hold, openPage, type Editing } from "./copies.svelte.ts";
   import { teller } from "./copy.ts";
   import Facts from "./Facts.svelte";
@@ -16,7 +16,9 @@
   let { id }: { id: string } = $props();
   const MISSING = "There is no page at this address.";
 
-  const load = new Load<Editing>((signal) => openPage(id, signal, askWho), {
+  // Opened again once it is known who is there, whichever question told it: this one's may hang.
+  const known = $derived(app.me !== undefined);
+  const load = new Load<Editing>((signal) => (void known, openPage(id, signal, askWho)), {
     loading: "Loading the page…",
     missing: MISSING,
     done: ({ document }) => document.title,
