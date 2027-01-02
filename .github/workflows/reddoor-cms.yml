@@ -69,3 +69,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @reddoorla/cms-demo exec playwright install --with-deps chromium
       - run: pnpm test:e2e --shard=${{ matrix.part }}/3
+      # A test that is red once in many runs leaves nothing else to find its cause by.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: failed-browser-tests-${{ matrix.part }}
+          path: reddoor-cms/apps/demo/test-results
+          if-no-files-found: ignore
+          retention-days: 14

@@ -3407,6 +3407,8 @@ test("P139 a person removed since the list was drawn: said once, with no error, 
   await says(page, "Erin was removed.");
   await expect(heading(page, "People")).toBeFocused();
   expect(errors).toEqual([]);
+  // Said with the count, once the list was read again: later than it is shown.
+  await expect(said(page)).toContainText("Erin was removed.");
   expect((await hear()).filter((words) => words.includes("Erin was removed."))).toHaveLength(1);
 });
 
