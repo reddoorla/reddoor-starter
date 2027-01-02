@@ -50,7 +50,10 @@ const t = (path: string) => encode(`d-1/${path}`);
 // Every value is one that would be words, so only its field's type can hold the tag back.
 const values = () => ({
   text: "Big Words",
-  rich: [para("Big Words"), { type: "image", url: "https://x/a.png", alt: "Big Words" }],
+  rich: [
+    para("Big Words"),
+    { type: "image", url: "https://x/a.png", alt: "Big Words", text: "Big Words" },
+  ],
   picture: {
     ...{ id: "Big Words", url: "https://x/Big Words", alt: "Big Words", copyright: "Big Words" },
     dimensions: { width: 1, height: 1 },
@@ -265,5 +268,38 @@ test("A links: only a link to a document is that document's, at each of the thre
     expect(tagsOf(out.link), link_type).toStrictEqual(want);
     expect(tagsOf(out.rich[0].spans[0]?.data), link_type).toStrictEqual(want);
     expect(tagsOf(out.rich[1].linkTo), link_type).toStrictEqual(want);
+  }
+});
+
+test("R1 a link is followed to the end of a text with no tag, from a picture with no alt, and only with an id", () => {
+  const brought = (id?: unknown) => ({
+    link_type: "Document",
+    id,
+    type: "person",
+    data: { name: "Ann Lee" },
+  });
+  const linkedTo = (id?: unknown) =>
+    pathsIn(
+      JSON.stringify(
+        tagged({
+          link: brought(id),
+          rich: [
+            para("ann", [{ type: "hyperlink", start: 0, end: 3, data: brought(id) }]),
+            { type: "image", alt: null, linkTo: brought(id) },
+          ],
+        }),
+      ),
+    );
+  expect(linkedTo("d-2")).toStrictEqual(["d-2/name", "d-2/name", "d-2/name"]);
+  for (const id of [undefined, null, 2]) expect(linkedTo(id)).toStrictEqual([]);
+});
+
+test("R2 only a hyperlink's data is a link: a strong, an em or a label span's data is not followed", () => {
+  const brought = { link_type: "Document", id: "d-2", type: "person", data: { name: "Ann Lee" } };
+  for (const type of ["strong", "em", "label"]) {
+    const span = { type, start: 0, end: 3, data: brought };
+    expect(pathsIn(JSON.stringify(tagged({ rich: [para("ann", [span])] }))), type).toStrictEqual(
+      [],
+    );
   }
 });

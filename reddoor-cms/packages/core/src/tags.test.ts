@@ -162,6 +162,15 @@ describe("A5 what gets no tag by its looks", () => {
     // Addresses with white space in them, moments, and a video's id with no digit.
     ...["tel:+1 (830) 555-0100", "mailto:a@b.co?subject=Hello there"],
     ...["https://x.co/Price List.pdf", "/files/Price List.pdf"],
+    ...["sms:+1 830 555 0100", "FTP://x.co/Price List.pdf", "svn+ssh://x.co/Price List"],
+    ...["/2026/Price List.pdf", "//cdn.x.co/Price List.pdf", "../files/Price List.pdf"],
+    ...["/~ann/Our Page", "/.hidden dir/a b", "/%20 sale", "/-x y", "/_a b"],
+    ...["/événements/Été 2026.pdf", "data:image/png base64 AAAA", "geo:48.2 16.3 Vienna"],
+    ...['{ "lat": 30.1, "lng": -97.7 }', '{\n  "lat": 30.1\n}'],
+    ...["/24 hours", "./a b", '{"a": 1}', '{"a": "b c"}', "{}", '[1, "a"]', "[-1, x y]"],
+    ...["[{a b}]", "[] a b]", '[ "a b" ]', '["a" and more]', "[[a b]]", "{} {a b}"],
+    ...["2027-01-01 10:00:00Z", "2027-01-01T10:00:00.000-06:00", "2027-01-01t10:00 +00:00"],
+    ...["aBcDeFgHi-k", "ABcDEFGHI-K"],
     ...["2027-01-01T10:00:00Z", "2027-01-01T10:00:00+0000", "2027-01-01T10:00", "aBcDeFgHiJk"],
     // HTML that a component may draw as it is.
     ...["<p>Some words</p>", '<iframe src="x"></iframe>'],
@@ -189,6 +198,17 @@ describe("A6 what is words", () => {
     ...["Write to ann@example.com", "See https://example.com", "Hours:", "Note: bring this"],
     ...["AEDs, CPR/First aid", "Café", "café", "日本語", "مرحبا", "x < y", "O'Brien", "Ph.D."],
     ...["/ per month", "left or right", "Our colour is rgb(1, 2, 3)", "Certification(s)", "😀 yes"],
+    ...["PlayStations", "JavaScript", "Smith-Jones", "CERTIFICATE", "2027-01-01T10:00 Doors open"],
+    // What cannot be told from words keeps its tag (rule 6); a bracket is JSON only up to its end.
+    ...[
+      "[Your name here]",
+      "[1] Note",
+      '{"a" note',
+      "{Name}",
+      "calc(100% - 2rem)",
+      "mt-4 text-center",
+    ],
+    ...["USD", "en-US"],
     ...["Abcdefgh1", "12Weeks", ".Hidden", "Color(s) we stock", "Note:\u00a0bring"],
   ])("%j", (text) => {
     expect(tagText(text, "a/0")).toBe(text + TAG);
@@ -218,6 +238,16 @@ test("A7 a text of a megabyte takes no long time, whatever it is made of", () =>
     "2027-01-01T",
     "aBcDeFgHiJk",
     "Ab",
+    "./",
+    "../",
+    "//",
+    "data:",
+    "geo:",
+    "/é",
+    '{"',
+    "{}",
+    "[1",
+    '[ "',
   ];
   const from = performance.now();
   for (const piece of [...texts, E, "\u{e0161}", TAG, "\udb40"]) {

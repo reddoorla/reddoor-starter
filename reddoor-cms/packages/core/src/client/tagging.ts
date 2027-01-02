@@ -17,8 +17,12 @@ const NO_WORDS = [
   // A moment, as a computer writes one: "2027-01-01T10:00:00Z", "2027-01-01T10:00".
   /^\d{4}-\d\d-\d\d[T ][\d:.]+(?:Z| ?[-+][\d:]+)?$/i,
   // An address with white space in it, which begins the text: "tel:+1 830 555 0100",
-  // "https://x.co/Price List.pdf", "/files/Price List.pdf". Rule 6: when in doubt, no tag.
-  /^(?:[a-z][a-z\d+.-]*:\/\/|(?:mailto|tel|sms):\S|\/[a-z])/i,
+  // "https://x.co/Price List.pdf", "/2026/Price List.pdf", "../files/Price List.pdf". Rule 6: when in
+  // doubt, no tag. "/ per month" is words: a slash and a space are not an address.
+  /^(?:[a-z][a-z\d+.-]*:\/\/|(?:mailto|tel|sms|data|geo):\S|\.{0,2}\/{1,2}[\p{L}\d._~%-])/iu,
+  // JSON, a value a page's data may hold: "{"a": 1}", "[{", "[1, 2]". A text in brackets that is
+  // words, "[Your name here]", keeps its tag.
+  /^(?:\{\s*(?:"|\})[\s\S]*\}|\[\s*(?:["{[\]\d-])[\s\S]*\])$/,
 ];
 // and these when it is one word. With white space in the text they would take long to say no.
 const NO_WORD = [
