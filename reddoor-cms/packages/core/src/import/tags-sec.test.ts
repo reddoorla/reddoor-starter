@@ -101,7 +101,7 @@ it.each<[string, "cleaned" | "refused", (d: Obj) => void]>([
     "tags",
     "cleaned",
     (d) => {
-      d.tags = [`News${SIGN}`];
+      d.tags = ["Old", `News${SIGN}`];
     },
   ],
   [
@@ -177,16 +177,68 @@ it.each<[string, "cleaned" | "refused", (d: Obj) => void]>([
       d.data = { [`title${SIGN}`]: "Two words", link: { link_type: "Any" } };
     },
   ],
-])("H22b an import stores %s with no sign, or refuses it", (_, outcome, change) => {
+])("H22b an import stores %s with no sign, or refuses it", (what, outcome, change) => {
   const document = card("card-sign", { link_type: "Any" });
   change(document);
   const out = prepareDocuments(schema, "caltex-landing", [document]);
   if (outcome === "cleaned") {
     expect(out.issues).toStrictEqual([]);
     expect(JSON.stringify(out.documents)).not.toMatch(/\u034f|[\u{e0120}-\u{e017e}]/u);
-    expect(out.cleaned.length).toBeGreaterThan(0);
+    expect(out.cleaned).toStrictEqual([
+      what === "tags" ? "documents/0/tags/1" : "documents/0/title",
+    ]);
   } else {
     expect(out.issues.length).toBeGreaterThan(0);
     expect(out.documents).toStrictEqual([]);
   }
+});
+
+// Rule 9 for the page's own tags, after the cleaning: a sign left in one refuses the page.
+it.each([
+  ["as many as 200,000", [`News${FORGED}`, ...Array.from({ length: 199_999 }, () => "n")]],
+  ["two halves of a sign around a hidden character", ["News\udb40\u200b\udd30"]],
+])("H22c a page's tags with a sign left are refused, not stored: %s", (_, tags) => {
+  const out = prepareDocuments(schema, "caltex-landing", [
+    card("card-sign", { link_type: "Any" }, tags),
+  ]);
+  expect(out.issues).toStrictEqual([
+    {
+      path: "documents/0/tags",
+      code: "hidden_character",
+      message: "a zero-width or invisible character is in this text",
+    },
+  ]);
+  expect(out.documents).toStrictEqual([]);
+});
+
+it("H22d a tag the cleaning made empty goes, and of two it made equal one stays; the rest is left as it came", () => {
+  const tags = [
+    "",
+    "\u200b",
+    "News\u200b",
+    "News",
+    "Two",
+    "Two",
+    "\u200b\u200b",
+    "Aid\u200b",
+    "Aid\u200c",
+  ];
+  const out = prepareDocuments(schema, "caltex-landing", [
+    card("card-tidy", { link_type: "Any" }, tags),
+  ]);
+  expect(out.issues).toStrictEqual([]);
+  expect(JSON.parse(out.documents[0]?.tags ?? "null")).toStrictEqual([
+    "",
+    "News",
+    "Two",
+    "Two",
+    "Aid",
+  ]);
+  expect(out.cleaned).toStrictEqual([
+    "documents/0/tags/1",
+    "documents/0/tags/2",
+    "documents/0/tags/6",
+    "documents/0/tags/7",
+    "documents/0/tags/8",
+  ]);
 });

@@ -96,14 +96,18 @@ text), `<id>/slices/0/items/1/note`. After the id they are the steps into `data`
    `items`. Never: `UID`, `Select`, `Boolean`, `Number`, `Color`, `Date`, `Timestamp`, a `Link`'s own keys,
    and what the model does not know.
 6. **Then its looks.** A `Text` may hold a class, an address or an id all the same. No tag for a text that is
-   blank; has no letter (numbers, prices, dates, phone numbers); is a CSS colour; starts with `<`; starts as a
-   moment (a date and a time, as a computer writes one); or starts with an address that has white space in it:
-   a scheme with `://`, `mailto:`, `tel:` or `sms:`, or a slash and a letter (`tel:+1 830 555 0100`,
-   `/files/Price List.pdf`). Nor for a single word that is a number with its unit, an address, an email or a
+   blank; has no letter (numbers, prices, dates, phone numbers); is a CSS colour; starts with `<`; is, whole, a
+   moment (a date and a time, as a computer writes one); is JSON (`{` and then `"` or `}`, or `[` and then `"`, `{`, `[`, `]`, a digit or `-`, white space between allowed, up to the closing bracket at the end); or starts with an
+   address that has white space in it: a scheme with `://`; `mailto:`, `tel:`, `sms:`, `data:` or `geo:` with no
+   white space after the colon; or a slash, or `../`, and then a letter, a digit or one of `. _ ~ % -`
+   (`tel:+1 830 555 0100`, `/files/Price List.pdf`, `/2026/Price List.pdf`, `../files/Price List.pdf`). `/ per month`
+   is words. Nor for a single word that is a number with its unit, an address, an email or a
    domain, is small letters, digits and `-` alone, has an underscore, has a digit and ten letters or more, or
-   is eleven letters with a capital after a small one (one in eight of YouTube's ids has no digit). **When in
-   doubt, no tag:** a missing one costs a tap in the panel, a wrong one breaks the preview. On CalTex it costs six
-   alts of one small word (`aed`, `a`, `one`, `ct`) and no text [M].
+   is eleven letters with a capital after a small one (one in eight of YouTube's ids has no digit). What cannot
+   be told from words keeps its tag: `calc(100% - 2rem)`, `mt-4 text-center`, `USD`, `en-US`, and a text wholly
+   in brackets, `[Your name here]`. A component that needs one of these as a value takes it from a field of
+   another kind. **When in doubt, no tag:** a missing one costs a tap in the panel, a wrong one breaks the
+   preview. On CalTex it costs six alts of one small word (`aed`, `a`, `one`, `ct`) and no text [M].
 7. **The tag stands after the last letter**, before the white space a text ends with. A span that reaches the
    last letter grows over it, so the tag is inside the last bold or link and never a text of its own.
 8. **What a link to a document brought is that document's**: a `Link` field, a hyperlink span's `data`, and a
@@ -115,6 +119,10 @@ text), `<id>/slices/0/items/1/note`. After the id they are the steps into `data`
 
 9. **`HIDDEN_CHARACTER` gains U+034F and U+E0120 to U+E017E**, exactly the signs of rule 1. The validator
    refuses them in every text and key, by every route; the importer takes them out and moves the spans.
+   A page's own `tags` are cleaned the same way, and then checked: a sign left in one refuses the page
+   (`hidden_character`, at `documents/N/tags`), since a list past the limits is not read by the cleaning, and two
+   halves of a sign can join in it. Of the tags the cleaning changed, one it made empty goes, and of two it made
+   equal one stays; a tag that came in equal, or empty, is left as it came.
 
    | Kept, though beside them            | It is in                                       |
    | ----------------------------------- | ---------------------------------------------- |
@@ -132,17 +140,17 @@ text), `<id>/slices/0/items/1/note`. After the id they are the steps into `data`
 **Each value an import stores, and what holds it** (rule 9, for the importer). A value with no pattern of its own
 is cleaned; the validator refuses a sign in any string of the data, as the last line.
 
-| Stored value                                        | Held by                                                                                |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `id`, the ids of `alternate_languages`, picture ids | pattern `[A-Za-z0-9_-]`: refused                                                       |
-| `uid`                                               | pattern of letters, digits and `._~-`: refused                                         |
-| `lang`                                              | pattern `[A-Za-z0-9-]`: refused                                                        |
-| `type`                                              | the schema: one of its types, and none has a sign: refused                             |
-| first and last publication dates                    | pattern of a zoned time: refused                                                       |
-| `tags`                                              | **cleaned** (`withoutHidden`), reported as `documents/N/tags/M`; H22                   |
-| `data`: texts, alts, credits, blocks, spans         | **cleaned**, reported by path; H22b                                                    |
-| a picture's file name                               | `safeFileName`: only `A-Za-z0-9._-` survive                                            |
-| a `url` in `data`, and a file's address             | refused by the validator, as U+200B is. Ruled: U+034F in an imported url stays refused |
+| Stored value                                        | Held by                                                                                                                                   |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, the ids of `alternate_languages`, picture ids | pattern `[A-Za-z0-9_-]`: refused                                                                                                          |
+| `uid`                                               | pattern of letters, digits and `._~-`: refused                                                                                            |
+| `lang`                                              | pattern `[A-Za-z0-9-]`: refused                                                                                                           |
+| `type`                                              | the schema: one of its types, and none has a sign: refused                                                                                |
+| first and last publication dates                    | pattern of a zoned time: refused                                                                                                          |
+| `tags`                                              | **cleaned** (`withoutHidden`), reported as `documents/N/tags/M`, then **refused** (`documents/N/tags`) if a sign is left; H22, H22c, H22d |
+| `data`: texts, alts, credits, blocks, spans         | **cleaned**, reported by path; H22b                                                                                                       |
+| a picture's file name                               | `safeFileName`: only `A-Za-z0-9._-` survive                                                                                               |
+| a `url` in `data`, and a file's address             | refused by the validator, as U+200B is. Ruled: U+034F in an imported url stays refused                                                    |
 
 **What is stored already stays saveable.** Before this change U+034F could be saved. No site is live on the
 CMS, and the demo is seeded anew at each build. An import cleans the new signs as it cleans U+200B: H21
@@ -198,100 +206,165 @@ on it is the browser's, not the tags'; it says which boxes moved.
 Each ran alone on a frozen copy, with the unmutated copy green in the same run. Unit mutants: 84 runs of one
 script (`mut.py`, the reviewers' list, with the strings of the changed source for `G19`, `G20` and `G41`, and
 these added: the three link places A1 to A3, a Web link followed as A4, the tags and the data not cleaned B1
-and B2, the three looks C1 to C3, the tag after white space T4a, and `E1`, the `_` put back). Unit result now:
+and B2, the three looks C1 to C3, the tag after white space T4a, and `E1`, the `_` put back). Unit result at fix 1:
 **72 red, 12 green**. The reviewers' `B:fetchLinks` is gone from the source and is replaced by A1 to A3. "At
 HEAD" runs the same list on HEAD's source and tests: 25 mutants that were green there are red now (`T5`, `T6`,
 `G2`, `G4` to `G11`, `G14`, `G16` to `G18`, `G22`, `G23`, `G27`, `G32`, `G33`, `G36`, `L3`, `N3`, `K3`, `K4`).
 
-The 12 that stay green: 8 are equivalent (a mutant that changes no output), and 4 survive with no row
+At fix 1, the 12 that stayed green: 8 are equivalent (a mutant that changes no output), and 4 survive with no row
 and no brief line asking for one (`G26`, `G35`, `G37`, `G40`); the fixing report names them.
 
-| Mutant                                        | At HEAD              | Now   | First red row now, or why green                                                        |
-| --------------------------------------------- | -------------------- | ----- | -------------------------------------------------------------------------------------- |
-| B:strip one end                               | red                  | red   | A2 strip gives back exactly the text that was tagged > a broken tag sta                |
-| B:strip empty                                 | red                  | red   | A2 strip gives back exactly the text that was tagged > a broken tag sta                |
-| B:leading ws looked at                        | red                  | red   | A5 what gets no tag by its looks > left                                                |
-| B:meta path may hold tag                      | red                  | red   | writing > W27 takes no tag and no part of one, whatever rout                           |
-| B:variations without own (equiv)              | green                | green | equivalent: the prototype has no variations (brief, settled)                           |
-| T1 path class from !                          | red                  | red   | A1 the signs > are the paths letters with 0xE0100 added, between two U                 |
-| T2 no $ anchor                                | red                  | red   | A1 the signs > a path that cannot be written has none: a/é                             |
-| T3 m flag                                     | red                  | red   | A1 the signs > a path that cannot be written has none: a\\n                            |
-| T4 strip lazy                                 | green                | green | equivalent: a lazy group cannot pass U+034F                                            |
-| T5 strip upper bound 17F                      | green                | red   | (now red) A2 strip gives back exactly the text that was tagged > a broken tag sta      |
-| T6 strip lower bound 11F                      | green                | red   | (now red) A2 strip gives back exactly the text that was tagged > a broken tag sta      |
-| G1 letter: L->L                               | N                    | red   | red                                                                                    |
-| G2 colour no s                                | green                | red   | (now red) A5 what gets no tag by its looks > rgb(1,\\n 2, 3)                           |
-| G3 colour no i                                | red                  | red   | A5 what gets no tag by its looks > RGBA(1 2 3 / 50%)                                   |
-| G4 colour no end anchor                       | green                | red   | (now red) A6 what is words > Color(s) we stock                                         |
-| G5 drop hwb                                   | green                | red   | (now red) A5 what gets no tag by its looks > hwb(1 2% 3%)                              |
-| G6 drop color(                                | green                | red   | (now red) A5 what gets no tag by its looks > color(srgb 1 0 0)                         |
-| G7 drop lab/lch                               | green                | red   | (now red) A5 what gets no tag by its looks > lab(1% 2 3)                               |
-| G8 html later                                 | green                | red   | (now red) A5 what gets no tag by its looks > </p>Some words                            |
-| G9 unit 1-3                                   | green                | red   | (now red) A5 what gets no tag by its looks > +2.5vmin                                  |
-| G10 unit 1-5                                  | green                | red   | (now red) A6 what is words > 12Weeks                                                   |
-| G11 unit no sign                              | green                | red   | (now red) A5 what gets no tag by its looks > -1.5rem                                   |
-| G12 unit no i                                 | red                  | red   | A5 what gets no tag by its looks > 3D                                                  |
-| G13 scheme needs nothing after                | red                  | red   | A6 what is words > Hours:                                                              |
-| G14 scheme simple                             | green                | red   | (now red) A5 what gets no tag by its looks > svn+ssh:X                                 |
-| G15 domain no path                            | red                  | red   | A5 what gets no tag by its looks > Example.com/Path                                    |
-| G16 domain path only /                        | green                | red   | (now red) A5 what gets no tag by its looks > Example.com?q=X                           |
-| G17 domain 3+                                 | green                | red   | (now red) A5 what gets no tag by its looks > Example.co                                |
-| G18 domain needs no first                     | green                | red   | (now red) A6 what is words > .Hidden                                                   |
-| G19 small no digit                            | n/a (source changed) | red   | A5 what gets no tag by its looks > s1                                                  |
-| G20 small no -                                | n/a (source changed) | red   | A5 what gets no tag by its looks > request-info                                        |
-| E1 small with _ back (equivalent)             | n/a (new mutant)     | green | equivalent: the cut of `_` is safe; the id rule still has it                           |
-| G22 ten->eleven                               | green                | red   | (now red) A5 what gets no tag by its looks > Abcdefgh1X                                |
-| G23 ten->nine                                 | green                | red   | (now red) A6 what is words > Abcdefgh1                                                 |
-| G24 id no -                                   | red                  | red   | A5 what gets no tag by its looks > 6f1a2b3c-4D5E-6f70-8a9b-0c1d2e3f4a5                 |
-| G25 hidden check on words                     | green                | green | equivalent: trailing white space holds no sign                                         |
-| G26 hidden check only own signs               | green                | green | survives: U+200B, U+200C, U+2063, U+2064 in a text are tagged; no row (not asked)      |
-| G27 \s test -> space                          | green                | red   | (now red) A6 what is words > Note:\xa0bring                                            |
-| G29 start > end                               | red                  | red   | B3 a span goes with its words, and one to the end holds the t                          |
-| G30 end > end                                 | red                  | red   | B3 a span goes with its words, and one to the end holds the t                          |
-| G31 end = text.length                         | red                  | red   | B3 a span goes with its words, and one to the end holds the t                          |
-| G32 end number check off                      | green                | red   | (now red) B4 what is not of its fields shape stays as it is, and nothi                 |
-| G33 start number check off                    | green                | red   | (now red) B4 what is not of its fields shape stays as it is, and nothi                 |
-| G34 span isRecord off                         | red                  | red   | B4 what is not of its fields shape stays as it is, and nothi                           |
-| G35 own(values) off                           | green                | green | survives: prototype keys of a field; no row (not asked)                                |
-| G36 own variation off                         | green                | red   | (now red) B4 what is not of its fields shape stays as it is, and nothi                 |
-| G37 own type off                              | green                | green | survives: prototype types; no row (not asked)                                          |
-| G38 items path primary                        | red                  | red   | B1 texts, rich texts and alt texts are tagged, at every depth                          |
-| G39 view tagged when alt is view only records | green                | green | equivalent: a dimensions object has no alt                                             |
-| G40 image w/o url                             | green                | green | survives: an image with alt and no url is not tagged by the mutant; no row (not asked) |
-| G41 link to any type (A4 Web)                 | n/a (new mutant)     | red   | A links: only a link to a document is that documents, at eac                           |
-| G42 tagged span data n                        | green                | green | equivalent: `n + 0` is the same text                                                   |
-| G43 String(block.text) no trim on ws          | red                  | red   | A2 strip gives back exactly the text that was tagged > a space at the e                |
-| G45 slice no variations guard                 | red                  | red   | B4 what is not of its fields shape stays as it is, and nothi                           |
-| A1 Link field not followed                    | n/a (new mutant)     | red   | B2 what fetchLinks brought is tagged as its own documents                              |
-| A2 hyperlink span not followed                | n/a (new mutant)     | red   | a page that a rich text or its picture links to is tagged as                           |
-| A3 picture linkTo not followed                | n/a (new mutant)     | red   | a page that a rich text or its picture links to is tagged as                           |
-| C1 moment look dropped                        | n/a (new mutant)     | red   | A5 what gets no tag by its looks > 2027-01-01T10:00:00Z                                |
-| C2 address-begins look dropped                | n/a (new mutant)     | red   | A5 what gets no tag by its looks > tel:+1 (830) 555-0100                               |
-| C3 eleven-letter id look dropped              | n/a (new mutant)     | red   | A5 what gets no tag by its looks > aBcDeFgHiJk                                         |
-| T4a tag after white space                     | red                  | red   | A3 the tag stands before the white space at the end                                    |
-| B1 tags not cleaned                           | n/a (new mutant)     | red   | H22 an import stores no tag in a pages own tags, and none i                            |
-| B2 data not cleaned                           | red                  | red   | H22b an import stores data with no sign, or refuses it                                 |
-| L1 first only                                 | red                  | red   | over file > C14 a previews every call gives tagged texts, dr                           |
-| L2 not in lists                               | red                  | red   | over file > C14 a previews every call gives tagged texts, dr                           |
-| L3 only with page                             | green                | red   | (now red) C16 a link that names another document, but is no link to on                 |
-| L4 only with release                          | green                | green | equivalent: a preview always has a release (by type)                                   |
-| L5 always                                     | red                  | red   | H22 an import stores no tag in a pages own tags, and none i                            |
-| N1 no g                                       | red                  | red   | H22 an import stores no tag in a pages own tags, and none i                            |
-| N2 count by unit always 1                     | red                  | red   | H3: spans follow their words > keeps the words, with emoji besi                        |
-| N3 high surrogate counts late                 | green                | red   | (now red) H3: spans follow their words > counts a sign of two UTF-16 unit              |
-| N4 high surrogate counts both                 | red                  | red   | H3: spans follow their words > counts a sign of two UTF-16 unit                        |
-| N5 no max 0                                   | green                | green | equivalent: a negative index gives the same span                                       |
-| N6 no min                                     | red                  | red   | H5: spans that are not of the shape > moves a span past the end                        |
-| V1 key unchecked                              | red                  | red   | H6: url, id, uid and keys are not cleaned > prepareDocuments st                        |
-| V2 upper 17D                                  | red                  | red   | A1 the signs > no tag can be saved: the validator refuses each of its s                |
-| V3 lower 121                                  | red                  | red   | A1 the signs > no tag can be saved: the validator refuses each of its s                |
-| V4 to 1EF                                     | red                  | red   | hidden characters > 󠅿 is taken                                                          |
-| V5 drop 2063                                  | red                  | red   | hidden characters > a zero-width-style character in an unkno                           |
-| V6 g flag on shared regex                     | red                  | red   | A1 the signs > no tag can be saved: the validator refuses each of its s                |
-| K1 meta sample only if string                 | red                  | red   | writing > W27 takes no tag and no part of one, whatever rout                           |
-| K2 code plain                                 | red                  | red   | writing > W27 takes no tag and no part of one, whatever rout                           |
-| K3 meta old signs allowed                     | green                | red   | (now red) writing > W27 takes no tag and no part of one, whatever rout                 |
-| K4 meta not anchored first note only          | green                | red   | (now red) writing > W27 takes no tag and no part of one, whatever rout                 |
+**Round 2 of this task (the end state of this change).** The same two lists, run again on the end state, and
+the new mutants, one or more for each rule part. Each run alone on a frozen copy, with the unmutated copy green
+in the same run (the control). `mut.py`: 78 entries. Seven of them no longer match the source (`B:fetchLinks`,
+`G19`, `G20`, `G21`, `G28`, `G41`, `G44`: their strings were the old source's), and their `mut2.py` versions
+ran instead. `mut2.py`: 127 entries, of which six were retargeted to the new address look, since their strings
+were the old look's: `F4`, `F5`, `F6`, `F10`, `F11` and `O4` (each keeps what it tested: the scheme, the slash,
+the flag, the part of the class, and the line). New: 30. Of the 228 that ran, **204 red and 24 green**. The
+greens, unique: 9 equivalent, and 4 survive with a ruling.
+
+- Equivalent, no input can tell the two apart: `B:variations` (an inherited slice type has no `variations`);
+  `G21` (a text with `_` gets the same verdict from the underscore rule, which comes next in the list: `E1`);
+  `G25` (a trailing white space holds no hidden sign, and `HIDDEN_CHARACTER` holds none); `G39` (no Image
+  view is named `dimensions`: `IMAGE_KEYS` in `validate.ts` reserves the key, and a dimensions object has no
+  alt); `G42` (`n + 0` is `n`); `L4` (a preview always has a release, by type); `N5` (a negative index gives the
+  same span with or without the floor at 0, since `before[-1]` is `undefined` and reads as 0); `T4` lazy (the
+  class has no U+034F, so the lazy match stops at the same sign); `X4` (`isRecord(link)` and
+  `(link as Dict)?.link_type` agree on every input the client reads, which is JSON: an array, a null or a
+  primitive has no `link_type` that is `"Document"`).
+- Survive, ruled: `G26` (U+200B, U+200C, U+2063 and U+2064 in a text: the validator refuses them in data and the
+  importer removes them, so the preview never reads one); `G35` (no inherited key of a field holds a text, a list
+  or a link: nothing on `Object.prototype` is one); `G37` (no inherited type has `fields`); `G40` (an image with an
+  alt and no address is refused by the validator). Each has no row, as the brief rules.
+- At HEAD: `G28` was green (the image block's own `text` was not in a row) and is red now, through the row the
+  fixer added to B1's values; `G44` was red at HEAD and is red now. The rest of the round's mutants were not run
+  at HEAD.
+
+| Mutant (new, end state)            | Now | Row that kills it                                              |
+| ---------------------------------- | --- | -------------------------------------------------------------- |
+| NEW look after cleaning dropped    | red | H22c: two inputs, a page refused                               |
+| NEW empty tag kept                 | red | H22d: a tag the cleaning emptied goes                          |
+| NEW two made equal both kept       | red | H22d: a changed pair that becomes equal keeps one              |
+| NEW unchanged one made equal kept  | red | H22d: an equal tag the cleaning also made is dropped           |
+| NEW made counts empty              | red | H22d: an empty tag that came in empty is left as it came       |
+| NEW tidy off                       | red | H22d                                                           |
+| NEW address no scheme://           | red | A5: `https://x.co/Price List.pdf`, `FTP://x.co/Price List.pdf` |
+| NEW address no data or geo         | red | A5: `data:image/png base64 AAAA`, `geo:48.2 16.3 Vienna`       |
+| NEW address no mailto, tel or sms  | red | A5: `mailto:a@b.co?subject=Hello there`, `sms:+1 830 555 0100` |
+| NEW address no ./ and ../          | red | A5: `../files/Price List.pdf`                                  |
+| NEW address one slash only         | red | A5: `//cdn.x.co/Price List.pdf`                                |
+| NEW address no letter after slash  | red | A5: `/événements/Été 2026.pdf`                                 |
+| NEW address no digit after slash   | red | A5: `/2026/Price List.pdf`                                     |
+| NEW address no . after slash       | red | A5: `/.hidden dir/a b`                                         |
+| NEW address no _ after slash       | red | A5: `/_a b`                                                    |
+| NEW address no ~ after slash       | red | A5: `/~ann/Our Page`                                           |
+| NEW address no % after slash       | red | A5: `/%20 sale`                                                |
+| NEW address no - after slash       | red | A5: `/-x y`                                                    |
+| NEW address no colon-space rule    | red | A6: `Tel: 830 555 0100`                                        |
+| NEW json no { branch               | red | A5: `{"a": 1}`                                                 |
+| NEW json { needs quote only        | red | A5: `{} {a b}`                                                 |
+| NEW json { branch needs no end     | red | A6: `{"a" note`                                                |
+| NEW json [ no white space          | red | A5: `[ "a b" ]`                                                |
+| NEW json [ no quote                | red | A5: `["a" and more]`                                           |
+| NEW json [ no {                    | red | A5: `[{a b}]`                                                  |
+| NEW json [ no [                    | red | A5: `[[a b]]`                                                  |
+| NEW json [ no ]                    | red | A5: `[] a b]`                                                  |
+| NEW json [ no digit                | red | A5: `[1, "a"]`                                                 |
+| NEW json [ no -                    | red | A5: `[-1, x y]`                                                |
+| NEW json [ end not needed          | red | A6: `[1] Note`                                                 |
+| X3 any span (`mut2.py`, run again) | red | R2: a strong, an em or a label span's data is not followed     |
+
+Every other red entry of `mut.py` (60) and `mut2.py` (114) was red on the end state; the per-name log of that
+run is scratch, not committed.
+
+| Mutant                                        | At HEAD              | Now   | First red row now, or why green                                                                                                        |
+| --------------------------------------------- | -------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| B:strip one end                               | red                  | red   | A2 strip gives back exactly the text that was tagged > a broken tag sta                                                                |
+| B:strip empty                                 | red                  | red   | A2 strip gives back exactly the text that was tagged > a broken tag sta                                                                |
+| B:leading ws looked at                        | red                  | red   | A5 what gets no tag by its looks > left                                                                                                |
+| B:meta path may hold tag                      | red                  | red   | writing > W27 takes no tag and no part of one, whatever rout                                                                           |
+| B:variations without own (equiv)              | green                | green | equivalent: the prototype has no variations (brief, settled)                                                                           |
+| T1 path class from !                          | red                  | red   | A1 the signs > are the paths letters with 0xE0100 added, between two U                                                                 |
+| T2 no $ anchor                                | red                  | red   | A1 the signs > a path that cannot be written has none: a/é                                                                             |
+| T3 m flag                                     | red                  | red   | A1 the signs > a path that cannot be written has none: a\\n                                                                            |
+| T4 strip lazy                                 | green                | green | equivalent: a lazy group cannot pass U+034F                                                                                            |
+| T5 strip upper bound 17F                      | green                | red   | (now red) A2 strip gives back exactly the text that was tagged > a broken tag sta                                                      |
+| T6 strip lower bound 11F                      | green                | red   | (now red) A2 strip gives back exactly the text that was tagged > a broken tag sta                                                      |
+| G1 letter: L->L                               | N                    | red   | red                                                                                                                                    |
+| G2 colour no s                                | green                | red   | (now red) A5 what gets no tag by its looks > rgb(1,\\n 2, 3)                                                                           |
+| G3 colour no i                                | red                  | red   | A5 what gets no tag by its looks > RGBA(1 2 3 / 50%)                                                                                   |
+| G4 colour no end anchor                       | green                | red   | (now red) A6 what is words > Color(s) we stock                                                                                         |
+| G5 drop hwb                                   | green                | red   | (now red) A5 what gets no tag by its looks > hwb(1 2% 3%)                                                                              |
+| G6 drop color(                                | green                | red   | (now red) A5 what gets no tag by its looks > color(srgb 1 0 0)                                                                         |
+| G7 drop lab/lch                               | green                | red   | (now red) A5 what gets no tag by its looks > lab(1% 2 3)                                                                               |
+| G8 html later                                 | green                | red   | (now red) A5 what gets no tag by its looks > </p>Some words                                                                            |
+| G9 unit 1-3                                   | green                | red   | (now red) A5 what gets no tag by its looks > +2.5vmin                                                                                  |
+| G10 unit 1-5                                  | green                | red   | (now red) A6 what is words > 12Weeks                                                                                                   |
+| G11 unit no sign                              | green                | red   | (now red) A5 what gets no tag by its looks > -1.5rem                                                                                   |
+| G12 unit no i                                 | red                  | red   | A5 what gets no tag by its looks > 3D                                                                                                  |
+| G13 scheme needs nothing after                | red                  | red   | A6 what is words > Hours:                                                                                                              |
+| G14 scheme simple                             | green                | red   | (now red) A5 what gets no tag by its looks > svn+ssh:X                                                                                 |
+| G15 domain no path                            | red                  | red   | A5 what gets no tag by its looks > Example.com/Path                                                                                    |
+| G16 domain path only /                        | green                | red   | (now red) A5 what gets no tag by its looks > Example.com?q=X                                                                           |
+| G17 domain 3+                                 | green                | red   | (now red) A5 what gets no tag by its looks > Example.co                                                                                |
+| G18 domain needs no first                     | green                | red   | (now red) A6 what is words > .Hidden                                                                                                   |
+| G19 small no digit                            | n/a (source changed) | red   | A5 what gets no tag by its looks > s1                                                                                                  |
+| G20 small no -                                | n/a (source changed) | red   | A5 what gets no tag by its looks > request-info                                                                                        |
+| E1 small with _ back (equivalent)             | n/a (new mutant)     | green | equivalent: the cut of `_` is safe; the id rule still has it                                                                           |
+| G22 ten->eleven                               | green                | red   | (now red) A5 what gets no tag by its looks > Abcdefgh1X                                                                                |
+| G23 ten->nine                                 | green                | red   | (now red) A6 what is words > Abcdefgh1                                                                                                 |
+| G24 id no -                                   | red                  | red   | A5 what gets no tag by its looks > 6f1a2b3c-4D5E-6f70-8a9b-0c1d2e3f4a5                                                                 |
+| G25 hidden check on words                     | green                | green | equivalent: trailing white space holds no sign                                                                                         |
+| G26 hidden check only own signs               | green                | green | ruled: U+200B, U+200C, U+2063, U+2064 are refused in data and removed by the importer; the preview never reads one; no row (not asked) |
+| G27 \s test -> space                          | green                | red   | (now red) A6 what is words > Note:\xa0bring                                                                                            |
+| G28 image block text tagged too               | green                | red   | B1 texts, rich texts and alt texts are tagged, at every depth, and nothing else (the row added for G28)                                |
+| G29 start > end                               | red                  | red   | B3 a span goes with its words, and one to the end holds the t                                                                          |
+| G30 end > end                                 | red                  | red   | B3 a span goes with its words, and one to the end holds the t                                                                          |
+| G31 end = text.length                         | red                  | red   | B3 a span goes with its words, and one to the end holds the t                                                                          |
+| G32 end number check off                      | green                | red   | (now red) B4 what is not of its fields shape stays as it is, and nothi                                                                 |
+| G33 start number check off                    | green                | red   | (now red) B4 what is not of its fields shape stays as it is, and nothi                                                                 |
+| G34 span isRecord off                         | red                  | red   | B4 what is not of its fields shape stays as it is, and nothi                                                                           |
+| G35 own(values) off                           | green                | green | ruled: nothing on `Object.prototype` is a text, a list or a link; no row (not asked)                                                   |
+| G36 own variation off                         | green                | red   | (now red) B4 what is not of its fields shape stays as it is, and nothi                                                                 |
+| G37 own type off                              | green                | green | ruled: no inherited type has `fields`; no row (not asked)                                                                              |
+| G38 items path primary                        | red                  | red   | B1 texts, rich texts and alt texts are tagged, at every depth                                                                          |
+| G39 view tagged when alt is view only records | green                | green | equivalent: a dimensions object has no alt                                                                                             |
+| G40 image w/o url                             | green                | green | ruled: an image with an alt and no address is refused by the validator; no row (not asked)                                             |
+| G41 link to any type (A4 Web)                 | n/a (new mutant)     | red   | A links: only a link to a document is that documents, at eac                                                                           |
+| G42 tagged span data n                        | green                | green | equivalent: `n + 0` is the same text                                                                                                   |
+| G43 String(block.text) no trim on ws          | red                  | red   | A2 strip gives back exactly the text that was tagged > a space at the e                                                                |
+| G44 link text tagged                          | red                  | red   | B1 texts, rich texts and alt texts are tagged, at every depth, and nothing else                                                        |
+| G45 slice no variations guard                 | red                  | red   | B4 what is not of its fields shape stays as it is, and nothi                                                                           |
+| A1 Link field not followed                    | n/a (new mutant)     | red   | B2 what fetchLinks brought is tagged as its own documents                                                                              |
+| A2 hyperlink span not followed                | n/a (new mutant)     | red   | a page that a rich text or its picture links to is tagged as                                                                           |
+| A3 picture linkTo not followed                | n/a (new mutant)     | red   | a page that a rich text or its picture links to is tagged as                                                                           |
+| C1 moment look dropped                        | n/a (new mutant)     | red   | A5 what gets no tag by its looks > 2027-01-01T10:00:00Z                                                                                |
+| C2 address-begins look dropped                | n/a (new mutant)     | red   | A5 what gets no tag by its looks > tel:+1 (830) 555-0100                                                                               |
+| C3 eleven-letter id look dropped              | n/a (new mutant)     | red   | A5 what gets no tag by its looks > aBcDeFgHiJk                                                                                         |
+| T4a tag after white space                     | red                  | red   | A3 the tag stands before the white space at the end                                                                                    |
+| B1 tags not cleaned                           | n/a (new mutant)     | red   | H22 an import stores no tag in a pages own tags, and none i                                                                            |
+| B2 data not cleaned                           | red                  | red   | H22b an import stores data with no sign, or refuses it                                                                                 |
+| L1 first only                                 | red                  | red   | over file > C14 a previews every call gives tagged texts, dr                                                                           |
+| L2 not in lists                               | red                  | red   | over file > C14 a previews every call gives tagged texts, dr                                                                           |
+| L3 only with page                             | green                | red   | (now red) C16 a link that names another document, but is no link to on                                                                 |
+| L4 only with release                          | green                | green | equivalent: a preview always has a release (by type)                                                                                   |
+| L5 always                                     | red                  | red   | H22 an import stores no tag in a pages own tags, and none i                                                                            |
+| N1 no g                                       | red                  | red   | H22 an import stores no tag in a pages own tags, and none i                                                                            |
+| N2 count by unit always 1                     | red                  | red   | H3: spans follow their words > keeps the words, with emoji besi                                                                        |
+| N3 high surrogate counts late                 | green                | red   | (now red) H3: spans follow their words > counts a sign of two UTF-16 unit                                                              |
+| N4 high surrogate counts both                 | red                  | red   | H3: spans follow their words > counts a sign of two UTF-16 unit                                                                        |
+| N5 no max 0                                   | green                | green | equivalent: a negative index gives the same span                                                                                       |
+| N6 no min                                     | red                  | red   | H5: spans that are not of the shape > moves a span past the end                                                                        |
+| V1 key unchecked                              | red                  | red   | H6: url, id, uid and keys are not cleaned > prepareDocuments st                                                                        |
+| V2 upper 17D                                  | red                  | red   | A1 the signs > no tag can be saved: the validator refuses each of its s                                                                |
+| V3 lower 121                                  | red                  | red   | A1 the signs > no tag can be saved: the validator refuses each of its s                                                                |
+| V4 to 1EF                                     | red                  | red   | hidden characters > 󠅿 is taken                                                                                                          |
+| V5 drop 2063                                  | red                  | red   | hidden characters > a zero-width-style character in an unkno                                                                           |
+| V6 g flag on shared regex                     | red                  | red   | A1 the signs > no tag can be saved: the validator refuses each of its s                                                                |
+| K1 meta sample only if string                 | red                  | red   | writing > W27 takes no tag and no part of one, whatever rout                                                                           |
+| K2 code plain                                 | red                  | red   | writing > W27 takes no tag and no part of one, whatever rout                                                                           |
+| K3 meta old signs allowed                     | green                | red   | (now red) writing > W27 takes no tag and no part of one, whatever rout                                                                 |
+| K4 meta not anchored first note only          | green                | red   | (now red) writing > W27 takes no tag and no part of one, whatever rout                                                                 |
 
 Browser, the four T4 mutants (`e2e.sh`, `tests/e2e/tags.spec.ts -g T4 --project=1280`; the unmutated run is
 green: 1 passed, 1.5 minutes):
@@ -328,19 +401,30 @@ it is]`.
    (was each 8 on every page); the page without tags is looked at again only after a red, and the planted
    `/endings` check is kept.
 8. `client/tagging.test.ts`, B5 "a document whose id cannot be written is not tagged": removed (a cut, rule E).
-9. `tags.test.ts`, A7: the texts of the megabyte test gained six pieces; the assertion is the same.
+9. `tags.test.ts`, A7: the texts of the megabyte test gained ten pieces (`./`, `../`, `//`, `data:`, `geo:`, `/é`,
+   `{"`, `{}`, `[1`, `[ "`); the assertion is the same.
+10. `tags.test.ts`, A5 and A6: `/24 hours` moved from the words of A6 (the reviewers' row in `rows.diff`) to the
+    addresses of A5. The address look takes a slash and a digit (`/2026/Price List.pdf`), so the rule decides it.
+11. `import/tags-sec.test.ts`, H22b: `expect(out.cleaned.length).toBeGreaterThan(0)` is now the exact path of each
+    case (`documents/0/tags/1`, or `documents/0/title`).
+12. `client/tagging.test.ts`, B1 values: the rich text's image gained a `text` (G28's row); what it is asserted to
+    be does not change.
 
-New rows: `tags.test.ts` A2 (two signs), A5 and A6 (the looks, with `svn+ssh:X`, from G14), `client/tagging.test.ts`
-(B4 slice and span; the links by place, Web, Media, Any, Document), `import/tags-sec.test.ts` (H22, C16, and H22b:
-one row per stored value, 13 cases), `preview.test.ts` C14 (one address), `writing.test.ts` W27 (two), and
-`clean.test.ts` H3 (the split, above).
+New rows: `tags.test.ts` A2 (two signs), A5 and A6 (the looks, with `svn+ssh:X`, from G14; the address parts, one
+text each; the JSON looks; what cannot be told from words), `client/tagging.test.ts` (B4 slice and span; the links by
+place, Web, Media, Any, Document; R1, a link followed to the end of its text), `import/tags-sec.test.ts` (H22, C16,
+H22b: one row per stored value, 13 cases; H22c: two inputs, a page refused; H22d: the tidy of the tags),
+`preview.test.ts` C14 (one address), `writing.test.ts` W27 (two), and `clean.test.ts` H3 (the split, above).
 
 ## Counts
 
-- Core, the client, tags, import, schema and writing folders, and `packages/sveltekit/src/preview.test.ts`, with
-  sqld: 25 files, 1,629 passed. The root `vitest run`: 70 files, 4,100 passed, 2 skipped.
-- Browser, as above: 273 passed, 15 skipped.
-- `pnpm lint`, `pnpm check` (tsc and the two Svelte checks, 0 errors), `pnpm build`: green.
+- Core, the client, `tags.test.ts`, import, schema and writing folders, with sqld (the fix-2 command of the brief):
+  24 files, 1,655 passed, 0 skipped. The root `vitest run` (`pnpm test`): 70 files, 4,150 passed, 2 skipped (both
+  skipped before this change, in other files).
+- Browser, `tags.spec.ts` at 1280 only: 11 passed. The 900 and 390 widths, and Firefox and WebKit, were not run in
+  this round.
+- `pnpm lint` (prettier and eslint over the repo) and `pnpm check` (tsc and the two Svelte checks, 0 errors) are
+  green. `pnpm build` was not run in this round.
 
 ## Gaps in the spec, and what was done
 

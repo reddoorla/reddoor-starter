@@ -1,6 +1,6 @@
 import { messageOf } from "../schema/messages.ts";
 import type { Schema } from "../schema/types.ts";
-import { validateDocument, type Issue } from "../schema/validate.ts";
+import { HIDDEN_CHARACTER, validateDocument, type Issue } from "../schema/validate.ts";
 import { withoutHidden } from "./clean.ts";
 import { isRepository, parseAssetUrl, safeFileName } from "./urls.ts";
 
@@ -64,6 +64,28 @@ export const MAX_ALTERNATES = 200;
 
 const isObject = (value: unknown): value is Obj =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+// Rule 9, after the cleaning: a tag the cleaning made empty goes, and of two it made equal one stays.
+// A tag that came in equal, or empty, is left as it came: two equal ones are both kept.
+function tidyTags(before: readonly string[], after: readonly string[]): string[] {
+  // What the cleaning made, each value once: a list of 200,000 is read in one pass.
+  const made = new Set<string>();
+  after.forEach((tag, n) => {
+    if (tag !== before[n] && tag !== "") made.add(tag);
+  });
+  const kept = new Set<string>();
+  const out: string[] = [];
+  after.forEach((tag, n) => {
+    if (tag === before[n]) {
+      // Unchanged, but the cleaning made another one of it: that one stays, not this.
+      if (!made.has(tag)) out.push(tag);
+    } else if (tag !== "" && !kept.has(tag)) {
+      kept.add(tag);
+      out.push(tag);
+    }
+  });
+  return out;
+}
 
 // A time with a zone, as Prismic writes it (+0000), stored in UTC. Undefined when it has none,
 // when its day is not in the calendar (Date.parse shifts 02-30 to 03-02), or when its year in UTC
@@ -437,7 +459,17 @@ export function prepareDocuments(schema: Schema, repository: string, input: unkn
     // Before step 1: the hidden characters go, so the validator, the rewrite and the alt texts see the clean words.
     const data = withoutHidden(outer.doc.data, at(""), cleaned) as Obj;
     // The page's own tags are stored, and published, so they lose their hidden characters too (rule 9).
-    const tags = withoutHidden(outer.tags, at("tags"), cleaned);
+    // The cleaning does not always reach them (a list past the limits is given back as it is), so a
+    // sign left in one refuses the page, as the validator would refuse it in the data.
+    const tags = tidyTags(outer.tags, withoutHidden(outer.tags, at("tags"), cleaned) as string[]);
+    if (tags.some((tag) => HIDDEN_CHARACTER.test(tag))) {
+      issues.push({
+        path: at("tags"),
+        code: "hidden_character",
+        message: "a zero-width or invisible character is in this text",
+      });
+      continue;
+    }
     // Step 1: the validator on the cleaned data.
     const first = validateDocument(schema, { type: outer.type, data: data as Obj });
     if (!first.ok) {
