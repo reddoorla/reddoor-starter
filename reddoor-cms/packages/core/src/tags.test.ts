@@ -168,6 +168,7 @@ describe("A5 what gets no tag by its looks", () => {
     ...["/événements/Été 2026.pdf", "data:image/png base64 AAAA", "geo:48.2 16.3 Vienna"],
     ...['{ "lat": 30.1, "lng": -97.7 }', '{\n  "lat": 30.1\n}'],
     ...["/24 hours", "./a b", '{"a": 1}', '{"a": "b c"}', "{}", '[1, "a"]', "[-1, x y]"],
+    ...['[\n  "a b",\n  1\n]', "s3://bucket/Price List.pdf", "/日本語/価格 表.pdf"],
     ...["[{a b}]", "[] a b]", '[ "a b" ]', '["a" and more]', "[[a b]]", "{} {a b}"],
     ...["2027-01-01 10:00:00Z", "2027-01-01T10:00:00.000-06:00", "2027-01-01t10:00 +00:00"],
     ...["aBcDeFgHi-k", "ABcDEFGHI-K"],
@@ -209,6 +210,7 @@ describe("A6 what is words", () => {
       "mt-4 text-center",
     ],
     ...["USD", "en-US"],
+    ...["/(per month)", "/½ price", "...//x y", "Mon:/Tue: closed", "[2027]\nDoors open"],
     ...["Abcdefgh1", "12Weeks", ".Hidden", "Color(s) we stock", "Note:\u00a0bring"],
   ])("%j", (text) => {
     expect(tagText(text, "a/0")).toBe(text + TAG);

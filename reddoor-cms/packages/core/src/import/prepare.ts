@@ -65,24 +65,17 @@ export const MAX_ALTERNATES = 200;
 const isObject = (value: unknown): value is Obj =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// Rule 9, after the cleaning: a tag the cleaning made empty goes, and of two it made equal one stays.
-// A tag that came in equal, or empty, is left as it came: two equal ones are both kept.
+// Rule 9, after the cleaning: a tag the cleaning made empty goes, and so does one it made equal to
+// another. A tag that came clean is left as it came, and where it was.
 function tidyTags(before: readonly string[], after: readonly string[]): string[] {
-  // What the cleaning made, each value once: a list of 200,000 is read in one pass.
-  const made = new Set<string>();
-  after.forEach((tag, n) => {
-    if (tag !== before[n] && tag !== "") made.add(tag);
-  });
-  const kept = new Set<string>();
+  const kept = new Set(after.filter((tag, n) => tag === before[n]));
   const out: string[] = [];
   after.forEach((tag, n) => {
-    if (tag === before[n]) {
-      // Unchanged, but the cleaning made another one of it: that one stays, not this.
-      if (!made.has(tag)) out.push(tag);
-    } else if (tag !== "" && !kept.has(tag)) {
+    if (tag !== before[n]) {
+      if (tag === "" || kept.has(tag)) return;
       kept.add(tag);
-      out.push(tag);
     }
+    out.push(tag);
   });
   return out;
 }

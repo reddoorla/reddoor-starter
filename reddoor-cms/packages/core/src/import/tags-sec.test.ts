@@ -242,3 +242,31 @@ it("H22d a tag the cleaning made empty goes, and of two it made equal one stays;
     "documents/0/tags/8",
   ]);
 });
+
+it.each([
+  [
+    ["News", "Other", "Ne\u200bws"],
+    ["News", "Other"],
+  ],
+  [
+    ["News", "News", "Ne\u200bws"],
+    ["News", "News"],
+  ],
+])("H22e the tag that came clean stays where it was, and its twin goes: %j", (tags, want) => {
+  const out = prepareDocuments(schema, "caltex-landing", [
+    card("card-twin", { link_type: "Any" }, tags),
+  ]);
+  expect(JSON.parse(out.documents[0]?.tags ?? "null")).toStrictEqual(want);
+});
+
+it("H22f the sign may be in any tag, and each page with one is listed", () => {
+  const tags = ["Old", "News\udb40\u200b\udd30"];
+  const out = prepareDocuments(schema, "caltex-landing", [
+    card("card-a", { link_type: "Any" }, tags),
+    card("card-b", { link_type: "Any" }, tags),
+  ]);
+  expect(out.issues.map(({ path }) => path)).toStrictEqual([
+    "documents/0/tags",
+    "documents/1/tags",
+  ]);
+});

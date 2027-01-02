@@ -99,13 +99,13 @@ text), `<id>/slices/0/items/1/note`. After the id they are the steps into `data`
    blank; has no letter (numbers, prices, dates, phone numbers); is a CSS colour; starts with `<`; is, whole, a
    moment (a date and a time, as a computer writes one); is JSON (`{` and then `"` or `}`, or `[` and then `"`, `{`, `[`, `]`, a digit or `-`, white space between allowed, up to the closing bracket at the end); or starts with an
    address that has white space in it: a scheme with `://`; `mailto:`, `tel:`, `sms:`, `data:` or `geo:` with no
-   white space after the colon; or a slash, or `../`, and then a letter, a digit or one of `. _ ~ % -`
+   white space after the colon; or one or two slashes, with up to two dots before them, and then a letter, a digit or one of `. _ ~ % -`
    (`tel:+1 830 555 0100`, `/files/Price List.pdf`, `/2026/Price List.pdf`, `../files/Price List.pdf`). `/ per month`
    is words. Nor for a single word that is a number with its unit, an address, an email or a
    domain, is small letters, digits and `-` alone, has an underscore, has a digit and ten letters or more, or
    is eleven letters with a capital after a small one (one in eight of YouTube's ids has no digit). What cannot
    be told from words keeps its tag: `calc(100% - 2rem)`, `mt-4 text-center`, `USD`, `en-US`, and a text wholly
-   in brackets, `[Your name here]`. A component that needs one of these as a value takes it from a field of
+   in brackets that is not JSON by its start, `[Your name here]`; `[24 hours a day]` loses it. A component that needs one of these as a value takes it from a field of
    another kind. **When in doubt, no tag:** a missing one costs a tap in the panel, a wrong one breaks the
    preview. On CalTex it costs six alts of one small word (`aed`, `a`, `one`, `ct`) and no text [M].
 7. **The tag stands after the last letter**, before the white space a text ends with. A span that reaches the
@@ -122,7 +122,7 @@ text), `<id>/slices/0/items/1/note`. After the id they are the steps into `data`
    A page's own `tags` are cleaned the same way, and then checked: a sign left in one refuses the page
    (`hidden_character`, at `documents/N/tags`), since a list past the limits is not read by the cleaning, and two
    halves of a sign can join in it. Of the tags the cleaning changed, one it made empty goes, and of two it made
-   equal one stays; a tag that came in equal, or empty, is left as it came.
+   equal one stays, the one that came clean if there is one; a tag that came in equal, or empty, is left as it came.
 
    | Kept, though beside them            | It is in                                       |
    | ----------------------------------- | ---------------------------------------------- |
@@ -140,17 +140,17 @@ text), `<id>/slices/0/items/1/note`. After the id they are the steps into `data`
 **Each value an import stores, and what holds it** (rule 9, for the importer). A value with no pattern of its own
 is cleaned; the validator refuses a sign in any string of the data, as the last line.
 
-| Stored value                                        | Held by                                                                                                                                   |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`, the ids of `alternate_languages`, picture ids | pattern `[A-Za-z0-9_-]`: refused                                                                                                          |
-| `uid`                                               | pattern of letters, digits and `._~-`: refused                                                                                            |
-| `lang`                                              | pattern `[A-Za-z0-9-]`: refused                                                                                                           |
-| `type`                                              | the schema: one of its types, and none has a sign: refused                                                                                |
-| first and last publication dates                    | pattern of a zoned time: refused                                                                                                          |
-| `tags`                                              | **cleaned** (`withoutHidden`), reported as `documents/N/tags/M`, then **refused** (`documents/N/tags`) if a sign is left; H22, H22c, H22d |
-| `data`: texts, alts, credits, blocks, spans         | **cleaned**, reported by path; H22b                                                                                                       |
-| a picture's file name                               | `safeFileName`: only `A-Za-z0-9._-` survive                                                                                               |
-| a `url` in `data`, and a file's address             | refused by the validator, as U+200B is. Ruled: U+034F in an imported url stays refused                                                    |
+| Stored value                                        | Held by                                                                                                                                     |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, the ids of `alternate_languages`, picture ids | pattern `[A-Za-z0-9_-]`: refused                                                                                                            |
+| `uid`                                               | pattern of letters, digits and `._~-`: refused                                                                                              |
+| `lang`                                              | pattern `[A-Za-z0-9-]`: refused                                                                                                             |
+| `type`                                              | the schema: one of its types, and none has a sign: refused                                                                                  |
+| first and last publication dates                    | pattern of a zoned time: refused                                                                                                            |
+| `tags`                                              | **cleaned** (`withoutHidden`), reported as `documents/N/tags/M`, then **refused** (`documents/N/tags`) if a sign is left; H22, H22c to H22f |
+| `data`: texts, alts, credits, blocks, spans         | **cleaned**, reported by path; H22b                                                                                                         |
+| a picture's file name                               | `safeFileName`: only `A-Za-z0-9._-` survive                                                                                                 |
+| a `url` in `data`, and a file's address             | refused by the validator, as U+200B is. Ruled: U+034F in an imported url stays refused                                                      |
 
 **What is stored already stays saveable.** Before this change U+034F could be saved. No site is live on the
 CMS, and the demo is seeded anew at each build. An import cleans the new signs as it cleans U+200B: H21
@@ -221,18 +221,17 @@ in the same run (the control). `mut.py`: 78 entries. Seven of them no longer mat
 ran instead. `mut2.py`: 127 entries, of which six were retargeted to the new address look, since their strings
 were the old look's: `F4`, `F5`, `F6`, `F10`, `F11` and `O4` (each keeps what it tested: the scheme, the slash,
 the flag, the part of the class, and the line). New: 30. Of the 228 that ran, **204 red and 24 green**. The
-greens, unique: 9 equivalent, and 4 survive with a ruling.
+greens, unique: 8 equivalent, and 5 survive with a ruling.
 
 - Equivalent, no input can tell the two apart: `B:variations` (an inherited slice type has no `variations`);
   `G21` (a text with `_` gets the same verdict from the underscore rule, which comes next in the list: `E1`);
-  `G25` (a trailing white space holds no hidden sign, and `HIDDEN_CHARACTER` holds none); `G39` (no Image
-  view is named `dimensions`: `IMAGE_KEYS` in `validate.ts` reserves the key, and a dimensions object has no
-  alt); `G42` (`n + 0` is `n`); `L4` (a preview always has a release, by type); `N5` (a negative index gives the
+  `G25` (a trailing white space holds no hidden sign, and `HIDDEN_CHARACTER` holds none); `G42` (`n + 0` is `n`); `L4` (a preview always has a release, by type); `N5` (a negative index gives the
   same span with or without the floor at 0, since `before[-1]` is `undefined` and reads as 0); `T4` lazy (the
   class has no U+034F, so the lazy match stops at the same sign); `X4` (`isRecord(link)` and
   `(link as Dict)?.link_type` agree on every input the client reads, which is JSON: an array, a null or a
   primitive has no `link_type` that is `"Document"`).
-- Survive, ruled: `G26` (U+200B, U+200C, U+2063 and U+2064 in a text: the validator refuses them in data and the
+- Survive, ruled: `G39` (an `alt` inside an image's `dimensions` passes the validator and gets a tag; no page
+  draws it); `G26` (U+200B, U+200C, U+2063 and U+2064 in a text: the validator refuses them in data and the
   importer removes them, so the preview never reads one); `G35` (no inherited key of a field holds a text, a list
   or a link: nothing on `Object.prototype` is one); `G37` (no inherited type has `fields`); `G40` (an image with an
   alt and no address is refused by the validator). Each has no row, as the brief rules.
@@ -240,39 +239,39 @@ greens, unique: 9 equivalent, and 4 survive with a ruling.
   fixer added to B1's values; `G44` was red at HEAD and is red now. The rest of the round's mutants were not run
   at HEAD.
 
-| Mutant (new, end state)            | Now | Row that kills it                                              |
-| ---------------------------------- | --- | -------------------------------------------------------------- |
-| NEW look after cleaning dropped    | red | H22c: two inputs, a page refused                               |
-| NEW empty tag kept                 | red | H22d: a tag the cleaning emptied goes                          |
-| NEW two made equal both kept       | red | H22d: a changed pair that becomes equal keeps one              |
-| NEW unchanged one made equal kept  | red | H22d: an equal tag the cleaning also made is dropped           |
-| NEW made counts empty              | red | H22d: an empty tag that came in empty is left as it came       |
-| NEW tidy off                       | red | H22d                                                           |
-| NEW address no scheme://           | red | A5: `https://x.co/Price List.pdf`, `FTP://x.co/Price List.pdf` |
-| NEW address no data or geo         | red | A5: `data:image/png base64 AAAA`, `geo:48.2 16.3 Vienna`       |
-| NEW address no mailto, tel or sms  | red | A5: `mailto:a@b.co?subject=Hello there`, `sms:+1 830 555 0100` |
-| NEW address no ./ and ../          | red | A5: `../files/Price List.pdf`                                  |
-| NEW address one slash only         | red | A5: `//cdn.x.co/Price List.pdf`                                |
-| NEW address no letter after slash  | red | A5: `/événements/Été 2026.pdf`                                 |
-| NEW address no digit after slash   | red | A5: `/2026/Price List.pdf`                                     |
-| NEW address no . after slash       | red | A5: `/.hidden dir/a b`                                         |
-| NEW address no _ after slash       | red | A5: `/_a b`                                                    |
-| NEW address no ~ after slash       | red | A5: `/~ann/Our Page`                                           |
-| NEW address no % after slash       | red | A5: `/%20 sale`                                                |
-| NEW address no - after slash       | red | A5: `/-x y`                                                    |
-| NEW address no colon-space rule    | red | A6: `Tel: 830 555 0100`                                        |
-| NEW json no { branch               | red | A5: `{"a": 1}`                                                 |
-| NEW json { needs quote only        | red | A5: `{} {a b}`                                                 |
-| NEW json { branch needs no end     | red | A6: `{"a" note`                                                |
-| NEW json [ no white space          | red | A5: `[ "a b" ]`                                                |
-| NEW json [ no quote                | red | A5: `["a" and more]`                                           |
-| NEW json [ no {                    | red | A5: `[{a b}]`                                                  |
-| NEW json [ no [                    | red | A5: `[[a b]]`                                                  |
-| NEW json [ no ]                    | red | A5: `[] a b]`                                                  |
-| NEW json [ no digit                | red | A5: `[1, "a"]`                                                 |
-| NEW json [ no -                    | red | A5: `[-1, x y]`                                                |
-| NEW json [ end not needed          | red | A6: `[1] Note`                                                 |
-| X3 any span (`mut2.py`, run again) | red | R2: a strong, an em or a label span's data is not followed     |
+| Mutant (new, end state)               | Now | Row that kills it                                              |
+| ------------------------------------- | --- | -------------------------------------------------------------- |
+| NEW look after cleaning dropped       | red | H22c: two inputs, a page refused                               |
+| NEW empty tag kept                    | red | H22d: a tag the cleaning emptied goes                          |
+| NEW two made equal both kept          | red | H22d: a changed pair that becomes equal keeps one              |
+| NEW cleaned twin kept, clean one goes | red | H22e: the one that came clean stays, in its place (round 3)    |
+| NEW look at the first tag only        | red | H22f: the sign is in the second tag (round 3)                  |
+| NEW tidy off                          | red | H22d                                                           |
+| NEW address no scheme://              | red | A5: `https://x.co/Price List.pdf`, `FTP://x.co/Price List.pdf` |
+| NEW address no data or geo            | red | A5: `data:image/png base64 AAAA`, `geo:48.2 16.3 Vienna`       |
+| NEW address no mailto, tel or sms     | red | A5: `mailto:a@b.co?subject=Hello there`, `sms:+1 830 555 0100` |
+| NEW address no ./ and ../             | red | A5: `../files/Price List.pdf`                                  |
+| NEW address one slash only            | red | A5: `//cdn.x.co/Price List.pdf`                                |
+| NEW address no letter after slash     | red | A5: `/événements/Été 2026.pdf`                                 |
+| NEW address no digit after slash      | red | A5: `/2026/Price List.pdf`                                     |
+| NEW address no . after slash          | red | A5: `/.hidden dir/a b`                                         |
+| NEW address no _ after slash          | red | A5: `/_a b`                                                    |
+| NEW address no ~ after slash          | red | A5: `/~ann/Our Page`                                           |
+| NEW address no % after slash          | red | A5: `/%20 sale`                                                |
+| NEW address no - after slash          | red | A5: `/-x y`                                                    |
+| NEW address no colon-space rule       | red | A6: `Tel: 830 555 0100`                                        |
+| NEW json no { branch                  | red | A5: `{"a": 1}`                                                 |
+| NEW json { needs quote only           | red | A5: `{} {a b}`                                                 |
+| NEW json { branch needs no end        | red | A6: `{"a" note`                                                |
+| NEW json [ no white space             | red | A5: `[ "a b" ]`                                                |
+| NEW json [ no quote                   | red | A5: `["a" and more]`                                           |
+| NEW json [ no {                       | red | A5: `[{a b}]`                                                  |
+| NEW json [ no [                       | red | A5: `[[a b]]`                                                  |
+| NEW json [ no ]                       | red | A5: `[] a b]`                                                  |
+| NEW json [ no digit                   | red | A5: `[1, "a"]`                                                 |
+| NEW json [ no -                       | red | A5: `[-1, x y]`                                                |
+| NEW json [ end not needed             | red | A6: `[1] Note`                                                 |
+| X3 any span (`mut2.py`, run again)    | red | R2: a strong, an em or a label span's data is not followed     |
 
 Every other red entry of `mut.py` (60) and `mut2.py` (114) was red on the end state; the per-name log of that
 run is scratch, not committed.
@@ -328,7 +327,7 @@ run is scratch, not committed.
 | G36 own variation off                         | green                | red   | (now red) B4 what is not of its fields shape stays as it is, and nothi                                                                 |
 | G37 own type off                              | green                | green | ruled: no inherited type has `fields`; no row (not asked)                                                                              |
 | G38 items path primary                        | red                  | red   | B1 texts, rich texts and alt texts are tagged, at every depth                                                                          |
-| G39 view tagged when alt is view only records | green                | green | equivalent: a dimensions object has no alt                                                                                             |
+| G39 view tagged when alt is view only records | green                | green | ruled: nobody would see it, no page draws it                                                                                           |
 | G40 image w/o url                             | green                | green | ruled: an image with an alt and no address is refused by the validator; no row (not asked)                                             |
 | G41 link to any type (A4 Web)                 | n/a (new mutant)     | red   | A links: only a link to a document is that documents, at eac                                                                           |
 | G42 tagged span data n                        | green                | green | equivalent: `n + 0` is the same text                                                                                                   |
@@ -413,13 +412,14 @@ it is]`.
 New rows: `tags.test.ts` A2 (two signs), A5 and A6 (the looks, with `svn+ssh:X`, from G14; the address parts, one
 text each; the JSON looks; what cannot be told from words), `client/tagging.test.ts` (B4 slice and span; the links by
 place, Web, Media, Any, Document; R1, a link followed to the end of its text), `import/tags-sec.test.ts` (H22, C16,
-H22b: one row per stored value, 13 cases; H22c: two inputs, a page refused; H22d: the tidy of the tags),
+H22b: one row per stored value, 13 cases; H22c: two inputs, a page refused; H22d: the tidy of the tags; H22e, two
+inputs, and H22f: from review round 3),
 `preview.test.ts` C14 (one address), `writing.test.ts` W27 (two), and `clean.test.ts` H3 (the split, above).
 
 ## Counts
 
 - Core, the client, `tags.test.ts`, import, schema and writing folders, with sqld (the fix-2 command of the brief):
-  24 files, 1,655 passed, 0 skipped. The root `vitest run` (`pnpm test`): 70 files, 4,150 passed, 2 skipped (both
+  24 files, 1,668 passed, 0 skipped (after round 3). The root `vitest run` (`pnpm test`): 70 files, 4,150 passed, 2 skipped (both
   skipped before this change, in other files).
 - Browser, `tags.spec.ts` at 1280 only: 11 passed. The 900 and 390 widths, and Firefox and WebKit, were not run in
   this round.
