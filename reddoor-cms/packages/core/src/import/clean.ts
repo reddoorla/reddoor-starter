@@ -4,7 +4,7 @@ type Obj = Record<string, unknown>;
 
 // Their values are left as they are: an address or an id changed would be another one.
 const KEPT = new Set(["url", "id", "uid"]);
-const HIDDEN = new RegExp(HIDDEN_CHARACTER.source, "g");
+const HIDDEN = new RegExp(HIDDEN_CHARACTER.source, "gu");
 
 const isObject = (value: unknown): value is Obj =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -13,9 +13,11 @@ const isObject = (value: unknown): value is Obj =>
 // A span that held only hidden characters goes.
 function spansOf(text: string, spans: unknown[]): unknown[] {
   // Counted once: a text may be a megabyte long, with more spans than the validator will take.
+  // An index counts UTF-16 units, and a hidden character can be two.
   const before = [0];
-  for (const char of text.split("")) {
-    before.push((before.at(-1) ?? 0) + (HIDDEN_CHARACTER.test(char) ? 1 : 0));
+  for (const char of text) {
+    const hidden = HIDDEN_CHARACTER.test(char) ? 1 : 0;
+    for (let unit = 0; unit < char.length; unit++) before.push((before.at(-1) ?? 0) + hidden);
   }
   const moved = (index: number): number =>
     index - (before[Math.min(Math.max(index, 0), text.length)] ?? 0);

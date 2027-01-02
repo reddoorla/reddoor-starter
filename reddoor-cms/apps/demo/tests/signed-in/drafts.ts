@@ -3,6 +3,7 @@
 //   node tests/signed-in/drafts.ts <folder>
 import { join } from "node:path";
 import { openDb } from "@reddoorla/cms-core";
+import { ENDINGS } from "../fixture-slices/endings.ts";
 import { BEACONS, PLANTS, SECRET, SWALLOWS } from "./plants.ts";
 
 const AT = "2026-01-02T00:00:00.000Z";
@@ -120,6 +121,76 @@ for (const [name, html] of Object.entries(LEAVES)) {
   await document(name, name);
   await draft(name, "reach", name, page(`Reach ${name}`, [raw(html)]));
 }
+
+// Two pages for the tags (docs/tasks/22-tags.md), live and with no draft, so the public page is the
+// same one without them. `fixtures` holds a field of each kind, `endings` texts that end in all ways.
+const { logo, logo_mark } = home as unknown as { logo: Data; logo_mark: Data };
+const rich = (text: string, type = "paragraph", spans: unknown[] = []) => ({
+  ...{ type, text, spans, direction: "ltr" },
+});
+const block = (type: string, primary: Data, items: Data[] = []) => ({
+  ...{ id: `${type}$1`, slice_type: type, slice_label: null, variation: "default" },
+  ...{ version: "initial", items, primary },
+});
+const web = { link_type: "Web", url: "https://example.com/" };
+const everyKind: Data = {
+  text: "A text of its own",
+  rich: [
+    rich("A heading", "heading3"),
+    // Bold, and a link, to the end of a text that ends in a space.
+    rich("Some words, and the last are bold ", "paragraph", [
+      { type: "em", start: 0, end: 4 },
+      { type: "strong", start: 20, end: 34 },
+    ]),
+    rich("And here a link", "paragraph", [{ type: "hyperlink", start: 9, end: 15, data: web }]),
+    rich("An item", "list-item"),
+    rich("Another", "list-item"),
+  ],
+  picture: {
+    ...{ ...logo, alt: "A picture of ours" },
+    Phone: { ...logo_mark, alt: "The same, for a phone" },
+  },
+  link: web,
+  side: "right",
+  loud: true,
+  size: 3,
+  tint: "#ea7724",
+  day: "2026-01-02",
+  moment: "2026-01-02T03:04:05+0000",
+  rows: [{ label: "First row" }, { label: "Second row" }, { label: null }],
+  anchor: "every-kind",
+  hint: "Shown on hover",
+};
+await document(
+  "fixtures",
+  "fixtures",
+  page("The fixtures", [
+    block("accordion", {
+      items: [
+        { title: "How long does it take?", body: "About a week." },
+        { title: "What does it cost?", body: "Ask us. " },
+      ],
+      allowMultiple: false,
+    }),
+    block("cta_banner", {
+      heading: [rich("Ready to start?", "heading2")],
+      buttonLabel: "Talk with us",
+      buttonLink: web,
+      background: "dark",
+    }),
+    block("every_kind", everyKind, [{ note: "A note in items" }]),
+  ]),
+);
+await document(
+  "endings",
+  "endings",
+  page("The endings", [
+    block("every_kind", {
+      ...everyKind,
+      ...{ rich: ENDINGS.map((text) => rich(text)), rows: ENDINGS.map((label) => ({ label })) },
+    }),
+  ]),
+);
 
 // A draft whose JSON is not UTF-8. The table takes it.
 await release("broken");

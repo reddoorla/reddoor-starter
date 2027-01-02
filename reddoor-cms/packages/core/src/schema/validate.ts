@@ -73,7 +73,9 @@ const SLICE_KEYS = new Set([
 // An image's own keys. Every other key of an Image value is a responsive view.
 const IMAGE_KEYS = new Set(["id", "url", "alt", "copyright", "dimensions", "edit"]);
 const SAFE_SCHEMES = new Set(["http", "https", "mailto", "tel"]);
-export const HIDDEN_CHARACTER = /[\u200B\u200C\u2063\u2064]/;
+// What no text and no key may hold, and the importer takes out: the signs that an editor's marks
+// have been made of. The first two are the tags' of today (docs/tasks/22-tags.md, rule 9).
+export const HIDDEN_CHARACTER = /[\u034F\u{E0120}-\u{E017E}\u200B\u200C\u2063\u2064]/u;
 
 function at(prefix: string, key: string | number): string {
   return prefix === "" ? String(key) : `${prefix}/${String(key)}`;

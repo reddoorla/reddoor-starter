@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { caltexInput, readFixture } from "../schema/caltex-fixtures.ts";
 import { loadSchema } from "../schema/load.ts";
+import { encode } from "../tags.ts";
+import { validateDocument } from "../schema/validate.ts";
 import { withoutHidden } from "./clean.ts";
 import { prepareDocuments } from "./prepare.ts";
 
@@ -64,6 +66,33 @@ it("H15: the words inside a span's own data are cleaned", () => {
   const moved = prepare({ title: [paragraph(`${ZW}ab`, [{ ...label, start: 1, end: 2 }])] });
   expect(moved.issues).toEqual([]);
   expect(moved.documents[0]?.data).not.toContain(ZW);
+});
+
+it("H21: a page with the signs of a tag is imported without them, and only without them is it one", () => {
+  const tag = encode("abc/title/0");
+  const before = {
+    title: [paragraph(`Contact${tag} us \u034F`, [{ ...strong, start: 0, end: 7 + tag.length }])],
+    meta_title: `\u{E0150}Flag \u{1F3F4}\u{E0075}\u{E007F} and \u845B\u{E0100}`,
+  };
+  const prepared = prepare(before);
+  expect(prepared.issues).toEqual([]);
+  expect(prepared.cleaned).toEqual(["documents/0/title/0/text", "documents/0/meta_title"]);
+  const data = JSON.parse(prepared.documents[0]?.data ?? "") as Obj;
+  expect([data.title, data.meta_title]).toEqual([
+    [paragraph("Contact us ", [{ ...strong, start: 0, end: 7 }])],
+    "Flag \u{1F3F4}\u{E0075}\u{E007F} and \u845B\u{E0100}",
+  ]);
+  // What the import stored can be saved; what it was given could not.
+  const check = (one: Obj) =>
+    validateDocument(schema, { type: "page", data: one }).errors.map(({ code, path }) => [
+      code,
+      path,
+    ]);
+  expect(check(data)).toEqual([]);
+  expect(check(document(before).data as Obj)).toEqual([
+    ["hidden_character", "title/0/text"],
+    ["hidden_character", "meta_title"],
+  ]);
 });
 
 it("H16: a string at the validator's last depth is cleaned", () => {

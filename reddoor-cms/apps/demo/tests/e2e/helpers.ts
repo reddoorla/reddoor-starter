@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
-import type { BrowserContext, Page } from "@playwright/test";
+import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { strip } from "@reddoorla/cms-core/tags";
 
 export const APP = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const PUBLIC = "http://localhost:4173";
@@ -56,6 +57,10 @@ export function slice(of: FixtureDoc, type: string): Slice {
   if (!found) throw new Error(`No ${type} slice`);
   return found;
 }
+
+/** One heading of a preview holds these words and no more, its tag aside (docs/tasks/22-tags.md). */
+export const expectWords = (one: Locator, words: string) =>
+  expect.poll(async () => strip((await one.textContent()) ?? "").trim()).toBe(words);
 
 // The text of a rich field, one entry per block.
 export function blocks(value: unknown): string[] {
